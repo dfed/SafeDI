@@ -391,6 +391,10 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			// A rename only if available whose fulfilling label the class's look-up finds no declaration of is bound to `nil`.
+			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty, typeLookUp(fulfillingProperty.label, inClass: owner, before: index) == .none {
+				return textBoundToNil
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, _):

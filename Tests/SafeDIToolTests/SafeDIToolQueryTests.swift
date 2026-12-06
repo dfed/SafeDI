@@ -4147,12 +4147,23 @@ struct SafeDIToolQueryTests: ~Copyable {
 						"""
 						@Instantiable
 						public final class B: Instantiable {
-						    public init(aBuilder: Instantiator<A>, engine: Engine) {
+						    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, engine: Engine) {
 						        self.aBuilder = aBuilder
+						        self.cBuilder = cBuilder
 						        self.engine = engine
 						    }
 						    @Instantiated let aBuilder: Instantiator<A>
+						    @Instantiated let cBuilder: Instantiator<C>
 						    @Instantiated let engine: Engine
+						}
+						""",
+						"""
+						@Instantiable
+						public final class C: Instantiable {
+						    public init(bBuilder: Instantiator<B>) {
+						        self.bBuilder = bBuilder
+						    }
+						    @Instantiated let bBuilder: Instantiator<B>
 						}
 						""",
 					]),
@@ -4162,8 +4173,8 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
-		// whether it is built inside a `@Sendable` function: the world refuses to name the root
-		// (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so each view of `Root` builds its tree.
+		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper: the world
+		// refuses to name the root (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so each view of `Root` builds its tree.
 		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
 		#expect(reads.builtNodeCounts == [])
 		#expect(output?.formatted == """
@@ -4172,6 +4183,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		CycleModule
 		  @Instantiable A
 		  @Instantiable B
+		  @Instantiable C
 		  @Instantiable Root
 
 		@Forwarded parameters of `Root`:
@@ -4231,12 +4243,23 @@ struct SafeDIToolQueryTests: ~Copyable {
 						"""
 						@Instantiable
 						public final class B: Instantiable {
-						    public init(aBuilder: Instantiator<A>, engine: Engine) {
+						    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, engine: Engine) {
 						        self.aBuilder = aBuilder
+						        self.cBuilder = cBuilder
 						        self.engine = engine
 						    }
 						    @Instantiated let aBuilder: Instantiator<A>
+						    @Instantiated let cBuilder: Instantiator<C>
 						    @Instantiated let engine: Engine
+						}
+						""",
+						"""
+						@Instantiable
+						public final class C: Instantiable {
+						    public init(bBuilder: Instantiator<B>) {
+						        self.bBuilder = bBuilder
+						    }
+						    @Instantiated let bBuilder: Instantiator<B>
 						}
 						""",
 					]),
@@ -4246,9 +4269,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
-		// whether it is built inside a `@Sendable` function: the world refuses to name the root
-		// (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so each view of `Root` builds its tree and reads the public mock's
-		// findings from it.
+		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper: the world
+		// refuses to name the root (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so each view of `Root` builds its tree and
+		// reads the public mock's findings from it.
 		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
 		#expect(reads.builtNodeCounts == [])
 		#expect(output?.formatted == """
@@ -4257,6 +4280,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		CycleModule
 		  @Instantiable A
 		  @Instantiable B
+		  @Instantiable C
 		  @Instantiable Root
 
 		@Forwarded parameters of `Root`:

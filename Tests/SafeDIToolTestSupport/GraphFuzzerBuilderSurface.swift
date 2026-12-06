@@ -1241,6 +1241,10 @@ extension GraphFuzzerGenerator {
 				declarations[holderIndex].properties[holeIndex] = PropertyDeclaration(attribute: "@Instantiated", label: "holeService", type: "LazilyInstantiated<\(serviceType)>")
 			}
 		case .placeForwardingOtherValues, .placeForwardingOtherValuesRemedied:
+			// An `ErasedInstantiator` is not `Sendable`, so a graph whose types all are holds none; and a
+			// `SendableErasedInstantiator` place is built in a `@Sendable` function, which is another family than the holder's
+			// plain places.
+			guard !context.isSendableGraph else { return nil }
 			let forwarded = edit == .placeForwardingOtherValues ? "Int" : "()"
 			declarations[holderIndex].properties.append(PropertyDeclaration(
 				attribute: "@Instantiated(fulfilledByType: \"\(prefix)HoleService\")",
