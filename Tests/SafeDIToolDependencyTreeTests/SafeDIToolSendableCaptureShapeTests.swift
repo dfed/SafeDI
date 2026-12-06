@@ -708,6 +708,45 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsSendableCaptureError_whenMockRootsSendableBuilderBuildsItAgainAndItsAliasReceivesBuilderOnlyIfAvailable() async {
+		// `Screen`'s `@Sendable` builder function builds `Screen` again, whose alias reads `detailBuilder` only if available.
+		// `mock()` binds `detailBuilder` at the root, outside that function, so the function would capture it: the alias's
+		// label is one `mock()` may bind, as a receive's is.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):8:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Screen` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>`, which the tree of `Screen` receives from outside it, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` as `SendableInstantiator<Detail>` where it is declared and where it is received as `Instantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable, @unchecked Sendable {
+					    public init(screenBuilder: SendableInstantiator<Screen>, detailBuilderAlias: Instantiator<Detail>?) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+					    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self, onlyIfAvailable: true) let detailBuilderAlias: Instantiator<Detail>?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -87,9 +87,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -126,9 +123,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -190,12 +184,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			""",
 		])
 
-		let leafPlaces = report.places.indices.filter { report.places[$0].declaration == "Leaf as leaf: Leaf" }
-		#expect(leafPlaces.map { report.places[$0].receivesPassedNil }.sorted { $0.count < $1.count } == [[], ["token: Token?"]], "\(report.world)")
-		let leafNode = try #require(leafPlaces.first.flatMap { report.places[$0].node })
+		let leafNode = try #require(report.nodes.firstIndex { $0.declaration == "Leaf as leaf: Leaf" })
 		#expect(report.variantNodes.filter { $0 == leafNode }.count == 1, "\(report.world)")
-		#expect(leafPlaces.map { report.places[$0].pinsPassNil }.sorted { $0.count < $1.count } == [[], ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -322,9 +312,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(report.places.filter { $0.declaration == "Leaf as leaf: Leaf" }.map(\.receivesPassedNil) == [[]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -460,9 +447,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		"""
 		let report = try await mockReport(of: [root, leaf, token], skipCompileVerification: true)
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": labels.map { "\($0): Token?" }.sorted()], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -492,11 +476,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 
 		let readerNodes = report.nodes.indices.filter { report.nodes[$0].description.hasPrefix("Reader") }
 		let readerVariantCounts = readerNodes.map { report.variantCountsByNode[$0] }
-		let readerPlaces = report.places.count { $0.declaration == "Reader as reader: Reader" }
-		#expect(readerPlaces == 1 << layerCount, "\(layerCount) layers")
-		#expect(readerVariantCounts == [1], "\(layerCount) layers: reader variants \(readerVariantCounts), all variants \(report.variantNodes.count), places \(report.places.count)")
+		#expect(readerVariantCounts == [1], "\(layerCount) layers: reader variants \(readerVariantCounts), all variants \(report.variantNodes.count)")
 		#expect(report.formDebts.isEmpty, "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -506,7 +487,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		// and the instance of a lazy wrapper under `Second`, which one optional parameter cannot be, so its variants split
 		// on the wrapper kind. Of the module's worlds, the root's holds that debt, and none holds a debt of type.
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -549,10 +530,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
@@ -737,7 +716,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func mockReport(of types: [String], skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
@@ -753,7 +732,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 	private func pinsByDeclaration(in report: TypeFactsReport, of declarations: [String]) -> [String: [String]] {
 		var pins = [String: [String]]()
 		for declaration in declarations {
-			guard let node = report.places.first(where: { $0.declaration == declaration })?.node else { continue }
+			guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else { continue }
 			pins[declaration] = report.variantNodes.indices.filter { report.variantNodes[$0] == node }.map { variant in
 				let line = report.world.split(separator: "\n").first { $0.hasPrefix("v\(variant) ") } ?? ""
 				let outcomes = line.range(of: " outcomes ").map { line[$0.upperBound...] } ?? ""
@@ -761,21 +740,5 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 		}
 		return pins
-	}
-
-	/// The receives the pins along each place's path pass `nil`, by the place's declaration, where they pin any.
-	private func passedNilByPlace(in report: TypeFactsReport) -> [String: [String]] {
-		var passedNil = [String: [String]]()
-		for place in report.places where !place.closesCycle && !place.pinsPassNil.isEmpty {
-			passedNil[place.declaration] = place.pinsPassNil
-		}
-		return passedNil
-	}
-
-	/// Check 40, as every tree runs it: each place passes `nil` to exactly what the pins along its path pin.
-	private func expectPlacesPassNilAsTheirPathsPin(in report: TypeFactsReport) {
-		let result = TypeFactsChecks.findings(of: report)
-		#expect(result.comparedByCheck[40, default: 0] > 0, "\(report.world)")
-		#expect(result.findingsByCheck[40] == nil, "\(result.findingsByCheck[40] ?? []): \(report.world)")
 	}
 }
