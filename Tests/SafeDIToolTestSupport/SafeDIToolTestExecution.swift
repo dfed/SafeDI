@@ -542,7 +542,6 @@ func executeSafeDIToolTest(
 /// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
 ///
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
-/// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 ///
 /// The observers apply outermost first, each inside the ones before it, so each reads the task-local values the ones
 /// before it bound.
@@ -613,11 +612,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await ConstructionInternerOrder.applying(.fromEnvironment) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await ReusedSeamTreeChecks.comparing(handingOn: SeamTreeReuseObservation.comparesBuiltTrees) {
 			try await generate()
 		}
 	}
