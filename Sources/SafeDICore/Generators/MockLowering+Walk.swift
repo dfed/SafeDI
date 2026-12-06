@@ -287,7 +287,7 @@ extension ScopeGenerator {
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
 			// A public mock's root is laid out from its records wherever they make every form its world holds
-			// (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`), and keeps the walk's body, with its holes' builders and its calls'
+			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
 			// fills, where they refuse it.
 			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
@@ -295,7 +295,6 @@ extension ScopeGenerator {
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				takesOnlyIfAvailableOverrides: MockLowering.takesOnlyIfAvailableOverrides(signature: signature),
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
