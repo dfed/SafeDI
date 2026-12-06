@@ -24,10 +24,19 @@ extension NodeRecords {
 	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it. A fill's
 	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
 	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
+	/// A rename its type declares is a node of its own (`renameClaim(of:in:)`), which its construction reads
+	/// (`fillRenameDischarges`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges))
 	}
+
+	/// `renameOrHole` where the node is a fill, or a node a fill's tree builds, whose type declares a rename: the rename is
+	/// a node of its own, bound from its fulfilling property as any rename is (`renameClaim(of:in:)`), and the node's
+	/// construction reads it, as a node of kind `receivesOnlyIfAvailable` outside a fill does
+	/// (`receivesOnlyIfAvailableClaim(of:in:)`). A node either claim makes is never a hole or a rename, the only other nodes
+	/// `refusalsOfBuiltByInitializer(_:in:)` refuses as `renameOrHole`.
+	static let fillRenameDischarges: Set<NodeRecordRefusal> = [.renameOrHole]
 
 	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
 	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
@@ -60,7 +69,7 @@ extension NodeRecords {
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
