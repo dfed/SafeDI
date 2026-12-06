@@ -87,11 +87,12 @@ enum MockRootTreeChecksOracle {
 				Issue.record(Comment(rawValue: "The folded subtrees of the mock of \(cycleValidation.root) say its tree \(cycleValidation.foldedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked whether it can") hold an unpassable cycle label, where the walk of its scope says it \(cycleValidation.walkedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked")"))
 			}
 		}
-		// A cycle label the fold clears must be one the world answers no to. A label the world's facts find must pass every
-		// gate before them: the root's scopes, the fold and the world's own.
+		// A capture the fold clears must be one the fold over the root's world does not find; a cycle label it clears, one
+		// the world answers no to. A label the world's facts find must pass every gate before them: the root's scopes, the
+		// fold and the world's own.
 		// A root's world is asked again where an answer depends on what only a later step knows: a public mock left unbuilt
 		// is asked first without the wrappers it takes, whose instances its tree reads, and again with them
-		// (`DependencyTreeGenerator.publicMockWorldFindsCaptureOfWrapperParameter`), and the later answer decides. So each
+		// (`DependencyTreeGenerator.instancesReadThroughWrapperParameters`), and the later answer decides. So each
 		// root's last answer is judged.
 		var lastFoldComparisonByRoot = [String: MockRootWorldAnswersFoldComparison]()
 		var rootsInOrderAsked = [String]()
@@ -103,6 +104,9 @@ enum MockRootTreeChecksOracle {
 		for comparison in rootsInOrderAsked.compactMap({ lastFoldComparisonByRoot[$0] }) {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
 				TypeFactsChecks.append("world answers fold: scopes ask \(comparison.scopesAsk.sendableCapture ? "capture" : "-") \(comparison.scopesAsk.cycleLabel ? "cycle" : "-"), sendable capture \(comparison.sendableCapture.foldClears ? "cleared" : "open") world: \(comparison.sendableCapture.worldFinds.map(String.init) ?? "unasked"), cycle label \(comparison.cycleLabel.foldClears ? "cleared" : "open") world: \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked") \(comparison.root)\n", toFileAt: path)
+			}
+			if comparison.sendableCapture.foldClears, comparison.sendableCapture.worldFinds == true {
+				Issue.record(Comment(rawValue: "The fold clears the Sendable capture check of the mock of \(comparison.root), whose world finds a capture"))
 			}
 			if comparison.cycleLabel.foldClears, comparison.cycleLabel.worldFinds == true {
 				Issue.record(Comment(rawValue: "The fold clears the cycle label check of the mock of \(comparison.root), whose world may hold an unpassable label"))
