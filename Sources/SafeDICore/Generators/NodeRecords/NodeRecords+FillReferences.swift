@@ -116,7 +116,8 @@ struct FillReferences: Sendable {
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
 		var ownFills = [String]()
-		var ownFillNodes = [(node: DeclarationID, payloadLabels: Set<String>)]()
+		var ownFillNodes = [(key: String, node: DeclarationID, payloadLabels: Set<String>)]()
+		var ownSendableKeys = Set<String>()
 		var filledSites = Set<SeamSignature.Hole.Site>()
 		// The fill nodes the call passes, one per fill argument, in their order: `TypeFactsGraph`'s graph adds a scope's fill
 		// edges after its properties', in the order of its `holeArguments`.
@@ -137,7 +138,10 @@ struct FillReferences: Sendable {
 				referenced.insert(key)
 			} else {
 				ownFills.append(key)
-				ownFillNodes.append((fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
+				ownFillNodes.append((key, fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
+				if hole.isSendable {
+					ownSendableKeys.insert(key)
+				}
 			}
 		}
 		let calledBuilders = scope.calledBuilders
@@ -171,13 +175,14 @@ struct FillReferences: Sendable {
 			)
 		} ?? []
 		let ownKeys = Set(ownFills + dispatchers.map(\.key))
-		let sendableDispatcherKeys = Set(dispatchers.filter(\.isSendableFamily).map(\.key))
+		ownSendableKeys.formUnion(dispatchers.filter(\.isSendableFamily).map(\.key))
+		// What each of the call's own fills and dispatchers refers to, of its own and of the enclosing call's.
+		var referencesByOwnKey = [String: Set<String>]()
 		for dispatcher in dispatchers {
 			let targetKeys = dispatcher.cases.compactMap(\.target?.key)
 			named.formUnion(targetKeys)
 			referenced.formUnion(targetKeys.filter { !ownKeys.contains($0) })
-			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function.
-			referencedFromSendableFunctions.formUnion(sendableDispatcherKeys.contains(dispatcher.key) ? targetKeys.filter { !ownKeys.contains($0) } : [])
+			referencesByOwnKey[dispatcher.key, default: []].formUnion(targetKeys)
 		}
 		// A call inside one of the call's own fills refers to the enclosing call's fills and dispatchers as this call does, by
 		// name, beneath this call's own, which hide those of the same key.
@@ -185,7 +190,25 @@ struct FillReferences: Sendable {
 			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, enclosingKeys: enclosingKeys.union(ownKeys), in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
 			referenced.formUnion(nested.referenced.subtracting(ownKeys))
 			referencedFromSendableFunctions.formUnion(nested.referencedFromSendableFunctions.subtracting(ownKeys))
+			ownSendableKeys.formUnion(nested.referencedFromSendableFunctions.intersection(ownKeys))
+			referencesByOwnKey[ownFill.key, default: []].formUnion(nested.referenced)
 			named.formUnion(nested.named)
+		}
+		// The call's own `@Sendable` functions, as the tree's `sendableFills(of:referencedFromSendableFunctions:)` finds them:
+		// a fill of a `@Sendable` builder, a dispatcher of a `@Sendable` family, one a `@Sendable` function inside its fills
+		// refers to, and each such a function refers to. What they refer to of the enclosing call is referred to from a
+		// `@Sendable` function.
+		var keysToVisit = Array(ownSendableKeys)
+		while let key = keysToVisit.popLast() {
+			for target in referencesByOwnKey[key] ?? [] {
+				if ownKeys.contains(target) {
+					if ownSendableKeys.insert(target).inserted {
+						keysToVisit.append(target)
+					}
+				} else {
+					referencedFromSendableFunctions.insert(target)
+				}
+			}
 		}
 		return (referenced, referencedFromSendableFunctions, named.subtracting(ownKeys))
 	}

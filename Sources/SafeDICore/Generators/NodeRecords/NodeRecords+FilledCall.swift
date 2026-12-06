@@ -160,6 +160,16 @@ struct FilledCallRecords: Sendable {
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, names: names)
+		// What the calls inside the call's fills refer to by name of its fills and dispatchers, as the tree gathers it beneath
+		// the call (`ScopeGenerator`'s `fillReferences`): what a `@Sendable` function refers to is `@Sendable`, along a chain of
+		// fills and dispatchers, and a fill one of them names is never held in a case. Where records cannot tell what a call
+		// inside a fill reuses, the call keeps the tree, as a public mock's does.
+		let references = try FillReferences.of(
+			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+			dispatchers: levels.dispatchers.map(\.dispatcher),
+			in: world,
+			callingTreeHoldsHoles: innerScopes.levelsOfCallingTree != nil,
+		)
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -181,6 +191,7 @@ struct FilledCallRecords: Sendable {
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
 				callerMemoArguments: [:],
+				references: references,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 			)
 		}
@@ -252,6 +263,18 @@ struct FilledCallRecords: Sendable {
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
+		// A fill a `@Sendable` function refers to, or a call takes `@Sendable`, is `@Sendable`, and captures what it reads of the
+		// caller's scope, as a `@Sendable` dispatcher that hands it the caller's declarations does: one that reads a wrapper that
+		// is not `Sendable` is the tree's error (`ScopeGenerator.nonSendableWrapperCaptures`, `capturingFillIsPassedOn`), which
+		// the world's check finds only beneath an edge that opens a `@Sendable` function (`DeclarationsAnsweringReads`).
+		let sendableKeys = decisions.sendableKeys.union(keysInsideSendableFunction)
+		for fill in fills where sendableKeys.contains(fill.facts.key) {
+			guard !fill.callerDeclarations.contains(where: DeclarationsAnsweringReads.isNonSendableWrapper) else { throw .sendableFunctionCapturesWrapper }
+		}
+		let capturingSendableDispatcher = dispatchers.contains { $0.isSendable && decisions.capturingDispatcherKeys.contains($0.key) }
+		for (parameter, source) in callerArguments where capturingSendableDispatcher && source != .nil {
+			guard !DeclarationsAnsweringReads.isNonSendableWrapper(parameter) else { throw .sendableFunctionCapturesWrapper }
+		}
 		// A call that names a function an enclosing call declares keeps the tree where a level of either call takes a struct
 		// of the calling tree's levels, whose fields the tree reads where the call re-enters it, or where the call passes a
 		// place up: node records decide each call's structs and places alone. Where a function of either call is `@Sendable`,
