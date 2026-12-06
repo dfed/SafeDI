@@ -7719,7 +7719,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DC0209D4756580D
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xF38A7FEF7634967E
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7729,15 +7729,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xDDC1888CC19C4CAF
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xC2690C343757BD22
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xE8DF03690D98B8F4
+	static let corpusFixtureHash: UInt64 = 0xCE4D6202D7568D3E
 
-	static let corpusPartitionHash: UInt64 = 0x4B766D647366084A
+	static let corpusPartitionHash: UInt64 = 0xA13387217D1F36DA
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7755,11 +7755,11 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
-		.lazilyInstantiatedProperty: 968,
-		.sendableLazilyInstantiatedProperty: 218,
+		.lazilyInstantiatedProperty: 990,
+		.sendableLazilyInstantiatedProperty: 222,
 		.erasedLazilyInstantiatedProperty: 216,
 		.forwardedLazilyInstantiatedProperty: 328,
-		.receivedLazilyInstantiatedInstance: 363,
+		.receivedLazilyInstantiatedInstance: 400,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_554,
@@ -7797,13 +7797,13 @@ struct SafeDIToolGraphFuzzerTests {
 		.multipleRoots: 2_134,
 		.generateMock: 2_552,
 		.lazyCycle: 1_524,
-		.constantCycleCloser: 364,
+		.constantCycleCloser: 365,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
 		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 19,
+		.receivedLoopMemberWithCycleParameters: 20,
 		.sendableReceivedLoopMemberWithCycleParameters: 9,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
@@ -8006,19 +8006,19 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 9_135,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x42D3CDE295E43F91),
+		overridePairCount: 9_106,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xDAFE8728E9F39045),
 		overrideFieldKindCounts: [
-			.builder: 5_728,
-			.configuration: 3_407,
+			.builder: 5_689,
+			.configuration: 3_417,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_837,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x5C9C576AD378CF5F),
-		everyDepthOverrideFieldCount: 28_067,
-		everyDepthOverrideNestedFieldCount: 9_174,
-		everyDepthOverrideInstantiatedFieldCount: 13_424,
-		everyDepthOverrideEveryLapFieldCount: 5_987,
+		everyDepthOverridePairCount: 7_833,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x8B4219222AA7EB61),
+		everyDepthOverrideFieldCount: 28_065,
+		everyDepthOverrideNestedFieldCount: 9_189,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
 		everyDepthOverrideLeafPairCount: 4_398,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
@@ -8118,14 +8118,14 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_432, conversions: 0, fills: 422)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_424, conversions: 0, fills: 422)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
 	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 729, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 731, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -9783,10 +9783,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
-		.sharedTypeOfTwoSendableFunctions: 95,
-		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
-		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
-		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
+		.sharedTypeOfTwoSendableFunctions: 83,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 47,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 37,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 37,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
