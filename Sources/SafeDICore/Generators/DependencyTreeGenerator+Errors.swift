@@ -584,7 +584,7 @@ extension DependencyTreeGenerator {
 				// own error, whose remedy names no declaration.
 				let declaringTypes = captures
 					.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
-					.compactMap { other in other.wrapperDeclaringType.map { WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation) } }
+					.flatMap { other in (other.wrapperDeclaringType.map { [WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation)] } ?? []) + other.otherWrapperDeclarations.map { WrapperDeclaration(typeName: $0.declaringType.asSource, location: $0.declarationLocation) } }
 					.sorted(by: WrapperDeclaration.precedesInSourceOrder)
 					.map { "`\($0.typeName)`" }
 					.uniqued()
