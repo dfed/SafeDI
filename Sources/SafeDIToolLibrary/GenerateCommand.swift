@@ -978,7 +978,6 @@ public struct Generate: AsyncParsableCommand {
 					generatesDOTTree: false,
 					namesNodeRecordRefusals: treeForcersOutput != nil,
 				)
-				async let mockResults = mocksGenerator?.generate(mocksRequest)
 				let results = try await generator.generate(DependencyTreeGenerator.GenerationRequest(
 					generatesDependencyTrees: true,
 					mocks: nil,
@@ -986,7 +985,7 @@ public struct Generate: AsyncParsableCommand {
 					namesNodeRecordRefusals: treeForcersOutput != nil,
 				))
 				warnings.append(contentsOf: results.warnings)
-				let mocksGeneration = try await mockResults
+				let mocksGeneration = try await mocksGenerator?.generate(mocksRequest)
 				let mocksResult = mocksGeneration?.mocks
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
