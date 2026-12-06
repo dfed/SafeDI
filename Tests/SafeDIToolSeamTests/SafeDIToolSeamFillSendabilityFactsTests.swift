@@ -52,9 +52,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		let edges = try await fillEdges(defaultFirstDeclarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"], middleTypes: [])
 
 		#expect(edges == [
-			"Top as top: Top -> DefaultFirst as first: any First fill: column false, hole false, tree false",
-			"Top as top: Top -> DefaultSecond as second: any Second fill: column true, hole false, tree true",
-			"SubB as subBBuilder: SendableInstantiator<SubB> -> DefaultSecond as second: any Second fill: column true, hole false, tree true",
+			"Top as top: Top -> DefaultFirst as first: any First fill: column false, hole false",
+			"Top as top: Top -> DefaultSecond as second: any Second fill: column true, hole false",
+			"SubB as subBBuilder: SendableInstantiator<SubB> -> DefaultSecond as second: any Second fill: column true, hole false",
 		])
 	}
 
@@ -72,9 +72,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		)
 
 		#expect(edges == [
-			"Top as top: Top -> DefaultFirst as first: any First fill: column false, hole false, tree false",
-			"Top as top: Top -> DefaultSecond as second: any Second fill: column true, hole false, tree true",
-			"SubB as subB: SubB -> DefaultSecond as second: any Second fill: column true, hole false, tree true",
+			"Top as top: Top -> DefaultFirst as first: any First fill: column false, hole false",
+			"Top as top: Top -> DefaultSecond as second: any Second fill: column true, hole false",
+			"SubB as subB: SubB -> DefaultSecond as second: any Second fill: column true, hole false",
 		])
 	}
 
@@ -107,14 +107,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Three graphs per call that hold one call visit one each. While records of filled calls are off, `Root`'s world
-		// passes a fill, so it goes to its tree, whose fill judge folds a graph of its own beside the module's: two graphs
-		// that hold every call, five visits per call each, 13 per call. Where they are on, records lay `Root` out and judge
-		// its fills with no tree (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`),
-		// so one graph holds every call, read by both the fill judge and the layout: 8 per call, and 13 beside the tree. Each
-		// seam's signature is read from its facts (`seamRootFromFacts`), whose folds count no visit of a fill's sendability;
-		// the two more per call that the comparison of those facts with a tree built beside them counted went with it.
-		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [64, 256] : [104, 416]))
+		// Records lay `Root` out and judge its fills with no tree: the fold does 7 per call, so it grows with the calls.
+		#expect(work == [56, 224])
 	}
 
 	@Test
@@ -138,14 +132,13 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
-			"Root: column false, tree false",
-			"Desk as desk: Desk: column false, tree false",
-			"DefaultParcel as parcel: any Parcel fill: column false, tree false",
-			"Credential as credential: Credential: column false, tree false",
-			"Alpha as alphaBuilder: Instantiator<Alpha>: column true, tree true",
-			"Beta as betaBuilder: SendableInstantiator<Beta>: column true, tree true",
+			"Root: column false",
+			"Desk as desk: Desk: column false",
+			"DefaultParcel as parcel: any Parcel fill: column false",
+			"Credential as credential: Credential: column false",
+			"Alpha as alphaBuilder: Instantiator<Alpha>: column true",
+			"Beta as betaBuilder: SendableInstantiator<Beta>: column true",
 		])
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[42] == nil)
 	}
 
 	@Test
@@ -157,17 +150,15 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			// A root laid out from its node records builds no tree; the test keeps every root's tree.
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
-			"Root: column false, tree false",
-			"Credential as credential: Credential: column false, tree false",
-			"Alpha as alphaBuilder: Instantiator<Alpha>: column true, tree true",
-			"Beta as betaBuilder: SendableInstantiator<Beta>: column true, tree true",
+			"Root: column false",
+			"Credential as credential: Credential: column false",
+			"Alpha as alphaBuilder: Instantiator<Alpha>: column true",
+			"Beta as betaBuilder: SendableInstantiator<Beta>: column true",
 		])
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[42] == nil)
 	}
 
 	@Test
@@ -193,18 +184,16 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
-			// The tree's decisions, beside the column: the test keeps every root's tree.
 			let report = try await Self.report(ofRoot: "Root") {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8, keepsEveryTree: true)
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
 			var count = 0
 			for await step in stream where step.step == .foldingFillSendability {
 				count += step.elementCount
 			}
 			work.append(count)
-			let links = (0..<length).map { "Link\($0) as link\($0)Builder: Instantiator<Link\($0)>: column true, tree true" }
-			#expect(Self.nodeSendability(of: report) == ["Root: column false, tree false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true, tree true"])
-			#expect(TypeFactsChecks.findings(of: report).findingsByCheck[42] == nil)
+			let links = (0..<length).map { "Link\($0) as link\($0)Builder: Instantiator<Link\($0)>: column true" }
+			#expect(Self.nodeSendability(of: report) == ["Root: column false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true"])
 		}
 		// One fold, of `Root`'s world, built once for the module: 17 edges and 8 closed cycles at 8 links. The facts worlds a
 		// seam's place graph is assembled from are built only where a test observes the place graph, and count as no run's work.
@@ -243,34 +232,27 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 	/// The report of the whole production tree of `root` the memo oracle observes while `generate` runs.
 	private static func report(ofRoot root: String, generate: () async throws -> some Any) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }, operation: generate)
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }, operation: generate)
 		continuation.finish()
 		var reports = [TypeFactsReport]()
 		for await report in stream where report.root == root && !report.forMockGeneration {
 			reports.append(report)
 		}
-		// The memo oracle observes a tree of the root for each body generated from it; the whole tree has the most places.
-		return try #require(reports.max { $0.places.count < $1.places.count })
+		// A root laid out again reports again; the whole world has the most nodes.
+		return try #require(reports.max { $0.nodes.count < $1.nodes.count })
 	}
 
-	/// Each node that is no leaf, in node order: the column, and what the tree decided at its places that close no cycle.
+	/// Each node that is no leaf, in node order, with its column.
 	private static func nodeSendability(of report: TypeFactsReport) -> [String] {
-		var treeByNode = [Int: Set<Bool>]()
-		for place in report.places where !place.closesCycle {
-			if let node = place.node, let generator = place.generator {
-				treeByNode[node, default: []].insert(generator.buildsInSendableFunction)
-			}
-		}
-		return report.nodes.enumerated().filter { !$0.element.isLeaf }.map { index, node in
-			let tree = (treeByNode[index] ?? []).sorted { !$0 && $1 }.map(String.init).joined(separator: " and ")
-			return "\(node.description): column \(node.buildsInSendableFunction), tree \(tree)"
+		report.nodes.filter { !$0.isLeaf }.map { node in
+			"\(node.description): column \(node.buildsInSendableFunction)"
 		}
 	}
 
 	private var filesToDelete: [URL]
 
-	/// Each fill edge of `Host`'s per-type facts, in node and edge order: its source and target, the column, whether the
-	/// seam takes the fill `@Sendable`, and what the tree decided at the places of its fill.
+	/// Each fill edge of `Host`'s per-type facts, in node and edge order: its source and target, the column, and whether the
+	/// seam takes the fill `@Sendable`.
 	private mutating func fillEdges(defaultFirstDeclarations: [String], middleTypes: [String]) async throws -> [String] {
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
@@ -288,7 +270,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"])].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -297,17 +279,10 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			reports.append(report)
 		}
 		let report = try #require(reports.last)
-		var treeByKey = [String: Set<Bool>]()
-		for place in report.places {
-			if let fillKey = place.fillKey, let buildsInSendableFunction = place.fillBuildsInSendableFunction {
-				treeByKey[fillKey, default: []].insert(buildsInSendableFunction)
-			}
-		}
 		var lines = [String]()
 		for node in report.nodes {
 			for (target, edge) in zip(node.edges, node.edgeFacts) where edge.isFill {
-				let tree = (edge.fillKey.flatMap { treeByKey[$0] } ?? []).sorted { !$0 && $1 }.map(String.init).joined(separator: " and ")
-				lines.append("\(node.description) -> \(report.nodes[target].description): column \(edge.fillBuildsInSendableFunction), hole \(edge.fillHoleIsSendable), tree \(tree)")
+				lines.append("\(node.description) -> \(report.nodes[target].description): column \(edge.fillBuildsInSendableFunction), hole \(edge.fillHoleIsSendable)")
 			}
 		}
 		return lines

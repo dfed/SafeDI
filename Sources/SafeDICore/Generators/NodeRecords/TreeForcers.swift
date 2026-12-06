@@ -71,8 +71,6 @@ public enum TreeReader: String, Hashable, Sendable {
 	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
 	/// drawn from its world's facts, with no tree.
 	case dotGraph = "DOT graph"
-	/// A test keeps every root's tree (`NodeRecordsObservation.keepsEveryTree`).
-	case keptByTest = "kept by a test"
 }
 
 /// The trees one run of `generate` built, and what forced each (`TreeForcer`), for each production root in type order.
@@ -82,6 +80,14 @@ public struct TreeForcerReport: Sendable {
 	/// Each mock root the run generates, and whether its body is walked from its tree; `nil` where the run generates no
 	/// mocks.
 	var mockRoots: MockRootReport?
+
+	/// This report of the production roots, with the mock roots of `mocksReport`, the report of the run that generated
+	/// the module's mocks beside them.
+	public func listingMockRoots(of mocksReport: TreeForcerReport) -> TreeForcerReport {
+		var report = self
+		report.mockRoots = mocksReport.mockRoots
+		return report
+	}
 
 	/// How many roots built a tree. The gate of row 7 is 0.
 	public var forcedRootCount: Int {
