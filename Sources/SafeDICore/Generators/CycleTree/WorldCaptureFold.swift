@@ -111,6 +111,18 @@ enum WorldCaptureFold {
 		let stack: [VariantID]
 	}
 
+	/// A call that fills a place, and the place: the fields its fill binds do not depend on the path to the call.
+	private struct FillPlaceKey: Hashable {
+		let filler: DeclarationID
+		let site: SeamSignature.Hole.Site
+	}
+
+	/// A field a fill binds, and its label's declarations on the place's other routes.
+	private struct FillField: Hashable {
+		let field: CaptureFold.Declaration
+		let routeWrappers: [CaptureFold.Declaration]
+	}
+
 	/// The answer of a read that what the root is handed answers.
 	private static let aboveRoot: DeclarationID = -2
 
@@ -310,6 +322,59 @@ enum WorldCaptureFold {
 			case .none:
 				false
 			}
+		}
+
+		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other route
+		/// to the place's case, which the call `filler` makes fills: found once per call and place, however many states reach
+		/// the call, since neither depends on the path to it.
+		/// The query of the place graph of the call `filler` makes, built once per call, so that its answers are folded once
+		/// for every place the call's fills fill.
+		var placesQueryByCall = [DeclarationID: (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)?]()
+		func placesQuery(ofCallBy filler: DeclarationID) -> (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)? {
+			if let query = placesQueryByCall[filler] {
+				return query
+			}
+			let callerScope = world.scope(of: filler)
+			let calledBuilders = callerScope.seamCall?.calledBuilders ?? callerScope.publicMockCall?.calledBuilders
+			let query = calledBuilders.flatMap { calledBuilders in
+				calledBuilders.builtPlacesQuery.map { (calledBuilders, $0) }
+			}
+			placesQueryByCall[filler] = query
+			return query
+		}
+		var fillFieldsByPlace = [FillPlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
+		func fillFields(ofHole hole: SeamSignature.Hole, filledBy filler: DeclarationID) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
+			let key = FillPlaceKey(filler: filler, site: hole.site)
+			if let fields = fillFieldsByPlace[key] {
+				return fields
+			}
+			var holding: SeamSignature.Places.Query.ResolvedCase?
+			var holdingIsFound = false
+			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
+			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+				if !holdingIsFound {
+					holdingIsFound = true
+					holding = placesQuery(ofCallBy: filler).flatMap { calledBuilders, query in
+						calledBuilders.holdingCase(ofSite: hole.site, in: query)
+					}
+				}
+				var routeWrappers = [CaptureFold.Declaration]()
+				if let holding {
+					for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
+						guard case let .field(level, routeDeclaration) = answer else { continue }
+						let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
+						guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
+						let routeWrapper = CaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
+						if !routeWrappers.contains(routeWrapper) {
+							routeWrappers.append(routeWrapper)
+						}
+					}
+				}
+				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
+			}
+			GenerationWork.record(1, by: .findingFillRouteWrappers)
+			fillFieldsByPlace[key] = fields
+			return fields
 		}
 
 		var visited = Set<State>()
@@ -586,29 +651,16 @@ enum WorldCaptureFold {
 							}
 						}
 						// The fields a fill binds, declared inside its own function, outside the one it builds its property in.
+						// A fill that stands for many places binds the same field for most of them: each field and its route
+						// declarations once.
+						var fillFieldsMet = Set<FillField>()
 						for hole in functions.holes {
-							let callerScope = world.scope(of: declaration)
-							let calledBuilders = callerScope.seamCall?.calledBuilders ?? callerScope.publicMockCall?.calledBuilders
-							let holding = calledBuilders.flatMap { calledBuilders in
-								calledBuilders.places.cases.isEmpty ? nil : calledBuilders.holdingCase(ofSite: hole.site, in: calledBuilders.placesQuery)
-							}
-							for field in hole.fields where functions.fieldLabels.contains(field.property.label) && field.property.propertyType.isNonSendableWrapper {
-								var routeWrappers = [CaptureFold.Declaration]()
-								if let holding {
-									for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
-										guard case let .field(level, routeDeclaration) = answer else { continue }
-										let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
-										guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
-										let routeWrapper = CaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
-										if !routeWrappers.contains(routeWrapper) {
-											routeWrappers.append(routeWrapper)
-										}
-									}
-								}
+							for (field, routeWrappers) in fillFields(ofHole: hole, filledBy: declaration) where functions.fieldLabels.contains(field.property.label) {
+								guard fillFieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted else { continue }
 								items.append(.state(State(variant: callee, context: Context(
 									label: field.property.label,
 									declaring: aboveRoot,
-									field: CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation),
+									field: field,
 									builder: functions.builtInside,
 									outermost: outermost,
 									isPassedNilOnlyIfAvailable: false,

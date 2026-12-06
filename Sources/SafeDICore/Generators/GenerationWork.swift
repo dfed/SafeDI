@@ -500,6 +500,10 @@ public struct GenerationWork: Sendable {
 		/// reports: a state is a variant with a label a wrapper outside it answers, or none, so the work grows with the
 		/// world's variants, calls and labels, never with the paths through the root's cycles.
 		case foldingWorldCaptures
+		/// Finding, for the fold of a root's `@Sendable` captures, the wrapper fields a call's fill binds for one place and
+		/// their declarations on the place's other routes (`WorldCaptureFold`): once per call and place in a world, however
+		/// many of the fold's states reach the call.
+		case findingFillRouteWrappers
 		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
 		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
 		/// promotion's validation the map does not hold.
