@@ -206,8 +206,9 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			workByLayerCount.append(work)
 		}
 		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
-		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`).
-		#expect(workByLayerCount == [40, 52, 64, 76])
+		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
+		// function's body once, not once per pass of the solve.
+		#expect(workByLayerCount == [27, 35, 43, 51])
 	}
 
 	// MARK: Accepted

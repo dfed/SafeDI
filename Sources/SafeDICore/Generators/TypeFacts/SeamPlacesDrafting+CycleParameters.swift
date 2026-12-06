@@ -33,6 +33,12 @@ struct SeamPlacesCycleParameters {
 		}
 	}
 
+	/// The cycle parameters a fold of the same world already solved (`SeamAssembledPlaces.variantCycleParameters`), so a
+	/// seam's world is folded once.
+	init(solved: TypeFactsVariantCycleParameters?) {
+		variantParameters = solved
+	}
+
 	/// What the one cycle fold gives each variant; `nil` for a world without a cycle, or where the parameters are not
 	/// solved, where no variant takes any.
 	private let variantParameters: TypeFactsVariantCycleParameters?

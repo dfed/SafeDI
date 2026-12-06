@@ -48,7 +48,8 @@ enum TypeKeyBody {
 	/// so that a root laid out from node records writes the path key's bytes where the path key keeps 2.4.0's form for a
 	/// loop; once the records place functions themselves, placement comes from them and this goes.
 	/// - Parameter hoisting: The root functions `rootBody` reaches (`RootFunctionHoisting.hoisting(_:indentation:)`), which a
-	///   caller that keeps the path key's body where this returns `nil` reads once for both.
+	///   caller that keeps the path key's body where this returns `nil` reads once for both; without it, `rootBody` is a node
+	///   records body (`RootFunctionHoisting.hoisting(ofNodeRecordsBody:)`).
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
 	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
 	///   in the root's body, as the path key declares a root's.
@@ -120,12 +121,14 @@ enum TypeKeyBody {
 	static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false, nestsFunctionsWhereNoLoopIs: Bool = false, hoisting: RootFunctionHoisting.Hoisting? = nil, indentation: String = rootStatementIndentation) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
-		// path key's code, which declares it where its call does, and every other statement is laid out by type.
+		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
+		// records body's calls write such a function where they are themselves (`Hoisting.callsWriteKeptFunctions`).
 		let given = layout
-		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(rootBody, indentation: rootStatementIndentation)
+		// A body given without its root functions read is a node records body: the tree's callers read them and pass them.
+		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(ofNodeRecordsBody: rootBody)
 		let rootFunctionDeclarations = hoisting.declarations
 		layout.rootFunctionNames = hoisting.declaredNames
-		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
+		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		let unread = layout
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
@@ -317,7 +320,8 @@ struct TypeKeyLayout {
 
 	/// What tells two places of one plan node apart (`Body`).
 	struct ViewKey: Hashable {
-		let node: PlanNode
+		/// The shape number of the place's plan node (`shapeNumber(of:)`).
+		let node: Int
 		let isInSendableFamily: Bool
 		let outerView: [String: KeyedDeclaration]
 		let cycleArguments: [KeyedDeclaration]
@@ -355,7 +359,8 @@ struct TypeKeyLayout {
 	/// What tells apart two statements of enclosing bodies whose functions a view's closers call: the view key of the place
 	/// the statement is, its outer view over every label the functions called read, keyed as the view's own.
 	struct ClosedOnStatementKey: Hashable {
-		let node: PlanNode
+		/// The shape number of the statement's plan node (`shapeNumber(of:)`).
+		let node: Int
 		let isInSendableFamily: Bool
 		let outerView: [String: KeyedDeclaration]
 		let cycleArguments: [KeyedDeclaration]
@@ -403,6 +408,10 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
+	/// The shape number of each plan node a view's key has read (`shapeNumber(of:)`).
+	var shapeNumbersByNode = [PlanNode: Int]()
+	/// The number each shape of a plan node was given, in the order the walk first met them.
+	var numbersByShape = [NodeShape: Int]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.

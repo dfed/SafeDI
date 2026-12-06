@@ -31,8 +31,10 @@ extension NodeRecords {
 		// A world that takes rows keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure, a deliberate gap:
 		// its node is built in a `@Sendable` function a row answers no parents of, so a row would hand that function's other
 		// children overrides it marks as staying outside `@Sendable` functions, where the world built whole does not
-		// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`). Its world is laid out built whole.
-		let bindings = world.takesRows ? mockPlaceBuilderBindings(of: declaration, in: world) : mockBindingsAtTopOfFunction(of: declaration, in: world)
+		// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`). It keeps refusing a place of a seam's own mock
+		// too: a row's emission writes no binding at the top of a node's function, so a build of the place's owner in a row
+		// would hand its construction a binding nothing declared. Its world is laid out built whole.
+		let bindings = world.takesRows ? [] : mockBindingsAtTopOfFunction(of: declaration, in: world)
 		guard uncoveredDependencies.allSatisfy({ dependency in
 			world.mockRootNames.uncoveredParameterName(of: dependency.property) != nil
 				|| bindings.contains { $0.dependency == dependency.property }
