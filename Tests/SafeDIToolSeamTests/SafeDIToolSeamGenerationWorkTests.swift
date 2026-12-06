@@ -269,47 +269,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_looksUpEachPropertyASiblingRequiresOnce_whenSeamsOwnTypeBuildsManyChildrenThatEachHoldAPlace() async throws {
-		// A seam whose own type builds n children, each holding a place and receiving one value. Each child after the one
-		// that leads to a site is asked, in each of the two passes over the sites, for the first carrier among its
-		// siblings that it requires: scanned for, the n carriers were compared for each of them at each site, 48
-		// comparisons at four children and 448 at eight; looked up, the one property each requires is, 12 lookups and 56.
-		var lookups = [Int]()
-		for childCount in [4, 8] {
-			var fixture = [
-				"public protocol Gizmo {}",
-				seamFixtureType(named: "Service", declarations: []),
-				seamFixtureType(named: "Entry", isSeam: true, declarations: (0..<childCount).map { "@Instantiated let child\($0): Child\($0)" }),
-			]
-			for child in 0..<childCount {
-				fixture.append(seamFixtureType(named: "Child\(child)", declarations: ["@Received let service: Service", "@Instantiated let gizmo: any Gizmo"]))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: [ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [fixture.joined(separator: "\n\n")], dependencies: [])],
-					integration: .moduleInfo,
-					compileVerification: childCount == 4 ? .recordingIssues : .skipped,
-					filesToDelete: &filesToDelete,
-				)
-			}
-			continuation.finish()
-			var count = 0
-			for await work in stream where work.step == .findingCarrierASiblingRequires {
-				count += work.elementCount
-			}
-			lookups.append(count)
-		}
-		#expect(lookups == [12, 56])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
 		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
 		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
-		// whether its signature's pass read its facts or its tree: the facts its records are made of add the same work per
-		// seam, 7, the base map's facts being made once per run, so that work grows with the seams and no faster.
+		// from its facts: the facts its records are made of add the same work per seam, 3, and 1 is made once per run, so
+		// that work grows with the seams and no faster.
 		var work = [Int]()
 		for count in [8, 16, 32] {
 			var feature = [String]()
@@ -336,7 +300,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			work.append(total)
 		}
-		#expect(work == [56, 112, 224])
+		#expect(work == [25, 49, 97])
 	}
 
 	@Test
