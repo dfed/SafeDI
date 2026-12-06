@@ -18,153 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The places one pass of a tree builds, in the order its walk starts them, as a test observes them beside the tree's
-/// graph (`TypeFactsReport`). Recorded only for the reference build the construction memo oracle makes, which reuses
-/// nothing, so every place is walked; the tool records none. It holds one entry per place, with the reads its subtree
-/// made of the context above it, until the report is made.
-struct TypeFactsPlaces {
-	struct Place {
-		/// The place that builds this one, or `nil` for the root.
-		let parent: Int?
-		let declaration: TypeFactsDeclaration
-		/// Whether the place closes a cycle on a declaration above it, which builds no children.
-		var closesCycle = false
-		/// What the place's subtree read of the context above it, once the place is finished.
-		var reads = ConstructionLog()
-		/// What the generator built at the place decided, once the place is finished.
-		var generator: TypeFactsGeneratorFacts?
-		/// The receives only if available the place's mock passes `nil`, as the walk decided them.
-		var receivesPassedNil = Set<Property>()
-		/// For a fill, whether its call's generator builds it in a `@Sendable` function
-		/// (`ScopeGenerator.buildsInSendableFunction(ofFill:)`), once the call's place is finished; `nil` for any other place.
-		var fillBuildsInSendableFunction: Bool?
-		/// For a fill, its key (`ScopeGenerator.fillKey(of:)`), which names the place it fills; `nil` for any other place.
-		var fillKey: String?
-		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of
-		/// (`TypeFactsReport.handedMemoDescription(of:deferral:)`), by label; `nil` for any other place.
-		var fillHandedMemos: [String]?
-	}
-
-	private(set) var places = [Place]()
-
-	/// Starts a place built as `declaration` by the place at `parent`, and returns its position.
-	mutating func start(_ declaration: TypeFactsDeclaration, parent: Int?) -> Int {
-		places.append(Place(parent: parent, declaration: declaration))
-		return places.count - 1
-	}
-
-	/// Finishes the place at `index`.
-	mutating func finish(_ index: Int, closesCycle: Bool, reads: ConstructionLog, receivesPassedNil: Set<Property>) {
-		places[index].closesCycle = closesCycle
-		places[index].reads = reads
-		places[index].receivesPassedNil = receivesPassedNil
-	}
-
-	/// Records what the generator built at the place at `index` decided.
-	mutating func record(_ index: Int, generator: ScopeGenerator) {
-		places[index].generator = TypeFactsGeneratorFacts(generator)
-		// A call decides which of its fills are `@Sendable`. The places of its fills, each finished before it, are its place's
-		// children that are fills, in the order of its generators of fills: two fills of one call can fill places of one
-		// property, which so does not tell them apart. A fill's own generator holds the call whose fills it holds.
-		let call = if case .fill = generator.scopeData, let child = generator.propertiesToGenerate.first {
-			child
-		} else {
-			generator
-		}
-		let fills = call.propertiesToGenerate.filter { $0.fillHole != nil }
-		guard !fills.isEmpty else { return }
-		let fillPlaces = places.indices.dropFirst(index + 1).filter { places[$0].parent == index && places[$0].declaration.key.isFill }
-		for (fillPlace, fill) in zip(fillPlaces, fills) where fillPlaces.count == fills.count {
-			places[fillPlace].fillBuildsInSendableFunction = call.buildsInSendableFunction(ofFill: fill)
-			places[fillPlace].fillKey = fill.fillKey
-			places[fillPlace].fillHandedMemos = fill.fillFields.filter { fill.fillLabelsHandedAsMemo.contains($0.property.label) }.sorted { $0.property.label < $1.property.label }.map { TypeFactsReport.handedMemoDescription(of: $0.property, deferral: $0.deferral) }
-		}
-	}
-}
-
-/// What one place's generator decided that a node's columns stand for, kept for the checks to compare with the graph.
-struct TypeFactsGeneratorFacts: Sendable {
-	init(_ fillOrGenerator: ScopeGenerator) {
-		// A fill's generator holds one child, the filled property built as declared, which builds the fill's node.
-		let generator = if case .fill = fillOrGenerator.scopeData, let child = fillOrGenerator.propertiesToGenerate.first {
-			child
-		} else {
-			fillOrGenerator
-		}
-		// A call's fills follow the properties its scope lists; a node's fills are edges of their own.
-		let children = generator.propertiesToGenerate.filter { child in
-			if case .fill = child.scopeData {
-				false
-			} else {
-				true
-			}
-		}
-		childCount = children.count
-		orderedIndices = generator.orderedChildGeneratorsWithIndices.map(\.index).filter { $0 < children.count }
-		loopByChildIndex = children.indices.map { generator.receivedBuilderLoops.loopByChildIndex[$0] ?? -1 }
-		// Every child is built as a property: a fill is left out above, and no root is a child.
-		childLabels = children.map { $0.property?.label ?? "" }
-		received = generator.receivedProperties
-		required = generator.requiredReceivedProperties
-		onlyIfAvailableUnwrapped = generator.onlyIfAvailableUnwrappedReceivedProperties
-		requiredAliasFulfilling = generator.requiredAliasFulfillingProperties
-		typesDeclaredEscaping = generator.typesDeclaredEscaping
-		buildsInSendableFunction = generator.buildsInSendableFunction
-		// A builder function is `@Sendable` for its own `Sendable` wrapper or for a cycle closed on it from inside a
-		// `@Sendable` function (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
-		isMadeSendableByClosingCall = generator.buildsInSendableFunction && generator.property?.propertyType.isSendable != true
-		constructsWithHandWrittenMock = generator.constructsWithHandWrittenMock
-		callsSeam = if case let .property(_, _, _, _, _, seamCall) = generator.scopeData {
-			seamCall != nil
-		} else {
-			false
-		}
-		callsPublicMock = generator.publicMockCall != nil
-		cycleParameters = generator.cycleParameters.map(\.property)
-	}
-
-	let childCount: Int
-	/// The children's indices in the order the generator builds them.
-	let orderedIndices: [Int]
-	/// Each child's loop of builders, named by the index of its first member, or -1.
-	let loopByChildIndex: [Int]
-	let childLabels: [String]
-	let received: Set<Property>
-	let required: Set<Property>
-	let onlyIfAvailableUnwrapped: Set<Property>
-	let requiredAliasFulfilling: Set<Property>
-	let typesDeclaredEscaping: Set<TypeDescription>
-	let buildsInSendableFunction: Bool
-	/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it from inside a `@Sendable`
-	/// function or into a `Sendable` wrapper.
-	let isMadeSendableByClosingCall: Bool
-	let constructsWithHandWrittenMock: Bool
-	let callsSeam: Bool
-	let callsPublicMock: Bool
-	/// The parameters of the place's builder function that a cycle closing on it passes, in the function's order.
-	let cycleParameters: [Property]
-}
-
-/// A world's graph beside the places one build of its tree made, for a test to compare (`ConstructionMemoOracle`): each
-/// node with its edges, what its subtree reads from above it and its first route; each place with the node it maps to
-/// and the reads its subtree made of the context above it, as `Read`s and with their answers. Made only where a test
-/// observes trees, never by the tool.
+/// A world's graph, for a test to read (`TypeFactsReportObservation`): each node with its edges, what its subtree reads
+/// from above it and its first route, and the world as every track reads it. Made only where a test observes worlds,
+/// never by the tool.
 public struct TypeFactsReport: Sendable {
-	/// `tree` is `nil` for a root laid out from its node records, which builds none: its DOT and places are then empty.
-	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator?) {
+	init(root: ConstructionScope, forMockGeneration: Bool) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
 		let unionFacts = graph.unionFacts()
-		if let tree {
-			let unfolding = TypeFactsDOT(graph: graph, tree: tree)
-			dot = DOT(
-				drawnByTree: ScopeGenerator.drawnTree(of: tree),
-				unfolded: unfolding.unfolded,
-				declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
-				unfoldedFromFacts: forMockGeneration ? nil : TypeFactsDOT(graph: graph)?.unfolded,
-			)
-		} else {
-			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [], unfoldedFromFacts: nil)
-		}
+		unfoldedFromFacts = forMockGeneration ? nil : TypeFactsDOT(graph: graph)?.unfolded
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration
@@ -306,53 +167,6 @@ public struct TypeFactsReport: Sendable {
 				owedFacts: Self.names(of: graph.owedFacts(of: Int32(index))),
 			)
 		}
-		// What each place's mock passes `nil`, from the pins along the nodes from the mock root to the place: a pin keys no
-		// variant, so it is read per place.
-		let pins = forMockGeneration ? TypeFactsMockRootPins(graph: graph.graph, root: 0, edgeIsFill: graph.edgeFacts.map(\.isFill)) : nil
-		var pathByPlace = [[Int]?]()
-		pathByPlace.reserveCapacity(places.places.count)
-		for place in places.places {
-			let node = graph.graph.index(of: place.declaration)
-			if let parent = place.parent {
-				pathByPlace.append(node.flatMap { node in pathByPlace[parent].map { $0 + [node] } })
-			} else {
-				pathByPlace.append(node.map { [$0] })
-			}
-		}
-		self.places = places.places.enumerated().map { index, place in
-			var reads = [String]()
-			var answeredReads = [String]()
-			var cycleReads = [String]()
-			var readsAnswered = Set<ConstructionLog.Read>()
-			place.reads.forEachRead { read, answer, _ in
-				guard let declaredRead = read.declaredRead else {
-					cycleReads.append("\(read) = \(answer.projection)")
-					return
-				}
-				reads.append(declaredRead)
-				// The first answer of a read is the one a key compares; a deeper declaration answers it for a scope beneath.
-				if readsAnswered.insert(read).inserted {
-					answeredReads.append("\(declaredRead) = \(answer.projection)")
-				}
-			}
-			return Place(
-				parent: place.parent,
-				node: graph.graph.index(of: place.declaration),
-				declaration: place.declaration.scope.instantiable.concreteInstantiable.asSource + (place.declaration.property.map { " as \($0.asSource)" } ?? ""),
-				isFill: place.declaration.key.isFill,
-				closesCycle: place.closesCycle,
-				reads: reads,
-				answeredReads: answeredReads.sorted(),
-				cycleReads: cycleReads,
-				builtType: place.declaration.scope.instantiable.concreteInstantiable.asSource,
-				generator: place.generator.map(Generator.init),
-				receivesPassedNil: place.receivesPassedNil.map(\.asSource).sorted(),
-				pinsPassNil: (pathByPlace[index].flatMap { path in pins?.receivesPassedNil(alongPath: path) } ?? []).map(\.asSource).sorted(),
-				fillBuildsInSendableFunction: place.fillBuildsInSendableFunction,
-				fillKey: place.fillKey,
-				fillHandedMemos: place.fillHandedMemos,
-			)
-		}
 	}
 
 	/// An edge's facts (`TypeFactsEdge`), as text where they are an enum.
@@ -384,47 +198,9 @@ public struct TypeFactsReport: Sendable {
 		"\(property.spelledWithoutAny), \(deferral)"
 	}
 
-	/// What the generator built at a place decided (`TypeFactsGeneratorFacts`), properties and types as text.
-	public struct Generator: Sendable {
-		init(_ facts: TypeFactsGeneratorFacts) {
-			childCount = facts.childCount
-			orderedIndices = facts.orderedIndices
-			loopByChildIndex = facts.loopByChildIndex
-			childLabels = facts.childLabels
-			received = facts.received.map(\.spelledWithoutAny).sorted()
-			required = facts.required.map(\.spelledWithoutAny).sorted()
-			onlyIfAvailableUnwrapped = facts.onlyIfAvailableUnwrapped.map(\.spelledWithoutAny).sorted()
-			requiredAliasFulfilling = facts.requiredAliasFulfilling.map(\.spelledWithoutAny).sorted()
-			typesDeclaredEscaping = facts.typesDeclaredEscaping.map(\.asSource).sorted()
-			buildsInSendableFunction = facts.buildsInSendableFunction
-			isMadeSendableByClosingCall = facts.isMadeSendableByClosingCall
-			constructsWithHandWrittenMock = facts.constructsWithHandWrittenMock
-			callsSeam = facts.callsSeam
-			callsPublicMock = facts.callsPublicMock
-			cycleParameters = facts.cycleParameters.map(\.spelledWithoutAny)
-		}
-
-		public let childCount: Int
-		public let orderedIndices: [Int]
-		public let loopByChildIndex: [Int]
-		public let childLabels: [String]
-		public let received: [String]
-		public let required: [String]
-		public let onlyIfAvailableUnwrapped: [String]
-		public let requiredAliasFulfilling: [String]
-		public let typesDeclaredEscaping: [String]
-		public let buildsInSendableFunction: Bool
-		/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it.
-		public let isMadeSendableByClosingCall: Bool
-		public let constructsWithHandWrittenMock: Bool
-		public let callsSeam: Bool
-		public let callsPublicMock: Bool
-		public let cycleParameters: [String]
-	}
-
 	public struct Node: Sendable {
 		public let description: String
-		/// The node's declaration, spelled as a place spells it (`Place.declaration`): its type, then ` as ` and its property.
+		/// The node's declaration, spelled as its type, then ` as ` and its property.
 		public let declaration: String
 		/// The node's kind (`TypeFactsKind`).
 		public let kind: String
@@ -494,57 +270,13 @@ public struct TypeFactsReport: Sendable {
 		return Set(named.filter { owed.contains($0.0) }.map(\.1))
 	}
 
-	public struct Place: Sendable {
-		/// The place that builds this one, or `nil` for the root.
-		public let parent: Int?
-		/// The node of the place's declaration, or `nil` where the graph has none.
-		public let node: Int?
-		public let declaration: String
-		public let isFill: Bool
-		public let closesCycle: Bool
-		/// The reads the place's subtree made of the context above it, as `Read` descriptions, in the order they were made.
-		public let reads: [String]
-		/// Each read with the answer the place's context gave, sorted: what tells two places of one node apart.
-		public let answeredReads: [String]
-		/// The reads of what a cycle closes on or passes, which no `Read` stands for, each with its answer.
-		public let cycleReads: [String]
-		/// The concrete type the place builds.
-		public let builtType: String
-		/// What the place's generator decided, or `nil` where the walk recorded none.
-		public let generator: Generator?
-		/// The receives only if available the place's mock passes `nil`, as the walk decided them.
-		public let receivesPassedNil: [String]
-		/// The receives only if available the place's mock passes `nil`, as the pins along its path decide them
-		/// (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`): empty outside a mock root's world.
-		public let pinsPassNil: [String]
-		/// For a fill, whether its call's generator builds it in a `@Sendable` function; `nil` for any other place.
-		public let fillBuildsInSendableFunction: Bool?
-		/// For a fill, its key (`ScopeGenerator.fillKey(of:)`); `nil` for any other place.
-		public let fillKey: String?
-		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of, by label; `nil` for
-		/// any other place.
-		public let fillHandedMemos: [String]?
-	}
-
-	/// The tree's DOT graph as its places draw it and as the graph's declarations unfold it (`TypeFactsDOT`), which must be
-	/// the same bytes.
-	public struct DOT: Sendable {
-		/// `ScopeGenerator.generateDOT()`'s text of the tree.
-		public let drawnByTree: String
-		/// The text unfolded from each declaration's column.
-		public let unfolded: String
-		/// The declarations two of whose places draw otherwise.
-		public let declarationsDrawnPerPath: [String]
-		/// The text unfolded from columns read from the graph alone (`TypeFactsDOT.init(graph:)`), which a run that draws a
-		/// root with no tree writes: `nil` for a world that holds a fill or for mock generation, which no run draws so.
-		public let unfoldedFromFacts: String?
-	}
-
 	/// The world's graph, which a test of what it holds reads.
 	let graph: TypeFactsGraph
 	/// The concrete type of the world's root.
 	public let root: String
-	public let dot: DOT
+	/// The text unfolded from columns read from the graph alone (`TypeFactsDOT.init(graph:)`), which a run that draws a
+	/// root with no tree writes: `nil` for a world that holds a fill or for mock generation, which no run draws so.
+	public let unfoldedFromFacts: String?
 	/// The 32-bit elements of the graph's columns, which grow with its nodes and edges.
 	public let columnElementCount: Int
 	public let edgeCount: Int
@@ -554,8 +286,6 @@ public struct TypeFactsReport: Sendable {
 	/// The graph as text, a line per node (`TypeFactsGraph.projection`).
 	public let projection: String
 	public let nodes: [Node]
-	/// The places in the order the build started them, the root first.
-	public let places: [Place]
 	/// The world as every track reads it (`TypeFactsWorld`), a line per declaration then a line per variant.
 	public let world: String
 	/// How many variants each node has, by node position.
@@ -703,52 +433,22 @@ public struct TypeFactsReport: Sendable {
 	}
 }
 
-extension ConstructionLog.Read {
-	/// The text of the declared read this logged read is, as `Read.description(labels:)` spells it, or `nil` for a read of
-	/// what a cycle closes on or passes, which every reference to a cycle's member, a call, makes unnecessary.
-	var declaredRead: String? {
-		switch self {
-		case let .nearestDeclaration(label):
-			"\(ReadChannel.value.name)(\(label))"
-		case let .binding(property):
-			"\(ReadChannel.optional.name)(\(property.label))"
-		case let .passesNil(property, _, _):
-			"\(ReadChannel.mock.name)(\(property.label))"
-		case .declarationClosedOn, .cycleParameterContext, .cycleArgumentBinding:
-			nil
-		}
-	}
-}
-
-extension ConstructionLog.Answer {
-	/// The answer as text that two answers `==` equates share, every set and dictionary in it sorted.
-	var projection: String {
-		switch self {
-		case let .nearestDeclaration(declaration):
-			guard let declaration else { return "none" }
-			var parts = [String]()
-			parts.append("bindings [\(declaration.bindings.sorted { $0.key < $1.key }.map { "\($0.key.asSource): \($0.value.asSource)" }.joined(separator: ", "))]")
-			parts.append("being built [\(declaration.formsBeingBuilt.sorted().map(\.asSource).joined(separator: ", "))]")
-			parts.append("passed nil [\(declaration.receivesPassedNil.sorted { $0.key < $1.key }.map { "\($0.key.asSource): \($0.value.sorted().map(\.asSource).joined(separator: ", "))" }.joined(separator: "; "))]")
-			parts.append("pinned above \(declaration.judgesPlacesPinnedFromAbove)")
-			parts.append("read above [\(declaration.propertiesReadByRequiredReceivesAbove.map { $0.sorted().map(\.asSource).joined(separator: ", ") }.joined(separator: "; "))]")
-			parts.append("bound by mock root \(declaration.isBoundByMockRoot)")
-			return parts.joined(separator: " ")
-		case let .binding(property):
-			return property?.asSource ?? "nil"
-		case let .passesNil(passesNil):
-			return "\(passesNil)"
-		case let .declarationClosedOn(id):
-			return id.map { "\($0)" } ?? "nil"
-		case let .cycleParameterContext(parameters):
-			return parameters.map { "\($0.map(\.property.asSource))" } ?? "nil"
-		}
-	}
-}
-
 extension Property {
 	/// The property as `TypeDescription`'s `==` reads it: `any P` as `P`.
 	fileprivate var spelledWithoutAny: String {
 		Property(label: label, typeDescription: typeDescription.withoutAny).asSource
+	}
+}
+
+/// Hands a test the report of each world the tool lays out (`TypeFactsReport`): a production root's, a seam world root's,
+/// a seam's own root's and a mock root's, as each is made. The work of making a report is no run's, so the tests that
+/// count a run's work count none of it.
+public enum TypeFactsReportObservation {
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsReport) -> Void>?
+
+	/// Hands the observer, where a test set one, the report of the world rooted at `root`.
+	static func observe(root: ConstructionScope, forMockGeneration: Bool) {
+		guard let observer else { return }
+		observer(GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: root, forMockGeneration: forMockGeneration) })
 	}
 }

@@ -64,17 +64,6 @@ enum MockRootTreeFacts: Sendable {
 		}
 	}
 
-	/// The concrete types whose configuration the mock reads in a `Sendable` scope, folded over its world: no root reads
-	/// them from its tree.
-	var sendableConfigurationTypeNames: Set<String> {
-		switch self {
-		case let .folded(folded):
-			folded.sendableConfigurationTypeNames
-		case let .readFromTree(sendableConfigurationTypeNames, _):
-			sendableConfigurationTypeNames
-		}
-	}
-
 	/// The modules the mock imports for the types its world builds, each with the type it is needed for: folded over the
 	/// root's world (`TypeFactsImports`).
 	var fulfillers: Set<FulfillerImports.Fulfiller> {

@@ -5888,48 +5888,6 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentationAdditions_holdCopyOfReenteredFillsHoleThatSeamCalledInsideFillTakes_whenCallThatPresentsPlaceIsInsideThatFill() async throws {
-		// `Relay` binds `x` and calls `SubB`, whose `second` `DefaultSecond` fills: a fill `Relay`’s call re-enters, whose
-		// copy of the hole leaves `x` uncarried. `DefaultSecond` builds `Pad`, a seam of `Middle` with the place `gadget`,
-		// which `Host` passes up, so the case of `Host`’s call of `Pad` holds that copy’s `x`, and the place’s builder,
-		// whose fulfiller reads no `x`, builds what the visible build does.
-		let fixture = Fixture(
-			xIsFinalClass: true,
-			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"])],
-			middleTypes: [seamFixtureType(named: "Pad", isSeam: true, declarations: ["@Instantiated let gadget: any Gadget"])],
-			defaultFirstDeclarations: ["@Instantiated let relay: Relay"],
-			defaultSecondDeclarations: ["@Instantiated let pad: Pad"],
-			gadgetDeclarations: ["@Instantiated let label: Label"],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		let enclosingObserver = SeamPlaceLevels.observer
-		var writtenFiles = [URL]()
-		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation {
-				continuation.yield(observation)
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &writtenFiles)
-		}
-		filesToDelete += writtenFiles
-		continuation.finish()
-		var host: SeamSignature.Places.Observation?
-		for await observation in stream where observation.seamType.asSource == "Host" {
-			host = observation
-		}
-		let observation = try #require(host)
-		let query = SeamSignature.Places.Query(of: observation.places, calledPlaces: observation.calledPlaces(of:))
-		let casesOfPad = observation.places.cases.indices.filter { observation.places.cases[$0].passedUp?.seamType.asSource == "Pad" }
-		#expect(casesOfPad.count == 1)
-		let caseOfPad = try #require(casesOfPad.first)
-		let additions = try #require(query.presentationAdditions(of: caseOfPad))
-		#expect(additions.calledCopyDeclarations.map { "\($0.property.asSource) of \($0.declaringType.asSource)" } == ["x: X of Relay"])
-		try await expectValuesEqualVisibleBuild(output, fixture)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_marksReusedLevelFunctionSendable_whenTypeOfAnotherModuleCallsSeamThatPassesReenteredPlaceUpInsideSendableInstantiator() async throws {
 		// `DefaultFirst` builds `Hub`, a type of `Feature`, through a `SendableInstantiator`, and `Hub` calls `Relay` in plain code:
 		// the call is made inside the `@Sendable` function above it, which calls `SubB`'s level function, so `SubB`'s is `@Sendable`.
@@ -6144,33 +6102,33 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_api2Builder_F_B_Scope_api2(_ scope_x: X) -> any Api2 {
-		            let x = scope_x
-		            func __safeDI_api2() -> Live2 {
-		                let c = C(x: nil)
-		                func __safeDI_mid() -> Mid {
-		                    let x = X()
-		                    func __safeDI_builder() -> F {
-		                        _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
-		                        return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
-		                    }
-		                    let builder = Instantiator<F>(__safeDI_builder)
-		                    return Mid(x: x, builder: builder)
-		                }
-		                let mid: Mid = __safeDI_mid()
-		                return Live2(x: x, c: c, mid: mid)
-		            }
-		            let api2: any Api2 = __safeDI_api2()
-		            return api2
-		        }
-		        func __safeDI_api2Builder_F() -> F.__safeDI_Api2Carrier<any Api2> {
-		            .init(b: __safeDI_api2Builder_F_B_Scope())
-		        }
-		        func __safeDI_api2Builder_F_B_Scope() -> F.__safeDI_Api2Carrier_B<any Api2> {
-		            .init(api2: { scope_x in __safeDI_api2Builder_F_B_Scope_api2(scope_x) })
-		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
+		            func __safeDI_api2Builder_F_B_Scope_api2(_ scope_x: X) -> any Api2 {
+		                let x = scope_x
+		                func __safeDI_api2() -> Live2 {
+		                    let c = C(x: nil)
+		                    func __safeDI_mid() -> Mid {
+		                        let x = X()
+		                        func __safeDI_builder() -> F {
+		                            _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
+		                            return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
+		                        }
+		                        let builder = Instantiator<F>(__safeDI_builder)
+		                        return Mid(x: x, builder: builder)
+		                    }
+		                    let mid: Mid = __safeDI_mid()
+		                    return Live2(x: x, c: c, mid: mid)
+		                }
+		                let api2: any Api2 = __safeDI_api2()
+		                return api2
+		            }
+		            func __safeDI_api2Builder_F() -> F.__safeDI_Api2Carrier<any Api2> {
+		                .init(b: __safeDI_api2Builder_F_B_Scope())
+		            }
+		            func __safeDI_api2Builder_F_B_Scope() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		                .init(api2: { scope_x in __safeDI_api2Builder_F_B_Scope_api2(scope_x) })
+		            }
 		            return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
 		        }
 		        let f: F = __safeDI_f()

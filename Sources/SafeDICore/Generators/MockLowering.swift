@@ -260,43 +260,6 @@ public enum MockLowering {
 }
 
 extension ScopeGenerator {
-	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
-	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
-	/// (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`),
-	/// and `promotion` what `promoteMockRootScope` decided of the root, where a test compares tree names.
-	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
-		// A mock root's scope is always a root's.
-		guard case let .root(instantiable, _) = scopeData else { return MockLowering.Result(code: "") }
-		// Where a test compares them, the names `mock()`'s parameters are chosen from, read from the tree as
-		// `lowerRootSignature(of:context:)` reads them, and the signature itself, against those the root's world answers.
-		if let worldRoot, let promotion, let observer = MockTreeNamesObservation.observer {
-			let orderedChildren = orderedChildrenComputedAfresh(propertiesGeneratedLater: [])
-			observer(MockTreeNamesObservation.report(
-				of: instantiable,
-				tree: treeNames(of: instantiable, readsFills: false),
-				inputs: mockRootParameterInputs(of: instantiable),
-				childrenInBuildOrder: orderedChildren.compactMap(\.generator.property),
-				rootLevelNodes: orderedChildren.map(\.generator.mockLevelNode),
-				signature: lowerRootSignature(of: instantiable, context: context),
-				flatParameterMockDefaults: context.flatParameterMockDefaults,
-				worldRoot: worldRoot.scope,
-				promotion: promotion,
-				publicMockContext: instantiable.generateMock == .public ? context.publicMockContext : nil,
-			))
-		}
-		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {
-			// A public mock's root (`MockLowering+PublicMocks.swift`).
-			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context, worldRoot: worldRoot)
-		} else if propertiesToGenerate.isEmpty,
-		          instantiable.dependencies.isEmpty,
-		          (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false
-		{
-			return MockLowering.Result(code: Self.mockWithoutTree(of: instantiable, context: context))
-		} else {
-			return try await lowerMockRootWithTree(of: instantiable, context: context, worldRoot: worldRoot)
-		}
-	}
-
 	/// The mock of a type whose `mock()` takes no parameter and builds nothing but the type: one call of its hand-written
 	/// mock, its `instantiate()` or its initializer.
 	// The mocked type's own receives only if available that nothing above provides, passed `nil`.
