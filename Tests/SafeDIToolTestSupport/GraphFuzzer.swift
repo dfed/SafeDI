@@ -8977,7 +8977,7 @@ enum GraphFuzzerGenerator {
 		/// with that fix reverted, seeds 8, 170, 624 and 652 fail to compile ("invalid redeclaration of 'homeToken'").
 		/// `homeBesidePassedLabelRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingHomeBesidePassedLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, homeBesidePassedLabelRandom.percentChance(4) else { return declarations }
+			guard features.isEmpty, homeBesidePassedLabelRandom.percentChance(4) else { return declarations }
 			var declarations = declarations
 			let widgetComesFirst = homeBesidePassedLabelRandom.percentChance(60)
 			let panelInstantiatesProtocol = homeBesidePassedLabelRandom.percentChance(70)
