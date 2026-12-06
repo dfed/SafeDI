@@ -659,7 +659,43 @@ enum WorldCaptureFold {
 			}
 		}
 		GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
-		return projections.compactMap { captureByProjection[$0] }
+		let captures = projections.compactMap { captureByProjection[$0] }
+		// Where each variant's function is laid out once for every path, a receive reads, on another path, a declaration no
+		// call hands its function. Its type must match the receive's all the same, so the remedy of a capture of a declared
+		// wrapper names every declaration of the label a path above the receive meets first. Found only for the errors.
+		guard functionParameters != nil, captures.contains(where: { $0.wrapperDeclaringType != nil }) else { return captures }
+		var parents = [[VariantID]](repeating: [], count: world.variantCount)
+		for parent in 0..<VariantID(world.variantCount) {
+			for callee in world.calls(of: parent) {
+				parents[Int(callee)].append(parent)
+			}
+		}
+		return captures.map { capture in
+			guard let declaringType = capture.wrapperDeclaringType else { return capture }
+			let unwrappedReceive = capture.receivedProperty.asUnwrappedProperty
+			let label = capture.wrapperProperty.label
+			var others = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]()
+			var visited = Set<VariantID>()
+			var pending = (0..<VariantID(world.variantCount)).filter { variant in
+				world.scope(of: world.declaration(of: variant)).instantiable.dependencies.contains { $0.property.label == label && $0.declarationLocation == capture.declarationLocation }
+			}
+			while let variant = pending.popLast() {
+				for parent in parents[Int(variant)] where visited.insert(parent).inserted {
+					let declared = declarations(ofLabel: label, declaredBy: world.declaration(of: parent)).filter { $0.provides(unwrappedReceive) }
+					guard declared.isEmpty else {
+						for declaration in declared where declaration.property.propertyType.isNonSendableWrapper {
+							guard let type = declaration.declaringType, type != declaringType || declaration.declarationLocation != capture.wrapperDeclarationLocation else { continue }
+							others.append(ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: type, declarationLocation: declaration.declarationLocation))
+						}
+						continue
+					}
+					pending.append(parent)
+				}
+			}
+			var capture = capture
+			capture.otherWrapperDeclarations = others.uniqued()
+			return capture
+		}
 	}
 
 	/// The declarations `declaration` makes for the scopes it builds, by label, each label's in the order the tree looks
@@ -927,10 +963,6 @@ extension WorldCaptureFold {
 		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other
 		/// route to the place's case, which the call of `caller` fills.
 		private mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
-			let key = PlaceKey(call: ObjectIdentifier(caller.identity), site: hole.site)
-			if let fields = fieldsByPlace[key] {
-				return fields
-			}
 			var holding: SeamSignature.Places.Query.ResolvedCase?
 			var holdingIsFound = false
 			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
@@ -956,7 +988,6 @@ extension WorldCaptureFold {
 				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)
-			fieldsByPlace[key] = fields
 			return fields
 		}
 
@@ -974,12 +1005,6 @@ extension WorldCaptureFold {
 			let routeWrappers: [CaptureFold.Declaration]
 		}
 
-		/// A call, by its scope record, and a place it fills.
-		private struct PlaceKey: Hashable {
-			let call: ObjectIdentifier
-			let site: SeamSignature.Hole.Site
-		}
-
 		/// A call's place query, with the record that names the call, which the entry keeps alive so that no other record
 		/// takes its identifier.
 		private struct CallQuery {
@@ -988,7 +1013,6 @@ extension WorldCaptureFold {
 		}
 
 		private var fieldsByFill = [FillKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
-		private var fieldsByPlace = [PlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
 		private var queryByCall = [ObjectIdentifier: CallQuery]()
 
 		/// The query of the place graph of the call of `caller`, built once, so that its answers are folded once for every
