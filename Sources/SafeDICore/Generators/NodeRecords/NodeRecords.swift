@@ -133,13 +133,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`):
+	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`):
 	/// the root keeps the walk's body.
 	case publicMockForm
-	/// A public mock's root that takes an override of what its tree receives only if available, in a module whose
-	/// configurations leave an edge of a cycle out (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`):
-	/// which edges they leave out follows the order of type names, so the root keeps the walk's body.
-	case publicMockOverrideBesideLeftOutCycleEdge
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
 	case builderLoopBoxed

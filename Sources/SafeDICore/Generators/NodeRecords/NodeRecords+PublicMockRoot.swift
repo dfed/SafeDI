@@ -49,15 +49,8 @@ struct PublicMockRootNames: Sendable {
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node:
 	/// a place a fill of a call builds, or builds a node above, keeps the walk's body (`isBuiltBeneathFill(_:in:)`).
-	///
-	/// A root that takes an override of what its tree receives only if available (`takesOnlyIfAvailableOverrides`) in a
-	/// module whose configurations leave an edge of a cycle out keeps the walk's body too: which edges they leave out
-	/// follows the order of type names (`DependencyTreeGenerator.computeCycleEdges(in:)`), and which nodes beneath such an edge the records hand a
-	/// configuration with members follows those edges, where the walk's body does not, so the records' layout would change
-	/// with names.
-	static func publicMockRootRefusal(in world: some NodeRecordSources, takesOnlyIfAvailableOverrides: Bool) -> NodeRecordRefusal? {
+	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard world.mockRootNames.publicMock != nil else { return nil }
-		guard !takesOnlyIfAvailableOverrides || world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return .publicMockOverrideBesideLeftOutCycleEdge }
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
 			return .publicMockForm
 		}
