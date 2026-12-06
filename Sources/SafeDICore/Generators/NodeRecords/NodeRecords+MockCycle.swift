@@ -200,10 +200,12 @@ extension NodeRecords {
 	/// resolves the record to its own, in the value it hands the node's function, or, for a node built in place, in the
 	/// closure the construction tries first. Every other place is the same in each body. A place whose body binds the
 	/// configuration it hands the node's function to a local ahead of it (`bindsEnteredConfigurationAhead`) leaves that
-	/// local's binding out (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`). A place whose record differs from
+	/// local's binding out (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`), and a place of a loop member
+	/// whose level binds its override local of its own overrides with the loop's other locals (`bindsLoopOverridesLocalAhead`)
+	/// leaves out its own binding of that local. A place whose record differs from
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		guard let unresolvedRecord = record, case let .built(unresolved) = unresolvedRecord else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
@@ -336,7 +338,7 @@ extension NodeRecords {
 			// A node built in a `@Sendable` function reads its override from a local each body that builds it binds just
 			// before it, of that body's overrides: a parent on a cycle binds it of the configuration it is handed with the
 			// places entered.
-			if readsOtherOverrides, isBuiltInSendableFunction(declaration, in: world), let binding = mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: slots, hasConfigurationByDeclaration: slots.hasConfigurationByDeclaration) {
+			if readsOtherOverrides, !bindsLoopOverridesLocalAhead, isBuiltInSendableFunction(declaration, in: world), let binding = mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: slots, hasConfigurationByDeclaration: slots.hasConfigurationByDeclaration) {
 				return .sequence([.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), .place(PlacePlan(code: .empty, record: .built(built)))])
 			}
 		}
