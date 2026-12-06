@@ -1198,31 +1198,6 @@ extension Instantiable {
 	}
 }
 
-// MARK: - ScopeGeneratorLimit
-
-/// Thrown where a tree's passes have built or reused more places than the limit its caller gave it and the caller
-/// abandons the tree. Never reported: the caller that gave the limit catches it and builds the root another way.
-struct ScopeGeneratorLimitExceeded: Error {}
-
-/// How many places a tree's passes may build or reuse between them before its caller is asked what to do with it.
-/// A place is a property a scope of the tree instantiates, counted where its generator is built or reused from the
-/// construction memo: the count reads the declarations alone, never a name.
-struct ScopeGeneratorLimit {
-	/// What the caller answers once the tree holds more than `places` places.
-	enum Answer {
-		/// The tree is abandoned (`ScopeGeneratorLimitExceeded`).
-		case abandonsTree
-		/// The tree is built on with no limit, and nothing built so far is thrown away.
-		case keepsTree
-		/// The tree is built on, and the caller is asked again once it holds more than this many places.
-		case asksAgain(pastPlaces: Int)
-	}
-
-	let places: Int
-	/// The caller's answer for a tree that has passed `places`, which it is handed.
-	let answer: (_ places: Int) -> Answer
-}
-
 // MARK: - ErasedInstantiatorForwardedPropertiesMismatchError
 
 /// An `@Instantiated` `ErasedInstantiator` or `SendableErasedInstantiator` whose first generic argument is not the
