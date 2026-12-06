@@ -151,9 +151,13 @@ extension NodeRecords {
 		// A receive the call binds again under its label is read from that binding, which its function declares after the
 		// mock's guard, where no declaration of the body the call is placed in answers it; the function captures the name
 		// apart the binding reads in its place.
+		// A builder the call passes up whose place's receive is bound again holds a value spelled before that binding was
+		// named; the walk lays such a call out.
 		var callerReads = [PlaceRead]()
 		for (position, read) in record.arguments.enumerated() {
-			guard record.argumentValues[position] == nil, let receive = receivesBoundAgain.first(where: { $0.property.label == read.label }) else {
+			let receive = receivesBoundAgain.first(where: { $0.property.label == read.label })
+			guard record.argumentValues[position] == nil || receive == nil else { throw NodeRecordRefusal.publicMockCallFills }
+			guard let receive else {
 				callerReads.append(read)
 				continue
 			}

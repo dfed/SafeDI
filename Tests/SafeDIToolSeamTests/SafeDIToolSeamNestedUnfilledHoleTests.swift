@@ -340,6 +340,30 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRootFromNodeRecords_whenCalledPublicMocksFillIsPublicMockCallPassingItsHoleUp() async throws {
+		// `Screen`'s mock fills `S0`'s place with a call of `S1`'s public mock, which passes `S1`'s place up to `mock()`: the
+		// records make the call inside the fill, so the root is laid out from them.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(depth: 2, app: [Self.screen], publicMocks: true),
+				integration: .moduleInfo,
+				filesToDelete: &filesMade,
+			)
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesModule_whenRootOfModuleItListsFillsPlaceWithSeamWhosePlaceOnlyThatModuleSeesFulfilled() async throws {
 		// `Other`'s root fills `S0`'s place with `S1`, whose place `Impl`, in a module `Other` lists and `App` does not,
 		// fills. `Other` judged its root; `App`, which reads `Other`'s root but never generates it, does not judge it again.
