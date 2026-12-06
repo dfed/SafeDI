@@ -124,9 +124,8 @@ extension NodeRecords {
 		// The call makes its record of the builders it passes up and of the fills `filledCallRefusal(of:in:filledCalls:)` admits
 		// (`.fill` is stage 1's refusal of any hole argument).
 		// A call held in a `Sendable` wrapper is built in a `@Sendable` function of its own, which reads its override from a
-		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`). A deliberate
-		// gap, stated under "A call of another module's public mock" in `mock-node-records-layout.md`: a call that takes the
-		// called mock's own overrides keeps its `sendable` refusal there, so the walk lays its root out.
+		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`): the called
+		// mock's own overrides through a `@Sendable` closure, or the closure that builds the called type.
 		var discharges: Set<NodeRecordRefusal> = fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable]
 		discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
 		refusals += mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls)
@@ -135,7 +134,8 @@ extension NodeRecords {
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
-	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
+	/// where they do: a constant call, one an `Instantiator` holds, or one a `SendableInstantiator` holds whose called mock
+	/// takes its own overrides (a call there whose called mock takes a closure is left to the walk), whose function declares the fills and takes what the
 	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build their
 	/// type as the walk does, erased to the place's type and returning the value they bind or the wrapper's builder
 	/// (`FilledCallRecords.Fill.functionCode`), with its hand-written mock where the walk builds it so, with a tree the
@@ -149,7 +149,7 @@ extension NodeRecords {
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsMockFilledCalls,
-		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .sendableInstantiator,
+		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator || (world.kind(of: declaration) == .sendableInstantiator && world.scope(of: declaration).publicMockCall?.takesOverrides == true),
 		      !world.isErased(declaration)
 		else { return .publicMockCallFills }
 		// Each route the call is reached on has records of its own (`publicMockRecords(of:variant:in:)`): the claim covers the
@@ -637,8 +637,7 @@ extension NodeRecords {
 	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
 	/// `nil` where the nodes that build the call hold them in both forms.
 	/// A call built in a `@Sendable` function of its own, which the walk also hands the closure whatever its parent's
-	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), is never asked: the stage-1
-	/// refusal `sendable` keeps its world on the walk.
+	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), reads the `Sendable` form.
 	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool? {
 		guard !isBuiltInSendableFunction(declaration, in: world) else { return true }
 		let forms = Set(world.parents(of: declaration).map { parent in
