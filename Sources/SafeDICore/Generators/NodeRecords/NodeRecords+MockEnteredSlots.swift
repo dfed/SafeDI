@@ -202,11 +202,19 @@ struct MockEnteredSlots: Sendable {
 			NodeRecords.isBuiltInSendableFunction(declaration, in: world)
 				&& (takesEnteredPlaces[Int(declaration)] || world.edges(from: declaration).contains { takesEnteredPlaces[Int($0)] })
 		}
-		isHandedSendablePlacesBesidePlainByDeclaration = handsPlacesToSendableFunction
-			? []
-			: Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, walkStepCount: &walkStepCount)
+		// A function inside a `@Sendable` one is handed `Sendable` places: so is every function its group hands them to.
+		var isInsideSendableFunction = [Bool](repeating: false, count: handsPlacesToSendableFunction ? world.declarationCount : 0)
+		var pendingInside = handsPlacesToSendableFunction ? declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) } : []
+		while let declaration = pendingInside.popLast() {
+			walkStepCount += 1
+			guard !isInsideSendableFunction[Int(declaration)] else { continue }
+			isInsideSendableFunction[Int(declaration)] = true
+			pendingInside.append(contentsOf: world.edges(from: declaration))
+		}
+		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction, walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
-		var pendingBeneath = declarations.filter { takesEnteredPlaces[Int($0)] }
+		let isHandedSendablePlaces = isHandedSendablePlacesBesidePlainByDeclaration
+		var pendingBeneath = declarations.filter { takesEnteredPlaces[Int($0)] && (isHandedSendablePlaces.isEmpty || isHandedSendablePlaces[Int($0)]) }
 		while let declaration = pendingBeneath.popLast() {
 			walkStepCount += 1
 			for child in world.edges(from: declaration) where !takesEnteredPlaces[Int(child)] && !isBuiltBeneathEnteredPlaces[Int(child)] {
@@ -253,13 +261,20 @@ struct MockEnteredSlots: Sendable {
 	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being
 	/// in one group where one builds the other, so each group's functions hand one another its places, and `mock()`
 	/// hands each group's first functions its value with none entered; a group in which an actor built with its
-	/// initializer is sent a value a function builds takes the `Sendable` twin, and the others plain places, so that a
-	/// cycle beneath no actor keeps the plain configurations it is built of (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:walkStepCount:)`).
+	/// initializer is sent a value a function builds, or a function is built inside a `@Sendable` one, takes the
+	/// `Sendable` twin, and the others plain places, so that a cycle beneath no actor and outside every `@Sendable`
+	/// function keeps the plain configurations it is built of (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
 	let isHandedSendablePlacesBesidePlainByDeclaration: [Bool]
-	/// By declaration: whether its function takes no places and is built by one that takes them, or beneath one. Its
-	/// override is a field of a configuration handed with the places, or of one beneath it
+	/// By declaration: whether its function takes no places and is built by one handed the `Sendable` places, or beneath
+	/// one. Its override is a field of a configuration handed with the places, or of one beneath it
 	/// (`NodeRecords.mockOverridesStayOutsideSendableFunctions(of:in:)`).
 	let isBuiltBeneathEnteredPlacesByDeclaration: [Bool]
+
+	/// Whether `declaration`'s function is handed the places in a form a `@Sendable` function may capture: where a
+	/// `@Sendable` function is handed the places and `declaration`'s group is handed the `Sendable` ones.
+	func handsSendablePlaces(to declaration: DeclarationID) -> Bool {
+		handsPlacesToSendableFunction && (isHandedSendablePlacesBesidePlainByDeclaration.isEmpty || isHandedSendablePlacesBesidePlainByDeclaration[Int(declaration)])
+	}
 
 	/// Whether some function on no cycle enters the nearest place of its type alone, whether some function only hands
 	/// the places on, and whether some place may be entered left out: what `mock()` declares only where a call uses it
@@ -274,35 +289,41 @@ struct MockEnteredSlots: Sendable {
 	}
 
 	/// By declaration, whether its function is handed the `Sendable` twin of the places, where some group of the functions
-	/// that take the places builds a value an actor built with its initializer is sent and another group does not; empty
-	/// where every group does, or none (`isHandedSendablePlacesBesidePlainByDeclaration`). A `@Sendable` function handed
-	/// the places is not asked about: every place is then `Sendable` (`handsPlacesToSendableFunction`).
+	/// that take the places must be handed `Sendable` places and another group need not; empty where every group must, or
+	/// none (`isHandedSendablePlacesBesidePlainByDeclaration`). A group must where it builds a value an actor built with its
+	/// initializer is sent, or where one of its functions is built inside a `@Sendable` function (`isInsideSendableFunction`,
+	/// empty where no `@Sendable` function is handed the places): that function captures the places it hands on, or
+	/// `mock()`'s own where its group's first function is handed them with none entered. A group built inside none keeps
+	/// the plain places and the plain configurations it is built of, as a cycle beneath no actor does.
 	///
 	/// Cost: one walk over the declarations that take the places, following each edge between two of them once each way,
 	/// and one pass over the groups' declarations (`walkStepCount`).
-	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, takesEnteredPlaces: [Bool], walkStepCount: inout Int) -> [Bool] {
+	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], walkStepCount: inout Int) -> [Bool] {
 		var groupByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
-		var groupSendsActorValue = [Bool]()
+		var groupMustBeSendable = [Bool]()
 		for start in 0..<Int32(world.declarationCount) where takesEnteredPlaces[Int(start)] && groupByDeclaration[Int(start)] < 0 {
-			let group = Int32(groupSendsActorValue.count)
-			var sendsActorValue = false
+			let group = Int32(groupMustBeSendable.count)
+			var mustBeSendable = false
 			groupByDeclaration[Int(start)] = group
 			var pending = [start]
 			while let declaration = pending.popLast() {
 				walkStepCount += 1
 				let parents = world.parents(of: declaration).map(\.parent)
+				if !isInsideSendableFunction.isEmpty, isInsideSendableFunction[Int(declaration)] {
+					mustBeSendable = true
+				}
 				if parents.contains(where: { NodeRecords.isActorBuiltWithInitializer($0, in: world) }) {
-					sendsActorValue = true
+					mustBeSendable = true
 				}
 				for neighbor in parents + world.edges(from: declaration) where takesEnteredPlaces[Int(neighbor)] && groupByDeclaration[Int(neighbor)] < 0 {
 					groupByDeclaration[Int(neighbor)] = group
 					pending.append(neighbor)
 				}
 			}
-			groupSendsActorValue.append(sendsActorValue)
+			groupMustBeSendable.append(mustBeSendable)
 		}
-		guard groupSendsActorValue.contains(true), groupSendsActorValue.contains(false) else { return [] }
-		return groupByDeclaration.map { $0 >= 0 && groupSendsActorValue[Int($0)] }
+		guard groupMustBeSendable.contains(true), groupMustBeSendable.contains(false) else { return [] }
+		return groupByDeclaration.map { $0 >= 0 && groupMustBeSendable[Int($0)] }
 	}
 
 	/// The slots of a world, numbered and named over the world alone: a slot per identity a path of the world can close on, in declaration order, its name its property's label unless an

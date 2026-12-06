@@ -127,13 +127,13 @@ extension NodeRecords {
 			.callHanding(ReservedName.mockPassingFunctionName, of: entered, slot: nil, value: configuration, flags: [])
 		}
 		// No call inside a `@Sendable` function hands the configuration or the places on, but where a function that takes
-		// the places is `@Sendable`: the places and every configuration handed with them are then `Sendable`
+		// the places is `@Sendable`: the places of its group and every configuration handed with them are then `Sendable`
 		// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 		return PassedArgument(
 			parameterName: ReservedName.mockEnteredPlacesParameterName,
 			type: .simple(name: mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName, generics: [configurationType]),
 			value: value,
-			staysOutsideSendableFunctions: !slots.handsPlacesToSendableFunction,
+			staysOutsideSendableFunctions: !slots.handsSendablePlaces(to: declaration),
 		)
 	}
 
@@ -354,9 +354,10 @@ extension NodeRecords {
 	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
 	/// types handed the places are listed.
 	///
-	/// Where only some groups of the functions that take the places build a value an actor is sent, only those groups take
-	/// the `Sendable` places, declared beside the plain places of the others
-	/// (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`), and only their types are listed.
+	/// Where only some groups of the functions that take the places build a value an actor is sent, or hold a function
+	/// built inside a `@Sendable` one, only those groups take the `Sendable` places, declared beside the plain places of
+	/// the others (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`), and only their types are listed: a
+	/// cycle outside every `@Sendable` function, above one on another cycle, keeps its plain configurations.
 	static func mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> MockConfigurationTypeNamesThatMustBeSendable? {
 		let declaresPlainPlacesBeside = !slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty
 		let declarationsHandedPlaces = (1..<Int32(world.declarationCount)).filter { takesMockEnteredPlaces($0, in: slots) && (!declaresPlainPlacesBeside || slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)]) }

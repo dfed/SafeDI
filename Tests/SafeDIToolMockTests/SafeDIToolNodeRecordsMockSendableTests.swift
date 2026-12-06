@@ -1366,6 +1366,74 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"inner\""), "No value is marked inner:\n\(comparison.featureDescription)")
 	}
 
+	/// A mock root on a cycle of its own, whose configuration is not of the `Sendable` form, builds beneath that cycle a
+	/// `@Sendable` function on a cycle of another type: the `@Sendable` function is handed places that hold none of the
+	/// root's cycle, and the root's configuration stays plain.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableFunctionOnCycleIsBuiltBeneathRootOnPlainCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>, middleBuilder: Instantiator<Middle>) {
+			        self.rootBuilder = rootBuilder
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    @Instantiated let middleBuilder: Instantiator<Middle>
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, @unchecked Sendable {
+			    public init(leafBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true], "\(reports.filter(\.isMockRoot).map { ($0.root, $0.everyRefusal) })")
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		rootBuilder: .init({ rootBuilder, middleBuilder in let root = Root(rootBuilder: rootBuilder, middleBuilder: middleBuilder); root.marker = "innerRoot"; return root }), \
+		middleBuilder: .init(leafBuilder: .init({ leafBuilder in let leaf = Leaf(leafBuilder: leafBuilder); leaf.marker = "leaf"; return leaf }))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "inner root", expression: "\(overridden).rootBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "leaf", expression: "\(overridden).middleBuilder.instantiate().leafBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "leaf again", expression: "\(overridden).middleBuilder.instantiate().leafBuilder.instantiate().leafBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "inner leaf", expression: "\(overridden).rootBuilder.instantiate().middleBuilder.instantiate().leafBuilder.instantiate().marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"leaf\""), "No value is marked leaf:\n\(comparison.featureDescription)")
+	}
+
 	/// A `@Sendable` node whose type another node builds outside any `@Sendable` function, with builders beneath both: the
 	/// builder inside is a `@Sendable` copy of the one outside, and each reads its own node's overrides, the configuration
 	/// the `@Sendable` function's child is handed inside it and `mock()`'s own outside it.
