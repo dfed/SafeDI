@@ -691,11 +691,12 @@ struct NodeRecords: Sendable {
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
-		// A mock world with a cycle keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure, a deliberate gap:
-		// each function on the cycle is declared at the top of `mock()`, so a type built in one of them that receives the
-		// value another node binds at the top of its own function (`mockBindingsAtTopOfFunction(of:in:)`) would be passed
-		// `nil` or the parameter itself, where the walk, which nests the functions, hands it the binding.
-		if holdsCycle, world.isMockWorld, (0..<Int32(declarationCount)).contains(where: { Self.bindsUncoveredAutoclosureDependency($0, in: world) }) {
+		// A mock world with a cycle keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure that a type of it
+		// reads, a deliberate gap: each function on the cycle is declared at the top of `mock()`, so a type built in one of
+		// them that receives the value another node binds at the top of its own function
+		// (`mockBindingsAtTopOfFunction(of:in:)`) would be passed `nil` or the parameter itself, where the walk, which nests
+		// the functions, hands it the binding. Where no type reads it, only its own node's construction reads the binding.
+		if holdsCycle, world.isMockWorld, Self.readsUncoveredAutoclosureDependency(in: world) {
 			throw NodeRecordRefusal.uncoveredDependency
 		}
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
@@ -996,37 +997,6 @@ struct NodeRecords: Sendable {
 		// parameters are known.
 		var walkParent = [VariantID](repeating: -1, count: followedLabels.isEmpty ? 0 : world.variantCount)
 		var walkDepth = [Int](repeating: 0, count: followedLabels.isEmpty ? 0 : world.variantCount)
-		// In a mock's world, each place's parent along the walk, whatever labels it follows: the path of the call that
-		// made a shared place, which a second caller's path is compared with
-		// (`readsLabelDeclaredApart(byCallOf:onPathOf:)`).
-		var mockWalkParent = [VariantID](repeating: -1, count: enteredSlots == nil ? 0 : world.variantCount)
-		// Whether a call of `callee`, made from the places of `stack`, and the call walked first see apart a declaration
-		// of a label `callee`'s tree reads from above it: a place on one path and not the other declares it. The shared
-		// place's function is made from the first call, so it would hand the second call's readers the first call's value.
-		func labelsDeclaredApart(byCallOf callee: VariantID, onPathOf stack: [PlaceFrame]) -> Set<String> {
-			// The place's own label is no value its tree reads from above: a read of it closes the cycle on the place. A label
-			// read only if available is followed apart (`followedLabels`), each call passing its own answer.
-			var labelsRead = Set(world.reads(of: world.declaration(of: callee)).lazy.map { world.read($0) }.filter(\.channel.asksAboutLabel).map { world.text(ofLabel: $0.label) }.filter { !followedLabels.contains($0) })
-			if let ownLabel = world.property(of: world.declaration(of: callee))?.label {
-				labelsRead.remove(ownLabel)
-			}
-			guard !labelsRead.isEmpty else { return [] }
-			var firstPath = Set<VariantID>()
-			var parent = mockWalkParent[Int(callee)]
-			while parent >= 0 {
-				firstPath.insert(parent)
-				parent = mockWalkParent[Int(parent)]
-			}
-			let secondPath = Set(stack.map(\.variant))
-			var labels = Set<String>()
-			for variant in firstPath.symmetricDifference(secondPath) {
-				labels.formUnion(Self.labelsDeclared(by: world.declaration(of: variant), in: world).lazy.filter { labelsRead.contains($0) })
-			}
-			return labels
-		}
-		// Each shared place a second call enters, with the labels its tree reads that the two calls see declared apart; a
-		// label the place's function does not take as a parameter is refused once the parameters are known.
-		var labelsDeclaredApartBySharedPlace = [(place: VariantID, labels: Set<String>)]()
 		// The labels each place's tree receives only if available from above it, each with the forms those receives read:
 		// a form a declaration in the tree provides is answered there, while a declaration of the label in another form
 		// hides nothing, as today's tree hides by form. Today's tree takes each such label a place between a function and a
@@ -1174,16 +1144,6 @@ struct NodeRecords: Sendable {
 					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
 						throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
 					}
-					// So too a label its tree reads by value: where a place on one call's path and not the other's declares
-					// it, and the one function does not take it as a parameter, the function would hand the second call's
-					// readers the first call's value (a screen the cycle builds again declaring its own value), so the world
-					// keeps the walk (checked below, once the functions' parameters are known).
-					if enteredSlots != nil, world.isOnCycle(world.declaration(of: callee)) {
-						let labels = labelsDeclaredApart(byCallOf: callee, onPathOf: stack)
-						if !labels.isEmpty {
-							labelsDeclaredApartBySharedPlace.append((callee, labels))
-						}
-					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
@@ -1223,9 +1183,6 @@ struct NodeRecords: Sendable {
 				} else {
 					try twins.enter(world.declaration(of: callee))
 					isOnPath[Int(callee)] = true
-					if enteredSlots != nil {
-						mockWalkParent[Int(callee)] = top.variant
-					}
 					var nearestInBody = [String: NearestDeclaration]()
 					var labelsReceived = [String: Set<Property>]()
 					if !followedLabels.isEmpty {
@@ -1455,10 +1412,6 @@ struct NodeRecords: Sendable {
 				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
-		}
-		for (place, labels) in labelsDeclaredApartBySharedPlace {
-			let labelsTaken = Set(cycleParameters(of: place).map(\.property.label))
-			guard labels.isSubset(of: labelsTaken) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
 		}
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
