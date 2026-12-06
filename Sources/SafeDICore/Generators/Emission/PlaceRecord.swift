@@ -230,7 +230,7 @@ struct ClosingPlaceRecord: Sendable {
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// What the place passes the parameters of the function it calls.
-	let cycleArguments: [PlaceRead]
+	var cycleArguments: [PlaceRead]
 	/// What the place hands the passed arguments of the function it calls (`BuiltPlaceRecord.passedArguments`), in order.
 	/// Unlike a built place's, these and their count are part of the closer's structural key: the closer's call must match
 	/// the function it closes on.
