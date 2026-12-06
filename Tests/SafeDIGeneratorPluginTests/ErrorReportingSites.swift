@@ -67,7 +67,7 @@ extension ErrorReportingSite {
 		// (`DependencyTreeGenerator+Errors.swift`).
 		"NodeRecordRefusal": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift",
-			code: "return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, nil)",
+			code: "return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, world, nil)",
 		),
 		// Never reported: a seam whose places the facts do not read is read from its tree instead, which a test observes as
 		// the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
