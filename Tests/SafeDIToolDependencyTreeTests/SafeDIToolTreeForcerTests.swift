@@ -106,19 +106,17 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
 			"""
 			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(leaf: Leaf, panel: Panel) {
-			        self.leaf = leaf
-			        self.panel = panel
+			public actor Root: Instantiable {
+			    public init(worker: Worker) {
+			        self.worker = worker
 			    }
 
-			    @Instantiated let leaf: Leaf
-			    @Instantiated let panel: Panel
+			    @Instantiated let worker: Worker
 			}
 			""",
 			"""
 			@Instantiable
-			public final class Panel: Instantiable {
+			public actor Worker: Instantiable {
 			    public init(leaf: Leaf) {
 			        self.leaf = leaf
 			    }
@@ -128,22 +126,19 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			""",
 			"""
 			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(leafBuilder: Instantiator<Leaf>, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-			        self.leafBuilder = leafBuilder
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
 			        self.tag = tag
 			    }
 
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
 			    let tag: @Sendable () -> String
 			}
 			""",
 		], generatesAsRunNoTestObserves: true)
-		// `Root` and `Panel` both build `Leaf`, which builds itself again, so `Leaf`'s function looks its configuration up among
-		// the places the cycle enters, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet: `Root`'s mock
-		// is walked from its tree and lists why: the cycle's variants are read from its tree too.
+		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out
+		// yet, so `Root`'s mock is walked from its tree and lists why.
 		#expect(forcers == """
-		mock root\tRoot\tcycle variant tree view, mock built after records refused (mockDefaultValuedParameter)
+		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
 		roots that built a tree: 0 of 0
 		mock roots listed: 1
 
