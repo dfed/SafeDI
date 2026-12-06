@@ -116,14 +116,15 @@ extension NodeRecords {
 
 	/// Whether evaluating `argument`'s default again makes a value no one can tell from the first: `nil` for an optional, a
 	/// `true` or `false` for a `Bool`, an integer for an integer type or a floating-point type, a floating-point literal for
-	/// a floating-point type, each perhaps negated, and a string with no interpolation for a `String`. A literal of any other
-	/// type calls that type's initializer, which may have a side effect.
+	/// a floating-point type, each perhaps negated, and a string with no interpolation for a `String`, or such a literal an
+	/// `@autoclosure` of one of those types returns. A literal of any other type calls that type's initializer, which may
+	/// have a side effect.
 	static func defaultValueIsTheSameOnEveryEvaluation(of argument: Initializer.Argument) -> Bool {
 		// A configuration's field always has a default (`mockConfigurationFieldArguments(of:in:)`).
 		var parser = Parser(argument.defaultValueExpression ?? "")
 		let expression = ExprSyntax.parse(from: &parser)
 		let unsignedExpression = expression.as(PrefixOperatorExprSyntax.self).flatMap { $0.operator.tokenKind == .prefixOperator("-") ? $0.expression : nil } ?? expression
-		switch argument.typeDescription {
+		switch argument.typeDescription.autoclosureValueType ?? argument.typeDescription {
 		case .optional:
 			return expression.is(NilLiteralExprSyntax.self)
 		case let .simple(name, generics) where generics.isEmpty && name == "Bool":

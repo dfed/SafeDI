@@ -135,9 +135,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
-	/// default-valued parameters whose defaults are literals of standard library value types and `nil`. Evaluating such a
-	/// default again makes a value no one can tell from the first, so the records lay the root out, and its values equal
-	/// the walk's.
+	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
+	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
+	/// out, and its values equal the walk's.
 	@Test
 	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesParametersWhoseDefaultsAreLiterals() async throws {
 		let fixture = [
@@ -155,13 +155,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			"B.swift": """
 			@Instantiable
 			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, isEnabled: Bool = false, title: String = "default", count: Int = -1, ratio: Double = 0.5, note: String? = nil) {
+			    public init(aBuilder: Instantiator<A>, isEnabled: Bool = false, title: String = "default", count: Int = -1, ratio: Double = 0.5, note: String? = nil, pollInterval: @autoclosure @escaping () -> Int = 3) {
 			        self.aBuilder = aBuilder
 			        self.isEnabled = isEnabled
 			        self.title = title
 			        self.count = count
 			        self.ratio = ratio
 			        self.note = note
+			        self.pollInterval = pollInterval()
 			    }
 			    @Received let aBuilder: Instantiator<A>
 			    let isEnabled: Bool
@@ -169,6 +170,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			    let count: Int
 			    let ratio: Double
 			    let note: String?
+			    let pollInterval: Int
 			}
 			""",
 			"Holder.swift": """
