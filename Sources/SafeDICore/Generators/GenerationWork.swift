@@ -221,6 +221,14 @@ public struct GenerationWork: Sendable {
 		/// Reaching the declarations of a mock root's world that its tree names read
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
+		/// Finding the twins of a mock root's world that its tree closes on another twin of their cycle identity
+		/// (`MockTreeNamesFromWorld.closingTwins(in:world:)`): each node of the reach's built graph its walk of the dominator
+		/// tree visits, once, on a world that holds a twin.
+		case closingTwinsInMockTreeNamesReach
+		/// Finding the places of other modules' public mocks that a mock root's world builds inline, and the builder each reads
+		/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`): each edge of the world its walk
+		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
+		case findingInlinePlaceBuildersOfMockRoot
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
 		case readingMockTreeNamesInGenerationOrder
@@ -509,7 +517,7 @@ public struct GenerationWork: Sendable {
 		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree
-		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`): each declaration of
+		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`): each declaration of
 		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls
