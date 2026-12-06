@@ -52,7 +52,7 @@ extension TypeFactsGraph {
 		// A fill the world's capture check does not read as a `@Sendable` function, since its edge opens none, keeps its
 		// tree, whose capture walk judges it: one made `@Sendable` only where a `@Sendable` function that does not enclose
 		// it refers to it (`TypeFactsFillSendability`).
-		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
+		guard !holdsFillSendableBeyondItsEdge else { return false }
 		// A world with a `Sendable` wrapper, or a call taking a `@Sendable` builder, whose fills its edges open in a
 		// `@Sendable` function, keeps its tree only where a `@Sendable` function captures a wrapper that is not `Sendable`,
 		// which the tree's check then reports.
@@ -71,7 +71,7 @@ extension TypeFactsGraph {
 			callsPassingFills.append(declaration)
 		}
 		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
-		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
+		guard !holdsFillSendableBeyondItsEdge else { return false }
 		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 

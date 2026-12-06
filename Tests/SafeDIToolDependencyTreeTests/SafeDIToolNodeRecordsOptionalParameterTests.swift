@@ -367,7 +367,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	func outcome_failsRootsDifferences_whenItsTextsAreEqualAndADifferenceIsNoOptionalParameters(difference: String) {
 		// Beside a difference the optional parameter makes, any other difference of the arguments or of another field fails
 		// the root, though its two texts are equal.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records", difference], recordCount: 2, treePlaceCount: 2, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records", difference], recordCount: 2, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == report.differences)
@@ -376,7 +376,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	func outcome_failsNoDifference_whenItsTextsAreEqualAndEveryDifferenceIsAnOptionalParameters() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records"], recordCount: 2, treePlaceCount: 2, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records"], recordCount: 2, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == [])
@@ -389,7 +389,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	])
 	func outcome_failsRootsDifferences_whenEveryDifferenceIsAnOptionalParametersAndItsTextsDiffer(difference: String) {
 		// The call that should pass `nil` passes the binding instead, so the texts differ: no difference is approved.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 2, treePlaceCount: 2, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 2, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "Sheet(__safeDI_panel: nil)", nodeRecords: "Sheet(__safeDI_panel: panel)")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == report.differences)

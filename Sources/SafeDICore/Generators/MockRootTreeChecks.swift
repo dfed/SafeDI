@@ -51,10 +51,9 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// its facts shape, so a public mock that holds only those asks its world for its fills, as a call's are asked.
 ///
 /// The scopes are read only where `readsScopes`: where node records lay the root out
-/// (`NodeRecordsObservation.laysOutMockRoots`), and so may leave it with no tree, or a test compares what they say with the
-/// tree (`MockRootTreeChecksObservation`). Any other root keeps its tree, and every check walks it, as 2.4.4 did: reading
-/// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
-/// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
+/// (`NodeRecordsObservation.laysOutMockRoots`), and so may leave it with no tree, or a test compares the module's fold
+/// with the root's world (`MockRootTreeChecksObservation`). Any other root keeps its tree, and every check walks it, as
+/// 2.4.4 did: reading its scopes, and asking its world, would only add to the walks.
 ///
 /// Memory: nine flags and three sets of at most two checks.
 struct MockRootTreeChecks: Sendable {
@@ -361,7 +360,7 @@ struct MockRootTreeChecks: Sendable {
 }
 
 /// What a mock root's world answers of the checks of its tree, where its scopes ask it (`MockRootTreeChecks`) or a test
-/// compares the tree's checks (`MockRootTreeChecksObservation`): no where the module's fold clears the question
+/// reads them (`MockRootTreeChecksObservation`): no where the module's fold clears the question
 /// (`TypeFactsWorldAnswersFold`), else what the world finds.
 struct MockRootWorldAnswers: Sendable {
 	/// Whether the world's capture check finds a `Sendable` capture (`DeclarationsAnsweringReads`); `nil` where neither
@@ -380,16 +379,19 @@ struct MockRootWorldAnswers: Sendable {
 	let worldComparedForFillFindings: TypeFactsGraph?
 }
 
-/// What the tree checks of a mock root found in its generator tree beside what its scopes said needed the tree
-/// (`MockRootTreeChecks`), handed to `comparesTree`, which the tests set, never the tool: a check the scopes left out
-/// must find nothing in the tree, on every test graph. The tree is checked for what the scopes left out only where it is
-/// set.
+/// What a mock root's scopes say of its tree checks (`MockRootTreeChecks`) and what its world answers, handed to the
+/// tests, never the tool. Where either is set, the world answers both questions of every mock root.
 public enum MockRootTreeChecksObservation {
-	@TaskLocal public static var comparesTree: TaskLocalFunction<@Sendable (MockRootTreeChecksComparison) -> Void>?
-	/// Handed, where it is set and `comparesTree` is too, each mock root's world answers beside the module's fold's
-	/// (`TypeFactsWorldAnswersFold`), each time the world is asked: a question the fold clears must be one the world
-	/// answers no to, on every test graph. The tests set it, never the tool.
+	/// Handed each mock root's checks its scopes say need its tree, and whether its world finds a `Sendable` capture.
+	@TaskLocal public static var reportsChecks: TaskLocalFunction<@Sendable (MockRootTreeChecksReport) -> Void>?
+	/// Handed each mock root's world answers beside the module's fold's (`TypeFactsWorldAnswersFold`), each time the world
+	/// is asked: a cycle label the fold clears must be one the world answers no to, on every test graph.
 	@TaskLocal public static var comparesFold: TaskLocalFunction<@Sendable (MockRootWorldAnswersFoldComparison) -> Void>?
+
+	/// Whether a test reads what a mock root's world answers (`reportsChecks` or `comparesFold`).
+	static var readsWorldAnswers: Bool {
+		reportsChecks != nil || comparesFold != nil
+	}
 }
 
 /// One mock root's world answers, as the module's fold clears them and as its world finds them.
@@ -407,31 +409,13 @@ public struct MockRootWorldAnswersFoldComparison: Sendable {
 	public let cycleLabel: (foldClears: Bool, worldFinds: Bool?, factsFind: Bool)
 }
 
-/// One mock root's tree checks, as its scopes answered them and as its tree does.
-public struct MockRootTreeChecksComparison: Sendable {
+/// One mock root's tree checks, as its scopes answered them, and what its world finds.
+public struct MockRootTreeChecksReport: Sendable {
 	/// The mocked type.
 	public let root: String
 	/// The checks the scopes said need the root's tree.
 	public let needingTree: Set<MockRootTreeCheck>
-	/// The checks that find something in the root's tree, of those the scopes left out.
-	public let findingInTreeWithoutNeed: Set<MockRootTreeCheck>
-	/// Whether the root's world (`DeclarationsAnsweringReads`) and its tree find a `Sendable` capture; the world's is `nil`
-	/// where the world's check did not run.
-	public let sendableCaptureFinding: (world: Bool?, tree: Bool)
-}
-
-extension ScopeGenerator {
-	/// Whether the tree holds what the check of fills judges or a seam's machinery builds: a fill, a hole's site, a call of a
-	/// seam, or a call that passes a builder up. A call of another module's public mock that fills no builder and passes
-	/// none up is a leaf with nothing for that check to judge (`MockRootTreeChecks`). Read only where a test compares the
-	/// tree's checks (`MockRootTreeChecksObservation`).
-	nonisolated var treeHoldsFillOrPlace: Bool {
-		var generatorsToVisit = [self]
-		while let generator = generatorsToVisit.popLast() {
-			guard generator.treeHoldsCallOrFill else { continue }
-			guard generator.fillHole == nil, generator.seamCall == nil, !generator.passesUpBuilder, !generator.containsBuildSite else { return true }
-			generatorsToVisit += generator.children
-		}
-		return false
-	}
+	/// Whether the root's world (`DeclarationsAnsweringReads`) finds a `Sendable` capture; `nil` where the world's check
+	/// did not run.
+	public let worldFindsSendableCapture: Bool?
 }
