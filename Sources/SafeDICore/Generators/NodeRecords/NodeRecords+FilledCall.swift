@@ -210,8 +210,9 @@ struct FilledCallRecords: Sendable {
 		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
 		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
 		// the value). Each case is laid out as the first variant, in edge order, that it reaches and every case reaching
-		// which takes the caller's reads as it does; where none does, no one place serves the case, and the call keeps the
-		// tree.
+		// which takes each label of the caller's reads it takes in the form it does; a case may take a label another leaves
+		// to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill takes the
+		// parameters of its own facts. Where none does, no one place serves the case, and the call keeps the tree.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
 		var caseKeysByCallee = [VariantID: Set<String>]()
@@ -223,8 +224,11 @@ struct FilledCallRecords: Sendable {
 		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
 		var fillVariantsByCaseKey = [String: VariantID]()
 		for (caseKey, callees) in calleesByCaseKey {
+			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 			guard let callee = callees.first(where: { callee in
-				caseKeysByCallee[callee, default: []].allSatisfy { callerReadParametersByCaseKey[$0] == callerReadParametersByCaseKey[caseKey] }
+				caseKeysByCallee[callee, default: []].allSatisfy { otherCaseKey in
+					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
+				}
 			}) else { throw .fill }
 			fillVariantsByCaseKey[caseKey] = callee
 		}

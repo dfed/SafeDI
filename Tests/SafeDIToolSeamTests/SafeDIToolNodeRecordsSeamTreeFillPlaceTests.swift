@@ -130,6 +130,42 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillOfEachCaseFromNodeRecords_whenCasesOfOneFillTakeCallersReadsApart() async throws {
+		// `Panel`'s place `service` is a case of `Outer`'s call at `Panel`, inside `Screen`, which forwards `tag`, and inside
+		// `NestImpl`, the fill of `Nest`'s place, built beneath `NestScreen`, which forwards `id`. `DefaultService` reads `id`
+		// and `tag` only if available: all three cases reach one fill node, and only the case inside `NestImpl` takes `id`
+		// of the caller's reads. Each case's fill takes the caller's reads it takes, as the tree's.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
+					"public protocol NestService {}",
+					seamFixtureType(named: "NestScreen", declarations: ["@Forwarded let id: Int", "@Instantiated let nestService: any NestService"]),
+					seamFixtureType(named: "Nest", isSeam: true, declarations: ["@Instantiated let nestService: any NestService", "@Instantiated let nestScreenBuilder: Instantiator<NestScreen>"]),
+				]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Service {}",
+					seamFixtureType(named: "Tag", declarations: []),
+					seamFixtureType(named: "Screen", declarations: ["@Forwarded let tag: Tag", "@Instantiated let service: any Service"]),
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "NestImpl", fulfilling: "NestService", declarations: ["@Instantiated let service: any Service"]),
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: any Service", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let nestBuilder: Instantiator<Nest>", "@Received(onlyIfAvailable: true) let tag: Tag?"]),
+				].map { "import Session\n\n" + $0 }, dependencies: ["Session"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Received(onlyIfAvailable: true) let id: Int?", "@Received(onlyIfAvailable: true) let tag: Tag?"]),
+					seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
+				ModuleFixture(name: "Main", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outer: Outer"]),
+				].map { "import App\nimport Feature\nimport Session\n\n" + $0 }, dependencies: ["App", "Feature", "Session"]),
+			],
+			root: "Outer",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
