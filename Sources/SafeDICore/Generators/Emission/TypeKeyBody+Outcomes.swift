@@ -300,18 +300,28 @@ extension TypeKeyLayout {
 		// A rename's label is the class's own. A text place's read resolves to the parameter of its own class or of the class
 		// that declares the function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
 		var labelsTypedAsDeclared = Array(repeating: Set<String>(), count: membersByClass.count)
-		// The cycle parameters a rename or a text place reads, which the path key's code reads in the type its function
-		// takes them in: the type key's function takes them in that type too, so the read spells one type in both.
+		// The cycle parameters a text place reads, which the path key's code reads in the type its function takes them in:
+		// the type key's function takes them in that type too, so the read spells one type in both. A rename of a cycle
+		// parameter, in the function that takes it or in a function whose read resolves to it, is spelled for the
+		// declaration its record names, which can be the wrapper above the function: no type the path key's function takes
+		// it in spells that rename, so the root keeps the path key's body.
 		var cycleParameterLabelsRead = Array(repeating: Set<String>(), count: membersByClass.count)
+		var cycleParameterLabelsOfAnyBody = Set<String>()
+		for member in membersByClass.joined() {
+			cycleParameterLabelsOfAnyBody.formUnion(bodies[member].cycleParameterLabels)
+		}
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
 				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
 					if let label = record.fulfillingProperty?.label {
 						if bodies[member].cycleParameterLabels.contains(label) {
-							cycleParameterLabelsRead[owner].insert(label)
-						} else {
-							labelsTypedAsDeclared[owner].insert(label)
+							return false
+						} else if case .read = typeLookUp(label, inClass: owner, before: index), cycleParameterLabelsOfAnyBody.contains(label) {
+							// A read the class's function takes as a parameter can be the path key's cycle parameter of a function
+							// further out, which the function's calls hand on.
+							return false
 						}
+						labelsTypedAsDeclared[owner].insert(label)
 					}
 					for read in record.listedReads where read.source != .nil {
 						if bodies[member].cycleParameterLabels.contains(read.label) {
@@ -388,12 +398,8 @@ extension TypeKeyLayout {
 	func pathKeyCycleParameterType(labeled label: String, inClass owner: Int) -> TypeDescription? {
 		var found: TypeDescription?
 		for member in membersByClass[owner] {
-			guard let parameter = bodies[member].cycleParameters.first(where: { $0.label == label }) else { return nil }
-			if let found {
-				guard found.asSource == parameter.typeDescription.asSource else { return nil }
-			} else {
-				found = parameter.typeDescription
-			}
+			guard let parameter = bodies[member].cycleParameters.first(where: { $0.label == label }), found.map({ $0.asSource == parameter.typeDescription.asSource }) ?? true else { return nil }
+			found = parameter.typeDescription
 		}
 		return found
 	}

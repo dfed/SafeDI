@@ -415,6 +415,71 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPathKeyBody_whenRenameReadsCycleParameterOfLazilyInstantiatedCycle() async throws {
+		// `TagReader` renames `tag`, the parameter of the function the lazy cycle closes on, inside a function nested in it:
+		// laid out by type, the rename would read the wrapper `Root` holds, so the seam's root keeps the path key's body,
+		// whose rename reads the parameter.
+		let modules = Self.modules(cycle: .lazilyInstantiated, readerReceive: "@Received(fulfilledByDependencyNamed: \"tag\", ofType: Tag.self) let marker: Tag", rootTag: "LazilyInstantiated<Tag>")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		extension Hub {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let a: (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>
+
+		        public init(a: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
+		            self.a = a
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_A<__safeDI_Built> {
+		        public let api: (Tag, TagReader, Instantiator<B>) -> __safeDI_Built
+
+		        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
+		            self.api = api
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(tag)
+		        @inline(never) func __safeDI_a(tag: Tag) -> A {
+		            @inline(never) func __safeDI_reader() -> TagReader {
+		                let marker: Tag = tag // Declared as TagReader.marker
+		                return TagReader(marker: marker)
+		            }
+		            let reader: TagReader = __safeDI_reader()
+		            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+		                let a = LazilyInstantiated<A> {
+		                    __safeDI_a(tag: tag)
+		                }
+		                return B(tag: tag, a: a)
+		            }
+		            let bBuilder = Instantiator<B> {
+		                __safeDI_bBuilder(tag: $0)
+		            }
+		            let api: any Api = __safeDI_apiBuilder_a.api(tag, reader, bBuilder)
+		            return A(reader: reader, api: api, bBuilder: bBuilder)
+		        }
+		        let a = LazilyInstantiated<A> {
+		            __safeDI_a(tag: tag.instance)
+		        }
+		        self.init(a: a)
+		    }
+		}
+
+		extension Hub {
+		    public enum __safeDI_Hub_6A71D1DD032F785B {}
+		}
+		"""])
+		try await expectValuesEqualInlineBuild(output, modules: modules, probes: [DifferentialValueProbe("Root()"), Cycle.lazilyInstantiated.probe])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_carriesCycleParameterInLevel_whenSendableInstantiatorCycleClosesOnSendableFunction() async throws {
 		// The function that builds `A` is `@Sendable`, so the place is a case of the `@Sendable` enum, and `A`'s level carries
 		// the function's `tag`; the memo, read inside a `@Sendable` function, is a `SendableLazilyInstantiated`.
