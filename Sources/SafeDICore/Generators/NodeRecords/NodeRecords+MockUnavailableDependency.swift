@@ -36,9 +36,16 @@ extension NodeRecords {
 	/// property's label the record is no place (`isBoundBeforeMockNodes(_:in:)`). Where the override is named apart, the
 	/// record binds the label to that name. Where `mock()` takes no override, as of a property declared only inside
 	/// `@Sendable` functions, the property is bound to `nil`.
-	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let record = try unavailableDependencyRecord(of: declaration, in: world)
 		guard let name = world.mockRootNames.unavailableDependencyOverrideName(of: record.property) else { return record }
+		// The walk binds the property to `nil` where a `@Sendable` function builds the type that declares it, and the
+		// override only outside one; the record is one binding for every body that builds the type, so a node some
+		// `@Sendable` function's tree reaches keeps the walk. Every world that makes records folds which nodes are reached
+		// so once ahead of its walk (`NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`): a whole world, and a
+		// row's world, from the shared graph's parents (`MockWorldsRowWorld`). A world that folded none keeps the walk too.
+		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
+		guard !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(declaration)]) else { throw .sendable }
 		guard name != record.property.label else {
 			return AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: [])
 		}
@@ -52,6 +59,46 @@ extension NodeRecords {
 		var read = PlaceRead(argumentLabel: record.property.label, label: name, property: override, source: .binding(label: name))
 		read.staysOutsideSendableFunctions = true
 		return AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "let \(record.property.asSource) = \(name)", reads: [read])
+	}
+
+	/// Whether some body that builds each declaration of `world`, a mock root's world, is built in a `@Sendable` function or
+	/// beneath one: a parent, or a parent's parent up to the root, other than the declaration itself, is a `Sendable`
+	/// wrapper's node (`isBuiltInSendableFunction(_:in:)`). Linear in its declarations
+	/// and parent edges: each node built in a `@Sendable` function hands itself, as a source, down its child edges, and a
+	/// declaration keeps at most two distinct sources, so it is handed on at most twice. A declaration is reached inside a
+	/// `@Sendable` function when a source other than itself reaches it; a node that reaches itself only around a cycle is
+	/// not, as the walk, which never asks a declaration of itself, answers.
+	static func reachedInsideSendableFunctionAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		let declarationCount = world.declarationCount
+		// Each declaration read, each child edge appended, and each source popped.
+		var work = declarationCount
+		defer { GenerationWork.record(work, by: .findingAncestorsBuiltInSendableFunction) }
+		var children = [[DeclarationID]](repeating: [], count: declarationCount)
+		for declaration in 0..<Int32(declarationCount) {
+			for parent in world.parents(of: declaration) {
+				work += 1
+				children[Int(parent.parent)].append(declaration)
+			}
+		}
+		// The first two distinct sources that reach each declaration.
+		var sources = [[DeclarationID]](repeating: [], count: declarationCount)
+		var pending = [(declaration: DeclarationID, source: DeclarationID)]()
+		for source in 0..<Int32(declarationCount) where isBuiltInSendableFunction(source, in: world) {
+			for child in children[Int(source)] {
+				pending.append((child, source))
+			}
+		}
+		while let (declaration, source) = pending.popLast() {
+			work += 1
+			guard sources[Int(declaration)].count < 2, !sources[Int(declaration)].contains(source) else { continue }
+			sources[Int(declaration)].append(source)
+			for child in children[Int(declaration)] {
+				pending.append((child, source))
+			}
+		}
+		return (0..<Int32(declarationCount)).map { declaration in
+			sources[Int(declaration)].contains { $0 != declaration }
+		}
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills whose override `mock()` binds

@@ -66,4 +66,3 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 - The layout engine computes a partition twice.
 - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
 - The walk that reports a rejected graph visits paths.
-- Debug builds compare the tree with the records at every place while the tree exists.

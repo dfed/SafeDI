@@ -52,6 +52,27 @@ struct ReadsFromAboveTests {
 	}
 
 	@Test
+	func reads_takesNothingAlongReenteredFill_whenItsTargetIsServed() {
+		// 0 calls a seam and fills its place with 1; 2, inside that fill, passes the fill 0 takes by name (a re-entered fill,
+		// which the components leave out), so 2 reads nothing of 1. 1 is served the module's row, which a world holds
+		// whether or not it re-enters the fill: following the edge would give 2 that row in one world and not in another.
+		var graph = OrderedGraph(root: 0) { node in
+			[0: [1], 1: [2], 2: [1]][node, default: []]
+		}
+		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: [1, -1, 1])
+		let own = BitRows(rowCount: 3, columnCount: 10) { row, insert in
+			[[], [7], [5]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 3, columnCount: 10) { _, _ in }
+		let served = ServedReadRows(rowByNode: [-1, 0, -1], rows: TypeFactsSharedValues([[5, 7, 9]]), labelRows: TypeFactsSharedValues([[]]))
+		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, served: served)
+
+		#expect(graph.isReenteredFill == [false, false, true])
+		#expect(reads.reads(of: 2) == [5])
+		#expect(reads.reads(of: 0) == [5, 7, 9])
+	}
+
+	@Test
 	func bitRows_tellsObserverOfIdItsSpaceLacks_whenGivenOne() async {
 		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
 		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {

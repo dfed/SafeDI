@@ -93,7 +93,7 @@ extension TypeKeyLayout {
 					}
 					outerDeclarationsByEdge[[body, position]] = resolvedOuterView
 					let key = ViewKey(
-						node: built.node,
+						node: shapeNumber(of: built),
 						isInSendableFamily: isInSendableFamily,
 						outerView: outerView,
 						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
@@ -199,7 +199,7 @@ extension TypeKeyLayout {
 							statement = .closer(closer, target: 0)
 							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index, callsFunctionStatement: false))
 						}
-					case let .callingFunction(declaringBody, index):
+					case let .callingFunction(declaringBody, index, _):
 						// A member of a loop of builders made again in a `_received` function calls its own `_received` function,
 						// which a statement of the body declaring the function declares (`CallingFunction.rebindings`).
 						guard closer.rebindsLoopMember else { return false }
@@ -334,8 +334,8 @@ extension TypeKeyLayout {
 				// closes a cycle calls a `_received` function. The function of a call written where its place is (`InPlaceCall`)
 				// is a member of a loop of builders' rebinding's, which calls it by the name the call spells.
 				for name in alias.declaredFunctionNames where functions[name] == nil {
-					if name == alias.function?.name {
-						functions[name] = .callingFunction(index: first + offset)
+					if let function = alias.function, name == function.name {
+						functions[name] = .callingFunction(index: first + offset, function: function)
 					} else if let call = alias.call, name == call.record.functionName {
 						functions[name] = .inPlaceCall(call)
 					} else {
@@ -363,7 +363,7 @@ extension TypeKeyLayout {
 		case statement(index: Int, record: BuiltPlaceRecord)
 		/// The function a place written as text declares and the engine plans (`AliasPlaceRecord.function`), which only a
 		/// member of a loop of builders made again in such a function calls (`CallingFunction.rebindings`).
-		case callingFunction(index: Int)
+		case callingFunction(index: Int, function: CallingFunction)
 		/// The function of a call written where its place is (`InPlaceCall`), which the call names as its record does
 		/// (`spelledInPlace(_:inClass:at:)`), so a rebinding of a member of a loop of builders calls it by that name.
 		case inPlaceCall(InPlaceCall)
@@ -375,7 +375,7 @@ extension TypeKeyLayout {
 	enum ResolvedFunction {
 		case enclosing(Int)
 		case statement(body: Int, index: Int, record: BuiltPlaceRecord)
-		case callingFunction(body: Int, index: Int)
+		case callingFunction(body: Int, index: Int, function: CallingFunction)
 		case inPlaceCall(InPlaceCall)
 	}
 
@@ -416,8 +416,8 @@ extension TypeKeyLayout {
 			switch declaredFunctionsByBody[body]?[name] {
 			case let .statement(index, record):
 				return .statement(body: body, index: index, record: record)
-			case let .callingFunction(index):
-				return .callingFunction(body: body, index: index)
+			case let .callingFunction(index, function):
+				return .callingFunction(body: body, index: index, function: function)
 			case let .inPlaceCall(call):
 				return .inPlaceCall(call)
 			case .text:
@@ -487,9 +487,14 @@ extension TypeKeyLayout {
 				labels.formUnion(domain.labels)
 				statements.append((declaringBody, index, record))
 				pending.append(contentsOf: domain.closedOnFunctionNames.sorted().map { (name: $0, body: declaringBody) })
-			case .callingFunction:
-				// A view never closes on a `_received` function: the members made again in one call only their siblings'.
-				return nil
+			case let .callingFunction(declaringBody, _, function):
+				// A `_received` function, which makes a loop's members again and then calls the member's function, is read as an
+				// enclosing function is: the view passes it what it reads outside itself, and what the function it calls reads.
+				let functionDomain = Self.domain(of: function)
+				labels.formUnion(functionDomain.labels)
+				resolutions.append(-1)
+				keysByKind = false
+				pending.append(contentsOf: functionDomain.closedOnFunctionNames.sorted().map { (name: $0, body: declaringBody) })
 			case .inPlaceCall,
 			     // A rebinding of the function of a call written where its place is is a statement of text
 			     // (`spelledRebinding(_:callingInPlace:)`), as a closer on no place's function is.
@@ -497,13 +502,14 @@ extension TypeKeyLayout {
 				resolutions.append(-2)
 			}
 		}
-		let keys = statements.map { statement in
+		let shapeNumbers = statements.map { shapeNumber(of: $0.record) }
+		let keys = zip(statements, shapeNumbers).map { statement, shapeNumber in
 			var outerView = [String: KeyedDeclaration]()
 			for label in labels {
 				outerView[label] = keyed(lookUp(label, inBody: statement.body, before: statement.index), label: label, byKind: keysByKind)
 			}
 			return ClosedOnStatementKey(
-				node: statement.record.node,
+				node: shapeNumber,
 				isInSendableFamily: statement.record.isSendable || bodies[statement.body].isInSendableFamily,
 				outerView: outerView,
 				cycleArguments: statement.record.callCycleArguments.map { keyed(pathValue(of: $0, inBody: statement.body, before: statement.index), label: $0.label, byKind: keysByKind) },
@@ -809,10 +815,6 @@ extension TypeKeyLayout {
 				pathValue(of: $0, inBody: edge.parent, before: edge.position)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
-			.none
-		} else if hidesDeclarationsAboveLaterOnes, bodies[edge.parent].positionsByLabel[label]?.contains(edge.position) ?? false {
-			// The statement at the edge declares the label it builds the place for, which hides every declaration above it while
-			// it is being built (`lookUp(_:inBody:before:)`).
 			.none
 		} else {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).

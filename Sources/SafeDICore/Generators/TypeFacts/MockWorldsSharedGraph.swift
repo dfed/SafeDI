@@ -1007,19 +1007,19 @@ struct MockWorldsTreeNameLists: Sendable {
 /// It holds the lists and a stamp per declaration and per name for as long as its caller keeps it: the naming of one
 /// module's mock roots.
 struct MockWorldsTreeNameListReader {
-	init(lists: MockWorldsTreeNameLists, labelsDeclaredInFillsByCall: [PublicMockCallKey: Set<String>] = [:], callParts: MockWorldsCallParts = MockWorldsCallParts()) {
+	init(lists: MockWorldsTreeNameLists, fillTreeNamesByCall: [PublicMockCallKey: MockTreeNamesFromWorld.FillTreeNames] = [:], callParts: MockWorldsCallParts = MockWorldsCallParts()) {
 		self.lists = lists
-		self.labelsDeclaredInFillsByCall = labelsDeclaredInFillsByCall
+		self.fillTreeNamesByCall = fillTreeNamesByCall
 		self.callParts = callParts
 		declarationStamps = [Int](repeating: 0, count: lists.ownBuilderFunctionNames.count)
 		builderFunctionNameStamps = [Int](repeating: 0, count: lists.names.count)
 		declaredNameStamps = [Int](repeating: 0, count: lists.names.count)
 	}
 
-	/// The labels the trees of the fills of each call the module answered once declare, by the call's key
-	/// (`MockWorldsGraph.labelsDeclaredInFillsByCall`): a top graph ends a fill's tree at each frontier, so a root's names
-	/// read a call's labels here rather than walk its fills.
-	let labelsDeclaredInFillsByCall: [PublicMockCallKey: Set<String>]
+	/// What the trees of the fills of each call the module answered once declare, labels and places, by the call's key
+	/// (`MockWorldsGraph.fillTreeNamesByCall`): a top graph ends a fill's tree at each frontier, so a root's names
+	/// read a call's here rather than walk its fills.
+	let fillTreeNamesByCall: [PublicMockCallKey: MockTreeNamesFromWorld.FillTreeNames]
 	/// The module's call parts, whose list of the families a shared call fills a root's names hold rather than make
 	/// (`MockWorldsCallParts.filledFamilies(ofCallWithRecord:isInsideSendableFunction:)`).
 	let callParts: MockWorldsCallParts

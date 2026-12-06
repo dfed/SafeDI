@@ -583,6 +583,59 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
+		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. The walk binds `Car`'s
+		// `radio` to `nil` inside the `@Sendable` function and to the override outside it, as 2.4.5 does; the record is one
+		// binding for every body that builds `Car`, so the root keeps the walk.
+		let fixture = [
+			"""
+			public final class Engine: Sendable {}
+
+			public final class Radio: Sendable {}
+
+			@Instantiable(generateMock: true)
+			public final class Dashboard: Instantiable {
+			    public init(garage: Garage) {
+			        self.garage = garage
+			    }
+
+			    @Instantiated let garage: Garage
+			}
+
+			@Instantiable
+			public final class Garage: Instantiable {
+			    public init(carBuilder: SendableInstantiator<Car>, car: Car) {
+			        self.carBuilder = carBuilder
+			        self.car = car
+			    }
+
+			    @Instantiated let carBuilder: SendableInstantiator<Car>
+			    @Instantiated let car: Car
+			}
+
+			@Instantiable
+			public final class Car: Instantiable {
+			    public init(engine: Engine, radio: Radio?) {
+			        self.engine = engine
+			        self.radio = radio
+			    }
+
+			    @Instantiated let engine: Engine
+			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsNamedApartOnLazyCycle() async throws {
 		// The acceptance case of the kind that lays out a cycle's closer: `Node` declares `token`, which nothing fulfills,
 		// is built again through its own `Instantiator`, and is named apart from the `node` a sibling receives. The function

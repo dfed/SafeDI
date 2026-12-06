@@ -26,6 +26,15 @@ struct SeamHolePathPlace: Hashable {
 	let site: SeamSiteID
 }
 
+/// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, and the payloads the seam's
+/// tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body writes before the place
+/// it makes of the variant's record, as it writes those of a variant placed once (`payloadPlacesBeforeVariant`): empty
+/// where `place` holds them.
+struct PlaceOnPath {
+	let place: GeneratedCode
+	let payloadsBefore: [GeneratedCode]
+}
+
 extension NodeRecords {
 	/// The holes the walk from the root places along more than one path, and the seam calls of `seamCallsPlacedPerPath` it
 	/// does: the sum of the paths to each of their variants along the bodies' places. A call that closes a cycle places
@@ -95,10 +104,10 @@ extension NodeRecords {
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount,
-		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: GeneratedCode], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>),
+		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources,
+		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
-		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> RootBody,
+		rootBody: (_ childPlaces: [VariantID: PlaceOnPath]) throws -> RootBody,
 	) throws -> RootBody {
 		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.
 		var siteIDBySitePath = [[Property]: SeamSiteID]()
@@ -116,10 +125,10 @@ extension NodeRecords {
 				return site
 			}
 		}
-		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
+		var placesBySite = [SeamHolePathPlace: PlaceOnPath]()
 		var holePlaceCount = 0
 		var isPlacedOnce = [Bool](repeating: false, count: world.variantCount)
-		func childPlaces(of frame: SeamHolePathFrame) -> [VariantID: GeneratedCode] {
+		func childPlaces(of frame: SeamHolePathFrame) -> [VariantID: PlaceOnPath] {
 			frame.childSites.reduce(into: [:]) { places, child in
 				places[child.key] = placesBySite[SeamHolePathPlace(variant: child.key, site: child.value)]
 			}
@@ -132,7 +141,8 @@ extension NodeRecords {
 			let sitePathCount = sitePath.count
 			// Every node a call reaches is built as a property: the root is called by none.
 			if let property = world.property(of: world.declaration(of: callee)) {
-				sitePath.append(property)
+				let calls = world.calls(of: frame.variant)
+				sitePath += sitePathSegment(to: world.declaration(of: callee), building: property, from: world.declaration(of: frame.variant), in: world, isEdge: { calls[calls.startIndex + $0] == callee })
 			}
 			stack.append(SeamHolePathFrame(
 				variant: callee,

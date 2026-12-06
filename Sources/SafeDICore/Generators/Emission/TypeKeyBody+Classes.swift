@@ -168,6 +168,10 @@ extension TypeKeyLayout {
 		// does is the call of an alias written where its place is (`InPlaceCall`), whose shape keys it
 		// (`inPlaceCallShape(_:)`).
 		var key = [header]
+		// A place that writes another's leading line, or leaves its own out, spells other text before it.
+		if record.leadingLineBefore != nil || record.omitsTargetLeadingLine {
+			key.append(parts.id(of: .text("leadingLine|\(record.leadingLine ?? "")")))
+		}
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
@@ -223,9 +227,9 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction, triedFirst: record.wrapperValueTriedFirst)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: record.wrapperValueTriedFirst)
 		case let .function(record, function):
 			return .functionStatement(
 				property: record.property.asSource,

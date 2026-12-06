@@ -175,8 +175,16 @@ extension TypeKeyLayout {
 			} else if isNested, members.count > 1 {
 				// The path key declares each function of a cycle in the body of the place that builds it, nested as deep as
 				// that place, and a call that closes the cycle names one of them: only the function a body outside the
-				// component calls is declared there. A component it would write otherwise keeps the path key's body.
-				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else { return false }
+				// component calls is declared there. A component it does not nest so, which has several entries, a member
+				// built in several places, or a closing call that would not find its target, declares every member in the
+				// calling body, beside one another, where each closing call finds its target: no deeper than the entry, so it
+				// adds no depth.
+				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else {
+					hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
+					// A member's function may be called before a value it captures is bound, as for a loop's members.
+					loopMembersDeclaredAsThePathKeyDoes.append(contentsOf: members)
+					continue
+				}
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(nesting.entry)
 				for (member, site) in nesting.nested {
 					placementOwner[member] = site.owner

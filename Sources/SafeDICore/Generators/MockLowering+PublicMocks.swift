@@ -59,6 +59,8 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: [],
 			wrapperParameterByInstance: [:],
 			treePropertyNodes: [],
+			// The mock’s own lowering reads no call’s parameters: only the plan its module stores for callers does.
+			calls: PublicMockPlanCalls(),
 			builders: nil,
 			hasOverrides: false,
 			typesDeclaredEscaping: [],
@@ -286,6 +288,8 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: wrapperParameterByInstance,
 			treePropertyNodes: [],
+			// The mock’s own lowering reads no call’s parameters: only the plan its module stores for callers does.
+			calls: PublicMockPlanCalls(),
 			builders: builders,
 			hasOverrides: hasOverrides,
 			typesDeclaredEscaping: signature.typesDeclaredEscaping,

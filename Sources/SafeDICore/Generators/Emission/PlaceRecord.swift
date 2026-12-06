@@ -80,7 +80,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
 	let cycleParameters: [Property]
 	/// What the place's binding passes those parameters.
-	let callCycleArguments: [PlaceRead]
+	var callCycleArguments: [PlaceRead]
 	/// The path key's name of the place's function.
 	let functionName: String
 	let isSendable: Bool
@@ -120,10 +120,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
-	/// The parameter a public mock's `mock()` takes for the place, a lazy wrapper its root promotes, which the place's
-	/// binding reads before it wraps the place's function: `let x = if let x { x } else { LazilyInstantiated<X>(f) }`, as the
-	/// walk binds it (`MockLowering.promotedWrapperBindingLine`). `nil` for every other place.
-	var promotedWrapperParameterName: String?
+	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
+	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
+	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
+	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
@@ -133,6 +134,18 @@ struct BuiltPlaceRecord: Sendable {
 	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
 	/// a parameter, and the call resolves each to none.
 	var labelsCallPassesNil: Set<String> = []
+	/// A line written before this place, which another place's target leads with: the guard line of a call of another
+	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
+	/// it (`NodeRecords`' bound place). `nil` for every other place.
+	var leadingLineBefore: String?
+	/// Whether the place leaves its target's leading line out, since the place before it writes the line
+	/// (`leadingLineBefore`).
+	var omitsTargetLeadingLine = false
+
+	/// The line written before the place's construction, or before its builder function.
+	var leadingLine: String? {
+		leadingLineBefore ?? (omitsTargetLeadingLine ? nil : target.leadingLine)
+	}
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -233,6 +246,10 @@ struct ClosingPlaceRecord: Sendable {
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
@@ -288,6 +305,11 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
+	/// The text of a rename only if available of a mock's world where no declaration answers its fulfilling label at the
+	/// place, which binds the rename to `nil`, as the walk writes it there: the variant's one record binds the label for
+	/// every call of its function, and a call that sees no declaration of it, as one made before the label is bound,
+	/// finds none at its place (`OnlyIfAvailableAnswers`). `nil` for every other place.
+	var textBoundToNil: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

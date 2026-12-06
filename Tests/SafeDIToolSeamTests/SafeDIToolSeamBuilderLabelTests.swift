@@ -433,11 +433,11 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    ) -> F {
 		        let a = ErasedInstantiator<Int, any Api>(__safeDI_impl_ApiBuilder.a(SafeDIMockScope_Impl_Api.a_Values()))
 		        let __safeDI_impl_OtherBuilder_child = __safeDI_impl_OtherBuilder.child(SafeDIMockScope_Impl_Other.child_Values(a: a))
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: ((ErasedInstantiator<Int, any Other>) -> Child)?) -> Child {
 		            let o = ErasedInstantiator<Int, any Other>(__safeDI_impl_OtherBuilder_child.o(SafeDIMockScope_Impl_Other.Child_Scope.o_Values()))
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(o) } else { Child(o: o) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(o) } else { Child(o: o) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return F(a: a, child: child)
 		    }
 		}
@@ -680,11 +680,11 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    ) -> F {
 		        let a = ErasedInstantiator<Int, any Api>(__safeDI_impl_ApiBuilder.a(SafeDIMockScope_Impl_Api.a_Values()))
 		        let __safeDI_impl_OtherBuilder_inner = __safeDI_impl_OtherBuilder.inner(SafeDIMockScope_Impl_Other.inner_Values(a: a))
-		        func __safeDI_inner() -> Inner {
+		        func __safeDI_inner(safeDIOverrides: ((ErasedInstantiator<Int, any Other>) -> Inner)?) -> Inner {
 		            let a2 = ErasedInstantiator<Int, any Other>(__safeDI_impl_OtherBuilder_inner.a2(SafeDIMockScope_Impl_Other.Inner_Scope.a2_Values()))
-		            return if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(a2) } else { Inner(a2: a2) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(a2) } else { Inner(a2: a2) }
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 		        return F(a: a, inner: inner)
 		    }
 		}

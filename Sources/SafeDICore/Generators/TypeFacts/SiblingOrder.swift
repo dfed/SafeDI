@@ -122,6 +122,51 @@ struct TypeFactsPropertyFacts: Sendable {
 /// `ScopeGenerator`'s `receivedProperties`, `requiredReceivedProperties`, `onlyIfAvailableUnwrappedReceivedProperties` and
 /// `requiredAliasFulfillingProperties` hold them, a row of property IDs per node. One fold per row over the world's graph,
 /// each a least fixed point per component (`ReadsFromAbove`), so a node on a cycle receives what its cycle receives.
+/// What the calls of other modules' public mocks in each node's subtree receive only if available, apart from every other
+/// receiver, and what they pass, each folded from above as `TypeFactsReceives.received` is: the world's answer to which
+/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them
+/// (`ScopeGenerator.publicMockCallReceives(children:ownDependencies:publicMockCall:ownReceivedProperties:propertiesToDeclare:forwardedProperties:)`).
+/// A property is received only by calls at a node where some call's receive of it reaches the node and no other
+/// receive does: a receive no node beneath it provides reaches every node above it up to one that provides it, so a
+/// property another receiver receives anywhere in the subtree is the other receiver's at every node it reaches.
+struct PublicMockCallReceiveRows: Sendable {
+	/// What each node's subtree receives only if available, read by a call of another module's public mock.
+	let receivedOnlyIfAvailableByCalls: BitRows
+	/// What each node's subtree receives only if available, read by any receiver but such a call.
+	let receivedOnlyIfAvailableByOthers: BitRows
+	/// What each node's subtree requires (`TypeFactsReceives.required`).
+	let required: BitRows
+	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
+	let passedByCalls: BitRows
+	/// What each node's subtree passes, of the same, from a call built inside a `@Sendable` function: a mock binds no
+	/// override of such a value, which the function could not capture
+	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+	let passedInsideSendableFunctions: BitRows
+
+	/// What only the calls in the subtree of `node` receive, by the world's property ID.
+	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
+		var properties = Set(receivedOnlyIfAvailableByCalls.columns(inRow: node))
+		guard !properties.isEmpty else { return [] }
+		properties.subtract(receivedOnlyIfAvailableByOthers.columns(inRow: node))
+		properties.subtract(required.columns(inRow: node))
+		return properties
+	}
+
+	/// Of what only the calls in the subtree of `node` receive (`receivedOnlyByCalls`), what some call passes, by the
+	/// world's property ID.
+	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
+		guard !receivedOnlyByCalls.isEmpty else { return [] }
+		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
+	}
+
+	/// Of what some call in the subtree of `node` passes (`passedByCalls`), what a call built inside a `@Sendable`
+	/// function passes, by the world's property ID.
+	func passedInsideSendableFunctions(inRow node: Int, passedByCalls: Set<Int32>) -> Set<Int32> {
+		guard !passedByCalls.isEmpty else { return [] }
+		return passedByCalls.intersection(passedInsideSendableFunctions.columns(inRow: node))
+	}
+}
+
 struct TypeFactsReceives: Sendable {
 	let received: BitRows
 	let required: BitRows
@@ -138,6 +183,9 @@ struct TypeFactsReceives: Sendable {
 	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
+	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
+	/// world that calls no public mock.
+	var publicMockCallRows: PublicMockCallReceiveRows?
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
@@ -187,6 +235,9 @@ enum SiblingOrder {
 	struct Result {
 		/// The children's indices in the order they are built.
 		var orderedIndices = [Int]()
+		/// The children's indices in the order they are listed inline, where carriers start in no particular place: the
+		/// order with no child taken as a carrier, made only where some child is one, from the same graph and loops.
+		var inlineOrderedIndices: [Int]?
 		/// For each child, the index of the first member of the loop of builders it is on, or -1.
 		var loopByChild = [Int]()
 		/// For each child on a loop, the indices of the members its tree receives inside the loop, itself among them where
@@ -217,6 +268,9 @@ enum SiblingOrder {
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)
+			if children.contains(where: \.isCarrier) {
+				result.inlineOrderedIndices = result.orderedIndices
+			}
 			return result
 		}
 		// A loop is ordered as one unit, named by its first member, whose members follow in declaration order, renames last.
@@ -238,16 +292,23 @@ enum SiblingOrder {
 			}
 			dependencies = unitDependencies
 		}
-		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
-		let startIndices: [Int] = if children.contains(where: \.isCarrier) {
-			{
-				let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
-				let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
-				return children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
-			}()
+		let listedStartIndices = children.indices.map { unitByIndex[$0] }
+		if children.contains(where: \.isCarrier) {
+			let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
+			let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
+			let startIndices = children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: startIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
+			result.inlineOrderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		} else {
-			children.indices.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		}
+		return result
+	}
+
+	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
+	private static func orderedIndices(startingFrom startIndices: [Int], of children: [Child], graph: Graph, unitByIndex: [Int], dependencies: [Set<Int>], membersByUnit: [Int: [Int]]) -> [Int] {
+		var orderedIndices = [Int]()
+		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
 		for start in startIndices where unfulfilled.contains(start) {
 			unfulfilled.remove(start)
 			var path = [(index: start, dependencies: dependencies[start].sorted(), next: 0)]
@@ -260,15 +321,15 @@ enum SiblingOrder {
 					}
 				} else {
 					if let members = membersByUnit[index] {
-						result.orderedIndices.append(contentsOf: members)
+						orderedIndices.append(contentsOf: members)
 					} else {
-						result.orderedIndices.append(index)
+						orderedIndices.append(index)
 					}
 					path.removeLast()
 				}
 			}
 		}
-		return result
+		return orderedIndices
 	}
 
 	/// `ScopeGenerator.SiblingGraph` over IDs.

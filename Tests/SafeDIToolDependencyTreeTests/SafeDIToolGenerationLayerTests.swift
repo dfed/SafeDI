@@ -274,7 +274,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"Feature: access proof of Feature": 3,
 			"App: mock scopes of App": 1,
 			"App: mock scopes of Feature": 1,
-			"App: access proof of App": 1,
 			"App: access proof of Feature": 1,
 		])
 	}
@@ -303,7 +302,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"Flow: mock scopes of Flow": 1,
 			"Flow: access proof of Flow": 1,
 			"App: mock scopes of App": 1,
-			"App: access proof of App": 1,
 		])
 		#expect(try output?.modules["Feature"]?.moduleInfoFile?.publicMockPlans.decoded.map(\.mockedType.asSource) == ["Alpha", "Beta"])
 		#expect(try output?.modules["Flow"]?.moduleInfoFile?.publicMockPlans.decoded.map(\.mockedType.asSource) == ["Step"])
@@ -343,7 +341,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"App: mock scopes of App": 1,
 			"App: mock scopes of Flow": 1,
 			"App: mock scopes of Feature": 1,
-			"App: access proof of App": 1,
 			"App: access proof of Flow": 1,
 			"App: access proof of Feature": 1,
 		])
@@ -376,7 +373,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"App: mock scopes of App": 1,
 			"App: mock scopes of Flow": 1,
 			"App: mock scopes of Feature": 1,
-			"App: access proof of App": 1,
 			"App: access proof of Flow": 1,
 			"App: access proof of Feature": 1,
 		])
@@ -438,6 +434,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 				"frozen scope map"
 			case let .dependencyTree(type):
 				"tree of \(type.asSource)"
+			case let .walkOfForeignSeam(type, declarationCount):
+				"walk of seam \(type.asSource) over \(declarationCount) declarations"
 			case let .inlineWorldOfForeignSeam(type):
 				"inline world of seam \(type.asSource)"
 			case let .mockScopes(moduleName):

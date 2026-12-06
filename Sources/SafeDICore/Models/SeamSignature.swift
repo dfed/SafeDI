@@ -2797,13 +2797,13 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Whether the enum of `key` reaches a site of `sites`, of those on the routes of the root enum of `rootKey` where one
-	/// is given (`sites(_:onRoutesOf:holeBySite:)`).
+	/// is given (`isSite(_:onRoutesOf:holeBySite:)`).
 	func reaches(anyOf sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reaches(anyOf: sites.bits, from: key, onRoutesOf: rootKey)
 	}
 
 	/// Whether every site the enum of `key` reaches is one of `sites`, of those on the routes of the root enum of `rootKey`
-	/// where one is given (`sites(_:onRoutesOf:holeBySite:)`).
+	/// where one is given (`isSite(_:onRoutesOf:holeBySite:)`).
 	func reachesOnly(_ sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reachesOnly(sites.bits, from: key, onRoutesOf: rootKey)
 	}
@@ -2934,7 +2934,7 @@ struct CalledBuilders: Sendable {
 			}
 			self.reachedBitsByKey = reachedBitsByKey
 			noSites = SiteBits(count: sites.count)
-			// The sites a root enum's routes leave out (`CalledBuilders.sites(_:onRoutesOf:holeBySite:)`): each place of a seam's
+			// The sites a root enum's routes leave out (`CalledBuilders.isSite(_:onRoutesOf:holeBySite:)`): each place of a seam's
 			// own that the other family's builder builds. Keyed by the seam and the family that builds the place, so the root key
 			// of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
 			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits]()
@@ -3052,12 +3052,10 @@ struct CalledBuilders: Sendable {
 		SeamSignature.Places.Query(of: places, calledPlaces: { [placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places })
 	}
 
-	/// The sites of `sites` that a route from the root enum of `rootKey` reaches (see `routesReachOnly(_:by:)`).
-	static func sites(_ sites: Set<SeamSignature.Hole.Site>, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Set<SeamSignature.Hole.Site> {
-		sites.filter { site in
-			guard let hole = holeBySite[site], hole.scopeSeamType == rootKey.seamType, let enumPlace = hole.enumPlace else { return true }
-			return enumPlace.isBuiltBySendableBuilder == rootKey.isSendable
-		}
+	/// Whether a route from the root enum of `rootKey` reaches `site` (see `routesReachOnly(_:by:)`).
+	static func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Bool {
+		guard let hole = holeBySite[site], hole.scopeSeamType == rootKey.seamType, let enumPlace = hole.enumPlace else { return true }
+		return enumPlace.isBuiltBySendableBuilder == rootKey.isSendable
 	}
 }
 

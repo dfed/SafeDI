@@ -70,16 +70,6 @@ public enum RootTreeChoiceObservation {
 	@TaskLocal public static var comparesOnlyRootsThePlanAdmits = false
 }
 
-/// Lets a test compare, for each production root whose `@Sendable` captures are folded from its per-type plan and whose
-/// tree per path is built too, the captures the walk of that tree finds (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`)
-/// with those the fold finds (`PlanCaptureFold`). Test only, until the fold is shown to report what the walk reports on
-/// every corpus.
-public enum PlanCaptureObservation {
-	/// Called once per such root with the root's type and each side's captures, one sorted line per receive, wrapper and
-	/// capturing function (`PlanCaptureFold.projectionLines(of:)`): today's walk reports one capture per chain.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?
-}
-
 /// The per-type plan of one root's cycles as the type key reads it, written from the plan's bodies once their code is
 /// planned: `generator(of:)` plans its code asynchronously, so each body's places are planned before the type key lays
 /// the root out. The root's own body is at position 0, and each body the plan calls follows in the order the plan first
@@ -110,35 +100,6 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 		let answers: [[Answer]]
 		/// Whether the plan marks each body `@Sendable` (`VariantBodies.isSendable(_:)`).
 		let sendableMarks: [Bool]
-		/// The type each body builds, and the declarations that answer the labels it reads from above.
-		let instantiables: [Instantiable]
-		let answerDeclarations: [[NearestDeclaration]]
-
-		/// The captures of a wrapper that is not `Sendable` that the plan's `@Sendable` functions make, as today's walk of a
-		/// tree per path would report them (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`), one per receive,
-		/// wrapper and capturing function: each body's tree walked once, and one fold over the calls (`PlanCaptureFold`).
-		func nonSendableWrapperCaptures() async -> [ScopeGenerator.NonSendableWrapperCapture] {
-			var summaries = [PlanCaptureFold.BodySummary]()
-			for (body, generator) in generators.enumerated() {
-				await summaries.append(generator.planCaptureSummary(
-					asBodyOf: instantiables[body],
-					answeredBy: answerDeclarations[body],
-					callPaths: Set(calls[body].map(\.path)),
-					parameterLabelsOfSendableCalls: parameterLabelsOfSendableCalls(of: body),
-				))
-			}
-			return PlanCaptureFold.captures(ofBodies: summaries, calls: calls)
-		}
-
-		/// The labels each call of `body` whose called body the plan marks `@Sendable` hands as parameters a lazy cycle
-		/// passes, keyed by the call's path.
-		private func parameterLabelsOfSendableCalls(of body: Int) -> [[Int]: Set<String>] {
-			var parameterLabelsByPath = [[Int]: Set<String>]()
-			for call in calls[body] where sendableMarks[call.calledBody] {
-				parameterLabelsByPath[call.path] = call.parameterLabels
-			}
-			return parameterLabelsByPath
-		}
 
 		/// The bodies of `plan` in `bodies`, each call of the body it calls by its position here, and each body's labels,
 		/// with their answers and each call's arguments, in the order its function takes them, which every call of it
@@ -159,15 +120,11 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 					// no function builds, and the type key would keep the path key's body.
 					let calledBody = bodyByPosition[call.calledBody, default: 0]
 					argumentOrders[calledBody] = call.argumentOrder
-					var variantCall = VariantCall(path: call.path, property: call.property, calledBody: calledBody, arguments: call.argumentOrder.map { call.arguments[$0] })
-					variantCall.parameterLabels = call.parameterLabels
-					return variantCall
+					return VariantCall(path: call.path, property: call.property, calledBody: calledBody, arguments: call.argumentOrder.map { call.arguments[$0] })
 				})
 			}
 			generators = positions.map { bodies.generator(of: $0) }
 			sendableMarks = positions.map { bodies.isSendable($0) }
-			instantiables = positions.map { bodies.bodies[$0].copy.instantiable }
-			answerDeclarations = positions.map { bodies.bodies[$0].answers.compactMap(\.self) }
 			self.calls = calls
 			labels = zip(positions, argumentOrders).map { position, order in order.map { bodies.bodies[position].labels[$0] } }
 			answers = zip(positions, argumentOrders).map { position, order in order.map { bodies.bodies[position].planAnswers[$0] } }
@@ -186,7 +143,7 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 		labelsByBody = unplanned.labels
 		answersByBody = unplanned.answers
 		childIndicesByPath = zip(unplanned.generators, unplanned.calls).map { Self.childIndicesByPath(of: $0, toward: $1) }
-		sendableFamily = Self.sendableFamily(of: unplanned.generators, callsByBody: unplanned.calls)
+		sendableFamily = unplanned.sendableMarks
 	}
 
 	func record(ofBody body: Int) -> BuiltPlaceRecord? {
@@ -230,31 +187,5 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 			}
 		}
 		return childIndicesByPath
-	}
-
-	/// Whether each body's function is `@Sendable`: where the body's own generator builds in a `@Sendable` function, or
-	/// some call of it is made inside one, at its call place or on the path to it, or in a body whose function is.
-	static func sendableFamily(of generators: [ScopeGenerator], callsByBody: [[VariantCall]]) -> [Bool] {
-		var sendableFamily = generators.map(\.buildsInSendableFunction)
-		// Each pass only turns bodies `@Sendable`, so the passes end within a pass per body.
-		var changed = true
-		while changed {
-			changed = false
-			for (body, calls) in callsByBody.enumerated() {
-				for call in calls where !sendableFamily[call.calledBody] {
-					var generator = generators[body]
-					var isInsideSendableFunction = sendableFamily[body]
-					for index in call.path {
-						generator = generator.propertiesToGenerate[index]
-						isInsideSendableFunction = isInsideSendableFunction || generator.buildsInSendableFunction
-					}
-					if isInsideSendableFunction {
-						sendableFamily[call.calledBody] = true
-						changed = true
-					}
-				}
-			}
-		}
-		return sendableFamily
 	}
 }

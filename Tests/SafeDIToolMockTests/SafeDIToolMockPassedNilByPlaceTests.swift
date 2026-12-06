@@ -993,21 +993,18 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
 		        }
 		        let reader: Reader = __safeDI_reader()
-		        func __safeDI_leaf() -> Leaf {
-		            let token: Token? = token_Token
-		            return if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
 		        func __safeDI_token_Instantiator__Token() -> Token {
 		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_Instantiator__Token = if let token_Instantiator__Token { token_Instantiator__Token } else { Instantiator<Token>(__safeDI_token_Instantiator__Token) }
-		        func __safeDI_source() -> Source {
+		        func __safeDI_source(safeDIOverrides: __safeDI_Source_MockConfiguration) -> Source {
+		            let token_Token: Token? = nil
 		            let token: Instantiator<Token> = token_Instantiator__Token
-		            let leaf = if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return Source.__safeDI_init(token: token, leaf: leaf, safeDIBuilder: safeDIOverrides.source.safeDIBuilder)
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return Source.__safeDI_init(token: token, leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let source: Source = if let source { source } else { __safeDI_source() }
+		        let source: Source = if let source { source } else { __safeDI_source(safeDIOverrides: safeDIOverrides.source) }
 		        return Screen(reader: reader, leaf: leaf, source: source)
 		    }
 		}

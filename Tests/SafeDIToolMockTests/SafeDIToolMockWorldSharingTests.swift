@@ -4024,6 +4024,121 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 	}
 
+	/// `HoleSeam`'s own mock builds `HoleRouteModel` by value and again inside `HoleRouteDesk`'s `Instantiator`, and each build
+	/// binds its place of `HoleRouteService` from the builder `mock()` takes. `SpellChild`'s mock makes the module share its
+	/// worlds, and a world that takes rows writes no place's binding, so the world is laid out built whole and the second
+	/// build is handed the builder's value too, never `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsPlaceFromBuilderInEachBuild_whenSeamsOwnMockBuildsPlacesOwnerAgainBesideAnotherMockRoot() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateDependencyTree: true, generateMock: true)
+				public final class HoleSeam: Instantiable {
+				    public init(holeRouteModel: HoleRouteModel, holeRouteDesk: HoleRouteDesk) {
+				        self.holeRouteModel = holeRouteModel
+				        self.holeRouteDesk = holeRouteDesk
+				    }
+
+				    @Instantiated let holeRouteModel: HoleRouteModel
+				    @Instantiated let holeRouteDesk: HoleRouteDesk
+				}
+				""",
+				"""
+				public protocol HoleRouteService {}
+
+				@Instantiable
+				public final class HoleRouteModel: Instantiable {
+				    public init(holeRouteService: any HoleRouteService) {
+				        self.holeRouteService = holeRouteService
+				    }
+
+				    @Instantiated let holeRouteService: any HoleRouteService
+				}
+
+				@Instantiable
+				public final class HoleRouteDesk: Instantiable {
+				    public init(holeRouteModelBuilder: Instantiator<HoleRouteModel>) {
+				        self.holeRouteModelBuilder = holeRouteModelBuilder
+				    }
+
+				    @Instantiated let holeRouteModelBuilder: Instantiator<HoleRouteModel>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class SpellChild: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+
+		#expect(output.mockFiles["HoleSeam+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension HoleSeam {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)? = nil,
+		            holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holeRouteModel: holeRouteModel,
+		                holeRouteDesk: holeRouteDesk
+		            )
+		        }
+
+		        var holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)? { __safeDI_storage.holeRouteModel }
+		        var holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration { __safeDI_storage.holeRouteDesk }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)?,
+		                holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration
+		            ) {
+		                self.holeRouteModel = holeRouteModel
+		                self.holeRouteDesk = holeRouteDesk
+		            }
+
+		            let holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)?
+		            let holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        holeRouteServiceBuilder: @escaping () -> any HoleRouteService,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> HoleSeam {
+		        func __safeDI_holeRouteModel() -> HoleRouteModel {
+		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
+		            return if let safeDIBuilder = safeDIOverrides.holeRouteModel { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
+		        }
+		        let holeRouteModel: HoleRouteModel = __safeDI_holeRouteModel()
+		        func __safeDI_holeRouteModelBuilder(safeDIOverrides: ((any HoleRouteService) -> HoleRouteModel)?) -> HoleRouteModel {
+		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
+		        }
+		        func __safeDI_holeRouteDesk(safeDIOverrides: HoleRouteDesk.SafeDIMockConfiguration) -> HoleRouteDesk {
+		            let holeRouteModelBuilder = Instantiator<HoleRouteModel> {
+		                __safeDI_holeRouteModelBuilder(safeDIOverrides: safeDIOverrides.holeRouteModelBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holeRouteModelBuilder) } else { HoleRouteDesk(holeRouteModelBuilder: holeRouteModelBuilder) }
+		        }
+		        let holeRouteDesk: HoleRouteDesk = __safeDI_holeRouteDesk(safeDIOverrides: safeDIOverrides.holeRouteDesk)
+		        return HoleSeam(holeRouteModel: holeRouteModel, holeRouteDesk: holeRouteDesk)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["HoleSeam+SafeDIMock.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

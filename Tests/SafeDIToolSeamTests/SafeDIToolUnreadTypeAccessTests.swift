@@ -2791,12 +2791,12 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_brushBuilder_badgeBuilder = __safeDI_brushBuilder.badgeBuilder(SafeDIMockScope_Brush.badgeBuilder_Values())
-		        func __safeDI_badgeBuilder(image: Image) -> Badge {
+		        func __safeDI_badgeBuilder(image: Image, safeDIOverrides: ((Image, Brush) -> Badge)?) -> Badge {
 		            let brush: Brush = __safeDI_brushBuilder_badgeBuilder.brush(SafeDIMockScope_Brush.Badge_Scope.brush_Values(image: image))
-		            return if let safeDIBuilder = safeDIOverrides.badgeBuilder { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
 		        }
 		        let badgeBuilder = Instantiator<Badge> {
-		            __safeDI_badgeBuilder(image: $0)
+		            __safeDI_badgeBuilder(image: $0, safeDIOverrides: safeDIOverrides.badgeBuilder)
 		        }
 		        return Screen(badgeBuilder: badgeBuilder)
 		    }

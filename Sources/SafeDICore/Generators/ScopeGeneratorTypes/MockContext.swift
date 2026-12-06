@@ -57,6 +57,9 @@ struct MockContext {
 	/// The public mocks other modules generate, by type, whose declarations decide which places of one the mock builds
 	/// inline are holes of its module (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`).
 	let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
+	/// The types among `foreignPublicMocks` whose public mocks the module's mock trees call, which no tree builds inline
+	/// (`DependencyTreeGenerator.publicMockCalls(in:foreignPublicMockPlans:)`).
+	let foreignPublicMockTypesCalled: Set<TypeDescription>
 	/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
 	/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
 	/// worlds' graph. Set again only in the driver's serial phase, once the first roots of its shared calls spelled their

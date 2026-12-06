@@ -58,6 +58,152 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 		#expect(counts == Self.baseline)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamsOwnRootTree_whenFillAroundItsOwnSiteReentersCallThatClosesCycle() async throws {
+		// `Host`'s own site `gadget` is inside `DefaultSecond`, a fill of its call of `Top`. `DefaultFirst`, `Top`'s other
+		// fill, calls `SubB`, which passes `DefaultSecond` on, and builds `Loop`, whose tree closes a cycle through an
+		// instantiator. `Host`'s signature is read from its facts, cycle and all, but its own root's records refuse the fill
+		// around that site, so a run no test observes writes `Host`'s code from its tree, and says why.
+		let feature = [
+			"public protocol First {}",
+			"public protocol Second {}",
+			seamFixtureType(named: "SubA", isSeam: true, declarations: ["@Instantiated let first: any First"]),
+			seamFixtureType(named: "SubB", isSeam: true, declarations: ["@Instantiated let second: any Second"]),
+			seamFixtureType(named: "Top", isSeam: true, declarations: ["@Instantiated let subA: SubA", "@Instantiated let subB: SubB"]),
+		]
+		let featureOutput = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)],
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		let featureModuleInfoPath = try #require(featureOutput.modules["Feature"]?.moduleInfoOutputPath)
+		let middle = [
+			"public protocol Gadget {}",
+			seamFixtureType(named: "Loop", declarations: ["@Instantiated let loopBuilder: Instantiator<Loop>"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultFirst", fulfilling: "First", declarations: ["@Instantiated let subB: SubB", "@Instantiated let loop: Loop"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultSecond", fulfilling: "Second", declarations: ["@Instantiated let gadget: any Gadget"]),
+			seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let top: Top"]),
+		].map { "import Feature\n\n" + $0 }
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield("\(root): \(fallback.kind) (\(fallback.reason))") }) {
+			_ = try await executeSafeDIToolTest(
+				swiftFileContent: middle,
+				dependentModuleInfoPaths: [featureModuleInfoPath],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+				moduleMembershipArguments: ["--module-name", "Middle"],
+				generatesAsRunNoTestObserves: true,
+			)
+		}
+		continuation.finish()
+		var fallbacks = [String]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		#expect(fallbacks == ["Host: seam own root tree (fill)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFillFindingWithoutBuildingRootsTree_whenRootsWorldAnswersItsFillFindings() async {
+		// `HoleImpl` fills `FeaturePanel`'s `holeApi` and receives `token`, which `FeatureSeam` declares outside the
+		// `@Sendable` function that builds `featurePanel`: node records refuse `AppRoot`'s call for the finding, which its
+		// world answers, so the run reports it as the tree would, and builds no tree for `AppRoot`.
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield((root, fallback)) }) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["HoleImpl.swift"]):10:5: error: `HoleImpl` receives `token: Token?`, which `FeatureSeam` declares outside the `@Sendable` function that builds `featurePanel: SendableLazilyInstantiated<FeaturePanel>`, and SafeDI hands the builder for `FeaturePanel`’s `holeApi: any HoleApi` (`holeApi` of `holeApiSendableBuilder`) only what that function binds. Instantiate `token` outside `FeatureSeam` and declare `@Received let token: Token` on `FeatureSeam`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `HoleApi` in module `Lib` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Lib"]!["FeatureSeam.swift"]):11:5: note: `FeatureSeam` declares `token: Token` here.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+							"""
+							import SafeDI
+
+							public protocol HoleApi: Sendable {}
+
+							@Instantiable
+							public final class Token: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+							"""
+							import SafeDI
+
+							@Instantiable
+							public final class FeaturePanel: Instantiable, Sendable {
+							    public init(holeApi: any HoleApi, token: Token?) {
+							        self.holeApi = holeApi
+							        self.token = token
+							    }
+
+							    @Instantiated let holeApi: any HoleApi
+							    @Received(onlyIfAvailable: true) let token: Token?
+							}
+							""",
+							"""
+							import SafeDI
+
+							@Instantiable(generateDependencyTree: true)
+							public final class FeatureSeam: Instantiable, Sendable {
+							    public init(featurePanel: SendableLazilyInstantiated<FeaturePanel>, token: Token) {
+							        self.featurePanel = featurePanel
+							        self.token = token
+							    }
+
+							    @Instantiated let featurePanel: SendableLazilyInstantiated<FeaturePanel>
+							    @Instantiated let token: Token
+							}
+							""",
+						]),
+						ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+							"""
+							import Lib
+							import SafeDI
+
+							@Instantiable(fulfillingAdditionalTypes: [HoleApi.self])
+							public final class HoleImpl: Instantiable, HoleApi, Sendable {
+							    public init(token: Token?) {
+							        self.token = token
+							    }
+
+							    @Received(onlyIfAvailable: true) let token: Token?
+							}
+							""",
+							"""
+							import Lib
+							import SafeDI
+
+							@Instantiable(isRoot: true)
+							public final class AppRoot: Instantiable {
+							    public init(featureSeam: FeatureSeam) {
+							        self.featureSeam = featureSeam
+							    }
+
+							    @Instantiated let featureSeam: FeatureSeam
+							}
+							""",
+						], dependencies: ["Lib"]),
+					],
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var appRootFallbacks = [String]()
+		for await (root, fallback) in stream where root == "AppRoot" {
+			appRootFallbacks.append(fallback.kind + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
+		}
+		#expect(appRootFallbacks == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -66,7 +212,6 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 	private static let baseline = [
 		"layeredFeatureInFillModules: seam own root tree (signature reads tree)": 4,
 		"shapeE: seam own root tree (signature reads tree)": 2,
-		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (records not asked)": 1,
 		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (signature reads tree)": 4,
 	]
 

@@ -93,7 +93,6 @@ extension ScopeGenerator {
 				isLaidOutFromNodeRecords: isLaidOut,
 				differences: [],
 				recordCount: recordCount,
-				treePlaceCount: 0,
 				treeForcers: [],
 			)
 			report.isMockRoot = true
@@ -150,7 +149,9 @@ extension ScopeGenerator {
 		// which every type built beneath an actor takes: a function handed the places whose type is built beneath none, as
 		// one on another cycle of the mock's is, keeps the walk's statements.
 		let placesThatMustBeSendable = nodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable
-		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: sendableConfigurationTypeNames)
+		// A public mock's configurations are its module-level ones (`publicConfigurationDeclarations`), which hold their fields in
+		// a class and are never of the `Sendable` form, so places that must be `Sendable` refuse its world.
+		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: world.mockRootNames.publicMock == nil ? sendableConfigurationTypeNames : [])
 		guard refusalOfPlaces == nil else {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil
@@ -162,7 +163,7 @@ extension ScopeGenerator {
 		let moduleEnteredPlacesUse = declaresEnteredPlacesInModule && placesForms.contains(.plain) ? nodeRecords.mockEnteredPlacesUse : nil
 		let enteredPlacesDeclarations: [String] = nodeRecords.mockEnteredPlacesUse.map { use in
 			placesForms.flatMap { form -> [String] in
-				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount)
+				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, slotCount: use.slotCount)
 				return form == .plain && moduleEnteredPlacesUse != nil ? Array(declaration.suffix(1)) : declaration
 			}
 		} ?? []
