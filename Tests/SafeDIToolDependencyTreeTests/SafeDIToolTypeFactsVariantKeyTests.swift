@@ -294,19 +294,36 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		// available: the declaration at the edge provides no form the subtree reads, so the call answers both reads none, as
 		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` passes `nil`. A farther `mark: Mark` above `Entry0`
 		// would be rejected as hidden in the chain, so nothing farther is handed.
-		let report = try await rootReport(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
-			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Instantiated let ring1Builder: Instantiator<Ring1>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
-			seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
-		])
+		let report = try await rootReport(of: Self.ringBeneathDeclarationOfAnotherType)
 
 		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) none.
 		#expect(report.world.contains("[\"bound beingBuilt\", \"none\", \"none\"]"), "\(report.world)")
 		#expect(report.world.components(separatedBy: "not provided").count == 1, "\(report.world)")
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenNearestDeclarationOfLabelIsAnotherType() async throws {
+		// As above: `Entry0`'s call of `Ring0` passes `nil` for `mark`, and `Ring0`'s call of `Ring1`, whose call closing the
+		// cycle passes `mark` on, finds no declaration of it, so no call provides `Ring1`'s function a `mark`. The function
+		// takes none and its call reads `nil`, as the tree's does, and `Root` is laid out from its records.
+		try await NodeRecordsTreeValueChecks.expectRecordsBuildTheTreesValues(of: Self.ringBeneathDeclarationOfAnotherType, root: "Root", probes: [
+			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().mark"),
+			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().mark"),
+			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().ring1Builder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	/// `Entry0` binds `mark: OtherMark` and builds `Ring0`, which receives `mark: Mark?` only if available, on a cycle with
+	/// `Ring1`.
+	private static let ringBeneathDeclarationOfAnotherType = [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
+		seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+		seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Instantiated let ring1Builder: Instantiator<Ring1>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
+		seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+		seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
+	]
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
