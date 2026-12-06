@@ -704,36 +704,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return binding
 	}
 
-	/// The binding this scope passes a parameter `property` of the builder function a lazy cycle closes on, among
-	/// `nearestDeclarations`, logged in `log` as a read of what a cycle passes (`ConstructionLog.Read.cycleArgumentBinding`).
-	private static func cycleArgumentBinding(of property: Property, in nearestDeclarations: NearestDeclarations, log: inout ConstructionLog) -> Property? {
-		let (binding, depth) = nearestDeclarations.resolvingBinding(of: property)
-		log.record(.cycleArgumentBinding(property), answer: .binding(binding), depth: depth)
-		return binding
-	}
-
-	/// Whether a mock passes `nil` to a receive of `property` only if available, by `dependency` on `receivingType`, among
-	/// `nearestDeclarations` (see `NearestDeclarations.resolvingPassesNil(to:receivedBy:on:)`), logged in `log`, `false` included: two
-	/// mock roots can reach one place and differ only in this. Where no declaration enclosing the tree holds such a receive,
-	/// the answer is `false` at every place of the tree, which a construction memo's key holds, so nothing is logged.
-	private static func passesNil(to property: Property, receivedBy dependency: Dependency, on receivingType: TypeDescription, in nearestDeclarations: NearestDeclarations, log: inout ConstructionLog) -> Bool {
-		guard nearestDeclarations.mayPassNil else { return false }
-		let (passesNil, depth) = nearestDeclarations.resolvingPassesNil(to: property, receivedBy: dependency, on: receivingType)
-		log.record(.passesNil(property, dependency, receivingType), answer: .passesNil(passesNil), depth: depth)
-		return passesNil
-	}
-
-	/// What this scope and the scopes beneath it whose generators exist read of the context above them (see
-	/// `ConstructionMemo`), recorded only where `recordsReads`.
-	private(set) var log: ConstructionLog
-	/// Whether this scope's generator may be stored in a construction memo, or reuse one stored there: it is no fill and in
-	/// none, and its subtree is shareable (`subtreeIsShareable`).
-	private(set) var isMemoizable: Bool
-	/// Whether nothing in this scope's subtree reads context the log does not cover: no scope is in a tree with holes or is a
-	/// hole's generator, and every call that passes fills is in a mock's tree. A fill's subtree that is shareable leaves the
-	/// call that passes the fill memoizable, since everything a fill is built from is the call's scope, which the call's key
-	/// names, and reads the fill's subtree logs.
-	private(set) var subtreeIsShareable: Bool
 	/// Whether a call inside the trees of `holeArguments`' fills reaches one of `calledBuilders`' enums again, so that it
 	/// re-enters a level function the call that passes those fills declares for it: a call of the same builder, which
 	/// re-enters its root level function, or of another module's public mock that holds a builder of a type whose places
@@ -838,95 +808,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				declaringType: hole.scopeSeamType,
 				declarationLocation: nil,
 			)
-		}
-	}
-
-	/// The generators created so far for `propertiesToGenerate`, in order, followed by those of `fillsOfThisCall`.
-	private(set) var childGenerators = [ScopeGenerator]()
-	/// The `CycleClosingRedeclaredLabels` of `childGenerators`, merged in their order, which this scope's
-	/// generator is created from; then, once `scopeGenerator(collectingGeneratorsToStartInto:)` has created it, its own,
-	/// which `add(childGenerator:createdBy:readsAnsweredAbove:isSettled:)` merges into its parent's, and a memo entry of
-	/// the generator keeps for a place that reuses it (`ConstructionMemo.Entry`). No generator keeps one. An alias or a hole
-	/// has none.
-	private(set) var cycleClosingRedeclaredLabels = CycleClosingRedeclaredLabels()
-	/// Whether this scope is a fill's judgement tree (`ScopeGenerator.fillJudgementTree`).
-	private(set) var isFillJudgementTree = false
-	/// A fill this call built that generates no code, which can stand for a later place of its case.
-	private struct FillStandIn {
-		/// The index of the fill's generator among `childGenerators`.
-		let childIndex: Int
-		let key: String
-		let hole: SeamSignature.Hole
-		/// The scope the fill builds.
-		let scope: ObjectIdentifier
-	}
-
-	/// What the tree a fill built reads of the place it was built for.
-	private struct FillTreeReads: Hashable {
-		/// The labels the tree receives from outside it, which the fill's fields or the caller's declarations answer.
-		let labels: Set<String>
-		/// The concrete types the tree builds, whose properties alone can repeat an entry of the seam's path.
-		let builtTypes: Set<TypeDescription>
-	}
-
-	/// The fills this call built for one case that can stand for the case's later places, found by what a place hands its
-	/// fill, so that a place neither scans nor copies the fills built before it: a case reached along thousands of paths
-	/// has that many places. Held while the call's fills are created, with the scope under construction.
-	private struct FillStandIns {
-		/// The fill built last, whose tree the next place of the case to ask reads: its generator exists only once it is
-		/// built, after `nextFill()` returns it.
-		var fillWhoseTreeIsNotReadYet: FillStandIn?
-		/// What each distinct tree among the fills reads, in the order the fills were built, each with the key of the fill
-		/// built for each place those reads tell apart. Fills of one case build one scope, so nearly every case has one.
-		var keysByVariantOfEachTreeReads = [(reads: FillTreeReads, keysByVariant: [FillVariant: String])]()
-		/// Whether a fill of the case holds what no other place's judgement could read of it (`treeReads(ofFillStandingIn:)`).
-		/// The fills of a case build one scope, whose tree holds it for every place, so no later fill is kept either.
-		var noFillStandsIn = false
-	}
-
-	/// What the tree of a fill that generates no code is built from, of its place: two places of one case with equal
-	/// values get equal trees. The place's fields of the labels the tree receives, in order, since a field is the nearest
-	/// declaration of its label in the fill, each with what decides how the fill binds it; the entries of the seam's path
-	/// the fill is built beneath that the tree could close a cycle on, as a set, since a scope closes on the entry of its
-	/// property and concrete type wherever on the path it is; and what the fill reads of the place besides.
-	private struct FillVariant: Hashable {
-		struct Field: Hashable {
-			let property: Property
-			let spelling: String
-			let deferral: SeamSignature.Parameter.Deferral
-			let bindsMemo: Bool
-		}
-
-		struct PathEntry: Hashable {
-			let property: Property
-			let concreteType: TypeDescription
-		}
-
-		let scope: ObjectIdentifier
-		let property: Property
-		let propertySpelling: String
-		let erasedToConcreteExistential: Bool
-		let isSendable: Bool
-		let isPassedUpByCalledSeam: Bool
-		let fields: [Field]
-		let path: Set<PathEntry>
-
-		init(of hole: SeamSignature.Hole, builtBy scope: ObjectIdentifier, labels: Set<String>, builtTypes: Set<TypeDescription>) {
-			self.scope = scope
-			property = hole.property
-			propertySpelling = hole.property.typeDescription.asSource
-			erasedToConcreteExistential = hole.erasedToConcreteExistential
-			isSendable = hole.isSendable
-			isPassedUpByCalledSeam = hole.innerSeamType != nil
-			fields = hole.fields.compactMap { field in
-				guard labels.contains(field.property.label) else { return nil }
-				return Field(property: field.property, spelling: field.property.typeDescription.asSource, deferral: field.deferral, bindsMemo: field.bindsMemo)
-			}
-			var path = Set<PathEntry>()
-			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) where builtTypes.contains(concreteType) {
-				path.insert(PathEntry(property: property, concreteType: concreteType))
-			}
-			self.path = path
 		}
 	}
 
