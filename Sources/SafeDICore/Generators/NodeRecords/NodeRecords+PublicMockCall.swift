@@ -192,14 +192,12 @@ extension NodeRecords {
 	/// `mock()` takes, whatever fulfills it in the caller's module, and a call of the mock a fill is inside is handed the
 	/// enclosing fill.
 	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		switch world.construction(of: node) {
-		case .initializer, .handWrittenMock:
-			world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world)
-		case .publicMockCall:
-			isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
-		case .seamCall, .constructionFunction, .fill:
-			false
+		let construction = world.construction(of: node)
+		guard construction != .publicMockCall else {
+			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
+		return (construction == .initializer || construction == .handWrittenMock)
+			&& (world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world))
 	}
 
 	/// Whether `node` builds no child and instantiates no place.
