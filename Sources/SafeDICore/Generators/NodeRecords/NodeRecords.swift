@@ -988,6 +988,9 @@ struct NodeRecords: Sendable {
 		let mockKeepsPlacesOfTwins = world.isMockWorld && Self.cycleBuildsIdentityLazilyAndByValue(in: world)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
+		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared and
+		// its first call does not: the function takes each as a parameter, which the first call passes `nil`.
+		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
@@ -1153,10 +1156,14 @@ struct NodeRecords: Sendable {
 					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
 					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
 					// first's: the place it holds is checked against what that caller sees where the body is made
-					// (`labelsPassedNilByLaterPlace(of:inBodyOf:entry:)`). A call made in the root's body reads what the mock root
+					// (`laterPlaceArguments(of:inBodyOf:entry:)`). A call made in the root's body reads what the mock root
 					// binds around its nodes, which the function's optional parameter carries, as the walk passes it.
 					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
 						nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
+						let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
+						for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property == nil && top.nearestFollowedDeclarations[label]?.property != nil {
+							labelsOnlyLaterCallsDeclare[Int(callee)].insert(label)
+						}
 					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
@@ -1390,7 +1397,7 @@ struct NodeRecords: Sendable {
 			cycleParametersByVariant[Int(variant)] = []
 			// A function no call closes a cycle on has nothing declared between it and a closer and takes no parameter: asked
 			// nothing, a tree that holds no cycle pays nothing for the facts' parameters, which only its cycle facts can ask.
-			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
 				return []
 			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
@@ -1399,6 +1406,7 @@ struct NodeRecords: Sendable {
 			func isTaken(_ parameter: TypeFactsParameter) -> Bool {
 				let label = parameter.property.label
 				return labelsDeclaredBetween[Int(variant)].contains(label)
+					|| labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
 					|| variantsBetween[Int(variant)].contains { $0 != variant && cycleParameters(of: $0).contains { $0.property.label == label } }
 			}
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
@@ -1750,10 +1758,15 @@ struct NodeRecords: Sendable {
 			cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].append(variant)
 		}
 		func entryParameters(of variant: VariantID) -> [TypeFactsParameter] {
-			guard isBuiltTwoWays, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant,
-			      let members = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable],
-			      let firstMember = members.first
-			else { return [] }
+			guard isBuiltTwoWays, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant else { return [] }
+			guard let firstMember = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable]?.first else {
+				// A place outside the cycle whose type no member shares is a function of its own. Where a call closes a cycle on it
+				// from beneath a declaration between of a label its tree reads (a lazy `model` built beneath `First` and again
+				// beneath the `Second` its own tree builds, which declares `theme`), it takes that label, as today's tree's
+				// function for it does, and its place and each call pass their own nearest declaration
+				// (`twoWaysParameters(of:)`, which a call that closes on it passes too).
+				return labelsDeclaredBetween[Int(variant)].isEmpty ? [] : twoWaysParameters(of: variant)
+			}
 			return twoWaysParameters(of: firstMember)
 		}
 		// A place outside the cycle that a call closes a cycle on takes the parameters of its type's one function, the first
@@ -1891,27 +1904,28 @@ struct NodeRecords: Sendable {
 		let passesNilPerCall = !world.isMockWorld && !(0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
-		// The labels a later place of `callee`, the `entry`th of `variant`'s body, passes `nil` where the place the first call
-		// made passes what that call sees: each label the callee's tree receives only if available that the two callers answer
-		// apart. The place reads each argument in the body that holds it, so a caller that sees the label passes its own
-		// declaration. A label the callee's function captures rather than takes, or one the later caller sees where the first
-		// sees none, the one place cannot answer, and the world keeps its tree.
-		func labelsPassedNilByLaterPlace(of callee: VariantID, inBodyOf variant: VariantID, entry: Int) throws(NodeRecordRefusal) -> Set<String> {
-			guard let seen = nearestDeclarations[.laterPlace(inBodyOf: variant, entry: entry)], let seenFirst = nearestDeclarations[.firstCall(of: callee)] else { return [] }
+		// What a later place of `callee`, the `entry`th of `variant`'s body, passes apart from the place the first call made,
+		// for each label the callee's tree receives only if available that the two callers answer apart: `nil` where the first
+		// call passes what it sees and this one sees nothing, and this call's own argument where the first call passes `nil`
+		// (the function takes such a label, `labelsOnlyLaterCallsDeclare`). A label the callee's function captures rather than
+		// takes the one place cannot answer, and the world keeps its tree.
+		func laterPlaceArguments(of callee: VariantID, inBodyOf variant: VariantID, entry: Int) throws(NodeRecordRefusal) -> (labelsPassedNil: Set<String>, argumentsRead: [PlaceRead]) {
+			guard let seen = nearestDeclarations[.laterPlace(inBodyOf: variant, entry: entry)], let seenFirst = nearestDeclarations[.firstCall(of: callee)] else { return ([], []) }
 			let parameters = Set(cycleParameters(of: callee).map(\.property.label))
 			var labels = Set<String>()
+			var argumentsRead = [PlaceRead]()
 			for label in followedLabelsReceived[Int(callee)].keys.sorted() where seen[label]?.property != seenFirst[label]?.property {
 				guard parameters.contains(label),
 				      let firstArgument = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)]).first(where: { $0.label == label }),
 				      let argument = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant).first(where: { $0.label == label })
 				else { throw .onlyIfAvailableAnsweredApart }
-				// A later call may pass `nil` where the first passes a value, never a value where the first passes `nil`.
-				guard firstArgument.source != .nil || argument.source == .nil else { throw .onlyIfAvailableAnsweredApart }
 				if argument.source == .nil, firstArgument.source != .nil {
 					labels.insert(label)
+				} else if argument.source != .nil, firstArgument.source == .nil {
+					argumentsRead.append(argument)
 				}
 			}
-			return labels
+			return (labels, argumentsRead)
 		}
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
@@ -2053,10 +2067,15 @@ struct NodeRecords: Sendable {
 					} else {
 						[]
 					}
-					let labelsPassedNilHere = try labelsPassedNil.union(labelsPassedNilByLaterPlace(of: callee, inBodyOf: variant, entry: entryIndex))
+					let laterPlace = try laterPlaceArguments(of: callee, inBodyOf: variant, entry: entryIndex)
+					let labelsPassedNilHere = labelsPassedNil.union(laterPlace.labelsPassedNil)
 					if !labelsPassedNilHere.isEmpty {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNilHere, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNilHere, in: record)
+					}
+					if !laterPlace.argumentsRead.isEmpty {
+						placeOnPath = Self.passing(laterPlace.argumentsRead, in: placeOnPath)
+						record = Self.passing(laterPlace.argumentsRead, in: record)
 					}
 					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
 					// parent builds its own, as the walk does.
@@ -2957,6 +2976,20 @@ extension NodeRecords {
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
+	static func passing(_ arguments: [PlaceRead], in place: GeneratedCode) -> GeneratedCode {
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: passing(arguments, in: plan.record)))
+	}
+
+	/// `record`, whose call passes `arguments` for the cycle parameters they name in place of what its call passed.
+	static func passing(_ arguments: [PlaceRead], in record: PlaceRecord?) -> PlaceRecord? {
+		guard case var .built(built) = record else { return record }
+		built.callCycleArguments = built.callCycleArguments.map { argument in
+			arguments.first { $0.label == argument.label } ?? argument
+		}
+		return .built(built)
+	}
+
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
 		guard case let .place(plan) = place.node else { return place }
 		return .place(plan.with(record: passingNil(toLabels: labels, in: plan.record)))
