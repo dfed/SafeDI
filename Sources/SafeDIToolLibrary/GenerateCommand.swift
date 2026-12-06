@@ -984,7 +984,7 @@ public struct Generate: AsyncParsableCommand {
 				// It is still written last, below.
 				let moduleInfoName = moduleInfoDestination?.moduleName
 				let (seamSignaturesToStore, publicMockPlansToStore, storesOwnEntryChecksum) = (storedSeamSignatures, storedPublicMockPlans, moduleInfoViewsReferToModules)
-				async let moduleInfo = Self.moduleInfo(of: module, named: moduleInfoName, seamSignatures: seamSignaturesToStore, publicMockPlans: publicMockPlansToStore, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: storesOwnEntryChecksum)
+				async let moduleInfo = Self.moduleInfoIfWritten(of: module, named: moduleInfoName, seamSignatures: seamSignaturesToStore, publicMockPlans: publicMockPlansToStore, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: storesOwnEntryChecksum)
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
@@ -1274,7 +1274,7 @@ public struct Generate: AsyncParsableCommand {
 
 	/// The module info file of `module`, named `moduleName`, and its bytes, or `nil` where the run writes no module info
 	/// file (`moduleName` is `nil`).
-	private static func moduleInfo(
+	private static func moduleInfoIfWritten(
 		of module: ModuleInfo,
 		named moduleName: String?,
 		seamSignatures: [StoredSeamSignature],
