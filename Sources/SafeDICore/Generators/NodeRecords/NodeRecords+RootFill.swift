@@ -835,7 +835,10 @@ struct FillCallerSources {
 	/// read it, keeps the tree.
 	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
 		let callerReadLabels = Set(facts.callerReads.map(\.label))
-		let labels = callerReadLabels.union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
+		// A label the fill binds from its own field is read there, never from above: a place above that a closer in the fill's
+		// tree closes on takes it as a parameter, which the closer hands the field (`labelsBoundByFill(from:to:)`).
+		let boundLabels = Set(facts.bound)
+		let labels = callerReadLabels.union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) && !boundLabels.contains($0) })
 		return labels.contains { label in
 			guard callsOwnDeclaration(of: label, call: call) == nil else { return false }
 			var variant = variant
