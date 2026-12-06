@@ -71,71 +71,6 @@ extension MockLowering {
 		let binding: Int
 	}
 
-	/// The members of the loops among `generators`, the children of one level, by property, where `loops` holds each
-	/// child's loop: the property nodes, whose functions the members' functions rebind. A member whose builder function
-	/// takes parameters a lazy cycle needs is wrapped through `__safeDI_<label>_received`, named apart from the level's
-	/// builder functions, `namesInScope`, and the builder functions, and their `_received` names, of each member's level,
-	/// as the emitter names it (`loopMemberEmissions`).
-	///
-	/// A rename the level declares of a member (`isLoopBuilder(amongSiblings:)`) is a member too, under its own property,
-	/// bound under `bindingNames`' entry, wrapping the member's function, as the emitter declares it.
-	static func loopMembers(among generators: [ScopeGenerator], loops: [LoopMembership?], bindingNames: [String?], namesInScope: Set<String>) -> [Property: LoopMember] {
-		var reservedNames = namesInScope
-		var memberGenerators = [(generator: ScopeGenerator, bindingName: String?)]()
-		for (index, (generator, membership)) in zip(generators, loops).enumerated() where membership != nil {
-			memberGenerators.append((generator, index < bindingNames.count ? bindingNames[index] : nil))
-		}
-		for (index, generator) in generators.enumerated() {
-			guard case let .property(_, property, _, _, isPropertyCycle, _) = generator.scopeData, !isPropertyCycle else { continue }
-			// A node named apart is built by the function its name gives.
-			reservedNames.insert(MockLowering.builderFunctionName(boundAs: (index < bindingNames.count ? bindingNames[index] : nil) ?? property.label))
-		}
-		for (member, _) in memberGenerators {
-			for child in member.orderedChildGenerators {
-				guard case let .property(_, property, _, _, isPropertyCycle, _) = child.scopeData, !isPropertyCycle else { continue }
-				let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
-				reservedNames.insert(functionName)
-				reservedNames.insert(ReservedName.receivedBuilderFunctionName(of: functionName))
-			}
-		}
-		var names = GeneratedNameAllocator(reserving: reservedNames)
-		var members = [Property: LoopMember]()
-		for (generator, bindingName) in memberGenerators {
-			guard case let .property(instantiable, property, _, _, _, _) = generator.scopeData else { continue }
-			// A member named apart from a sibling of its label is bound again, and built, under its name.
-			let bindingName = bindingName ?? property.label
-			let builderFunctionName = MockLowering.builderFunctionName(boundAs: bindingName)
-			let receivedFunctionName = generator.cycleParameters.isEmpty ? nil : names.claim(ReservedName.receivedBuilderFunctionName(of: builderFunctionName))
-			members[property] = LoopMember(
-				typeDescription: property.typeDescription,
-				bindingName: bindingName,
-				rename: nil,
-				functionName: receivedFunctionName ?? builderFunctionName,
-				builderFunctionName: builderFunctionName,
-				receivedFunctionName: receivedFunctionName,
-				forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-				cycleParameters: generator.cycleParameters.map(\.property),
-			)
-		}
-		for (index, generator) in generators.enumerated() where index < loops.count && loops[index] != nil {
-			guard case let .alias(property, fulfillingProperty, false, _, _) = generator.scopeData,
-			      let member = members[fulfillingProperty]
-			else { continue }
-			let bindingName = (index < bindingNames.count ? bindingNames[index] : nil) ?? property.label
-			members[property] = LoopMember(
-				typeDescription: member.typeDescription,
-				bindingName: bindingName,
-				rename: Property(label: bindingName, typeDescription: property.typeDescription),
-				functionName: member.functionName,
-				builderFunctionName: member.builderFunctionName,
-				receivedFunctionName: nil,
-				forwardedProperties: member.forwardedProperties,
-				cycleParameters: [],
-			)
-		}
-		return members
-	}
-
 	/// The lines, at `indent`, that bind `member`'s wrapper again, handing `functionName` called with its forwarded
 	/// properties and `cycleParameterArguments`: under its binding name, or, for a rename, as the rename's own type.
 	static func memberBindingLines(of member: LoopMember, handing functionName: String, cycleParameterArguments: [String] = [], indent: String) -> [String] {
@@ -198,48 +133,6 @@ extension MockLowering {
 		lines.append("\(bodyIndent)\(memberLines.isEmpty ? "" : "return ")\(member.builderFunctionName)(\(callArguments.joined(separator: ", ")))")
 		lines.append("\(indent)}")
 		return lines
-	}
-}
-
-extension MockLowering.Walk {
-	/// Appends `memberLines`, the lines of a member of the loop `membership` names, to the loop being emitted, after
-	/// appending the loop before it, if another, to `lines`.
-	mutating func append(_ memberLines: [String], ofMemberOf membership: MockLowering.LoopMembership, to lines: inout [String]) {
-		if let loopUnit, loopUnit.loop != membership.loop {
-			endLoopUnit(appendingTo: &lines)
-		}
-		var unit = loopUnit ?? MockLowering.LoopUnit(loop: membership.loop)
-		let counts = lastLoopMemberLineCounts ?? MockLowering.LoopMemberLineCounts(prelude: 0, binding: 0)
-		unit.prelude.append(contentsOf: memberLines.prefix(counts.prelude))
-		unit.functions.append(contentsOf: memberLines.dropFirst(counts.prelude).dropLast(counts.binding))
-		unit.bindings.append(contentsOf: memberLines.suffix(counts.binding))
-		loopUnit = unit
-		lastLoopMemberLineCounts = nil
-	}
-
-	/// The lines of a call of another module's public mock that is a member, `property`, of the loop being lowered, at
-	/// `indent`, of `loopMembership`: its builder function, declared by `functionDeclaration`, which first rebinds the
-	/// members its tree receives, then holds `bodyLines` and returns `call`; then its wrapper's binding where its level
-	/// binds it.
-	mutating func loopMemberCallLines(of generator: ScopeGenerator, property: Property, in loopMembership: MockLowering.LoopMembership, functionDeclaration: String, bodyLines: [String], call: String, indent: String) -> [String] {
-		let bodyIndent = "\(indent)\(ScopeGenerator.standardIndent)"
-		let rebindingLines = MockLowering.rebindingLines(of: generator.reboundProperties, among: loopMembers, ownProperty: property, indent: bodyIndent)
-		let statements = rebindingLines + bodyLines.map { "\(bodyIndent)\($0)" }
-		var lines = [functionDeclaration] + statements
-		lines.append("\(bodyIndent)\(statements.isEmpty ? "" : "return ")\(call)")
-		lines.append("\(indent)}")
-		let bindingLines = loopMembership.declaresBinding ? loopMembers[property].map { MockLowering.memberBindingLines(of: $0, handing: $0.functionName, indent: indent) } ?? [] : []
-		lines.append(contentsOf: bindingLines)
-		lastLoopMemberLineCounts = MockLowering.LoopMemberLineCounts(prelude: 0, binding: bindingLines.count)
-		return lines
-	}
-
-	/// Appends the loop being emitted, if any, to `lines`.
-	mutating func endLoopUnit(appendingTo lines: inout [String]) {
-		if let loopUnit {
-			lines.append(contentsOf: loopUnit.lines)
-		}
-		loopUnit = nil
 	}
 }
 

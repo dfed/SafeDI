@@ -275,15 +275,4 @@ enum SeamPlacesRouteStep: Hashable {
 	case property(Property)
 	case fill(key: String)
 
-	/// The step from `parent` to `generator`, its child in the seam's tree: the fill's key for a fill, nothing for the root
-	/// of a fill's tree, which the fill's edge builds, and the child's property otherwise.
-	static func step(to generator: ScopeGenerator, from parent: ScopeGenerator) -> SeamPlacesRouteStep? {
-		if let fillKey = generator.fillKey {
-			.fill(key: fillKey)
-		} else if parent.fillKey != nil {
-			nil
-		} else {
-			generator.property.map { .property($0) }
-		}
-	}
 }

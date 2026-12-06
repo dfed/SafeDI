@@ -609,28 +609,6 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// The plan of the public mock of `instantiable`, whose mock root is `mockRoot`, as its module computes it for the
-	/// modules that call the mock.
-	static func ownPublicMockPlan(
-		of instantiable: Instantiable,
-		mockRoot: ScopeGenerator,
-		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
-		publicMockContext: PublicMockContext,
-	) async -> OwnPublicMockPlan {
-		let parameters = await mockRoot.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return OwnPublicMockPlan(
-			instantiable: instantiable,
-			plan: ScopeGenerator.publicMockPlan(
-				of: instantiable,
-				parameters: parameters,
-				parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
-				context: publicMockContext,
-			),
-			receiversByLabel: ScopeGenerator.receivers(in: parameters.treeNames.propertyNodes, mockedType: instantiable),
-			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-		)
-	}
-
 	/// The instantiable of the leaf scope through which a mock tree calls `publicMockCall`: `instantiable`, declaring
 	/// the whole signature as its dependencies – the parameters of the tier the call reaches as the dependencies they
 	/// stand for, and each parameter that tier omits as a receive only if available – and built by a mock method that

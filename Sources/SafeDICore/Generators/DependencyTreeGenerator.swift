@@ -856,9 +856,6 @@ public actor DependencyTreeGenerator {
 		let position: Int
 		let typeDescription: TypeDescription
 		let recorded: FillFindingsFromFacts.Recorded
-		/// The tree built beside the findings where a test compares the two (`FillFindingsObservation`), with the world the
-		/// findings were judged on; `nil` in a plain run, which holds no world past the judgement.
-		let comparison: (tree: ScopeGenerator, world: TypeFactsGraph)?
 	}
 
 	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out

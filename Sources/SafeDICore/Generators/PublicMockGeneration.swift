@@ -785,8 +785,7 @@ extension ScopeGenerator {
 		widestTier: AccessLevel,
 		access: (TypeDescription) -> AccessLevel,
 	) -> [PublicMockParameter] {
-		let fillPlaces = givenFilledFamilies == nil ? fillPlaces(in: treePropertyNodes) : (declaredLabels: [], calls: [])
-		let filledFamilies = givenFilledFamilies?.families ?? filledFamilies(of: fillPlaces.calls)
+		let filledFamilies = givenFilledFamilies?.families ?? []
 		guard !filledFamilies.isEmpty else { return [] }
 		let requiredHoleTypes = requiredBuilders.map(\.enumKey.holeType).uniqued().sorted { lhs, rhs in
 			let lhsKey: (String, String) = (lhs.instantiatedType.asSource, lhs.builtType.asSource)
@@ -1716,21 +1715,6 @@ struct PublicMockPlanCalls: Sendable {
 	/// No call: a tree that makes none, or a plan that reads none.
 	init() {
 		calls = []
-	}
-
-	/// The calls the tree whose nodes are `treePropertyNodes` (`MockTreeNames.propertyNodes`) makes, each node's own call
-	/// before those its fills' trees make.
-	init(treePropertyNodes: [ScopeGenerator.MockTreeNames.PropertyNode]) {
-		var calls = [PublicMockCall]()
-		for node in treePropertyNodes {
-			if let publicMockCall = node.generator.publicMockCall {
-				calls.append(publicMockCall)
-			}
-			if node.generator.fillsABuilder {
-				calls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
-			}
-		}
-		self.calls = calls
 	}
 
 	/// The calls the mock root's world `world` makes, read from its declarations with no tree: each declaration in the order

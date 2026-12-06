@@ -54,16 +54,6 @@ extension DependencyTreeGenerator {
 		var constructedTypes = [TypeDescription]()
 		var isJudged = true
 		for root in roots {
-			if let unfulfilledReceives, let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree = root.tree {
-				let walked = await GenerationWork.$observer.withValue(nil) {
-					await tree.scopeGenerator.receivedValueSupplies(ofTreeRootedAt: tree.instantiable, unfulfilledReceives: unfulfilledReceives)
-				}
-				observer(TypeFactsReceivedValueSuppliesComparison(
-					root: root.typeDescription.asSource,
-					folded: root.receivedValueSupplies,
-					walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
-				))
-			}
 			// Read from the root's per-type graph, where a node stands for every place of its declaration, where the tree was
 			// built.
 			guard let tree = root.receivedValueSupplies else {

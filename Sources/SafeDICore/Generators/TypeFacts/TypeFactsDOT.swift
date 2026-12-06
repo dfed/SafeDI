@@ -63,55 +63,6 @@ struct TypeFactsDOT {
 		let forwarded: [String]
 	}
 
-	/// Reads each declaration's column from the places of `tree`, a tree of the world `graph` is the graph of, walking
-	/// each place once on an explicit stack.
-	init(graph: TypeFactsGraph, tree: ScopeGenerator) {
-		self.graph = graph
-		var columns = [Column?](repeating: nil, count: graph.graph.nodes.count)
-		var closingColumns = [ClosingColumn?](repeating: nil, count: graph.graph.nodes.count)
-		var declarationsDrawnPerPath = [String]()
-		var places: [(generator: ScopeGenerator, node: Int)] = [(tree, 0)]
-		while let (generator, node) = places.popLast() {
-			let drawer = Self.drawer(of: generator)
-			let drawing = drawer.dotDrawing
-			if case let .property(_, _, _, _, isPropertyCycle, _) = drawer.scopeData, isPropertyCycle {
-				let closing = ClosingColumn(node: drawing.node, forwarded: drawing.forwarded)
-				if let existing = closingColumns[node], existing != closing {
-					declarationsDrawnPerPath.append("\(graph.description(ofNode: node)) closing a cycle")
-				} else {
-					closingColumns[node] = closing
-				}
-				continue
-			}
-			let targetsByChild = Self.targetsByChild(of: drawer, node: node, graph: graph)
-			var items = [Item]()
-			var childPlaces = [(generator: ScopeGenerator, node: Int)]()
-			for (drawnNode, drawnGenerator) in drawing.drawn {
-				if let drawnGenerator, let target = targetsByChild[ObjectIdentifier(drawnGenerator)] {
-					items.append(.declaration(node: drawnNode, target: target.node, isFill: target.isFill))
-					childPlaces.append((drawnGenerator, target.node))
-				} else {
-					let lines = drawnGenerator.map(ScopeGenerator.drawnTree(of:))
-					items.append(.leaf(node: drawnNode, lines: lines.flatMap { $0.isEmpty ? nil : $0 }))
-				}
-			}
-			let column = Column(node: drawing.node, items: items, forwarded: drawing.forwarded)
-			if let existing = columns[node] {
-				if Self.column(existing, isWithoutFillsPassedOnOf: column) {
-					columns[node] = column
-				} else if existing != column, !Self.column(column, isWithoutFillsPassedOnOf: existing) {
-					declarationsDrawnPerPath.append(graph.description(ofNode: node))
-				}
-			} else {
-				columns[node] = column
-			}
-			places.append(contentsOf: childPlaces.reversed())
-		}
-		self.columns = columns
-		self.closingColumns = closingColumns
-		self.declarationsDrawnPerPath = declarationsDrawnPerPath
-	}
-
 	/// Reads each declaration's column from `graph` alone, where `graph` is a world with no fill: a declaration draws an edge
 	/// to each child in the order it builds them (`TypeFactsEdge.buildPosition`), a child that builds a scope as a declaration
 	/// and an alias or a hole as a leaf that draws nothing beneath it, then an edge to each property it forwards, sorted. A
@@ -245,41 +196,6 @@ struct TypeFactsDOT {
 			&& column.items.elementsEqual(full.items.lazy.filter { !$0.isFill })
 	}
 
-	/// The place that draws `generator`'s own edges: a fill draws as its child.
-	private static func drawer(of generator: ScopeGenerator) -> ScopeGenerator {
-		var drawer = generator
-		while case .fill = drawer.scopeData, let child = drawer.propertiesToGenerate.first {
-			drawer = child
-		}
-		return drawer
-	}
-
-	/// The node each child of `drawer` that builds a declaration of the graph stands for: its instantiated children, in
-	/// order, are the node's instantiated edges, and each fill is the next fill edge for its hole's property.
-	private static func targetsByChild(of drawer: ScopeGenerator, node: Int, graph: TypeFactsGraph) -> [ObjectIdentifier: (node: Int, isFill: Bool)] {
-		let edges = graph.graph.edges(from: node).map(Int.init)
-		let instantiatedEdgeCount = graph.edgeFacts(from: node).count { !$0.isFill }
-		var nextInstantiatedEdge = 0
-		var nextFillEdge = instantiatedEdgeCount
-		var targetsByChild = [ObjectIdentifier: (node: Int, isFill: Bool)]()
-		for child in drawer.propertiesToGenerate {
-			switch child.scopeData {
-			case .property:
-				if nextInstantiatedEdge < instantiatedEdgeCount {
-					targetsByChild[ObjectIdentifier(child)] = (edges[nextInstantiatedEdge], false)
-					nextInstantiatedEdge += 1
-				}
-			case let .fill(hole, _):
-				if let position = edges[nextFillEdge...].firstIndex(where: { graph.graph.nodes[$0].property == hole.property }) {
-					targetsByChild[ObjectIdentifier(child)] = (edges[position], true)
-					nextFillEdge = position + 1
-				}
-			case .root, .alias, .hole:
-				break
-			}
-		}
-		return targetsByChild
-	}
 }
 
 extension TypeFactsDOT.Item {

@@ -262,12 +262,6 @@ extension PublicMockPlan {
 extension ScopeGenerator {}
 
 extension MockLowering {
-	/// The construction a public mock's configured `node`, whose children are `children`, builds its type with, which its
-	/// configuration record carries, its children in the inline order of `generator`, the node's, as the configuration's
-	/// members are.
-	static func publicConstructionRecord(of node: ConstantNode, children: [TreeNode], orderedBy generator: ScopeGenerator) -> PublicConstructionRecord? {
-		PublicConstructionRecord(of: node, children: generator.inlineOrdered(children, property: \.property))
-	}
 }
 
 extension MockLowering.ConstantNode {
@@ -286,49 +280,5 @@ extension MockLowering.ConstantNode {
 		lines.append("\(indent)}")
 		lines.append(contentsOf: promotedBindingLines(indent: indent))
 		return lines
-	}
-}
-
-/// Stage D1's lowering of lane C's family: public mock roots, the sites of their holes, the payloads and members bound before
-/// a node, the fills of their calls, and the calls of other modules' public mocks.
-extension MockLowering.Walk {
-	/// The node of `generator`, a site of a hole, whose statements are appended to `lines`; `nil` for any other generator,
-	/// which builds no node.
-	@inline(never)
-	mutating func placeOrFillNode(
-		of generator: ScopeGenerator,
-		inScope _: Set<Property>,
-		path _: String,
-		indent: String,
-		lines: inout [String],
-	) async -> MockLowering.TreeNode? {
-		guard case let .hole(property, erasedToConcreteExistential, site?) = generator.scopeData else { return nil }
-		// A site held in a wrapper builds it around the function its level names, apart from a function a cycle-closing
-		// scope beneath refers to (`ScopeGenerator.mockLoweringBuilderFunctionNames`).
-		let holeFunctionName = pendingRenamedFunctionName
-		pendingRenamedFunctionName = nil
-		// The site calls its place's member on the struct its route leads to, handed the values in scope there, as a
-		// seam's site does.
-		lines.append(GeneratedCodeText.indentingNonEmptyLines(
-			of: HoleSitePlaces.buildSiteCode(
-				of: property,
-				at: site,
-				routeMembers: generator.siteRouteMembers,
-				functionName: holeFunctionName,
-				readingInstancesOf: generator.mockLoweringCallSiteLazilyInstantiatedInstanceProperties,
-			),
-			by: indent,
-		))
-		// The site binds its property from the builder, as an alias binds its own: no override reads it.
-		return .alias(MockLowering.AliasBinding(
-			property: property,
-			bindingName: property.label,
-			fulfillingProperty: Property(label: site.builderLabel, typeDescription: site.builtType),
-			fulfillingName: site.builderLabel,
-			isErased: erasedToConcreteExistential,
-			isOnlyIfAvailable: false,
-			isBoundToNil: false,
-			declarationReference: nil,
-		))
 	}
 }

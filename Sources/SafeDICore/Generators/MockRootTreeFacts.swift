@@ -68,33 +68,6 @@ enum MockRootTreeFacts: Sendable {
 		}
 	}
 
-	/// The concrete types whose configuration the mock of `instantiable` reads in a `Sendable` scope.
-	func sendableConfigurationTypeNames(of instantiable: Instantiable, tree: ScopeGenerator) -> Set<String> {
-		switch self {
-		case let .folded(folded):
-			if let observer = TypeFactsSendableConfigurationsObservation.comparesWalk {
-				observer(TypeFactsSendableConfigurationsComparison(
-					root: "mock of " + instantiable.concreteInstantiable.asSource,
-					foldedTypeNames: folded.sendableConfigurationTypeNames,
-					walkedTypeNames: tree.sendableConfigurationTypeNames(ofMockRootOf: instantiable),
-				))
-			}
-			return folded.sendableConfigurationTypeNames
-		case let .readFromTree(worldRoot, _):
-			let walkedTypeNames = tree.sendableConfigurationTypeNames(ofMockRootOf: instantiable)
-			if let observer = TypeFactsSendableConfigurationsObservation.comparesWalk, let worldRoot {
-				observer(TypeFactsSendableConfigurationsComparison(
-					root: "mock of " + instantiable.concreteInstantiable.asSource,
-					foldedTypeNames: GenerationWork.$observer.withValue(nil) {
-						TypeFactsSendableConfigurations(root: worldRoot, mockedTypeIsActor: instantiable.declarationType == .actorType).typeNames
-					},
-					walkedTypeNames: walkedTypeNames,
-				))
-			}
-			return walkedTypeNames
-		}
-	}
-
 	/// The modules the mock imports for the types its world builds, each with the type it is needed for: folded over the
 	/// root's world (`TypeFactsImports`), whichever source its `Sendable` configuration types are read from.
 	var fulfillers: Set<FulfillerImports.Fulfiller> {
@@ -106,13 +79,4 @@ enum MockRootTreeFacts: Sendable {
 		}
 	}
 
-	/// Hands `TypeFactsImportsObservation.comparesWalk`, where a test sets it, the imports the walk of `tree`, the mock root
-	/// of `instantiable`, finds beside the fold's (`fulfillers`).
-	func compareFulfillersWithWalk(of instantiable: Instantiable, tree: ScopeGenerator) async {
-		guard let observer = TypeFactsImportsObservation.comparesWalk else { return }
-		let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-			await tree.fulfillersOfTree(buildingMock: true)
-		}
-		observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: fulfillers, walkedFulfillers: walkedFulfillers))
-	}
 }
