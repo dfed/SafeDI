@@ -1603,9 +1603,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesHolesBuilderFunctionApart_whenCycleClosingScopeBeneathWouldResolveToIt() async throws {
+	mutating func generate_namesInstantiatorsBuilderFunctionApartFromHoles_whenCycleClosingScopeBeneathCallsIt() async throws {
 		// `Middle` holds a wrapper hole labeled as the instantiator of `Middle` above it, and the type beneath `Middle` closes
-		// the cycle on that instantiator's builder function, which the hole's function would otherwise hide.
+		// the cycle on that instantiator's builder function, so the two functions take names apart: the hole's function is
+		// `__safeDI_again`, and the instantiator's, which `Beneath` calls, is `__safeDI_again_`.
 		let feature = [
 			"public protocol Gadget {}",
 			seamFixtureType(named: "Beneath", declarations: ["@Instantiated let again: Instantiator<Middle>"]),
@@ -1639,19 +1640,19 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
 		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again
-		        @inline(never) func __safeDI_again() -> Middle {
+		        @inline(never) func __safeDI_again_() -> Middle {
 		            let beneath: Beneath = __safeDI_beneath()
-		            @inline(never) func __safeDI_again_Gadget() -> any Gadget {
+		            @inline(never) func __safeDI_again() -> any Gadget {
 		                __safeDI_gadgetBuilder_again.again(beneath)
 		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again_Gadget)
+		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
 		            return Middle(again: again, beneath: beneath)
 		        }
 		        @inline(never) func __safeDI_beneath() -> Beneath {
-		            let again = Instantiator<Middle>(__safeDI_again)
+		            let again = Instantiator<Middle>(__safeDI_again_)
 		            return Beneath(again: again)
 		        }
-		        let again = Instantiator<Middle>(__safeDI_again)
+		        let again = Instantiator<Middle>(__safeDI_again_)
 		        self.init(again: again)
 		    }
 		}
@@ -3037,8 +3038,9 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	mutating func generate_closesCycleOnItsOwnBuilderFunction_whenItsLabelSpellsTheFunctionAHoleSiteBuildsItsWrapperAround() async throws {
-		// The site of `trackerBuilder` names its wrapper’s function `__safeDI_trackerBuilder_`, apart from the builder it
-		// calls, which is the name of the function `trackerBuilder_` builds `B` with, and `D` closes the cycle on that one.
+		// The site of `trackerBuilder` names its wrapper’s function `__safeDI_trackerBuilder_`, so the function
+		// `trackerBuilder_` builds `B` with takes `__safeDI_trackerBuilder__` apart from it, and `D` closes the cycle on
+		// that one.
 		let feature = [
 			"public protocol Tracker {}",
 			seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let trackerBuilder_: Instantiator<B>"]),
@@ -3085,7 +3087,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
 			        let __safeDI_trackerBuilder_trackerBuilder_ = __safeDI_trackerBuilder.trackerBuilder_
-			        @inline(never) func __safeDI_trackerBuilder_() -> B {
+			        @inline(never) func __safeDI_trackerBuilder__() -> B {
 			            let __safeDI_trackerBuilder_cBuilder = __safeDI_trackerBuilder_trackerBuilder_.cBuilder
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_trackerBuilder_cBuilder)
@@ -3094,17 +3096,17 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_TrackerCarrier_C<any Tracker>) -> C {
 			            let dBuilder = Instantiator<D>(__safeDI_dBuilder)
-			            @inline(never) func __safeDI_trackerBuilder__Tracker() -> any Tracker {
+			            @inline(never) func __safeDI_trackerBuilder_() -> any Tracker {
 			                __safeDI_trackerBuilder_cBuilder.trackerBuilder(dBuilder)
 			            }
-			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder__Tracker)
+			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder_)
 			            return C(trackerBuilder: trackerBuilder, dBuilder: dBuilder)
 			        }
 			        @inline(never) func __safeDI_dBuilder() -> D {
-			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
+			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
 			            return D(trackerBuilder_: trackerBuilder_)
 			        }
-			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
+			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
 			        self.init(trackerBuilder_: trackerBuilder_)
 			    }
 			}
