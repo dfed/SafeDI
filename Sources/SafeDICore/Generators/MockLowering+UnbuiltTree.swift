@@ -230,9 +230,10 @@ struct UnbuiltMockRoot: Sendable {
 		// any other root that holds a call, which the top graphs' naming was not shown to name, has its world built whole.
 		// A root named so reads its world's top graph, which is made where no reader made it before, the root's world being laid
 		// out; the join of a root named from its world is read, and its top graph made, only where some world holds an
-		// erased instantiator that forwards other properties.
+		// erased instantiator that forwards other properties. A public mock is named from its world alone
+		// (`namedFromWorld`, which answers for its root), as the top graphs' naming does not name one.
 		if treeChecks.asksWorldForFills {
-			if let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
+			if !isPublicMock, let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 				return outcome
 			}
 		} else if !isPublicMock, !treeChecks.holdsCall, let outcome = await topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
