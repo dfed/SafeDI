@@ -642,11 +642,20 @@ extension DependencyTreeGenerator {
 			// world is walked, and built where it holds a cycle, for the labels its facts find no one parameter of a cycle's
 			// function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+				func observedConstructionScope() -> ConstructionScope {
+					let constructionScope = frozenSeamRootScope()
+					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+					return constructionScope
+				}
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
+					// The pass laid the root out already; a test that observes the worlds the tool lays out is handed its report
+					// all the same, made beside the run.
+					if TypeFactsReportObservation.observer != nil {
+						_ = observedConstructionScope()
+					}
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				let constructionScope = frozenSeamRootScope()
-				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+				let constructionScope = observedConstructionScope()
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: nil)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
 			}
@@ -2012,9 +2021,16 @@ extension DependencyTreeGenerator {
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
-		let graph = readsOwnSites ? TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: overlay.fillSendability) : nil
-		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: graph, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
-		let factsView = graph.map { SeamFactsView(ofSeamWorld: $0) }
+		func rootWorld(fillSendability: TypeFactsFillSendability.Columns?) -> TypeFactsGraph {
+			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
+		}
+		// A world only a test observes counts no work of the run's, and folds its own sendability.
+		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamDrawnFillsObservation.observer != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
+		if let observer = SeamDrawnFillsObservation.observer, let graph {
+			observer(seam.concreteInstantiable.asSource, GenerationWork.$observer.withValue(nil) { SeamDrawnFillsObservation.drawnFillKeys(of: graph) })
+		}
+		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
+		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
 		let signature = Result {
 			try seamRoot(of: seam, reads: reads, ownSitesFacts: factsView, ownSitesFactsCallsSeam: callsSeam, proof: proof, instantiables: instantiables, ownScopeEnums: ownScopeEnums, generatesPlainInitializers: generatesPlainInitializers, declaredTypeNames: declaredTypeNames)
 		}

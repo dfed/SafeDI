@@ -209,11 +209,9 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fallback's count, by shape, kind and reason.
-	private static let baseline = [
-		"layeredFeatureInFillModules: seam own root tree (signature reads tree)": 4,
-		"shapeE: seam own root tree (signature reads tree)": 2,
-		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (signature reads tree)": 4,
-	]
+	/// Every seam's signature is read from its facts and every root of these shapes is laid out from its records, so none
+	/// builds a tree.
+	private static let baseline = [String: Int]()
 
 	/// The fallbacks generating `modules` makes, in no order.
 	private mutating func fallbacks(generating modules: [ModuleFixture]) async throws -> [TreeFallback] {

@@ -444,6 +444,18 @@ extension DependencyTreeGenerator {
 	}
 }
 
+/// What a test observes of the fills the facts of a seam's own root draw (`TypeFactsGraph.drawnFills`): on every signature
+/// pass of every seam, the keys of the fills drawn. Only a test sets it; the world it reads is built for it alone and counts
+/// no work of the run's.
+public enum SeamDrawnFillsObservation {
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ seam: String, _ drawnFillKeys: [String]) -> Void>?
+
+	/// The keys of the fills `world` draws, each once, sorted.
+	static func drawnFillKeys(of world: TypeFactsGraph) -> [String] {
+		Set(world.drawnFills.fills.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
+	}
+}
+
 extension DependencyTreeGenerator.ParameterReads {
 	/// The reads of the seam's parameters the facts of its tree, `graph`, hold, as `receivers(in:of:instantiables:)` finds
 	/// them on the tree. Each label is one the world's own nodes read or bind, or one a site reads because nothing on a
