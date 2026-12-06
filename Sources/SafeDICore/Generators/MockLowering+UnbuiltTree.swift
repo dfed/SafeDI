@@ -193,9 +193,10 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// What a root whose calls fill builders hands the world that answers whether they need its tree: what the module
-	/// answered once of each call's fills, the calls' parts, the module calling them, and whether generated mocks are
-	/// compiled.
-	typealias FilledCalls = (answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)
+	/// answered once of each call's fills, and whether the module's fold cleared the root's `Sendable` captures, its fills'
+	/// trees included (`TypeFactsWorldAnswersFold`), so that the joined answer needs no world built whole
+	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:capturesClearedByFold:)`).
+	typealias FilledCalls = (answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, capturesClearedByFold: Bool, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)
 
 	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:filledCalls:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:isolation:)`).
 	enum Outcome {
@@ -228,7 +229,7 @@ struct UnbuiltMockRoot: Sendable {
 		// out; the join of a root named from its world is read, and its top graph made, only where some world holds an
 		// erased instantiator that forwards other properties.
 		if treeChecks.asksWorldForFills {
-			if let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
+			if let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 				return outcome
 			}
 		} else if !isPublicMock, !treeChecks.holdsCall, let outcome = await topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {

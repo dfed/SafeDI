@@ -675,7 +675,9 @@ extension DependencyTreeGenerator {
 		} else {
 			Self.worldAnswersCountingQuestions(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &worldAnswersFold, worldBuiltWhole: worldBuiltWhole, filledCalls: filledCalls)
 		}
-		let treeChecks = scopeTreeChecks
+		// A root that builds no world keeps its walked checks where a test builds its world for the comparison too, so the
+		// comparison chooses no path.
+		let treeChecks = scopeTreeChecks.buildsNoWorld ? scopeTreeChecks : worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The root's captures, from its world, where the module checks captures: a root that builds no world for its other
 		// checks builds one for them where a function of it may capture a wrapper.
 		let sendableCaptures = foldsCaptures ? Self.sendableCaptures(
