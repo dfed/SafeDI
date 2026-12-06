@@ -642,20 +642,15 @@ extension DependencyTreeGenerator {
 			// world is walked, and built where it holds a cycle, for the labels its facts find no one parameter of a cycle's
 			// function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
-				func observedConstructionScope() -> ConstructionScope {
-					let constructionScope = frozenSeamRootScope()
-					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
-					return constructionScope
-				}
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
-					// The pass laid the root out already; a test that observes the worlds the tool lays out is handed its report
-					// all the same, made beside the run.
+					// A layout a pass made reports the seam's own root's facts as one made here would, where a test observes them.
 					if TypeFactsReportObservation.observer != nil {
-						_ = observedConstructionScope()
+						TypeFactsReportObservation.observe(root: frozenSeamRootScope(), forMockGeneration: false)
 					}
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				let constructionScope = observedConstructionScope()
+				let constructionScope = frozenSeamRootScope()
+				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: nil)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
 			}
