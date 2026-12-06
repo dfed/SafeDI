@@ -637,16 +637,18 @@ extension DependencyTreeGenerator {
 					return constructionScope
 				}
 			}
-			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+			// No layout of a signature pass is kept where the run draws trees (`ownRootLayout`), so a seam drawn is laid out
+			// here, its DOT graph drawn from the world its records read.
+			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
-					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
+					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels, nil)
 				}
 				let constructionScope = rootScope()
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
-				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: nil)
-				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
+				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, treeReason: nil, drawsDOTGraph: drawsTrees)
+				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels, dotGraph)
 			}
-			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
+			let (ownRootOutcome, ownRootUnpassableCycleLabels, ownRootDOTGraph) = try recordsLayout()
 			switch ownRootOutcome {
 			case let .failure(reason):
 				// A seam whose own root's records refuse its world only for a fill `validateFills` may report, whose world holds
@@ -673,6 +675,7 @@ extension DependencyTreeGenerator {
 						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 					},
 					unpassableCycleLabels: ownRootUnpassableCycleLabels,
+					dotGraph: ownRootDOTGraph,
 				))
 			}
 		}
