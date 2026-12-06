@@ -209,8 +209,9 @@ struct FilledCallRecords: Sendable {
 		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
 		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
 		// the value). Each case is laid out as the first variant, in edge order, that it reaches and every case reaching
-		// which takes the caller's reads as it does; where none does, no one place serves the case, and the call keeps the
-		// tree.
+		// which takes each label of the caller's reads it takes in the form it does; a case may take a label another leaves
+		// to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill takes the
+		// parameters of its own facts. Where none does, no one place serves the case, and the call keeps the tree.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
 		var caseKeysByCallee = [VariantID: Set<String>]()
@@ -222,8 +223,11 @@ struct FilledCallRecords: Sendable {
 		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
 		var fillVariantsByCaseKey = [String: VariantID]()
 		for (caseKey, callees) in calleesByCaseKey {
+			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 			guard let callee = callees.first(where: { callee in
-				caseKeysByCallee[callee, default: []].allSatisfy { callerReadParametersByCaseKey[$0] == callerReadParametersByCaseKey[caseKey] }
+				caseKeysByCallee[callee, default: []].allSatisfy { otherCaseKey in
+					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
+				}
 			}) else { throw .fill }
 			fillVariantsByCaseKey[caseKey] = callee
 		}
@@ -807,34 +811,6 @@ struct FilledCallRecordsMemo {
 		return isBeneathFill
 	}
 
-	/// Whether `declaration` is on a cycle that `world` enters at more than one of its members: counted for every cycle of
-	/// the world in one pass over its edges, the first time it is asked. A member is an entry where a parent outside its
-	/// cycle builds it, or where it is the world's root.
-	mutating func isOnCycleEnteredAtSeveralDeclarations(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordMockLoopFacts) -> Bool {
-		guard world.isOnCycle(declaration) else { return false }
-		if let entryCountByComponent {
-			return entryCountByComponent[world.component(of: declaration), default: 0] > 1
-		} else {
-			var isEntry = Array(repeating: false, count: world.declarationCount)
-			isEntry[Int(world.rootDeclaration)] = true
-			var edgeCount = 0
-			for parent in 0..<DeclarationID(world.declarationCount) {
-				let edges = world.edges(from: parent)
-				edgeCount += edges.count
-				for child in edges where world.component(of: child) != world.component(of: parent) {
-					isEntry[Int(child)] = true
-				}
-			}
-			GenerationWork.record(world.declarationCount + edgeCount, by: .findingCycleEntries)
-			var entryCount = [ComponentID: Int]()
-			for member in 0..<DeclarationID(world.declarationCount) where isEntry[Int(member)] && world.isOnCycle(member) {
-				entryCount[world.component(of: member), default: 0] += 1
-			}
-			entryCountByComponent = entryCount
-			return entryCount[world.component(of: declaration), default: 0] > 1
-		}
-	}
-
 	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
 	/// fill in one pass, the first time it is asked.
 	mutating func isOnlyFillOfItsType(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
@@ -875,7 +851,6 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
-	private var entryCountByComponent: [ComponentID: Int]?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
 	private var callerByVariant: [VariantID?]?

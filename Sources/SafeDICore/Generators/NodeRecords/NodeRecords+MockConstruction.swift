@@ -301,6 +301,11 @@ extension NodeRecords {
 			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
+			// The function reads those locals alone where no child reads its overrides, so it is handed no configuration, which
+			// its parent holds no local of.
+			if !sendableLocals.isEmpty, !isConfiguredForChildren {
+				record.passedArguments = []
+			}
 			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}

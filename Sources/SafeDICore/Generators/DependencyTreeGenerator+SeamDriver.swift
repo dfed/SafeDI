@@ -1391,8 +1391,13 @@ extension DependencyTreeGenerator {
 								}
 							}
 						} else {
-							do {
-								let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							// Where the facts decline a place (`PlacesNotReadFromFacts`), the tree is built and read below, for the
+							// decline's reason, as every test reports (`SeamTreeReadsChecks`). No test and no seam of the graph
+							// fuzzer's corpora is declined here: a seam the facts can read (`treeReadFromFacts`) gives every place.
+							let notRead = signature.placesNotReadFromFacts
+							treeFallback = notRead?.reason ?? treeFallback
+							if notRead == nil {
 								let seamRoot = try signature.get()
 								heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
 								if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
@@ -1406,10 +1411,6 @@ extension DependencyTreeGenerator {
 								}
 								seamRoots[seam.concreteInstantiable] = seamRoot
 								continue
-							} catch let notRead as PlacesNotReadFromFacts {
-								treeFallback = notRead.reason
-								// The facts declined a place, so the tree is built and read, as every test reports
-								// (`SeamTreeReadsChecks`).
 							}
 						}
 					}
@@ -2365,13 +2366,10 @@ extension DependencyTreeGenerator {
 				))
 			}
 		}
+		var comparedTreeOutcome = Result<Void, any Error>.success(())
 		// Where the facts decline a place (`PlacesNotReadFromFacts`), the pass builds the tree and reads its signature from it,
 		// which the tree's own comparison judges, so there is nothing of the facts' to compare.
-		if case let .failure(error) = fromFacts, error is PlacesNotReadFromFacts {
-			return (fromFacts, heldWorld)
-		}
-		var comparedTreeOutcome = Result<Void, any Error>.success(())
-		if let observer = SeamTreeReadsObservation.comparesFacts, let graph {
+		if let observer = SeamTreeReadsObservation.comparesFacts, let graph, fromFacts.placesNotReadFromFacts == nil {
 			// The tree, and the reads and signature of it, are made only for a test, so they count no work of the run's. Building
 			// the tree throws what the pass would have thrown building it, which is the outcome.
 			comparedTreeOutcome = Result {
