@@ -3222,6 +3222,11 @@ extension DependencyTreeGenerator {
 		/// world its declarations beneath the fill.
 		private let findsFirstReader: (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?
 
+		/// The reads of this tree that `isKept` keeps, in walk order.
+		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
+			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, findsFirstReader: findsFirstReader)
+		}
+
 		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
 		func with(_ reads: [Read]) -> FillTreeReads {
 			FillTreeReads(reads: reads, openScopes: openScopes, findsFirstReader: findsFirstReader)
