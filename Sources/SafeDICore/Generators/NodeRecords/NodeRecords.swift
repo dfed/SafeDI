@@ -702,14 +702,6 @@ struct NodeRecords: Sendable {
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
-		// A mock world with a cycle keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure that a type of it
-		// reads, a deliberate gap: each function on the cycle is declared at the top of `mock()`, so a type built in one of
-		// them that receives the value another node binds at the top of its own function
-		// (`mockBindingsAtTopOfFunction(of:in:)`) would be passed `nil` or the parameter itself, where the walk, which nests
-		// the functions, hands it the binding. Where no type reads it, only its own node's construction reads the binding.
-		if holdsCycle, world.isMockWorld, Self.readsUncoveredAutoclosureDependency(in: world) {
-			throw NodeRecordRefusal.uncoveredDependency
-		}
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes for what their types declare
@@ -1437,6 +1429,20 @@ struct NodeRecords: Sendable {
 			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
 				let mates = Set(world.madeAgainProperties(of: variant).map(\.label))
 				parameters.removeAll { mates.contains($0.property.label) }
+			}
+			// A mock's variant that binds a receive again from the binding a type above makes of a dependency `mock()` takes
+			// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
+			// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
+			// the caller's nearest declaration, as the walk's nested functions read it, so the autoclosure is evaluated where
+			// and as often as the walk evaluates it.
+			if world.isMockWorld {
+				let namesApartByLabel = Dictionary(mockNamesReadApart.receivesBoundAgain[Int(variant)].compactMap { receive in
+					receive.nameApart.flatMap { world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) == nil ? nil : (receive.property.label, $0) }
+				}, uniquingKeysWith: { first, _ in first })
+				parameters = parameters.map { parameter in
+					guard let nameApart = namesApartByLabel[parameter.property.label] else { return parameter }
+					return TypeFactsParameter(property: nameApart, readsInstanceOfWrapper: false)
+				}
 			}
 			cycleParametersByVariant[Int(variant)] = parameters
 			return parameters
