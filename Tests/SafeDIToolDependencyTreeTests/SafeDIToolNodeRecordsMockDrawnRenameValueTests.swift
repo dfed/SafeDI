@@ -161,6 +161,148 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		#expect(refusals.valueDifferences == [])
 	}
 
+	/// `Zone` builds itself in a loop of builders and builds `Spin`, which the configuration of `Zone` leaves out, whose erased
+	/// builder makes `Zone` again: the walk hands that `Zone` the configuration of the lap that built the `Spin`, so an
+	/// override of the loop reaches every lap, through the erased builder too (corpus base seed 526). The records enter
+	/// `Spin`'s place left out, and its erased builder's place then reads the nearest configuration of `Zone`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLoopsOverrideToErasedBuilderBeneathMemberLeftOut_whenLapBuildsIt() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Zone: Instantiable {
+			    public init(mark: Mark, zoneBuilder: Instantiator<Zone>, spinBuilder: Instantiator<Spin>) { self.mark = mark; self.zoneBuilder = zoneBuilder; self.spinBuilder = spinBuilder }
+			    @Instantiated let mark: Mark
+			    @Instantiated let zoneBuilder: Instantiator<Zone>
+			    @Instantiated let spinBuilder: Instantiator<Spin>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Spin: Instantiable {
+			    public init(anyZoneBuilder: ErasedInstantiator<(), AnyZone>) { self.anyZoneBuilder = anyZoneBuilder }
+			    @Instantiated(fulfilledByType: "Zone", erasedToConcreteExistential: true) let anyZoneBuilder: ErasedInstantiator<(), AnyZone>
+			}
+
+			public final class AnyZone {
+			    public init(_ value: Zone) { self.value = value }
+			    public let value: Zone
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Zone+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Zone {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            zoneBuilder: Zone.SafeDIMockConfiguration = .init(),
+		            spinBuilder: Spin.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                zoneBuilder: zoneBuilder,
+		                spinBuilder: spinBuilder
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        var zoneBuilder: Zone.SafeDIMockConfiguration { __safeDI_storage.zoneBuilder }
+		        var spinBuilder: Spin.SafeDIMockConfiguration { __safeDI_storage.spinBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                zoneBuilder: Zone.SafeDIMockConfiguration,
+		                spinBuilder: Spin.SafeDIMockConfiguration
+		            ) {
+		                self.mark = mark
+		                self.zoneBuilder = zoneBuilder
+		                self.spinBuilder = spinBuilder
+		            }
+
+		            let mark: (() -> Mark)?
+		            let zoneBuilder: Zone.SafeDIMockConfiguration
+		            let spinBuilder: Spin.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Zone {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        func __safeDI_zoneBuilder(__safeDI_entered: __safeDI_Entered<Zone.SafeDIMockConfiguration>) -> Zone {
+		            let mark = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		            let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(mark, zoneBuilder, spinBuilder) } else { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) }
+		        }
+		        func __safeDI_spinBuilder(__safeDI_entered: __safeDI_Entered<Spin.SafeDIMockConfiguration>) -> Spin {
+		            let anyZoneBuilder = ErasedInstantiator<(), AnyZone> { __safeDI_anyZoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Zone.SafeDIMockConfiguration() : __safeDI_entered.configuration.anyZoneBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Spin(anyZoneBuilder: anyZoneBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyZoneBuilder) } else { Spin(anyZoneBuilder: anyZoneBuilder) }
+		        }
+		        func __safeDI_anyZoneBuilder(__safeDI_entered: __safeDI_Entered<Zone.SafeDIMockConfiguration>) -> AnyZone {
+		            let mark = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		            let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { AnyZone(Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyZone(safeDIBuilder(mark, zoneBuilder, spinBuilder)) } else { AnyZone(Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)) }
+		        }
+		        let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.zoneBuilder)) }
+		        let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, safeDIOverrides.spinBuilder)) }
+		        return Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Zone {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            _ safeDIBuilder: ((Mark, Instantiator<Zone>, Instantiator<Spin>) -> Zone)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mark, Instantiator<Zone>, Instantiator<Spin>) -> Zone)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                safeDIBuilder: ((Mark, Instantiator<Zone>, Instantiator<Spin>) -> Zone)?
+		            ) {
+		                self.mark = mark
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mark: (() -> Mark)?
+		            let safeDIBuilder: ((Mark, Instantiator<Zone>, Instantiator<Spin>) -> Zone)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	/// `First` declares `value`, which `Page` receives only if available, and `Second` does not: the calls of `Page`'s cycle
 	/// answer `value` apart, so the root stays on the tree.
 	@Test
