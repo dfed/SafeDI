@@ -63,6 +63,9 @@ struct FilledCallRecords: Sendable {
 	/// place of a case nested by type is filled by its case's fill. A call inside one of the call's fills names these.
 	let fillNameByKey: [String: String]
 	let decisions: FillEmissionDecisions
+	/// Whether records could not tell what the calls inside the call's fills refer to of its functions
+	/// (`FillReferences.of(call:fills:dispatchers:in:callingTreeHoldsHoles:memo:)` refused), and took none.
+	let referencesAreUnknown: Bool
 	let fields: FilledCallFields
 	/// What the call passes each builder it fills, in the order of the called seam's builders.
 	let closureArguments: [ClosureArgumentEntry]
@@ -176,15 +179,25 @@ struct FilledCallRecords: Sendable {
 		// What the calls inside the call's fills refer to by name of its fills and dispatchers, as the tree gathers it beneath
 		// the call (`ScopeGenerator`'s `fillReferences`): what a `@Sendable` function refers to is `@Sendable`, along a chain of
 		// fills and dispatchers, and a fill one of them names is never held in a case. Where records cannot tell what a call
-		// inside a fill reuses, the call keeps the tree, as a public mock's does.
-		let references = try FillReferences.of(
-			call: call,
-			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
-			dispatchers: levels.dispatchers.map(\.dispatcher),
-			in: world,
-			callingTreeHoldsHoles: innerScopes.levelsOfCallingTree != nil,
-			memo: &fillReferences,
-		)
+		// inside a fill reuses, or a value of a fill's case a seam's call inside it reads, records take the references as
+		// unknown: none, as before they were gathered, and a call inside a fill that names one of this call's functions keeps
+		// the tree where either call is `@Sendable`, whose attributes the tree then decides across the calls.
+		let references: FillReferences
+		let referencesAreUnknown: Bool
+		do {
+			references = try FillReferences.of(
+				call: call,
+				fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+				dispatchers: levels.dispatchers.map(\.dispatcher),
+				in: world,
+				callingTreeHoldsHoles: innerScopes.levelsOfCallingTree != nil,
+				memo: &fillReferences,
+			)
+			referencesAreUnknown = false
+		} catch .fillSeamCallReadsCallingTreesLevels, .fillCallReadsCasePayload {
+			references = FillReferences()
+			referencesAreUnknown = true
+		}
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -315,7 +328,9 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		guard keysNamedOfEnclosing.isEmpty || !enclosing.passesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let sendableBesideUnknownReferences = (referencesAreUnknown || enclosing.referencesAreUnknown) && (callIsSendable || enclosing.declaresSendable)
+		guard keysNamedOfEnclosing.isEmpty || !sendableBesideUnknownReferences && !enclosing.passesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -358,6 +373,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
+			referencesAreUnknown: referencesAreUnknown,
 			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: [:], labelsHiddenByReenteringCalls: []),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
@@ -573,6 +589,15 @@ struct EnclosingFilledCalls: Sendable {
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
+	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares `@Sendable`.
+	private(set) var sendableKeys = Set<String>()
+	/// Whether records could not tell what the calls inside an enclosing call's fills refer to of its functions.
+	private(set) var referencesAreUnknown = false
+
+	/// Whether an enclosing call declares a fill or dispatcher `@Sendable`.
+	var declaresSendable: Bool {
+		!sendableKeys.isEmpty
+	}
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
@@ -593,7 +618,9 @@ struct EnclosingFilledCalls: Sendable {
 	/// the same key, as the tree's `enclosingFillsOfThisCall` does.
 	/// - Parameters:
 	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>) -> EnclosingFilledCalls {
+	///   - sendableKeys: The keys of the fills and dispatchers the call declares `@Sendable`.
+	///   - referencesAreUnknown: Whether records could not tell what the calls inside the call's fills refer to.
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>, referencesAreUnknown: Bool) -> EnclosingFilledCalls {
 		var enclosing = self
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
 			if rootFunctionKeys.contains(key) {
@@ -601,7 +628,13 @@ struct EnclosingFilledCalls: Sendable {
 			} else {
 				enclosing.keysDeclaredInPlace.insert(key)
 			}
+			if sendableKeys.contains(key) {
+				enclosing.sendableKeys.insert(key)
+			} else {
+				enclosing.sendableKeys.remove(key)
+			}
 		}
+		enclosing.referencesAreUnknown = enclosing.referencesAreUnknown || referencesAreUnknown
 		enclosing.functionNameByKey.merge(fillNameByKey, uniquingKeysWith: { _, nearest in nearest })
 		for dispatcher in dispatchers {
 			enclosing.functionNameByKey[dispatcher.key] = dispatcher.functionName
@@ -676,6 +709,8 @@ struct FilledCallRecordsMemo {
 							fillNameByKey: enclosingRecords.fillNameByKey,
 							dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
 							rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
+							sendableKeys: Set(enclosingRecords.dispatchers.filter(\.isSendable).map(\.key) + enclosingRecords.fills.filter(\.signature.isSendable).map(\.facts.key)),
+							referencesAreUnknown: enclosingRecords.referencesAreUnknown,
 						)
 					}
 				case let .failure(refusal):
