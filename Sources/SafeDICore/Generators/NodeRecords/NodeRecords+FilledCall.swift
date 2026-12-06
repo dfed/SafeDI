@@ -119,8 +119,8 @@ struct FilledCallRecords: Sendable {
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
-		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world does not answer yet
-		// (`FillFindingsFromFacts.answeredKindNames`): the tree's check reports it.
+		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
+		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
 		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
 		// keeps the tree, whose nearest declarations hold the function's parameters.
@@ -220,27 +220,27 @@ struct FilledCallRecords: Sendable {
 		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
 		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
 		// the value). Each case is laid out as the first variant, in edge order, that it reaches, where every case reaching
-		// any variant it reaches takes each label of the caller's reads it takes in the form it does; a case may take a label
-		// another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill
-		// takes the parameters of its own facts. Where one does not, no one place serves the case, and the call keeps the
-		// tree. Every variant is asked, not only the first that serves: how many edges a call has to one case's fill follows
-		// how many of its places get a fill of their own (`SeamFillSharing`), which a run can decide otherwise for the same
-		// graph, so a decision that read a later variant only where an earlier one does not serve would lay a root out in one
-		// run and keep its tree in another.
+		// the fill node of a variant it reaches takes each label of the caller's reads it takes in the form it does; a case may
+		// take a label another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each
+		// case's fill takes the parameters of its own facts. Where one does not, no one place serves the case, and the call
+		// keeps the tree. The cases are compared by the fill node they reach, never by the variant: which variants a call's
+		// edges reach follows how many of its places get a fill of their own (`SeamFillSharing`), which a run can decide
+		// otherwise for the same graph, so two cases that share a variant in one run reach a variant each in another, and a
+		// decision that read the cases of a variant would lay a root out in one run and keep its tree in another.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
-		var caseKeysByCallee = [VariantID: Set<String>]()
+		var caseKeysByFillNode = [DeclarationID: Set<String>]()
 		for (offset, callee) in world.calls(of: variant).enumerated() {
 			guard let caseKey = FillCallerSources.caseKey(ofFillEdge: edges.startIndex + offset, of: call, in: world) else { continue }
 			calleesByCaseKey[caseKey, default: []].append(callee)
-			caseKeysByCallee[callee, default: []].insert(caseKey)
+			caseKeysByFillNode[world.declaration(of: callee), default: []].insert(caseKey)
 		}
 		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
 		var fillVariantsByCaseKey = [String: VariantID]()
 		for (caseKey, callees) in calleesByCaseKey {
 			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 			guard let callee = callees.first, callees.allSatisfy({ callee in
-				caseKeysByCallee[callee, default: []].allSatisfy { otherCaseKey in
+				caseKeysByFillNode[world.declaration(of: callee), default: []].allSatisfy { otherCaseKey in
 					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
 				}
 			}) else { throw .fill }
