@@ -194,31 +194,6 @@ struct FillFacts: Sendable {
 		}
 	}
 
-	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
-	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
-	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
-	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
-	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
-	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
-		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
-		// with the square of them.
-		let boundLabels = Set(boundLabels)
-		let bindsWrapper = hole.fields.contains { field in
-			let unwrapped = field.property.asUnwrappedProperty
-			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
-		}
-		guard bindsWrapper else { return false }
-		var pending = [declaration]
-		var visited: Set = [declaration]
-		while let node = pending.popLast() {
-			guard !world.edgeFacts(from: node).contains(where: \.opens.isSendable) else { return true }
-			for child in world.edges(from: node) where visited.insert(child).inserted {
-				pending.append(child)
-			}
-		}
-		return false
-	}
-
 	/// These facts of the same fill where its node is `declaration`: the fill of a call another world made the facts in, met
 	/// in this world at the call of the same key (`MockWorldsCallParts`).
 	func at(_ declaration: DeclarationID) -> FillFacts {
@@ -395,7 +370,7 @@ struct FillFacts: Sendable {
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
-			// function, as the tree's `treeHoldsSendableFunction` finds them.
+			// function.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
 				opens = true
 			}
@@ -531,6 +506,36 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels a hand-written mock that builds `node` or a node of the tree beneath it in a mock root's world passes the
+	/// value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`), as the walk does: each argument without a
+	/// default no dependency of its type is passed to, which only an `#if` clause the build does not select declares, in a
+	/// build that compiles no generated mock. The fill reads each from the scopes above it.
+	private static func labelsPassedTheirOwnName(beneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		guard world.isMockWorld else { return [] }
+		var labels = Set<String>()
+		var visited: Set = [node]
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			let scope = world.scope(of: declaration)
+			if let mock = NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world) {
+				for (_, argument) in NodeRecords.argumentsPassedTheirOwnName(of: mock.function, given: scope.instantiable.dependencies) {
+					labels.insert(argument.innerLabel)
+				}
+			}
+			// A call of another module's public mock passes each builder it passes up under the label its leaf receives it as,
+			// which `mock()` takes (`MockRootNames.passedUpBuilderName(of:)`).
+			if let call = scope.publicMockCall {
+				for dependency in scope.instantiable.dependencies where call.passesUpBuilder(receivedAs: dependency.property) {
+					labels.insert(dependency.property.label)
+				}
+			}
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return labels
+	}
+
 	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, log: inout ConstructionLog) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
@@ -565,6 +570,7 @@ struct FillFacts: Sendable {
 				break
 			}
 		}
+		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 		// A call of a public mock inside the fill's tree hands the called mock the value of each label it reads in the form the
 		// field gives it, which the forms the fill's own tree receives (`formsRead`) leave out.

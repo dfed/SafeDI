@@ -245,8 +245,8 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		.receivedOnlyIfAvailable: 50,
 		.sendable: 35,
 		.rootDeclaresLabelLazily: 59,
-		.redeclarerDeclaresLabelLazily: 81,
-		.rootLazilyRedeclarerByValue: 28,
+		.redeclarerDeclaresLabelLazily: 37,
+		.rootLazilyRedeclarerByValue: 59,
 	]
 
 	/// The properties the type named `typeName` declares in `fixture`, each as `<attribute> let <label>: <type>`.

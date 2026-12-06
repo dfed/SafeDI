@@ -240,7 +240,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder
-		        @inline(never) func __safeDI_tBuilder() -> T {
+		        @inline(never) func __safeDI_tBuilder(__safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let api: any Api = __safeDI_apiBuilder_tBuilder.api()
 		            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_tBuilder.cBuilder(api)
 		            let cBuilder = Instantiator<C> {
@@ -250,25 +250,19 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_cBuilder: __safeDI_ApiCarrier_C<any Api>) -> C {
 		            let api: any Api = __safeDI_apiBuilder_cBuilder.api()
-		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-		            return C(api: api, tBuilder: tBuilder)
-		        }
-		        let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(tBuilder)
-		        @inline(never) func __safeDI_cBuilder_() -> C {
-		            let api: any Api = __safeDI_apiBuilder_cBuilder.api()
 		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(api)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder_(__safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+		                __safeDI_tBuilder(__safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 		            }
 		            return C(api: api, tBuilder: tBuilder)
 		        }
-		        @inline(never) func __safeDI_tBuilder_(__safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
-		            let api: any Api = __safeDI_apiBuilder_tBuilder.api()
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
-		            return T(api: api, cBuilder: cBuilder)
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(__safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 		        }
-		        let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(tBuilder)
+		        let cBuilder = Instantiator<C> {
+		            __safeDI_cBuilder(__safeDI_apiBuilder_cBuilder: __safeDI_apiBuilder_cBuilder)
+		        }
 		        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 		    }
 		}

@@ -94,6 +94,22 @@ extension TypeFactsGraph {
 		var formsByLabel = [String: Set<Property>]()
 		var requiredForms = Set<Property>()
 		var labelsDeclaredBeforeACloser = [String: CycleParameter.Redeclaration]()
+
+		/// Receives `property` beneath the forms `hidden` declares, unless they hide it (`hides`).
+		mutating func receive(_ property: Property, isRequired: Bool, beneath hidden: Set<Property>, hides: (Set<Property>, Property, Bool) -> Bool) {
+			guard !hides(hidden, property, isRequired) else { return }
+			formsByLabel[property.label, default: []].insert(property)
+			if isRequired {
+				requiredForms.insert(property)
+			}
+		}
+	}
+
+	/// A call in a function's body that closes a cycle on another function, by that function's place, with the forms
+	/// declared above the call that hide a receive.
+	private struct ClosedOnReceive: Hashable {
+		let closedOn: CyclePlace
+		let hidden: Set<Property>
 	}
 
 	/// The states a walk of one function's body visits, each once: a declaration with the members of its component above
@@ -265,99 +281,114 @@ extension TypeFactsGraph {
 		var redeclarationsOfParameters = [CyclePlace: [String: CycleParameter.Redeclaration]]()
 		var unpassableByDeclaration = [Int32: Set<String>]()
 		var unpassableLabels = [TypeFactsCycleFunctionParameters.UnpassableLabel]()
-		// Each place's body as the last pass walked it, with the calls in it that close a cycle on the place's function.
+		// Each place's body, walked once: what a pass hands down the calls that close a cycle changes only what those calls
+		// receive, never the body's states, so the walk, the labels declared before its closers and its own receives are
+		// found once, and each pass only hands the closed-on functions' parameters to the frames that call them.
 		var walksByPlace = [CyclePlace: BodyWalk]()
+		// Each place's own body, by the place's index in `places`: what it receives of its own declarations.
+		var ownBodies = [BodyReceives]()
+		// Each call in a place's body that closes a cycle on another function, by that function's place, with the forms
+		// declared above the call that hide a receive: each distinct one once, in the order the walk first meets it.
+		var closedOnReceivesOfPlaces = [[(closedOn: CyclePlace, hidden: Set<Property>)]]()
+		// The functions above each place's own that a call in its body closes on, which are called again wherever it is.
+		var closedOnPlacesOfPlaces = [Set<CyclePlace>]()
+		for place in places {
+			var body = BodyReceives()
+			var closedOnPlaces = Set<CyclePlace>()
+			var closedOnReceives = [(closedOn: CyclePlace, hidden: Set<Property>)]()
+			var seenClosedOnReceives = Set<ClosedOnReceive>()
+			// The body's walk visits each state once (`BodyWalk`); the labels declared above a state, which differ from path to
+			// path, are merged over the paths after the walk, so they keep no path apart.
+			var walk = BodyWalk()
+			// An explicit stack keeps the recursive order, so a deep body takes no frame per level. `walkPath` holds the
+			// component members above the place, then the declaration of each frame, outermost first.
+			var walkPath = place.componentMembersAbove
+			var walkFrames = [(state: Int, hiddenBeneath: Set<Property>, children: ArraySlice<Int32>)]()
+			func enterWalk(_ declaration: Int32, hidden: Set<Property>, from parent: Int?) {
+				let key = BodyWalk.State(declaration: declaration, membersAbove: componentMembers(of: declaration, in: walkPath), hidden: hidden)
+				if let state = walk.indexByState[key] {
+					if let parent {
+						walk.parents[state].insert(parent)
+					}
+					return
+				}
+				let state = walk.declarations.count
+				walk.indexByState[key] = state
+				walk.declarations.append(declaration)
+				walk.parents.append(parent.map { [$0] } ?? [])
+				for ownReceive in ownReceives[Int(declaration)] {
+					body.receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden, hides: hides)
+				}
+				walkFrames.append((state, hidden.union(declaredForms[Int(declaration)]).intersection(receivedForms), edges(from: declaration)))
+				walkPath.append(declaration)
+			}
+			enterWalk(place.declaration, hidden: [], from: nil)
+			while let frame = walkFrames.last {
+				guard let child = frame.children.first else {
+					walk.finishingOrder.append(frame.state)
+					walkFrames.removeLast()
+					walkPath.removeLast()
+					continue
+				}
+				walkFrames[walkFrames.count - 1].children = frame.children.dropFirst()
+				let pathBeneath = walkPath
+				if reenters(child, in: pathBeneath) {
+					continue
+				} else if closes(child, on: place.declaration) {
+					walk.closers.append((closer: child, state: frame.state))
+				} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
+					// A call that closes a cycle on another function hands it its parameters.
+					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
+					// Only a function above this one is called again wherever this one is: one built inside this
+					// function's body is called beneath this function's own declarations alone.
+					if position < place.componentMembersAbove.count {
+						closedOnPlaces.insert(closedOn)
+					}
+					// The closing scope receives what the function's body receives under each parameter's label, which each
+					// pass hands it.
+					if seenClosedOnReceives.insert(ClosedOnReceive(closedOn: closedOn, hidden: frame.hiddenBeneath)).inserted {
+						closedOnReceives.append((closedOn, frame.hiddenBeneath))
+					}
+				} else {
+					enterWalk(child, hidden: frame.hiddenBeneath, from: frame.state)
+				}
+			}
+			GenerationWork.record(walk.declarations.count, by: .walkingCycleFunctionBodies)
+			// The labels declared beneath each state, over every path to it: each state's parents finish after it, so the
+			// reversed finishing order meets every parent before its children.
+			var declaredBeneath = [[String: CycleParameter.Redeclaration]](repeating: [:], count: walk.declarations.count)
+			for state in walk.finishingOrder.reversed() {
+				var declaredAbove = [String: CycleParameter.Redeclaration]()
+				for parent in walk.parents[state] {
+					declaredAbove = merging(declaredAbove, declaredBeneath[parent])
+				}
+				let declaration = walk.declarations[state]
+				declaredBeneath[state] = declaration == place.declaration ? declaredAbove : merging(declaredAbove, declaredLabels[Int(declaration)])
+			}
+			for (_, state) in walk.closers {
+				body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, declaredBeneath[state])
+			}
+			walksByPlace[place] = walk
+			ownBodies.append(body)
+			closedOnReceivesOfPlaces.append(closedOnReceives)
+			closedOnPlacesOfPlaces.append(closedOnPlaces)
+		}
 		// Each pass hands what the last found down the calls that close a cycle, until a pass changes nothing.
 		for _ in 0...(places.count * 4) {
 			var changed = false
 			unpassableByDeclaration = [:]
 			unpassableLabels = []
-			walksByPlace = [:]
-			for place in places {
-				var body = BodyReceives()
-				var closedOnPlaces = Set<CyclePlace>()
-				func receive(_ property: Property, isRequired: Bool, beneath hidden: Set<Property>) {
-					guard !hides(hidden, property, isRequired: isRequired) else { return }
-					body.formsByLabel[property.label, default: []].insert(property)
-					if isRequired {
-						body.requiredForms.insert(property)
-					}
-				}
-				// The body's walk visits each state once (`BodyWalk`); the labels declared above a state, which differ from path to
-				// path, are merged over the paths after the walk, so they keep no path apart.
-				var walk = BodyWalk()
-				// An explicit stack keeps the recursive order, so a deep body takes no frame per level. `walkPath` holds the
-				// component members above the place, then the declaration of each frame, outermost first.
-				var walkPath = place.componentMembersAbove
-				var walkFrames = [(state: Int, hiddenBeneath: Set<Property>, children: ArraySlice<Int32>)]()
-				func enterWalk(_ declaration: Int32, hidden: Set<Property>, from parent: Int?) {
-					let key = BodyWalk.State(declaration: declaration, membersAbove: componentMembers(of: declaration, in: walkPath), hidden: hidden)
-					if let state = walk.indexByState[key] {
-						if let parent {
-							walk.parents[state].insert(parent)
+			for (index, place) in places.enumerated() {
+				var body = ownBodies[index]
+				for (closedOn, hidden) in closedOnReceivesOfPlaces[index] {
+					for parameter in parameters[closedOn, default: [:]].values {
+						for form in parameter.passedForms.union(parameter.requiredForms) {
+							body.receive(form, isRequired: parameter.requiredForms.contains(form), beneath: hidden, hides: hides)
 						}
-						return
-					}
-					let state = walk.declarations.count
-					walk.indexByState[key] = state
-					walk.declarations.append(declaration)
-					walk.parents.append(parent.map { [$0] } ?? [])
-					for ownReceive in ownReceives[Int(declaration)] {
-						receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden)
-					}
-					walkFrames.append((state, hidden.union(declaredForms[Int(declaration)]).intersection(receivedForms), edges(from: declaration)))
-					walkPath.append(declaration)
-				}
-				enterWalk(place.declaration, hidden: [], from: nil)
-				while let frame = walkFrames.last {
-					guard let child = frame.children.first else {
-						walk.finishingOrder.append(frame.state)
-						walkFrames.removeLast()
-						walkPath.removeLast()
-						continue
-					}
-					walkFrames[walkFrames.count - 1].children = frame.children.dropFirst()
-					let pathBeneath = walkPath
-					if reenters(child, in: pathBeneath) {
-						continue
-					} else if closes(child, on: place.declaration) {
-						walk.closers.append((closer: child, state: frame.state))
-					} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
-						// A call that closes a cycle on another function hands it its parameters.
-						let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
-						// Only a function above this one is called again wherever this one is: one built inside this
-						// function's body is called beneath this function's own declarations alone.
-						if position < place.componentMembersAbove.count {
-							closedOnPlaces.insert(closedOn)
-						}
-						// The closing scope receives what the function's body receives under each parameter's label.
-						for parameter in parameters[closedOn, default: [:]].values {
-							for form in parameter.passedForms.union(parameter.requiredForms) {
-								receive(form, isRequired: parameter.requiredForms.contains(form), beneath: frame.hiddenBeneath)
-							}
-						}
-					} else {
-						enterWalk(child, hidden: frame.hiddenBeneath, from: frame.state)
 					}
 				}
-				GenerationWork.record(walk.declarations.count, by: .walkingCycleFunctionBodies)
-				// The labels declared beneath each state, over every path to it: each state's parents finish after it, so the
-				// reversed finishing order meets every parent before its children.
-				var declaredBeneath = [[String: CycleParameter.Redeclaration]](repeating: [:], count: walk.declarations.count)
-				for state in walk.finishingOrder.reversed() {
-					var declaredAbove = [String: CycleParameter.Redeclaration]()
-					for parent in walk.parents[state] {
-						declaredAbove = merging(declaredAbove, declaredBeneath[parent])
-					}
-					let declaration = walk.declarations[state]
-					declaredBeneath[state] = declaration == place.declaration ? declaredAbove : merging(declaredAbove, declaredLabels[Int(declaration)])
-				}
-				for (_, state) in walk.closers {
-					body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, declaredBeneath[state])
-				}
-				walksByPlace[place] = walk
 				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])
-				for closedOn in closedOnPlaces {
+				for closedOn in closedOnPlacesOfPlaces[index] {
 					let handedOn = merging(labelsDeclaredBeforeACloser[closedOn, default: [:]], declaredBeforeACloser)
 					if handedOn != labelsDeclaredBeforeACloser[closedOn, default: [:]] {
 						labelsDeclaredBeforeACloser[closedOn] = handedOn

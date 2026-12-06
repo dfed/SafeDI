@@ -54,21 +54,4 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	let wrapperDeclaringType: TypeDescription?
 	/// Where `wrapperProperty` is declared, when a type in the tree declares it.
 	let wrapperDeclarationLocation: Dependency.DeclarationLocation?
-
-	/// This capture of the same wrapper declared by `declaringType` at `declarationLocation`.
-	func readingWrapper(declaredBy declaringType: TypeDescription, at declarationLocation: Dependency.DeclarationLocation?) -> NonSendableWrapperCapture {
-		NonSendableWrapperCapture(
-			receivedProperty: receivedProperty,
-			declarationLocation: self.declarationLocation,
-			chain: chain,
-			sendableBuilder: sendableBuilder,
-			sendableBuilderDeclaringType: sendableBuilderDeclaringType,
-			capturingSeamType: capturingSeamType,
-			capturingFillSeamType: capturingFillSeamType,
-			capturingFillIsPassedOn: capturingFillIsPassedOn,
-			wrapperProperty: wrapperProperty,
-			wrapperDeclaringType: declaringType,
-			wrapperDeclarationLocation: declarationLocation,
-		)
-	}
 }

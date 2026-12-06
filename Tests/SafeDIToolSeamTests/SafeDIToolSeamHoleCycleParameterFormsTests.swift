@@ -206,8 +206,9 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			workByLayerCount.append(work)
 		}
 		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
-		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`).
-		#expect(workByLayerCount == [40, 52, 64, 76])
+		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
+		// function's body once, not once per pass of the solve.
+		#expect(workByLayerCount == [27, 35, 43, 51])
 	}
 
 	// MARK: Accepted
@@ -250,19 +251,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?) -> A {
 				            let reader = Reader(tag: tag)
-				            @inline(never) func __safeDI_bBuilder() -> B {
-				                @inline(never) func __safeDI_tag() -> Tag {
-				                    Tag()
-				                }
-				                let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				                let aBuilder = Instantiator<A> {
-				                    __safeDI_aBuilder(tag: tag)
-				                }
-				                return B(tag: tag, aBuilder: aBuilder)
-				            }
 				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
+				        }
+				        @inline(never) func __safeDI_bBuilder() -> B {
+				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+				            let aBuilder = Instantiator<A> {
+				                __safeDI_aBuilder(tag: tag)
+				            }
+				            return B(tag: tag, aBuilder: aBuilder)
 				        }
 				        let aBuilder = Instantiator<A> {
 				            __safeDI_aBuilder(tag: tag)

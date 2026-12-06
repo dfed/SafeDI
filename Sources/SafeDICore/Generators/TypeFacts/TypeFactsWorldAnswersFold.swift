@@ -39,9 +39,8 @@
 /// ask. Until then, the memo is filled in the driver's serial loop over the roots, as each root is promoted, which is
 /// where its world's root is made; the answers do not depend on the order.
 ///
-/// The summary keeps each capture the generator tree's check finds, never fewer, which a test observing the mock root
-/// tree checks compares with the tree's on every root (`MockRootTreeChecksObservation`), and judges each read as the
-/// world's check does, so that it clears a root's question wherever the world answers no, and no world is built for it:
+/// The summary keeps each capture the generator tree's check finds, never fewer, which the compile checks of every test's
+/// generated mocks hold it to, and judges each read as the world's check does, so that it clears a root's question wherever the world answers no, and no world is built for it:
 /// - the labels the declaration's subtree reads from above it, each with every receive of it (its property, and whether
 ///   it reads it only if available). A declaration that declares a label hides it from above, as a world's binding
 ///   does, whichever edge the read comes through; a loop's rebinding, which hides more, is not read, so more reads reach
@@ -70,6 +69,10 @@
 /// drops it when it returns.
 struct TypeFactsWorldAnswersFold {
 	init() {}
+
+	/// The fields of the places of the calls the module's mock roots' worlds hold, which each root's capture fold reads
+	/// (`WorldCaptureFold.CallPlaces`): found once for the module, not once per root.
+	var callPlaces = WorldCaptureFold.CallPlaces()
 
 	/// Which of a mock root's questions its world cannot answer yes to.
 	struct Clearance: Equatable, Sendable {
