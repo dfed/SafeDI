@@ -2022,28 +2022,8 @@ extension DependencyTreeGenerator {
 		return (signature, heldWorld)
 	}
 
-	/// What a seam's root is handed (`seamRootGenerator`): its parameters, as the nearest declarations of their labels, and
-	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included.
-	static func seamRootDeclarations(
-		of seam: Instantiable,
-		seamRoot: ScopeGenerator.SeamRoot,
-	) -> (nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>) {
-		var nearestDeclarations = NearestDeclarations()
-		for parameter in seamRoot.signature.parameters {
-			let property = parameter.property
-			// Each parameter is the nearest declaration of its label in the seam's tree. An optional one also stands for the
-			// non-optional form it is made from, which the tree reads as a value that may be `nil`. A non-optional wrapper
-			// parameter offers its instance, as a received wrapper does inline; an optional one offers nothing but itself.
-			var providedForms = CycleParameter.forms(providedBy: property)
-			providedForms.insert(property.asUnwrappedProperty)
-			nearestDeclarations.replace(property, providing: providedForms)
-		}
-		return (nearestDeclarations, seamRootWrappers(of: seam, seamRoot: seamRoot))
-	}
-
 	/// The instances of `LazilyInstantiated` properties among what a seam's root is handed, a deferred parameter's memo
-	/// included, which the seam's node records read without the nearest declarations its tree reads
-	/// (`seamRootDeclarations(of:seamRoot:)`).
+	/// included, which the seam's node records read.
 	static func seamRootWrappers(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,

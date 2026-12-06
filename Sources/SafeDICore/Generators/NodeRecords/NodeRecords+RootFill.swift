@@ -248,7 +248,6 @@ struct FillFacts: Sendable {
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
-		var log = ConstructionLog(recording: false)
 		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>], sendableWrapperReads: [String: [String: Property]] = [:]) -> ScopeGeneratorUnderConstruction.CallFills {
 			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
@@ -262,7 +261,6 @@ struct FillFacts: Sendable {
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
 				madeDispatchers: madeDispatchers,
-				log: &log,
 			)
 		}
 		var callFills = makeCallFills(labelsReadOnlyAsPlaceField: [:])
@@ -355,7 +353,7 @@ struct FillFacts: Sendable {
 			// A public mock's root binds a value again in the forms its tree reads, so a level can hold a label in a form the
 			// fill's tree does not read, which the fill then reads from the caller: the forms it reads decide what it binds.
 			let formsRead = scope.publicMockCall == nil ? nil : scope.fillReceivedProperties[fill.hole.site] ?? []
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), log: &log))
+			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove)))
 		}
 		return .facts(allFacts)
 	}
@@ -540,7 +538,7 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
-	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, log: inout ConstructionLog) -> FillFacts {
+	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
@@ -596,7 +594,7 @@ struct FillFacts: Sendable {
 			readsInnerScopes: readsInnerScopes,
 			fieldsCarriedBySites: [],
 		)
-		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads, labelsHandedToReenteredFunctions: [], log: &log)
+		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads, labelsHandedToReenteredFunctions: [])
 		var parametersTaken = [SeamSignature.Hole.Field]()
 		var payloadFields = [SeamSignature.Hole.Field]()
 		if let selection = ScopeGenerator.FillFieldSelection(hole: boundFill.hole, boundLabels: boundFill.boundLabels, fields: boundFill.fields, treeReads: treeReads) {

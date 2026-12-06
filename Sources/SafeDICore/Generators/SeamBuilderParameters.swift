@@ -961,19 +961,6 @@ extension DependencyTreeGenerator {
 		/// The type that instantiates the closed-on property again on the first path.
 		let reenteringTypeOfFirstPath: TypeDescription
 	}
-
-	/// What `declarationsBetween(closedOnScope:closedOnDeclaration:memo:)` has computed for the closed-on scopes' trees,
-	/// kept per scope generator: a generator a construction memo shares between places has the same subtree at each, and
-	/// what a cycle nested inside a scope declares is the same whichever cycle around it is asked, so each is read once,
-	/// however many paths lead to it and however many cycles hold it.
-	private struct DeclarationsBetweenMemo {
-		/// For each scope a nested cycle closes on, what that cycle's scopes declare for the scope's builder function, with
-		/// the declarations of the cycles nested deeper.
-		var declarationsOfNestedCycles = [ObjectIdentifier: [DeclarationOnCyclePath]]()
-		/// The same without the cycles nested deeper: what the paths themselves declare.
-		var declarationsOnPathsOfNestedCycles = [ObjectIdentifier: [DeclarationOnCyclePath]]()
-		var generators = [ObjectIdentifier: ScopeGenerator]()
-	}
 }
 
 extension SeamSignature.Hole {
@@ -3181,7 +3168,7 @@ extension DependencyTreeGenerator {
 	struct FillContext {
 		let hidden: FillReentryHidings
 		let fillHole: SeamSignature.Hole
-		var declaredLabels = Set<String>()
+		let declaredLabels: Set<String>
 	}
 
 	/// What one fill's tree reads, in the order its walk meets them: each receive it resolves outside the fill and each scope
@@ -3234,11 +3221,6 @@ extension DependencyTreeGenerator {
 		/// Finds `firstReader(of:)`, asked only where a finding names a reader: a tree walks its generators again, and a
 		/// world its declarations beneath the fill.
 		private let findsFirstReader: (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?
-
-		/// EXPERIMENT: the reads of this tree that `isKept` keeps, in walk order.
-		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
-			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, findsFirstReader: findsFirstReader)
-		}
 
 		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
 		func with(_ reads: [Read]) -> FillTreeReads {

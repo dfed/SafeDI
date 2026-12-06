@@ -482,7 +482,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
 		fillSendableWrapperReads: [String: [String: Property]],
 		madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil,
-		log: inout ConstructionLog,
 	) -> CallFills {
 		var fillsOfThisCall = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
 		var dispatchersOfThisCall = [ScopeGenerator.FillDispatcher]()
@@ -535,7 +534,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 					let fieldsOfLabel = places.flatMap { $0.fields.filter { $0.property.label == label } }
 					return Self.parameterField(of: fieldsOfLabel, reading: reads.filter { $0.label == label }) ?? field
 				}
-				let callersOwnLabels = Self.callersOwnLabels(amongLabelsOf: caseFields.fields, carrying: carriedLabels, at: places, reading: reads, handedFrom: childNearestDeclarations, by: publicMockCall, whereFillsReenterCall: fillsReenterCall, log: &log)
+				let callersOwnLabels = Self.callersOwnLabels(amongLabelsOf: caseFields.fields, carrying: carriedLabels, at: places, reading: reads, handedFrom: childNearestDeclarations, by: publicMockCall, whereFillsReenterCall: fillsReenterCall)
 				caseFields.fields.removeAll { callersOwnLabels.labels.contains($0.property.label) }
 				caseFields.callerReadLabels.subtract(callersOwnLabels.labels)
 				mockRootBindingByLabelByCaseKey[caseKey] = callersOwnLabels.mockRootBindingByLabel
@@ -689,19 +688,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return CallFills(fills: fillsOfThisCall, dispatchers: dispatchersOfThisCall, names: namesOfThisCall)
 	}
 
-	/// The nearest declaration of `label` among `nearestDeclarations`, logged in `log`.
-	@discardableResult
-	private static func logNearestDeclaration(of label: String, in nearestDeclarations: NearestDeclarations, log: inout ConstructionLog) -> NearestDeclaration? {
-		let (declaration, depth) = nearestDeclarations.resolving(label)
-		log.record(.nearestDeclaration(label), answer: .nearestDeclaration(declaration), depth: depth)
-		return declaration
-	}
-
-	/// The binding a receive of `property` only if available reads, among `nearestDeclarations`, logged in `log`.
-	private static func binding(of property: Property, in nearestDeclarations: NearestDeclarations, log: inout ConstructionLog) -> Property? {
-		let (binding, depth) = nearestDeclarations.resolvingBinding(of: property)
-		log.record(.binding(property), answer: .binding(binding), depth: depth)
-		return binding
+	/// The binding a receive of `property` only if available reads, among `nearestDeclarations`.
+	private static func binding(of property: Property, in nearestDeclarations: NearestDeclarations) -> Property? {
+		nearestDeclarations.resolvingBinding(of: property).binding
 	}
 
 	/// Whether a call inside the trees of `holeArguments`' fills reaches one of `calledBuilders`' enums again, so that it
@@ -842,7 +831,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// root dispatcher passes: the caller's declaration of the parameter's form, its instance where the caller holds it
 	/// lazily, or `nil`. `labelsHandedToReenteredFunctions` are the labels of the values a call in `child`'s tree that
 	/// re-enters a root level function of an enclosing call hands it non-optional.
-	static func callerReads(of fill: Fill, child: FillTreeReadFacts, labelsHandedToReenteredFunctions: Set<String>, log: inout ConstructionLog) -> ScopeGenerator.FillCallerReads {
+	static func callerReads(of fill: Fill, child: FillTreeReadFacts, labelsHandedToReenteredFunctions: Set<String>) -> ScopeGenerator.FillCallerReads {
 		var reads = ScopeGenerator.FillCallerReads()
 		// The inner scope, only where the fill's tree builds a place or a call that passes one up, whose case carries it, or a
 		// call that re-enters an enclosing call's fill, whose case's member is called on it.
@@ -879,16 +868,16 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			reads.parameterByLabel[label] = parameter
 			for form in forms.sorted() {
 				reads.dependencies.append(Dependency(property: form, source: .received(onlyIfAvailable: !isRequired(form))))
-				if !isRequired(form), binding(of: form, in: fill.callerNearestDeclarations, log: &log) == nil {
+				if !isRequired(form), binding(of: form, in: fill.callerNearestDeclarations) == nil {
 					reads.unavailableProperties.insert(form)
 				}
 			}
-			reads.argumentByLabel[label] = callerArgument(reading: parameter.property, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties, log: &log)
+			reads.argumentByLabel[label] = callerArgument(reading: parameter.property, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties)
 		}
 		reads.mockRootBindingByLabel = fill.mockRootBindingByLabel
 		for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && field.bindsMemo && field.deferral == .deferred(isSendable: true) {
 			let memo = field.memoProperty
-			reads.memoArgumentByMemo[memo] = callerArgument(reading: memo, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties, log: &log)
+			reads.memoArgumentByMemo[memo] = callerArgument(reading: memo, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties)
 		}
 		return reads
 	}
@@ -898,15 +887,14 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// declaration of the form, its instance where the scope holds it lazily, or `nil`. A `LazilyInstantiated` form the
 	/// scope does not declare, where it declares the instance – a route of a seam's tree binds the wrapper and the caller
 	/// the value – is a wrapper the call makes of the caller's value, so the fill reads the instance where its tree reads
-	/// it on every route, as inline does; an optional one maps an optional value the scope declares. Each binding read is
-	/// logged in `log`: two places a construction memo shares the call at can differ in it alone.
-	private static func callerArgument(reading property: Property, of nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>, log: inout ConstructionLog) -> ArgumentSource {
-		guard let binding = binding(of: property, in: nearestDeclarations, log: &log) else {
+	/// it on every route, as inline does; an optional one maps an optional value the scope declares.
+	private static func callerArgument(reading property: Property, of nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>) -> ArgumentSource {
+		guard let binding = binding(of: property, in: nearestDeclarations) else {
 			guard let instanceProperty = property.asLazilyInstantiatedInstanceProperty,
-			      let instanceBinding = binding(of: instanceProperty, in: nearestDeclarations, log: &log)
+			      let instanceBinding = binding(of: instanceProperty, in: nearestDeclarations)
 			else { return .nil }
 			let wrapperType = property.typeDescription.unwrapped
-			let instance = callerArgument(reading: instanceProperty, of: nearestDeclarations, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, log: &log)
+			let instance = callerArgument(reading: instanceProperty, of: nearestDeclarations, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties)
 			return instanceBinding.typeDescription.isOptional
 				? .optionalWrapper(of: instance, wrapperType: wrapperType)
 				: .wrapper(of: instance, wrapperType: wrapperType)
@@ -971,7 +959,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		handedFrom callerDeclarations: NearestDeclarations,
 		by call: PublicMockCall,
 		whereFillsReenterCall fillsReenterCall: Bool,
-		log: inout ConstructionLog,
 	) -> CallersOwnLabels {
 		let labelsHandedFromCaller = Set(call.passedParameters.compactMap { parameter in
 			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
@@ -999,7 +986,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			guard labelsHandedFromCaller.contains(label),
 			      !formsRead.isEmpty,
 			      places.allSatisfy({ isCalledMocksCopy(of: label, at: $0) }),
-			      let callerDeclaration = logNearestDeclaration(of: label, in: callerDeclarations, log: &log)
+			      let callerDeclaration = callerDeclarations.resolving(label).declaration
 			else { continue }
 			// Where a fill re-enters the call, a label the payload carries, or the caller's mock root binds, keeps its field: the
 			// re-entering call hands its own nearest declaration (`PublicMockLevelFunctions.Reentry`).

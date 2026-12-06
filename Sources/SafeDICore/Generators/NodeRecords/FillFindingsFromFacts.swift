@@ -337,7 +337,6 @@ enum FillFindingsFromFacts {
 		}
 		let madeDispatchers = world.callDispatchers(ofCall: call)
 		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper sendableWrapperReads: [String: [String: Property]]) -> ScopeGeneratorUnderConstruction.CallFills {
-			var log = ConstructionLog(recording: false)
 			return ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
 				holeArguments: holeArguments,
@@ -351,7 +350,6 @@ enum FillFindingsFromFacts {
 				fillSendableWrapperReads: sendableWrapperReads,
 				// The call's dispatchers as the world's store made them once for its record: the call passes no enclosing fill.
 				madeDispatchers: madeDispatchers,
-				log: &log,
 			)
 		}
 		// The inputs of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
@@ -549,7 +547,6 @@ enum FillFindingsFromFacts {
 				return callFills
 			} else {
 				let scope = world.scope(of: call)
-				var log = ConstructionLog(recording: false)
 				let callFills = ScopeGeneratorUnderConstruction.callFills(
 					of: scope,
 					holeArguments: scope.holeArguments,
@@ -562,7 +559,6 @@ enum FillFindingsFromFacts {
 					fillLabelsReadOnlyAsPlaceField: [:],
 					fillSendableWrapperReads: [:],
 					madeDispatchers: world.callDispatchers(ofCall: call),
-					log: &log,
 				)
 				callFillsByCall[call] = callFills
 				return callFills

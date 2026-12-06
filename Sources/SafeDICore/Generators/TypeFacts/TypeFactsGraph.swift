@@ -2426,7 +2426,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
-	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
+	/// are set once the world is made, from the world’s edges from the root (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`).
 	var mockRootNames: MockRootNames {
 		get { storage.fields.mockRootNames }
 		set { changeFields { $0.mockRootNames = newValue } }
