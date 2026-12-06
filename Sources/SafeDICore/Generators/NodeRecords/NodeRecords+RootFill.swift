@@ -535,6 +535,28 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels a hand-written mock that builds `node` or a node of the tree beneath it in a mock root's world passes the
+	/// value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`), as the walk does: each argument without a
+	/// default no dependency of its type is passed to, which only an `#if` clause the build does not select declares, in a
+	/// build that compiles no generated mock. The fill reads each from the scopes above it.
+	private static func labelsPassedTheirOwnName(beneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		guard world.isMockWorld else { return [] }
+		var labels = Set<String>()
+		var visited: Set = [node]
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			if let mock = NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world) {
+				for (_, argument) in NodeRecords.argumentsPassedTheirOwnName(of: mock.function, given: world.scope(of: declaration).instantiable.dependencies) {
+					labels.insert(argument.innerLabel)
+				}
+			}
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return labels
+	}
+
 	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, log: inout ConstructionLog) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
@@ -569,6 +591,7 @@ struct FillFacts: Sendable {
 				break
 			}
 		}
+		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 		// A call of a public mock inside the fill's tree hands the called mock the value of each label it reads in the form the
 		// field gives it, which the forms the fill's own tree receives (`formsRead`) leave out.
