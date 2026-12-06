@@ -666,6 +666,22 @@ struct FilledCallRecordsMemo {
 		return calls.reversed()
 	}
 
+	/// The labels of the inner seams' functions the fill reached as `variant` is handed and calls first with the value its
+	/// instantiator forwards, in the order it takes them: a fill that returns an instantiator's builder binds each struct of
+	/// its own level from the function it takes for it, at the top of the instantiator's builder function, as the tree does
+	/// (`ScopeGenerator`'s `innerScopesCalledWithForwardedValue`). Empty for any other node, and where the records of the
+	/// fill's call are not made.
+	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
+		let declaration = world.declaration(of: variant)
+		guard world.construction(of: declaration) == .fill,
+		      let call = callerByVariant(in: world)[Int(variant)],
+		      case let .success(records) = recordsByVariant[call],
+		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
+		      fill.signature.callsInnerScopesWithForwardedValue
+		else { return [] }
+		return fill.facts.innerScopeParameters.map(\.property.label)
+	}
+
 	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
 	/// `nil` for the root and a variant no walk reaches: so the callers lead up from every variant to the root, on a cycle
 	/// too. Found for every variant in one pass, the first time it is asked.

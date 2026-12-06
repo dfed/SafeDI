@@ -1148,12 +1148,11 @@ extension NodeRecords {
 		}
 	}
 
-	/// Why the records of a filled call's route keep the call's tree: why they were not made, or `fill` where a fill of an
-	/// instantiator calls its inner seams with the forwarded value, which binds them first and no record spells yet.
+	/// Why the records of a filled call's route keep the call's tree: why they were not made.
 	static func refusals(of records: Result<FilledCallRecords, NodeRecordRefusal>) -> [NodeRecordRefusal] {
 		switch records {
-		case let .success(records):
-			records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+		case .success:
+			[]
 		case let .failure(refusal):
 			[refusal]
 		}
