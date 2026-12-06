@@ -150,7 +150,7 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		// Seed 2016 draws the shape plainly: two cycles, a required receive, and `NestInner` opening the second cycle before
 		// it closes the first. A generator that passed `nestLabel` only between a function and the scopes that close a
 		// cycle on it handed the `NestReader` beneath `NestRedeclarer` the root's `nestLabel`, which this pair reports.
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: 2016)
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 2_016)
 
 		#expect(Self.propertyDeclarations(of: "S2016_NestRoot", in: fixture) == [
 			"@Instantiated let nestLabel: S2016_NestLabel",
