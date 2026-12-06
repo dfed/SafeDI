@@ -30,7 +30,6 @@
 enum FillFindingsFromFacts {
 	/// The kinds of finding the world answers: those the judge finds at one receive of a fill's tree, and the fields of a
 	/// case nested by type whose places differ in form (`findingsOfCasesNestedByType(filledBy:entries:labelsReceivedBySite:callerModule:)`).
-	/// `placeInsideFillOfCaseOfBothRootEnums` is not answered yet: it is reported only on a seam's own root.
 	static let answeredKindNames: Set<String> = [
 		"closesCycleInSeamTree",
 		"declarationBoundAfterSite",
@@ -42,6 +41,7 @@ enum FillFindingsFromFacts {
 		"fieldNotReadable",
 		"fieldOfReenteringPlace",
 		"parameterReceivedInAnotherForm",
+		"placeInsideFillOfCaseOfBothRootEnums",
 		"publicMockHandsOptionalWrapperOfRequiredValue",
 		"receivesInstantiatorBuildingSite",
 		"sendableWrapperReadBesidePlainMemo",
@@ -231,14 +231,16 @@ enum FillFindingsFromFacts {
 					}
 					labelsReceivedBySite[entry.hole.site] = labels
 				}
-				for finding in findingsOfCasesNestedByType(filledBy: scope, entries: entries, labelsReceivedBySite: labelsReceivedBySite, callerModule: callerModule) {
+				let placeBuilt = { (fillKey: String) in
+					fillEdges.first { $0.key == fillKey }.flatMap { firstPlaceBuilt(inFillAt: $0.target, enclosingKeys: keysInsideCall, in: world) }
+				}
+				for finding in findingsOfCasesNestedByType(filledBy: scope, entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule) {
 					merge.record(finding)
 				}
 				let receivedLabels = labelsReceivedBySite
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
 				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) {
-					// The judge finds only answered kinds: `placeInsideFillOfCaseOfBothRootEnums`, the one kind left out, is found
-					// by the tree's findings of cases nested by type alone, never by a fill's judgement.
+					// The judge finds no `placeInsideFillOfCaseOfBothRootEnums`, which only the findings of cases nested by type find.
 					merge.record(finding)
 				}
 			}

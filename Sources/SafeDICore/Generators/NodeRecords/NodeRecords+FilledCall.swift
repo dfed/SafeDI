@@ -119,8 +119,8 @@ struct FilledCallRecords: Sendable {
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
-		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world does not answer yet
-		// (`FillFindingsFromFacts.answeredKindNames`): the tree's check reports it.
+		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
+		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
