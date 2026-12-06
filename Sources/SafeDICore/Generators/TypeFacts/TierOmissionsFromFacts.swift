@@ -24,7 +24,7 @@
 /// message code that printed the walk's prints it (`DependencyTreeGeneratorError.seamTierOmitsProvidedValue`,
 /// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics stayed as they were.
 ///
-/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`. Mocks: `publicMockTierOmissions(world:)`.
+/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`. Mocks: `publicMockTierOmissionsAndOmittingCalls(world:)`.
 enum TierOmissionsFromFacts {
 	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, or no tier takes,
 	/// that the call's leaf would be handed a binding for rather than `nil`, each once, with the receives that make its
@@ -53,13 +53,7 @@ enum TierOmissionsFromFacts {
 	}
 
 	/// Every value the mock tree `world` was built from holds for a parameter a tier of another module's public mock it
-	/// calls omits, each once (`PublicMockTierOmissionsFromPlaces.omissions(ofTreeIn:)`).
-	/// - Parameter world: The mock root's world, built with `forMockGeneration: true`.
-	static func publicMockTierOmissions(world: TypeFactsGraph) -> [ScopeGenerator.PublicMockTierOmission] {
-		PublicMockTierOmissionsFromPlaces.omissions(ofTreeIn: world)
-	}
-
-	/// The same, beside the calls in the tree whose tiers omit a parameter, in the tree's order
+	/// calls omits, each once, beside the calls in the tree whose tiers omit a parameter, in the tree's order
 	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), from which a public mock left unbuilt reads
 	/// its parameters on no tier.
 	static func publicMockTierOmissionsAndOmittingCalls(world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {

@@ -7488,51 +7488,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersSendableWrapperReadBesidePlainMemoFromWorld_whenTreeReadsValueInsideSendableInstantiator() async {
-		// The error above, answered from `TopRoot`'s world as its tree reports it: the world finds that the fill's tree reads
-		// `chainToken` inside a `@Sendable` function, so the fill binds the memo's value, and the error offers only the
-		// wrapper's remedy.
-		let modules = Self.chainTokenModules(thingImpl: Self.thingImplReadingValueInsideSendableInstantiatorBesideSendableWrapper, topChainToken: Self.rootSendableChainToken)
-		let (stream, continuation) = AsyncStream.makeStream(of: FillFindingsComparison.self)
-		await #expect(throws: (any Error).self) {
-			try await FillFindingsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var comparisons = [FillFindingsComparison]()
-		for await comparison in stream where !comparison.tree.isEmpty {
-			comparisons.append(comparison)
-		}
-		#expect(Set(comparisons.flatMap(\.tree).map(\.kindName)) == ["sendableWrapperReadBesidePlainMemo"])
-		#expect(comparisons.compactMap(\.declined) == [])
-		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersSendableWrapperReadBesidePlainMemoFromWorld_whenTreeAliasesValueInsideSendableInstantiator() async {
-		// The cell above, the value read through an alias: `AliasLeaf` receives `chainToken` as `token` inside the
-		// `SendableInstantiator`'s `@Sendable` function, so the fill binds the memo's value, as the world finds too.
-		let modules = Self.chainTokenModules(thingImpl: Self.thingImplAliasingValueInsideSendableInstantiatorBesideSendableWrapper, topChainToken: Self.rootSendableChainToken)
-		let (stream, continuation) = AsyncStream.makeStream(of: FillFindingsComparison.self)
-		await #expect(throws: (any Error).self) {
-			try await FillFindingsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var comparisons = [FillFindingsComparison]()
-		for await comparison in stream where !comparison.tree.isEmpty {
-			comparisons.append(comparison)
-		}
-		#expect(Set(comparisons.flatMap(\.tree).map(\.kindName)) == ["sendableWrapperReadBesidePlainMemo"])
-		#expect(comparisons.compactMap(\.declined) == [])
-		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperBesideReaderInsideSendableInstantiator() async throws {
 		// The remedy of the error with `WrapperReader` in a `SendableInstantiator`: `ThingImpl` receives the wrapper too, so the
 		// tree reads no value, and the fill reads the caller's wrapper, as inline reads `TopRoot`'s.
@@ -9703,7 +9658,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules())
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"], tree [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
 		])
 	}
 
@@ -9716,7 +9671,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules(thingImpl: Self.thingImplReadingValueAndSendableWrapper, topChainToken: Self.rootSendableChainToken, midWorkerBuilder: true, outerHoldsOnlySeamB: true))
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: true)\"], tree [\"chainToken: ChainToken, deferred(isSendable: true)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: true)\"]",
 		])
 	}
 
@@ -9730,7 +9685,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules(thingImpl: Self.thingImplReadingValueAndSendableWrapper, topChainToken: Self.rootSendableChainToken, outerHoldsSeamB: true), throwsSendableWrapperReadBesidePlainMemo: true)
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"], tree [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
 		])
 	}
 
@@ -9739,12 +9694,12 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fill edge of the per-type facts of every production tree `modules` generate that hands a fill a memo, in the
-	/// order the trees' roots are first reported, then node and edge order: its source and target, the facts' column (`TypeFactsFill.handedMemoStart`), and the memos the
-	/// tree's generator hands the fill at each of its places.
+	/// order the trees' roots are first reported, then node and edge order: its source and target and the facts' column
+	/// (`TypeFactsFill.handedMemoStart`).
 	private mutating func handedMemoFacts(modules: [ModuleFixture], throwsSendableWrapperReadBesidePlainMemo: Bool = false) async throws -> [String] {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		do {
-			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 			#expect(!throwsSendableWrapperReadBesidePlainMemo)
@@ -9762,16 +9717,9 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		}
 		var lines = [String]()
 		for report in roots.compactMap({ reportByRoot[$0] }) {
-			var treeByKey = [String: [[String]]]()
-			for place in report.places {
-				if let fillKey = place.fillKey, let memos = place.fillHandedMemos, !(treeByKey[fillKey]?.contains(memos) ?? false) {
-					treeByKey[fillKey, default: []].append(memos)
-				}
-			}
 			for node in report.nodes {
-				for (target, edge) in zip(node.edges, node.edgeFacts) where edge.isFill && (!edge.fillHandedMemos.isEmpty || (edge.fillKey.flatMap { treeByKey[$0] } ?? []).contains { !$0.isEmpty }) {
-					let tree = (edge.fillKey.flatMap { treeByKey[$0] } ?? []).map { "\($0)" }.joined(separator: " and ")
-					lines.append("\(report.root): \(node.description) -> \(report.nodes[target].description): facts \(edge.fillHandedMemos), tree \(tree)")
+				for (target, edge) in zip(node.edges, node.edgeFacts) where edge.isFill && !edge.fillHandedMemos.isEmpty {
+					lines.append("\(report.root): \(node.description) -> \(report.nodes[target].description): facts \(edge.fillHandedMemos)")
 				}
 			}
 		}
@@ -10142,35 +10090,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		}
 		@Instantiated let leafBuilder: SendableInstantiator<ChainLeaf>
 		@Instantiated let reader: WrapperReader
-	}
-
-	@Instantiable
-	public final class WrapperReader: Instantiable, Sendable {
-		public init(chainToken: SendableLazilyInstantiated<ChainToken>) { self.chainToken = chainToken; log.append("WrapperReader") }
-		@Received let chainToken: SendableLazilyInstantiated<ChainToken>
-	}
-	"""
-
-	/// A `thingImpl` for `chainTokenModules` whose `ThingImpl` builds `AliasLeaf`, which receives `chainToken` through its
-	/// alias `token`, in a `SendableInstantiator`, and `WrapperReader`, which receives the `SendableLazilyInstantiated`.
-	/// `ThingImpl` builds a leaf at once.
-	private static let thingImplAliasingValueInsideSendableInstantiatorBesideSendableWrapper = """
-	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
-	public final class ThingImpl: Instantiable, ThingService {
-		public init(leafBuilder: SendableInstantiator<AliasLeaf>, reader: WrapperReader) {
-			self.leafBuilder = leafBuilder
-			self.reader = reader
-			_ = leafBuilder.instantiate()
-			log.append("ThingImpl")
-		}
-		@Instantiated let leafBuilder: SendableInstantiator<AliasLeaf>
-		@Instantiated let reader: WrapperReader
-	}
-
-	@Instantiable
-	public final class AliasLeaf: Instantiable, Sendable {
-		public init(token: ChainToken) { self.token = token; log.append("AliasLeaf") }
-		@Received(fulfilledByDependencyNamed: "chainToken", ofType: ChainToken.self) let token: ChainToken
 	}
 
 	@Instantiable
