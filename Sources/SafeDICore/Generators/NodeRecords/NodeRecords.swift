@@ -2139,7 +2139,8 @@ struct NodeRecords: Sendable {
 		/// whose functions the root declares around every fill it lays out on its own. A label such a function's tree reads
 		/// that is nearer inside the fill, a field the fill binds or a declaration of its own tree, is a declaration between
 		/// the place and the closer (`labelsBetweenDeclared(byFrameAt:of:)`): the function takes it as a parameter and the
-		/// closer hands it the fill's, as a closer in the root's own body hands its own.
+		/// closer hands it the fill's, as a closer in the root's own body hands its own. A function that captures a label it
+		/// reads instead (a seam call's pass-through) is not called by name: the fill declares its own.
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
 			let rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
 				if case let .place(placed) = entry {
@@ -2149,8 +2150,24 @@ struct NodeRecords: Sendable {
 				}
 			})
 			var names = Set<String>()
+			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
+			// and the fill's own) and the labels it takes as parameters: inside the fill another label can resolve to a nearer
+			// declaration than the root's, which a function that captures it would not read.
 			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
-			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) {
+			let cycleLabels = Set((closedOnVariants.union([fillVariant])).compactMap { world.property(of: world.declaration(of: $0))?.label })
+			func readsOnlyCycleLabelsAndParameters(_ closedOn: VariantID) -> Bool {
+				let parameterLabels = Set(cycleParameters(of: closedOn).map(\.property.label))
+				// A seam call's function takes the call's own arguments and no cycle parameter: a closer in the fill would hand it
+				// labels it does not take.
+				guard parameterLabels.isEmpty || world.construction(of: world.declaration(of: closedOn)) != .seamCall else { return false }
+				return world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
+					let label = world.read(read).label
+					guard label >= 0 else { return false }
+					let text = world.text(ofLabel: label)
+					return cycleLabels.contains(text) || parameterLabels.contains(text)
+				}
+			}
+			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) && readsOnlyCycleLabelsAndParameters(closedOn) {
 				if let name = functionNames?.functionName(of: closedOn) ?? world.property(of: world.declaration(of: closedOn)).map({ ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) }) {
 					names.insert(name)
 				}
