@@ -1036,6 +1036,7 @@ extension DependencyTreeGenerator {
 			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
 			passes: enteredPlacesUses.contains(where: \.passes),
 			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
+			readsFieldBeforeNearest: enteredPlacesUses.contains(where: \.readsFieldBeforeNearest),
 			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
 		).dropLast().joined(separator: "\n")
 		if let claimsObserver = MockHomeClaimsObservation.observer {
@@ -1174,16 +1175,16 @@ extension DependencyTreeGenerator {
 	/// declaration of, or `nil` when the run writes none (`SeamResolution.carriesUnreadTypeComment`). Made once by each
 	/// call that needs it.
 	func makePublicMockContext(proof: TypeAccessProof) -> PublicMockContext {
+		let moduleName = emittingModule?.identity.moduleName
 		var moduleNameByType = [TypeDescription: String]()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
 			if let moduleName = instantiable.moduleName {
 				moduleNameByType[instantiable.concreteInstantiable] = moduleName
 			}
 		}
-		let moduleName = emittingModule?.identity.moduleName
 		return PublicMockContext(
 			proof: proof,
-			unreadTypeComment: seams.carriesUnreadTypeComment ? UnreadTypeComment(proof: proof, mentioningModule: .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: true)) : nil,
+			unreadTypeComment: unreadTypeComment(proof: proof),
 			moduleNameByType: moduleNameByType,
 			moduleName: moduleName,
 			configurationTypeNameByType: PublicMockContext.configurationTypeNames(
@@ -1198,6 +1199,25 @@ extension DependencyTreeGenerator {
 				}
 			},
 		)
+	}
+
+	/// The comment the `public` declarations this module generates carry, naming the types they name that it reads no
+	/// declaration of, or `nil` when the run writes none (`SeamResolution.carriesUnreadTypeComment`): the part of the public
+	/// mock context (`makePublicMockContext(proof:)`) the initializers of the module's seams read.
+	func unreadTypeComment(proof: TypeAccessProof) -> UnreadTypeComment? {
+		seams.carriesUnreadTypeComment ? UnreadTypeComment(proof: proof, mentioningModule: .generatedCode(ofModuleNamed: emittingModule?.identity.moduleName, isRunsOwnModule: true)) : nil
+	}
+
+	/// Whether a public mock is a mock root of this run (`generateMockCode`): one declared in `sourceFilePaths`, the module's
+	/// own files, or named in `listed`; where the run names no files, any public mock. A module that only sees other
+	/// modules' public mocks has none, and needs neither their scopes with holes nor their context.
+	func generatesPublicMockRoot(declaredIn sourceFilePaths: Set<String>?, listed: Set<String>) -> Bool {
+		typeDescriptionToFulfillingInstantiableMap.values.contains { instantiable in
+			guard instantiable.generateMock == .public else { return false }
+			guard let sourceFilePaths else { return true }
+			return listed.contains(instantiable.concreteInstantiable.asSource)
+				|| instantiable.sourceFilePath.map(sourceFilePaths.contains) ?? false
+		}
 	}
 
 	/// What every mock root is built from: the scope of each type a mock can build, and what completes a mock
@@ -1318,13 +1338,7 @@ extension DependencyTreeGenerator {
 		// run names the module's own files, a public mock declared in them or listed, and otherwise every public mock. A
 		// module that only sees other modules' public mocks builds no second map, which was a whole module's freeze and
 		// promotion fold for nothing.
-		let mockRootTypeNamesListed = additionalMocksToGenerate.union(laterMockRootTypeNames)
-		let generatesPublicMock = typeDescriptionToFulfillingInstantiableMap.values.contains { instantiable in
-			guard instantiable.generateMock == .public else { return false }
-			guard let publicMockRootSourceFilePaths else { return true }
-			return mockRootTypeNamesListed.contains(instantiable.concreteInstantiable.asSource)
-				|| instantiable.sourceFilePath.map(publicMockRootSourceFilePaths.contains) ?? false
-		}
+		let generatesPublicMock = generatesPublicMockRoot(declaredIn: publicMockRootSourceFilePaths, listed: additionalMocksToGenerate.union(laterMockRootTypeNames))
 		// Each kind of mock fills the same places and takes a builder for what a fill instantiates that nothing fulfills: a
 		// public mock through a hole of its own tree, an internal mock as a seam's internal mock does
 		// (`ScopeGenerator.seamMockBuilders`).
@@ -2381,7 +2395,7 @@ extension DependencyTreeGenerator {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
-		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)

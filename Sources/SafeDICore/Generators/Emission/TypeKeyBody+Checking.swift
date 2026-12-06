@@ -175,6 +175,11 @@ extension TypeKeyLayout {
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					// A rename only if available whose look-up finds no declaration, where the path key finds none either, is bound
+					// to `nil` (`spelledStatement(_:inClass:at:)`).
+					if record.textBoundToNil != nil, declaration == .none, expected == .none {
+						continue
+					}
 					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
 					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
 					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
@@ -343,7 +348,7 @@ extension TypeKeyLayout {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
-				guard !bodies[place].cycleParameterLabels.contains(label) else {
+				if bodies[place].cycleParameterLabels.contains(label) {
 					// A closer that makes a loop member again, passing no cycle argument of the label, calls the `_received`
 					// function declared beside its sibling's statement (`CallingFunction.rebindings`), which passes the label as
 					// that statement's body reads it there: the call is checked where what it would read is that value, at every
@@ -352,12 +357,12 @@ extension TypeKeyLayout {
 					for pair in siblingEdges where actual != normalized(lookUp(label, inBody: pair.sibling.parent, before: pair.sibling.position)) {
 						return false
 					}
-					continue
-				}
-				let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
-				for pair in siblingEdges {
-					let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
-					guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
+				} else {
+					let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
+					for pair in siblingEdges {
+						let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
+						guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
+					}
 				}
 			} else if closer == nil {
 				// The call is an edge of the place: it passes what the place resolves the label to there.

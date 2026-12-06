@@ -68,16 +68,6 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// What the world of the production root `instantiable`, laid out from its node records, finds of its tier omissions,
-	/// where a test builds a tree beside the records (`isCompared`) and compares what the world finds with what the records
-	/// see (`NodeRecordsReport.differencesNoTextShows`); `nil` where no test builds one. Finding them is no run's work.
-	func comparedSeamTierOmissions(of instantiable: Instantiable, rootScope: ConstructionScope, isCompared: Bool, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
-		guard isCompared else { return nil }
-		return GenerationWork.$observer.withValue(nil) {
-			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, typeFacts: &typeFacts) ?? []
-		}
-	}
-
 	/// The errors `omissions`, found in the tree of the root `callingType`, report.
 	private func providedValueOmissions(_ omissions: [ScopeGenerator.SeamTierOmission], callingType: TypeDescription, isReadableFile: (String) -> Bool) -> [DependencyTreeGeneratorError.ProvidedValueOmission] {
 		omissions.map { omission in

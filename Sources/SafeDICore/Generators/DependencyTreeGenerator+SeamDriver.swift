@@ -600,7 +600,7 @@ extension DependencyTreeGenerator {
 				treeForcers: treeForcers,
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
 					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
-					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: false, typeFacts: &typeFacts),
+					: nil,
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.dotGraph = dotGraph
@@ -1249,8 +1249,11 @@ extension DependencyTreeGenerator {
 								recordFacts: &recordFacts,
 							)
 						}
-						do {
-							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+						let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+						// Where the facts decline a place (`PlacesNotReadFromFacts`), the seam is refused below, for the decline's reason.
+						let notRead = signature.placesNotReadFromFacts
+						treeFallback = notRead?.reason ?? treeFallback
+						if notRead == nil {
 							let seamRoot = try signature.get()
 							heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
 							if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
@@ -1264,10 +1267,6 @@ extension DependencyTreeGenerator {
 							}
 							seamRoots[seam.concreteInstantiable] = seamRoot
 							continue
-						} catch let notRead as PlacesNotReadFromFacts {
-							treeFallback = notRead.reason
-							// The facts declined a place, so the tree is built and read, as every test reports
-							// (`SeamTreeReadsChecks`).
 						}
 					}
 					// A seam whose signature its facts do not read, which the place tree read before it was deleted.

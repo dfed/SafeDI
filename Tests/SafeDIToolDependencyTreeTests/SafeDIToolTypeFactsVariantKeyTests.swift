@@ -1503,6 +1503,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 					try? FileManager.default.removeItem(at: file)
 				}
 			}
+			// The tests read the places of the root's tree, which no root laid out from its node records builds unless a test keeps it.
 			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
