@@ -641,22 +641,26 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		// The three `api` places are judged as `generate_throwsCaptureOfEveryPlacesDeclaration_…`'s are, the third against the
 		// second's fill. `LiveGadget`, which fills `Home`'s `gadget`, builds `Home` again, and that call passes on every fill
 		// by its place's key, so the pass after builds a fill for every place.
+		// The passes are the tree's: with node records laying out `Home`'s own root, no tree builds its fills
+		// (`NodeRecordsObservation.laysOutSeamWorldRoots`).
 		let (fills, error) = await fillsOfCalls { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					parentDeclarations: Array(repeating: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let panel: Panel"], count: 3),
-					panelDeclarations: ["@Instantiated let api: any Api"],
-					liveApiDeclarations: ["@Instantiated let workerBuilder: SendableInstantiator<Worker>"],
-					homeDeclarations: ["@Instantiated let gadget: any Gadget"],
-					appDeclarations: [
-						seamFixtureType(named: "Worker", declarations: ["@Received let rowBuilder: Instantiator<Row>"]),
-						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
-					],
-					rowDeclarations: [],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+			try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modules(
+						parentDeclarations: Array(repeating: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let panel: Panel"], count: 3),
+						panelDeclarations: ["@Instantiated let api: any Api"],
+						liveApiDeclarations: ["@Instantiated let workerBuilder: SendableInstantiator<Worker>"],
+						homeDeclarations: ["@Instantiated let gadget: any Gadget"],
+						appDeclarations: [
+							seamFixtureType(named: "Worker", declarations: ["@Received let rowBuilder: Instantiator<Row>"]),
+							SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
+						],
+						rowDeclarations: [],
+					),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
