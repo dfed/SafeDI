@@ -249,18 +249,17 @@ extension NodeRecords {
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
 			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else {
-				if handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) {
+				if takesSendableAutoclosureFieldsAsArguments(declaration, in: world) {
 					// Each call hands the function the fields it passes to a `@Sendable` `@autoclosure`, read of the overrides it
 					// hands, so the autoclosure captures the parameter, never the overrides
-					// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`): a function handed its overrides takes them after
+					// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`): a function handed its overrides takes them after
 					// those, and one that takes the places its world's cycles enter is handed them with the places, by every call
-					// (`mockArgumentsHanded(to:labeled:by:in:slots:)`), where it holds no slot of its own among them. A function
-					// that looks its configuration up among the places entered reads it of them, which no call hands apart yet.
+					// (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 					let fieldArguments: [(position: Int, argument: PassedArgument)]
 					if case .passedArgument(ReservedName.mockOverridesParameterName) = slot.value, let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
 						fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: handedOverrides.value, staysOutsideSendableFunctions: handedOverrides.staysOutsideSendableFunctions, in: world)
 						record.passedArguments += fieldArguments.map(\.argument)
-					} else if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots), mockEnteredSlot(of: declaration, in: enteredSlots) == nil {
+					} else if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 						fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: Self.mockEnteredConfiguration, staysOutsideSendableFunctions: false, in: world)
 					} else {
 						NodeRecordRefusalSiteObservation.observe(in: world, sites: [.sendableAutoclosureArgument])
