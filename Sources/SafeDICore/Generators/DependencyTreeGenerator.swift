@@ -1151,6 +1151,9 @@ public actor DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
 		// capture (`validateSendableBuildersCaptureNoNonSendableWrapper(capturesOf:)`).
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
+		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
+		// the module's roots, which are made one after another here.
+		var callPlaces = WorldCaptureFold.CallPlaces()
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -1180,8 +1183,6 @@ public actor DependencyTreeGenerator {
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			// The root's captures, folded from its world whatever its code is laid out from.
-			// A production root's fold runs beside the other roots', so it reads the places of the calls its world holds itself.
-			var callPlaces = WorldCaptureFold.CallPlaces()
 			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures {
 				WorldCaptureFold.captures(
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
