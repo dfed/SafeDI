@@ -1288,6 +1288,8 @@ struct NodeRecords: Sendable {
 		var records = [PlaceRecord?](repeating: nil, count: world.variantCount)
 		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
+		// The parameters each variant's function takes, as its record declares them (`functionParametersByVariant`).
+		var functionParametersByVariant = [[Property]](repeating: [], count: world.variantCount)
 		var loopOverridesBindings = [(record: BuiltPlaceRecord, firstParentsPlace: GeneratedCode)?](repeating: nil, count: world.variantCount)
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
@@ -2117,6 +2119,9 @@ struct NodeRecords: Sendable {
 					receivedFunction = (name, callArguments, try receivedFunctionRebindings(of: variant, inBodyOf: parent))
 				}
 			}
+			// Only a function a cycle closes on takes parameters; every other captures what it reads.
+			let functionParameters = isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : []
+			functionParametersByVariant[Int(variant)] = functionParameters
 			return try makePlace(
 				of: variant,
 				declaration: declaration,
@@ -2125,8 +2130,7 @@ struct NodeRecords: Sendable {
 				childPlaces: body.childPlaces,
 				functionName: functionNames?.functionName(of: variant),
 				isMadeSendable: isMadeSendable,
-				// Only a function a cycle closes on takes parameters; every other captures what it reads.
-				cycleParameters: isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
+				cycleParameters: functionParameters,
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
@@ -2252,6 +2256,7 @@ struct NodeRecords: Sendable {
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
 		self.writesSharedPlaceOnce = writesSharedPlaceOnce
+		self.functionParametersByVariant = functionParametersByVariant
 		self.records = records
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
@@ -2294,6 +2299,10 @@ struct NodeRecords: Sendable {
 	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
 	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
 	let writesSharedPlaceOnce: Bool
+	/// The parameters each variant's function takes, by variant, as its record declares them: empty for a variant no call
+	/// closes a cycle on. The capture fold reads them (`WorldCaptureFold`), so a root laid out from its records solves its
+	/// cycle functions only as the records solve them.
+	let functionParametersByVariant: [[Property]]
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
 	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
