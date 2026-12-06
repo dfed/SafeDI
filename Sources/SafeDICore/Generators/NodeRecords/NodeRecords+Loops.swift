@@ -114,9 +114,13 @@ extension NodeRecords {
 		// level's configuration. The walk evaluates each default once, where `mock()` makes the configuration, so a loop
 		// whose members or levels take a default-valued parameter into their configurations keeps the walk, whose values a
 		// default with a side effect would otherwise tell apart, unless every such default makes the same value on every
-		// evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`).
+		// evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`), or every construction evaluates it, in the walk as in
+		// these records (`mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_:in:)`).
 		let levels = loopLevels(of: component).values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
-		guard !component.union(levels).contains(where: { mockConfigurationFieldArguments(of: $0, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) } }) else { return false }
+		guard !component.union(levels).contains(where: {
+			mockConfigurationFieldArguments(of: $0, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) && !mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction($0.argument, in: world) }
+		})
+		else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
 
