@@ -102,10 +102,9 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_writesDependencyTree_whenFunctionALazyCycleClosesOnBuildsAChainOfOneHundredTwentyFeatures() async throws {
-		// Every run compares the per-type facts' parameters of each function a lazy cycle closes on with the tree's
-		// (`UnpassableCycleLabelChecks`), so the facts walk this function's body, the whole chain, as the tree does: deeper
-		// than the 81 to 106 levels at which a recursive walk overflowed a concurrency thread's stack on a Mac. The tree's
-		// own build of this shape grows faster than the chain (45 s at 200 features, 8 s at 100), so the chain is not longer.
+		// The tree walks this function's body, the whole chain: deeper than the 81 to 106 levels at which a recursive walk
+		// overflowed a concurrency thread's stack on a Mac. The tree's own build of this shape grows faster than the chain
+		// (45 s at 200 features, 8 s at 100), so the chain is not longer.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.chainInsideLazyCycle(depth: 120),
 			buildSwiftOutputDirectory: true,

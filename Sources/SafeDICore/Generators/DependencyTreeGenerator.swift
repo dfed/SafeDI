@@ -1334,7 +1334,6 @@ public actor DependencyTreeGenerator {
 					declaredTypeNames: declaredTypeNames,
 					constructionMemo: &constructionMemo,
 				)
-				todaysTree = scopeGenerator
 				built = .tree(scopeGenerator)
 				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 			}
@@ -1353,9 +1352,6 @@ public actor DependencyTreeGenerator {
 				unpassableCycleLabels: unpassableCycleLabels,
 				dotGraph: perTypeDOTGraph,
 			))
-			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
-				typeFacts.build(rootedAt: constructionScope, forMockGeneration: false).world.compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
-			}
 		}
 		return roots
 	}

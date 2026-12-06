@@ -362,6 +362,9 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
 ///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
+///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
+///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
+///     signature from the facts.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],

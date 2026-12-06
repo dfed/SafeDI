@@ -22,8 +22,7 @@
 /// function takes, each with the receive of its label a walk of the function's body meets first, as the tree finds it
 /// (`ScopeGenerator.inOrderTheBodyFirstReceives`). A seam's place graph reads it at each level of a function's
 /// declaration, so it walks no body and no variant itself.
-/// Holds one entry per variant whose function takes a parameter, and one list per place of it whose receivers differ, for
-/// as long as its reader keeps it.
+/// Holds one entry per variant whose function takes a parameter, for as long as its reader keeps it.
 struct TypeFactsVariantCycleParameters {
 	/// The type whose own receive of a parameter's label a function's body meets first, and where it is received.
 	struct Receiver: Hashable {
@@ -50,12 +49,6 @@ struct TypeFactsVariantCycleParameters {
 	/// The parameters `variant`'s function takes, in the order it takes them; empty for a variant whose function takes none.
 	func parameters(of variant: VariantID) -> [Parameter] {
 		parametersByVariant[variant] ?? []
-	}
-
-	/// The parameters `variant`'s function takes at each of its places whose receivers differ, in the order the walk meets
-	/// the places: the tree builds the function once for each, since a parameter's receiver is part of it.
-	func parametersAtEachPlace(of variant: VariantID) -> [[Parameter]] {
-		parametersAtEachPlaceByVariant[variant] ?? []
 	}
 
 	/// The calls that close a cycle on `variant`'s function at any of its places, each once with what it passes
@@ -96,7 +89,6 @@ struct TypeFactsVariantCycleParameters {
 	}
 
 	let parametersByVariant: [VariantID: [Parameter]]
-	let parametersAtEachPlaceByVariant: [VariantID: [[Parameter]]]
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
 	/// The parameters each place's function takes, for the places a variant is met at whose function takes one.
 	let parametersByPlace: [TypeFactsCycleFunctionParameters.Place: [Parameter]]
@@ -173,7 +165,6 @@ extension TypeFactsGraph {
 		}
 
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
-		var parametersAtEachPlaceByVariant = [VariantID: [[TypeFactsVariantCycleParameters.Parameter]]]()
 		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
 		var placeParametersByPlace = [CyclePlace: [TypeFactsVariantCycleParameters.Parameter]]()
 		if !parametersByPlace.isEmpty {
@@ -200,11 +191,6 @@ extension TypeFactsGraph {
 						}
 					}
 					placeParametersByPlace[place] = placeParameters
-					var parametersAtEachPlace = parametersAtEachPlaceByVariant[variant, default: []]
-					if !parametersAtEachPlace.contains(where: { $0.map(\.identity) == placeParameters.map(\.identity) }) {
-						parametersAtEachPlace.append(placeParameters)
-					}
-					parametersAtEachPlaceByVariant[variant] = parametersAtEachPlace
 					var closingCalls = closingCallsByVariant[variant, default: []]
 					for closingCall in solved.closingCallsByPlace[place, default: []] where !closingCalls.contains(closingCall) {
 						closingCalls.append(closingCall)
@@ -219,6 +205,6 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
+		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
 	}
 }
