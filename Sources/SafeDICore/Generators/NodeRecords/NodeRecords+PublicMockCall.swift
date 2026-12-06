@@ -181,14 +181,31 @@ extension NodeRecords {
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
-			guard world.construction(of: node) == .initializer || world.construction(of: node) == .handWrittenMock,
-			      world.scope(of: node).instantiable.generateMock != .public
-			else { return false }
+			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
 			pending.append(contentsOf: world.edges(from: node))
 		}
 		return tree.allSatisfy { node in
 			node == fill || world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 		}
+	}
+
+	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
+	/// mock, or, for a type that declares a public mock and builds no child and no place, by its initializer, as production builds it. A
+	/// type that declares a public mock and builds children keeps the walk: a place it builds inline is bound from a builder
+	/// `mock()` takes, whatever fulfills it in the caller's module, and a call of the mock a fill is inside is handed the
+	/// enclosing fill.
+	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		let construction = world.construction(of: node)
+		guard construction != .publicMockCall else {
+			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
+		}
+		return (construction == .initializer || construction == .handWrittenMock)
+			&& (world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world))
+	}
+
+	/// Whether `node` builds no child and instantiates no place.
+	private static func isLeafWithoutPlace(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.edges(from: node).isEmpty && world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
 	}
 
 	/// The type of the member of the enclosing configuration that configures `call`, of `calledType`'s public mock, called
