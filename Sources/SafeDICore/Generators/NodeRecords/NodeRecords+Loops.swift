@@ -25,7 +25,13 @@ extension NodeRecords {
 	/// in a mock, only the variants a level builds beside another member of their loop take the loop's level
 	/// (`mockLoopLevelArgument(of:variant:in:levels:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
-		let isMockMember = world.wholeWorld.map { whole in isMockLoopMember(declaration, in: whole) && !mockLoopRefusesNothing(ofMember: declaration, in: whole) } == true
+		// A member built beneath a fill takes no level (`mockLoopLevels(in:)`): no override reaches a fill's tree, so its loop
+		// is made as production makes it, whatever its members' configurations hold.
+		let isMockMember = world.wholeWorld.map { whole in
+			isMockLoopMember(declaration, in: whole)
+				&& !mockLoopRefusesNothing(ofMember: declaration, in: whole)
+				&& !FilledCallRecordsMemo.declarationsBuiltBeneathFill(in: whole)[Int(declaration)]
+		} == true
 		return isMockMember ? [.builderLoop] : []
 	}
 
