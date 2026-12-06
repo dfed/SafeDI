@@ -561,7 +561,13 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 				}
 			}
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			// Only the fold's work is kept: the run counts every step, and a stream that buffers each of them is drained
+			// in time that grows with their square.
+			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { counted in
+				if counted.step == .foldingWorldCaptures {
+					continuation.yield(counted)
+				}
+			}) {
 				do {
 					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 					return 0
@@ -571,7 +577,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			}
 			continuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .foldingWorldCaptures {
+			for await counted in stream {
 				work += counted.elementCount
 			}
 			workByRungCount[rungCount] = work
