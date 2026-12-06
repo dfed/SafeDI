@@ -541,33 +541,6 @@ public actor DependencyTreeGenerator {
 		try validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 
-	/// What a test observes of `rootInfo`'s facts once its code is planned: its imports and received values, compared with
-	/// a walk of its tree. A function of its own, never inlined, so that the task that plans each root holds none of these
-	/// values in its frame while the root's code is planned.
-	@inline(never)
-	private static func observeFacts(ofPlannedRoot rootInfo: RootScopeInfo) async {
-		switch rootInfo.built {
-		case let .tree(tree):
-			await observeFacts(of: rootInfo, comparingWalkOf: tree)
-		case let .nodeRecords(_, comparisonTree):
-			// A root laid out from its node records has a tree only beside them, for a test that compares them.
-			await observeFacts(of: rootInfo, comparingWalkOf: comparisonTree)
-		case let .perType(_, bodies):
-			if let observer = TypeFactsImportsObservation.comparesWalk {
-				// Each body's generator is the tree of one function, so the bodies together build what the root's tree
-				// builds. No tree per path is built here, so the received values are not compared with a walk's.
-				let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-					var walkedFulfillers = Set<FulfillerImports.Fulfiller>()
-					for body in bodies {
-						await walkedFulfillers.formUnion(body.fulfillersOfTree(buildingMock: false))
-					}
-					return walkedFulfillers
-				}
-				observer(TypeFactsImportsComparison(root: rootInfo.typeDescription.asSource, foldedFulfillers: rootInfo.fulfillers, walkedFulfillers: walkedFulfillers))
-			}
-		}
-	}
-
 	/// The plan of each root's and seam's code among `roots`, the trees this module generates, then a file for each of
 	/// `rootsOfOtherModules`, the roots another module declares.
 	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], typeFacts: TypeFactsModuleSet) async throws -> [PlannedRoot] {
@@ -585,7 +558,6 @@ public actor DependencyTreeGenerator {
 				for rootInfo in rootScopeGenerators {
 					taskGroup.addTask {
 						let code = try await Self.plannedRootCode(of: rootInfo, typeFacts: typeFacts, declaredTypeNames: declaredTypeNames)
-						await Self.observeFacts(ofPlannedRoot: rootInfo)
 						// The imports are the root's union fact, read from its declarations where its tree was built, not from
 						// its generator tree.
 						return PlannedRoot(
@@ -660,31 +632,6 @@ public actor DependencyTreeGenerator {
 			}
 			// Sorted by location so the order never depends on set iteration.
 			.sorted(by: SourceDiagnostic.precedesInSourceOrder)
-	}
-
-	/// The imports and received values a test compares of `rootInfo`, a root whose code its tree planned or that keeps
-	/// `tree` beside its node records, with a walk of `tree`; nothing where the run built no tree.
-	private static func observeFacts(of rootInfo: RootScopeInfo, comparingWalkOf tree: ScopeGenerator?) async {
-		if let observer = TypeFactsImportsObservation.comparesWalk, let tree {
-			let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-				await tree.fulfillersOfTree(buildingMock: false)
-			}
-			observer(TypeFactsImportsComparison(root: rootInfo.typeDescription.asSource, foldedFulfillers: rootInfo.fulfillers, walkedFulfillers: walkedFulfillers))
-		}
-		if let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree, let folded = rootInfo.receivedValueSupplies {
-			await GenerationWork.$observer.withValue(nil) {
-				// A tree `generate` plans is built around no receive nothing provides, which the walk always judges.
-				let walked = await tree.receivedValueSupplies(
-					ofTreeRootedAt: rootInfo.instantiable,
-					unfulfilledReceives: ScopeGenerator.UnfulfilledReceives(locations: [], labels: []),
-				)
-				observer(TypeFactsReceivedValueSuppliesComparison(
-					root: rootInfo.typeDescription.asSource,
-					folded: folded,
-					walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
-				))
-			}
-		}
 	}
 
 	/// The DOT graph of `roots`: each drawn from its tree where the run built one, and from its world's facts otherwise
