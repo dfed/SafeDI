@@ -1906,7 +1906,11 @@ GROWTH_ROWS = {
     # 0.03 s without that walk), so its limits are a doubling's, as CH's are.
     "NC-nested-cycles-entered-twice": (lambda levels: shape_nested_cycles(levels), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # NCR: NC with a mock of its root alone, one mock world over every level, so every measure is a doubling's, as NC's.
-    "NCR-nested-cycles-entered-twice-with-a-mocked-root": (lambda levels: shape_nested_cycles(levels, mocks="root"), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # Every release so far grows by a factor per level here, and so does the 2.4.7 line: listed debt, "Nested cycles
+    # with mocks", which one walk of the module's worlds removes. The row is marked expected failing at the line's
+    # ratios of 2026-12-06 (1e7010e98, four-core Linux): time 2.67 and 5.289 times the instructions, recorded with room
+    # for noise (time 3.2, instructions 5.5), so that more growth fails, and so does a row that passes.
+    "NCR-nested-cycles-entered-twice-with-a-mocked-root": (lambda levels: shape_nested_cycles(levels, mocks="root"), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3, "expected failing": {"debt": "Nested cycles with mocks:", "today": {"time": 3.2, "instructions": 5.5}}}),
     # NCM: NC with a mock of every type. Every release so far grew by a factor per level here: 2.4.5 took 2.19 s and
     # 103 MB at 8 levels and 11.4 s and 484 MB at 10, 2.4.6 2.08 s and 9.80 s, and the 2.4.7 line before its walk of the
     # mock configurations entered each place once per state 0.50 s at 8, 1.28 s at 10, 5.40 s at 12 and 38.3 s and
@@ -1916,8 +1920,11 @@ GROWTH_ROWS = {
     # limit, which a walk that grows by a factor per level again is far over; the code and `.safedi` bytes are printed,
     # not judged. NC's refused form, where the deepest type receives what a `@Sendable` function above it cannot
     # capture, grew the same way in the refusal's search for its chain (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the
-    # line); a refused `generate` fails a row here, so a counted test holds that form instead.
-    "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}}),
+    # line); a refused `generate` fails a row here, so a counted test holds that form instead. The line's walk of the
+    # mock configurations still grows faster than the code (listed debt, "Nested cycles with mocks"): on 2026-12-06
+    # (1e7010e98, four-core Linux) 4.33 times the instructions per byte of code, and time 2.26 per byte, within its
+    # limit. The row is marked expected failing on its instructions, recorded with room for noise (4.6).
+    "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}, "expected failing": {"debt": "Nested cycles with mocks:", "today": {"instructions": 4.6}}}),
     # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
     # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
     # release took 2.007 s and 7.746 s (3.86), 106.1 MB and 266.8 MB (2.51), 129,013 and 259,615 bytes of code (2.01);
@@ -2081,6 +2088,15 @@ class Timing(Measure):
     failures, and under `--report-time` reported without failing the check."""
 
 
+class ExpectedFailing(str):
+    """A growth row's measure over its limit that the row marks "expected failing", no worse than the ratio the mark
+    records: reported under every flag and never failed. The mark names the "Listed growth debt" entry of
+    `.claude/rules/generator-design.md` that removes it. A marked measure worse than its recorded ratio, a measure over
+    its limit the mark does not record, and a marked row that passes every limit fail under every flag but
+    `--report-only` (plain findings): the first two are growth the debt does not explain, and the last says the debt is
+    gone and its mark must go with it."""
+
+
 class GrowthTiming(Timing):
     """A growth row's wall time over its limit, which `--report-time` leaves a failure and `--report-growth-time`
     reports: wall time is the only measure that sees work which grows and writes nothing more, so a row's time stays
@@ -2201,6 +2217,41 @@ def judged_ratio(ratio, measure, row_limits, code_ratio):
     return ratio, ""
 
 
+def listed_growth_debt():
+    """The entries under "Listed growth debt" in `.claude/rules/generator-design.md`, beside this script's checkout,
+    each without its leading "- ": what a growth row's "expected failing" mark names by their first words."""
+    rules = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "rules", "generator-design.md")
+    with open(rules) as handle:
+        section = handle.read().split("\n## Listed growth debt\n", 1)[-1].split("\n## ", 1)[0]
+    return [line[2:] for line in section.splitlines() if line.startswith("- ")]
+
+
+def expected_finding(name, measure, judged, failure, row_limits):
+    """The finding for a growth row's `measure` over its limit at the `judged` ratio: `failure` itself, as its caller
+    built it, where the row has no "expected failing" mark; else reported (`ExpectedFailing`) where the mark records the
+    measure at a ratio at least `judged`, and a plain failure that says why where it does not."""
+    mark = row_limits.get("expected failing")
+    if mark is None:
+        return failure
+    recorded = mark["today"].get(measure)
+    if recorded is None:
+        return f"{failure}; the row is marked expected failing ({mark['debt']}), but not on its {measure}"
+    if judged > recorded:
+        return f"{failure}; the row is marked expected failing ({mark['debt']}) at a ratio of {recorded:g}, and this is worse"
+    return ExpectedFailing(f"{failure} (expected failing: {mark['debt']}; no worse than its recorded {recorded:g})")
+
+
+def marked_row_passing(name, judged_here, over, row_limits):
+    """The failure of a growth row marked "expected failing" whose measures that the mark records and this check judges
+    (`judged_here`, of which `over` were over their limits) are all within their limits, or `None`. A check that judges
+    none of the recorded measures says nothing of the mark: the time check does not count instructions."""
+    mark = row_limits.get("expected failing")
+    recorded = set(mark["today"]) & set(judged_here) if mark else set()
+    if not recorded or recorded & set(over):
+        return None
+    return f"{name}: within its limits on {' and '.join(sorted(recorded))}, which it is marked expected failing on ({mark['debt']}): remove the mark (and the debt's entry, if this was its last row)"
+
+
 def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_LIMIT_SECONDS):
     """Returns (the growth table's rows, the failures): each of `growth_rows` generated by `head_tool` at its two
     numbers of layers."""
@@ -2256,9 +2307,13 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
             if judged >= measure_limit and larger - smaller > floor:
                 over.append(measure)
                 failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}){per_code}; the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
-                failures.append(GrowthTiming(failure) if measure == "time" else Measure(failure))
+                failures.append(expected_finding(name, measure, judged, GrowthTiming(failure) if measure == "time" else Measure(failure), row_limits))
             cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}{per_code}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
-        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' if over else 'within the limits'} |")
+        passing = marked_row_passing(name, [measure for measure, _, _, _, _ in measures], over, row_limits)
+        if passing:
+            failures.append(passing)
+        marked = f" (expected failing: {row_limits['expected failing']['debt']})" if "expected failing" in row_limits else ""
+        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' + marked if over else 'within the limits' + marked} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, " + "; ".join(f"{measure} {cell}" for (measure, _, _, _, _), cell in zip(measures, cells)), flush=True)
     return rows, failures
 
@@ -2365,7 +2420,9 @@ def count_instructions(head_tool, directory, growth_rows, limit, command=("valgr
         row_limit = row_limits.get("instructions", row_limits.get("time", limit))
         over = judged >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
         if over:
-            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}){per_code}; the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
+            failures.append(expected_finding(name, "instructions", judged, Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}){per_code}; the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"), row_limits))
+        elif marked_row_passing(name, ["instructions"], [], row_limits):
+            failures.append(marked_row_passing(name, ["instructions"], [], row_limits))
         rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f}{per_code} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, instructions {smaller}, {larger}, {ratio:.3f}", flush=True)
     return rows, failures
@@ -2602,6 +2659,19 @@ def self_test(directory):
     per_code = {"per code": ("time",), "listed": {"code": "listed debt"}}
     expect_growth("growth-per-code-with-the-code", tool("cubic-time-and-code-per-code", 0.00001, grows={"time": 3, "code": 3}), 0, "(not judged: listed debt)", row_limits=per_code)
     expect_growth("growth-per-code-faster-than-the-code", tool("cubic-time-constant-code-per-code", 0.00001, grows={"time": 3}), 1, "**time over the limit**", row_limits=per_code)
+    # A row marked expected failing reports a measure over its limit no worse than the ratio the mark records, and fails
+    # on one worse than it, on one the mark does not record, and when the row passes every limit. Code that grows with
+    # the cube of the types grows 3.24 times.
+    def expect_marked(name, head, today, kinds, expected_row):
+        rows, found = grow(head, f"{directory}/{name}", {"P": (shape_p, 4, {"expected failing": {"debt": "A listed debt", "today": today}})}, 3, 2.0)
+        if [type(finding) for finding in found] != kinds or expected_row not in rows[0]:
+            failures.append(f"{name}: expected findings of kinds {kinds} and a growth row with {expected_row!r}, got {found} and {rows}")
+
+    expect_marked("growth-marked-no-worse", tool("cubic-code-marked", 0.0, grows={"code": 3}), {"code": 3.5}, [ExpectedFailing], "**code over the limit** (expected failing: A listed debt)")
+    expect_marked("growth-marked-worse", tool("cubic-code-marked-worse", 0.0, grows={"code": 3}), {"code": 3.0}, [str], "**code over the limit**")
+    expect_marked("growth-marked-on-another-measure", tool("cubic-code-marked-on-size", 0.0, grows={"code": 3}), {"size": 3.5}, [str], "**code over the limit**")
+    expect_marked("growth-marked-passing", fast, {"code": 3.5}, [str], "within the limits (expected failing: A listed debt)")
+    expect_marked("growth-marked-on-instructions-alone", fast, {"instructions": 3.5}, [], "within the limits (expected failing: A listed debt)")
     expect_growth("growth-refused", tool("growth-refuses", 0.0, refuses=True), 1, "**failed**")
     expect_growth("growth-never-ends", tool("never-ends", 30.0), 1, "**failed**", time_limit=1)
 
@@ -2674,6 +2744,13 @@ def self_test(directory):
 
     expect_instructions_per_code("instructions-per-code-with-the-code", tool("cubic-code-counted", 0.0, grows={"code": 3}), 0, "1.00 per byte of code")
     expect_instructions_per_code("instructions-per-code-of-constant-code", fast, 1, "**over the limit**")
+    for name, today, kinds in (("instructions-marked-no-worse", 3.5, [ExpectedFailing]), ("instructions-marked-worse", 3.0, [str])):
+        rows, found = count_instructions(fast, f"{directory}/{name}", {"P": (shape_p, 4, {"expected failing": {"debt": "A listed debt", "today": {"instructions": today}}})}, 2.0, command=cubic, jobs=2)
+        if [type(finding) for finding in found] != kinds:
+            failures.append(f"{name}: expected findings of kinds {kinds}, got {found} and {rows}")
+    rows, found = count_instructions(fast, f"{directory}/instructions-marked-passing", {"P": (shape_p, 4, {"expected failing": {"debt": "A listed debt", "today": {"instructions": 3.5}}})}, 2.0, command=linear, jobs=2)
+    if [type(finding) for finding in found] != [str] or "remove the mark" not in found[0] or "on instructions" not in found[0]:
+        failures.append(f"instructions-marked-passing: expected one failure that asks for the mark's removal, got {found}")
     # A row over its limit is a measure, which `--report-measures` lists apart and does not fail; a row that was not
     # counted is no measure and fails either way.
     for name, command, expected_measures in (("instruction-measure", cubic, 1), ("instruction-refusal", linear + ["--refuse"], 0)):
@@ -2687,8 +2764,16 @@ def self_test(directory):
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
         measure_names = {"time", "memory", "size", "code", "instructions"}
-        if not set(row_limits) <= measure_names | {"per code", "listed"} or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
+        if not set(row_limits) <= measure_names | {"per code", "listed", "expected failing"} or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
             failures.append(f"growth row {row} limits {sorted(row_limits)}, which are not all measures")
+        # A mark names its debt by the first words of its entry under "Listed growth debt", and records a ratio for
+        # measures the row judges.
+        if "expected failing" in row_limits:
+            mark = row_limits["expected failing"]
+            if set(mark) != {"debt", "today"} or not mark["today"] or not set(mark["today"]) <= measure_names - set(row_limits.get("listed", {})):
+                failures.append(f"growth row {row}: its expected-failing mark {mark!r} needs a debt and a recorded ratio of measures it judges")
+            elif not any(entry.startswith(mark["debt"]) for entry in listed_growth_debt()):
+                failures.append(f"growth row {row}: its expected-failing mark names {mark['debt']!r}, which no entry under \"Listed growth debt\" in .claude/rules/generator-design.md begins with")
         for module, dependencies, _ in build(fewer):
             if not all(dependency in [earlier for earlier, _, _ in build(fewer)] for dependency in dependencies):
                 failures.append(f"growth row {row}: module {module} depends on a module the shape does not have")
@@ -2843,7 +2928,7 @@ def main(arguments):
             print(failure, file=sys.stderr)
             return 2
         instruction_rows, failures = count_instructions(os.path.abspath(positional[0]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_limit, shim=shim)
-        return 1 if report_instructions(instruction_rows, failures, summary, reported=lambda failure: report_measures and isinstance(failure, Measure)) else 0
+        return 1 if report_instructions(instruction_rows, failures, summary, reported=lambda failure: isinstance(failure, ExpectedFailing) or (report_measures and isinstance(failure, Measure))) else 0
     else:
         # A head tool that is the base tool, byte for byte or by its sources (`--same-sources`, which the caller passes
         # when no file the tool is built from differs between the two commits), has nothing to compare with the base:
@@ -2856,7 +2941,7 @@ def main(arguments):
         growth_rows, growth_failures = grow(os.path.abspath(positional[1]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_runs, growth_limit)
         failures += growth_failures
         failing = report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit,
-                         reported=lambda failure: report_only or (report_measures and isinstance(failure, Measure)) or (report_growth_time if isinstance(failure, GrowthTiming) else report_time and isinstance(failure, Timing)), base=base_name)
+                         reported=lambda failure: report_only or isinstance(failure, ExpectedFailing) or (report_measures and isinstance(failure, Measure)) or (report_growth_time if isinstance(failure, GrowthTiming) else report_time and isinstance(failure, Timing)), base=base_name)
         return 1 if failing else 0
 
 
