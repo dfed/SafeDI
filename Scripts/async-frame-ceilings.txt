@@ -4,14 +4,15 @@
 # a compiler's patch release passes and a frame that grows by a kilobyte, as these did, fails. 2.4.3's frames are in
 # parentheses. A change that shrinks a frame lowers its ceiling.
 #
-# Every root's task (`plannedCode(of:rootsOfOtherModules:)`), which holds `plannedRootCode`'s frame while the root's tree
-# is planned: 80 and 496 bytes (288 and 5,200).
+# Every root's task (`plannedCode(of:rootsOfOtherModules:)`), which holds `plannedRootCode`'s frame while the root's code
+# is laid out: 80 and 496 bytes (288 and 5,200).
 512 closure #1 () async throws -> SafeDICore.DependencyTreeGenerator.PlannedRoot? in closure #1 (inout Swift.ThrowingTaskGroup<
 512 static SafeDICore.DependencyTreeGenerator.plannedRootCode(
 # Synchronous stack frames (`stack ` lines) of the mock lowering a clean world passes through, which runs on a task
 # group's threads, whose stacks are smaller than the main thread's: with the clean world held by value (16 KB), the
-# first frame was 192,712 bytes and a 150-root mock module crashed (SIGBUS); held by reference, 49,816, 33,608 and 9,448
-# bytes. Each line fails on that build (whose frames were 192,712, 58,280 and 57,080).
+# first frame was 192,712 bytes and a 150-root mock module crashed (SIGBUS); held by reference, 49,816, 33,608 and
+# 9,448 bytes. Each line fails on that build (whose frames were 192,712, 58,280 and 57,080). The lowering's other
+# entry, which takes a world root, is inlined into `lowerUnbuiltMockRoot` since the tree's mock lowering was deleted.
 50176 stack static SafeDICore.ScopeGenerator.nodeRecordsMockStatements(of: SafeDICore.Instantiable, world:
 33792 stack SafeDICore.MockWorldsSharing.cleanWorld(ofMockedType:
 9728 stack static SafeDICore.ScopeGenerator.lowerUnbuiltMockRoot(

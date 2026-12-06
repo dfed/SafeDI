@@ -47,6 +47,10 @@ struct FillFacts: Sendable {
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
 	var irreconcilableLabels: Set<String> = []
+	/// Whether the places of the fill's case, nested by type, come from both of the inner seam's root enums, plain and
+	/// `@Sendable`: where the fill's tree builds a place or passes one up, one function could hand only one of the two
+	/// scope values the root enums' dispatchers hold (`placeInsideFillOfCaseOfBothRootEnums`).
+	var placesComeFromBothRootEnums = false
 	/// The labels the fill's tree reads that a field it declares holds in none of the forms it reads, which hides the
 	/// caller's declaration of the label from the tree, as the fill's generator declares every field it binds.
 	var labelsHiddenByFieldsOfOtherForms: Set<String> = []
@@ -192,31 +196,6 @@ struct FillFacts: Sendable {
 		world.edges(from: call).contains { fillNode in
 			world.construction(of: fillNode) == .fill && world.scope(of: fillNode).publicMockCall != nil
 		}
-	}
-
-	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
-	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
-	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
-	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
-	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
-	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
-		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
-		// with the square of them.
-		let boundLabels = Set(boundLabels)
-		let bindsWrapper = hole.fields.contains { field in
-			let unwrapped = field.property.asUnwrappedProperty
-			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
-		}
-		guard bindsWrapper else { return false }
-		var pending = [declaration]
-		var visited: Set = [declaration]
-		while let node = pending.popLast() {
-			guard !world.edgeFacts(from: node).contains(where: \.opens.isSendable) else { return true }
-			for child in world.edges(from: node) where visited.insert(child).inserted {
-				pending.append(child)
-			}
-		}
-		return false
 	}
 
 	/// These facts of the same fill where its node is `declaration`: the fill of a call another world made the facts in, met
@@ -395,7 +374,7 @@ struct FillFacts: Sendable {
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
-			// function, as the tree's `treeHoldsSendableFunction` finds them.
+			// function.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
 				opens = true
 			}
@@ -665,6 +644,7 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
 		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
@@ -768,6 +748,27 @@ struct FillCallerSources {
 				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 			guard let readIndex, readIndex < sources.count else { return nil }
 			return declaration(of: callerRead.label, answering: sources[readIndex], callee: variant)
+		}
+	}
+
+	/// Whether a label the fill `facts` are of reads from above it, a caller read or one it sees where `call`, reached as
+	/// `variant`, declares it (`visibleDeclarations(facts:call:variant:)`), climbs past a declaration on a cycle before a
+	/// declaration answers it: the function a lazy cycle closes on there can take the label as a parameter
+	/// (`CycleParameter`), which is then the tree's nearest declaration, and which these sources do not read.
+	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		let labels = Set(facts.callerReads.map(\.label)).union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
+		return labels.contains { label in
+			guard callsOwnDeclaration(of: label, call: call) == nil else { return false }
+			var variant = variant
+			while let (caller, _) = callerByVariant[Int(variant)] {
+				let binder = world.declaration(of: caller)
+				guard !world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }),
+				      !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label })
+				else { return false }
+				guard !world.isOnCycle(binder) else { return true }
+				variant = caller
+			}
+			return false
 		}
 	}
 
