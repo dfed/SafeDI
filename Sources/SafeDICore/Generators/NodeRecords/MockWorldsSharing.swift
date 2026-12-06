@@ -928,15 +928,15 @@ struct MockWorldsGraph: Sendable {
 	/// Whether the fills of each call a part was made for have no finding the tree's check of fills would report
 	/// (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`), by the call's key, answered once
 	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`), so a root that makes the call
-	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
+	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`).
 	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
 	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
-	/// The labels the trees of the fills of each call a part was made for declare
-	/// (`MockTreeNamesFromWorld.readsLabelsDeclaredInFills(of:in:isVisitedInFill:namesDeclaredInFills:declarationVisits:)`),
+	/// What the trees of the fills of each call a part was made for declare, labels and places
+	/// (`MockTreeNamesFromWorld.fillTreeNames(of:in:visits:declarationVisits:)`),
 	/// by the call's key, read once for the module beside the part, in the world built whole that answers
 	/// `filledCallsFindingNothing`, so a root named from its top graph, which ends a fill's tree at each frontier, reads
 	/// them here. A call whose fills' trees the world's names do not answer has none. Filled and read as `callParts` is.
-	var labelsDeclaredInFillsByCall = [PublicMockCallKey: Set<String>]()
+	var fillTreeNamesByCall = [PublicMockCallKey: MockTreeNamesFromWorld.FillTreeNames]()
 
 	/// The mocked type of each world a call part was made in, the first world of its key: the driver lowers those roots
 	/// first, and stores the functions their calls' fills spell (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`), which
