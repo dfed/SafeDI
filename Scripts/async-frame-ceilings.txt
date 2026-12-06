@@ -19,4 +19,4 @@
 # The deepest path of direct calls beneath the lowering of a mock root (a `deepest ` line), at half of the 512 KB stack
 # of the task group's thread it runs on. 2.4.5's path held 61,792 bytes in this build; the test bundle, whose frames
 # coverage counters make larger, has its own lines in stack-frame-ceilings-coverage.txt.
-262144 deepest SafeDICore.ScopeGenerator.lowerUnbuiltMockRoot
+262144 deepest static SafeDICore.DependencyTreeGenerator.lowering(of: SafeDICore.UnbuiltMockRoot

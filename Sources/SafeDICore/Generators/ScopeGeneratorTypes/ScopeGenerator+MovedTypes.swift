@@ -58,7 +58,6 @@ extension ScopeGenerator {
 	typealias PublicMockTierOmission = SafeDICore.PublicMockTierOmission
 	typealias ReceivedBuilderLoops = SafeDICore.ReceivedBuilderLoops
 	typealias Receives = SafeDICore.Receives
-	typealias ReseatedField = SafeDICore.ReseatedField
 	typealias ScopeData = SafeDICore.ScopeData
 	typealias SeamAndFillFieldsStorage = SafeDICore.SeamAndFillFieldsStorage
 	typealias SeamCallBody = SafeDICore.SeamCallBody
