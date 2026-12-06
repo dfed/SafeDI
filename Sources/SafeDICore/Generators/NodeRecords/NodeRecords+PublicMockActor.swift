@@ -122,7 +122,8 @@ extension NodeRecords {
 		return true
 	}
 
-	/// Whether `declaration`, a configured constant of an internal mock's world with more than one parent, is handed each
+	/// Whether `declaration`, a configured constant or wrapper whose function is not `@Sendable`, of an internal mock's world
+	/// with more than one parent, is handed each
 	/// field of its configuration that its construction passes to a `@Sendable` `@autoclosure` as an argument of its own
 	/// function, which each call reads of the overrides it hands: the autoclosure then captures the function's parameter, a
 	/// `@Sendable` closure, never the overrides, which are not `Sendable`. The walk reads those fields into locals named by
@@ -136,7 +137,7 @@ extension NodeRecords {
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
-		      world.kind(of: declaration) == .constant,
+		      startsExtractionAsKind(world.kind(of: declaration)),
 		      world.construction(of: declaration) != .publicMockCall,
 		      !world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
