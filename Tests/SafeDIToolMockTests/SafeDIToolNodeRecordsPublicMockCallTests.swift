@@ -3464,6 +3464,98 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenSendableInstantiatorCallFillsBuilderOfMockThatTakesOverrides() async throws {
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await mockOfRoot(
+				feed: Self.screen(holdsService: true, isSendable: true),
+				app: """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Sendable {
+				    public init(session: Session, screenBuilder: SendableInstantiator<Screen>) {
+				        self.session = session
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init() {}
+				}
+				""",
+			)
+		}
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screenBuilder: screenBuilder
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? { __safeDI_storage.screenBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?
+		            ) {
+		                self.session = session
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let session: (() -> Session)?
+		            let screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?
+		        }
+		    }
+
+		    static func mock(
+		        serviceSendableBuilder: (@Sendable () -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { _ in
+		                    let service: Service = DefaultService()
+		                    return service
+		                })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_2F46B0DE7B1E5FE8.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), session: session, safeDIOverrides: __safeDI_screenBuilder__safeDIBuilder?() ?? .init())
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        return Root(session: session, screenBuilder: screenBuilder)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsFunctionForwardedValue_whenInstantiatorCallThatFillsBuilderForwardsValue() async throws {
 		// The function the `Instantiator` holds takes the value `Screen` is forwarded, and declares the call's fills inside it.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
@@ -8166,7 +8258,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	/// `Feed`'s `Screen`, whose public mock `App` calls since its initializer is `internal`: it receives `session`, and
 	/// instantiates `analytics`, so its mock takes `SafeDIOverrides`; with neither, its mock takes none.
-	private static func screen(forwardsID: Bool = false, holdsService: Bool = false, receivesSessionOnlyIfAvailable: Bool = false, holdsAnalytics: Bool = true, receivesSession: Bool = true) -> String {
+	private static func screen(forwardsID: Bool = false, holdsService: Bool = false, receivesSessionOnlyIfAvailable: Bool = false, holdsAnalytics: Bool = true, receivesSession: Bool = true, isSendable: Bool = false) -> String {
+		let conformances = isSendable ? "Instantiable, Sendable" : "Instantiable"
 		var parameters = [String]()
 		var assignments = [String]()
 		var properties = [String]()
@@ -8194,17 +8287,17 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		import SafeDI
 
 		@Instantiable
-		public final class Session: Instantiable {
+		public final class Session: \(conformances) {
 		    public init() {}
 		}
 
 		@Instantiable
-		public final class Analytics: Instantiable {
+		public final class Analytics: \(conformances) {
 		    public init() {}
 		}
-		\(holdsService ? "\npublic protocol Service {}\n" : "")
+		\(holdsService ? "\npublic protocol Service\(isSendable ? ": Sendable" : "") {}\n" : "")
 		@Instantiable(generateMock: .public)
-		public final class Screen: Instantiable {
+		public final class Screen: \(conformances) {
 		    init(\(parameters.joined(separator: ", "))) {
 		        \(assignments.joined(separator: "\n        "))
 		    }
