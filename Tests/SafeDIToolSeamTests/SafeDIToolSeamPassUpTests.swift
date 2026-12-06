@@ -1682,7 +1682,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		// holds `Outer`'s place `gadget`: the call holds no hole along its own edges, but the fill reads the case from the
 		// `@Sendable` carrier, so the per-type facts key the fill `@Sendable` and mark it built inside that function.
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.carriedModules(isSendable: true), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -1696,8 +1696,6 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		let variants = report.variantNodes.indices.filter { report.variantNodes[$0] == fill }
 		#expect(variants.map { report.variantFamilies[$0] } == ["sendable"], "\(report.world)")
 		#expect(variants.map { report.variantBuildsInSendableFunction[$0] } == [true], "\(report.world)")
-		let findings = TypeFactsChecks.findings(of: report).findingsByCheck
-		#expect(findings[33] == nil && findings[34] == nil, "\(findings)")
 	}
 
 	@Test

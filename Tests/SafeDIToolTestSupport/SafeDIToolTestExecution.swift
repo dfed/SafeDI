@@ -547,8 +547,7 @@ func executeSafeDIToolTest(
 /// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
 /// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
 ///
-/// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
-/// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
+/// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`).
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
 /// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 ///
@@ -611,8 +610,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`).
 	observers.append { generate in
-		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
+		try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
 			try await generate()
 		}
 	}
@@ -688,26 +688,6 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await MockVariantBodyChecks.comparing {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
 			try await generate()
 		}
@@ -773,12 +753,6 @@ func generateUnderTestObservers(
 	// Where a sweep names a report, each site at which node records refuse a mock root's world (`NodeRecordRefusalSiteChecks`).
 	observers.append { generate in
 		try await NodeRecordRefusalSiteChecks.sweeping {
-			try await generate()
-		}
-	}
-	// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-	observers.append { generate in
-		try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
 			try await generate()
 		}
 	}

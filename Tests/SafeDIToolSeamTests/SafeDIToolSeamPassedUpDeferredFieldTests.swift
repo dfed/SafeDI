@@ -9703,7 +9703,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules())
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"], tree [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
 		])
 	}
 
@@ -9716,7 +9716,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules(thingImpl: Self.thingImplReadingValueAndSendableWrapper, topChainToken: Self.rootSendableChainToken, midWorkerBuilder: true, outerHoldsOnlySeamB: true))
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: true)\"], tree [\"chainToken: ChainToken, deferred(isSendable: true)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: true)\"]",
 		])
 	}
 
@@ -9730,7 +9730,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		let edges = try await handedMemoFacts(modules: Self.chainTokenModules(thingImpl: Self.thingImplReadingValueAndSendableWrapper, topChainToken: Self.rootSendableChainToken, outerHoldsSeamB: true), throwsSendableWrapperReadBesidePlainMemo: true)
 
 		#expect(edges == [
-			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"], tree [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
+			"TopRoot: Mid as mid: Mid -> ThingImpl as thing: any ThingService fill: facts [\"chainToken: ChainToken, deferred(isSendable: false)\"]",
 		])
 	}
 
@@ -9739,12 +9739,12 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fill edge of the per-type facts of every production tree `modules` generate that hands a fill a memo, in the
-	/// order the trees' roots are first reported, then node and edge order: its source and target, the facts' column (`TypeFactsFill.handedMemoStart`), and the memos the
-	/// tree's generator hands the fill at each of its places.
+	/// order the trees' roots are first reported, then node and edge order: its source and target and the facts' column
+	/// (`TypeFactsFill.handedMemoStart`).
 	private mutating func handedMemoFacts(modules: [ModuleFixture], throwsSendableWrapperReadBesidePlainMemo: Bool = false) async throws -> [String] {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		do {
-			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 			#expect(!throwsSendableWrapperReadBesidePlainMemo)
@@ -9762,16 +9762,9 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		}
 		var lines = [String]()
 		for report in roots.compactMap({ reportByRoot[$0] }) {
-			var treeByKey = [String: [[String]]]()
-			for place in report.places {
-				if let fillKey = place.fillKey, let memos = place.fillHandedMemos, !(treeByKey[fillKey]?.contains(memos) ?? false) {
-					treeByKey[fillKey, default: []].append(memos)
-				}
-			}
 			for node in report.nodes {
-				for (target, edge) in zip(node.edges, node.edgeFacts) where edge.isFill && (!edge.fillHandedMemos.isEmpty || (edge.fillKey.flatMap { treeByKey[$0] } ?? []).contains { !$0.isEmpty }) {
-					let tree = (edge.fillKey.flatMap { treeByKey[$0] } ?? []).map { "\($0)" }.joined(separator: " and ")
-					lines.append("\(report.root): \(node.description) -> \(report.nodes[target].description): facts \(edge.fillHandedMemos), tree \(tree)")
+				for (target, edge) in zip(node.edges, node.edgeFacts) where edge.isFill && !edge.fillHandedMemos.isEmpty {
+					lines.append("\(report.root): \(node.description) -> \(report.nodes[target].description): facts \(edge.fillHandedMemos)")
 				}
 			}
 		}

@@ -26,7 +26,7 @@ extension SeamPlaceLevels {
 	/// route per place, and lets that tree read the steps by edge instead.
 	var routeStepMismatches: [String] {
 		routeSteps.compactMap { observation in
-			ConstructionMemoChecks.difference(between: observation.computed, and: observation.rebuilt).map { difference in
+			StructuralDifference.difference(between: observation.computed, and: observation.rebuilt).map { difference in
 				"The route of \(observation.seamType.asSource) to \(observation.sitePath.map(\.label).joined(separator: ".")) differs from its edges’ steps:\n\(difference)"
 			}
 		}

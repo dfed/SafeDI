@@ -262,7 +262,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func mockWorld(of types: [String], skipCompileVerification: Bool = false) async throws -> TypeFactsGraph {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
@@ -273,7 +273,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		// Where a root’s cycles are planned per type, the tree is built in pieces, each observed as a world of its own: the
 		// last piece with the most places is the root’s whole world.
 		var largest = try #require(reports.last)
-		for report in reports.reversed() where report.places.count > largest.places.count {
+		for report in reports.reversed() where report.nodes.count > largest.nodes.count {
 			largest = report
 		}
 		return largest.graph

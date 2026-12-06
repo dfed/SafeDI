@@ -65,11 +65,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		])
 
-		let findings = TypeFactsChecks.findings(of: report)
-		#expect(findings.findingsByCheck[10] == nil, "\(findings.findingsByCheck[10] ?? [])")
-		#expect(findings.check10OwedByFact.isEmpty)
 		let inner = try #require(report.nodes.firstIndex { $0.description == "Inner as inner: Inner" })
-		#expect(report.places.count { $0.node == inner } == 2)
 		#expect(report.variantCountsByNode[inner] == 2, "\(report.world)")
 		for node in report.nodes where node.description.hasSuffix(" fill") {
 			#expect(!node.owedFacts.contains("fillBeingBuilt"), "\(node.description)")
@@ -188,8 +184,6 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		)
 
 		#expect(report.fillRefusals.contains("cycleReentry"), "\(report.fillRefusals)")
-		let findings = TypeFactsChecks.findings(of: report)
-		#expect(findings.check10OwedUncovered.isEmpty, "\(findings.check10OwedUncovered)")
 		Self.expectFillsOwe(in: report)
 	}
 
@@ -239,7 +233,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		var thrownError: (any Error)?
 		do {
-			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		} catch {

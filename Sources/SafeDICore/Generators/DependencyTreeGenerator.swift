@@ -497,36 +497,30 @@ public actor DependencyTreeGenerator {
 	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], typeFacts: TypeFactsModuleSet) async throws -> [PlannedRoot] {
 		let rootScopeGenerators = roots
 		let declaredTypeNames = declaredTypeNames
-		// A seam's root plans its children at once only where the module plans few trees: each tree is planned on a task
-		// of its own, so many trees keep every processor busy, and planning their children at once too only holds more
-		// frames (1,200 seams of two children each held 13% more peak memory, at the same wall time).
-		let seamRootsPlanChildrenAtOnce = rootScopeGenerators.count <= ConcurrentChildCode.maximumChildrenAtOnce
-		let plannedRoots = try await ConcurrentChildCode.$seamRootsPlanChildrenAtOnce.withValue(seamRootsPlanChildrenAtOnce) {
-			try await withThrowingTaskGroup(
-				of: PlannedRoot?.self,
-				returning: [PlannedRoot].self,
-			) { taskGroup in
-				for rootInfo in rootScopeGenerators {
-					taskGroup.addTask {
-						let code = try await Self.plannedRootCode(of: rootInfo, typeFacts: typeFacts, declaredTypeNames: declaredTypeNames)
-						// The imports are the root's union fact, read from its declarations where its tree was built, not from
-						// its generator tree.
-						return PlannedRoot(
-							typeDescription: rootInfo.typeDescription,
-							sourceFilePath: rootInfo.sourceFilePath,
-							code: code,
-							fulfillers: rootInfo.fulfillers,
-						)
-					}
+		let plannedRoots = try await withThrowingTaskGroup(
+			of: PlannedRoot?.self,
+			returning: [PlannedRoot].self,
+		) { taskGroup in
+			for rootInfo in rootScopeGenerators {
+				taskGroup.addTask {
+					let code = try await Self.plannedRootCode(of: rootInfo, typeFacts: typeFacts, declaredTypeNames: declaredTypeNames)
+					// The imports are the root's union fact, read from its declarations where its tree was built, not from
+					// its generator tree.
+					return PlannedRoot(
+						typeDescription: rootInfo.typeDescription,
+						sourceFilePath: rootInfo.sourceFilePath,
+						code: code,
+						fulfillers: rootInfo.fulfillers,
+					)
 				}
-				var plannedRoots = [PlannedRoot]()
-				for try await plannedRoot in taskGroup {
-					if let plannedRoot {
-						plannedRoots.append(plannedRoot)
-					}
-				}
-				return plannedRoots
 			}
+			var plannedRoots = [PlannedRoot]()
+			for try await plannedRoot in taskGroup {
+				if let plannedRoot {
+					plannedRoots.append(plannedRoot)
+				}
+			}
+			return plannedRoots
 		}
 		// The file `scan` plans for a root another module declares holds no code: that module generates the root's
 		// `init()`, so the file says where, and what to do when that module does not run SafeDI. A root without
@@ -1011,6 +1005,7 @@ public actor DependencyTreeGenerator {
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
+			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = [.seamWorld]

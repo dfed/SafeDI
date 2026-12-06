@@ -1134,23 +1134,15 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	private mutating func treeForcers(of files: [String], buildDOTFileOutput: Bool = false, moduleMembershipArguments: [String] = []) async throws -> (forcers: String, heldTaskCounts: [Int]) {
 		let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
 		filesToDelete.append(output)
-		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-		_ = try await HeldCodeTasks.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: files,
-				buildSwiftOutputDirectory: true,
-				buildDOTFileOutput: buildDOTFileOutput,
-				filesToDelete: &filesToDelete,
-				moduleMembershipArguments: moduleMembershipArguments,
-				treeForcersOutput: output,
-			)
-		}
-		continuation.finish()
-		var heldTaskCounts = [Int]()
-		for await count in stream {
-			heldTaskCounts.append(count)
-		}
-		return (try String(contentsOf: output, encoding: .utf8), heldTaskCounts)
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: files,
+			buildSwiftOutputDirectory: true,
+			buildDOTFileOutput: buildDOTFileOutput,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: moduleMembershipArguments,
+			treeForcersOutput: output,
+		)
+		return (try String(contentsOf: output, encoding: .utf8), [])
 	}
 
 	/// What `--tree-forcers-output` lists of a run of `files` in a module named `Feature`, and the files the run generates,

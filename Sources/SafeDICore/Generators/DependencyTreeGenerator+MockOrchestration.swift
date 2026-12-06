@@ -153,10 +153,6 @@ extension DependencyTreeGenerator {
 		// The types with another module's public mock that the worlds of those roots build inline, which the check of
 		// hand-written mocks named like such a mock reads beside the types the built trees reach.
 		var foreignPublicMockTypesUnbuiltRootsBuildInline = Set<TypeDescription>()
-		// The imports each mock root's file takes for the types its tree builds and the `Sendable` configuration types its
-		// tree reads, by mocked type: folded over its world as soon as the mock root is accepted where node records lay it
-		// out, and read from its tree otherwise (`MockRootTreeFacts`).
-		var treeFactsByMockedType = [TypeDescription: MockRootTreeFacts]()
 		// A root left with no tree folds them over its world, whatever the switch says, but where the module shares its mock
 		// worlds: there its `Sendable` configuration types are folded with every other world's once the roots are accepted
 		// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), and its imports are read once
@@ -968,7 +964,7 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree, their imports read before the pre-pass was released, join the others in type order.
-		var loweredRoots = consume laidOutLoweredRoots.sorted { $0.root.typeDescription < $1.root.typeDescription }
+		var loweredRoots = laidOutLoweredRoots.sorted { $0.root.typeDescription < $1.root.typeDescription }
 		// Where the pre-pass ran, the configuration records of every root in mocked type order, once for the module: each
 		// root laid out from its clean world expands the entries its walk took, each entry at most once in the module, and
 		// every other root keeps its own records (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`).
