@@ -114,9 +114,10 @@ extension NodeRecords {
 		// and a member made beneath an edge left out, which takes its own defaults on every call where the walk reads its
 		// level's configuration. The walk evaluates each default once, where `mock()` makes the configuration, so a loop
 		// whose members or levels take a default-valued parameter into their configurations keeps the walk, whose values a
-		// default with a side effect would otherwise tell apart.
+		// default with a side effect would otherwise tell apart, unless every such default makes the same value on every
+		// evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`).
 		let levels = loopLevels(of: component).values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
-		guard !component.union(levels).contains(where: { !mockConfigurationFieldArguments(of: $0, in: world).isEmpty }) else { return false }
+		guard !component.union(levels).contains(where: { mockConfigurationFieldArguments(of: $0, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) } }) else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
 
@@ -514,7 +515,7 @@ extension NodeRecords {
 			let configuration: ValuePath = leavesOut
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
 				: .member(property.label, of: .passedArgument(level.parameterName))
-			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
+			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, from: held, in: world, slots: slots))
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,

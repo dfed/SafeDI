@@ -734,6 +734,10 @@ private struct Rendering {
 				// The other outcome's configuration has no such field, so its function hands the places a new configuration
 				// of the field's type.
 				Place(text: "\(field.type)()", sortedAs: nil)
+			} else if argument.label == nil, handsConfigurationToEnteredPlaces(list), let type = typeOfFieldOfNewConfiguration(readBy: argument.expression) {
+				// No configuration that could set an override reaches the function, so the field it hands on is a new
+				// configuration of the field's type, which the other outcome hands outright.
+				Place(text: "\(type)()", sortedAs: nil)
 			} else {
 				Place(text: elementText(of: argument, in: scope, omittingTrailingComma: argument.trailingComma), sortedAs: nameSortedBy(argument: argument, of: list, in: scope).map { ($0, .argumentsOfNarrowerTier) })
 			}
@@ -790,6 +794,18 @@ private struct Rendering {
 		}
 		guard let function = ancestor?.as(FunctionDeclSyntax.self) else { return false }
 		return functionsEnteredOnlyWithNewConfigurations.contains(function.name.text)
+	}
+
+	/// The type of the field `expression` reads, when it is `__safeDI_entered.configuration.<label>` in a function handed
+	/// only new configurations (`functionsEnteredOnlyWithNewConfigurations`): a new configuration's field of a child's
+	/// configuration is a new configuration of that type, as `readsDefaultOfNewConfiguration(_:labeled:in:)` reads a default.
+	private func typeOfFieldOfNewConfiguration(readBy expression: ExprSyntax) -> String? {
+		guard let read = expression.as(MemberAccessExprSyntax.self), Self.isHandedConfiguration(read.base),
+		      let function = Self.nameOfFunction(around: Syntax(expression)), functionsEnteredOnlyWithNewConfigurations.contains(function),
+		      let owner = configurationHandedToFunction(around: Syntax(expression)),
+		      let field = fields[owner]?[read.declName.baseName.text]
+		else { return nil }
+		return field.type
 	}
 
 	/// Whether `list` is the arguments of the call that creates a configuration's storage, one for each of its fields.

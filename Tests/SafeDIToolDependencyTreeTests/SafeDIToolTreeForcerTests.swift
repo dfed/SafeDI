@@ -106,19 +106,17 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
 			"""
 			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(leaf: Leaf, panel: Panel) {
-			        self.leaf = leaf
-			        self.panel = panel
+			public actor Root: Instantiable {
+			    public init(worker: Worker) {
+			        self.worker = worker
 			    }
 
-			    @Instantiated let leaf: Leaf
-			    @Instantiated let panel: Panel
+			    @Instantiated let worker: Worker
 			}
 			""",
 			"""
 			@Instantiable
-			public final class Panel: Instantiable {
+			public actor Worker: Instantiable {
 			    public init(leaf: Leaf) {
 			        self.leaf = leaf
 			    }
@@ -137,8 +135,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			}
 			""",
 		], generatesAsRunNoTestObserves: true)
-		// `Root` and `Panel` both build `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet, so
-		// `Root`'s mock is walked from its tree and lists why.
+		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out
+		// yet, so `Root`'s mock is walked from its tree and lists why.
 		#expect(forcers == """
 		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
 		roots that built a tree: 0 of 0

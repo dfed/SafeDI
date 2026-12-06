@@ -256,6 +256,31 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRootFromRecords_whenCalledPublicMockPassesUpBuilderAndAnotherIsBuiltInline() async throws {
+		// No type of `App` fulfills `Api`, so `Root`'s call of `F`'s mock passes its place up and `mock()` takes the builder
+		// that call passes up, while `G`, built inline, reads `mock()`'s `api`. The records bind both, so the root builds no
+		// tree: `G`'s place gets `api`, and `F`'s the builder's value.
+		let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", appFulfillsApi: false)
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var outcomes = [String]()
+		for await report in stream where report.root == "Root" {
+			outcomes.append(report.outcome)
+		}
+		#expect(outcomes == [MockRootTreeSkipReport.leftUnbuilt])
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock(apiBuilder: { App.Fake() }, api: App.Other()).g.api is App.Other", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }, api: App.Other()).f.api is App.Fake", "true"),
+		])
+	}
+
 	// MARK: Tests – work
 
 	@Test
@@ -552,7 +577,15 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	/// `api`, which only `App`'s `Live` fulfills. `F`'s initializer is internal, so `Root`'s mock calls `F`'s mock and
 	/// fills `api`, taking `apiBuilder` for it; `G`'s is public, so the mock builds `G` inline.
 	/// `G` holds `leafCountOfG` places of `Feat`'s own types beside `api`, which `Feat` sees.
-	private static func modules(rootAttribute: String, leafCountOfG: Int = 0, gLabel: String = "api") -> [ModuleFixture] {
+	private static func modules(rootAttribute: String, leafCountOfG: Int = 0, gLabel: String = "api", appFulfillsApi: Bool = true) -> [ModuleFixture] {
+		let live = appFulfillsApi ? """
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public struct Live: Api, Instantiable {
+		    public init() {}
+		}
+
+
+		""" : ""
 		let leaves = (0..<leafCountOfG).map { "\n\n@Instantiable\npublic struct Leaf\($0): Instantiable {\n    public init() {}\n}" }.joined()
 		let leafProperties = (0..<leafCountOfG).map { "\n    @Instantiated public let leaf\($0): Leaf\($0)" }.joined()
 		let leafParameters = (0..<leafCountOfG).map { ", leaf\($0): Leaf\($0)" }.joined()
@@ -595,12 +628,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				import Feat
 				import SafeDI
 
-				@Instantiable(fulfillingAdditionalTypes: [Api.self])
-				public struct Live: Api, Instantiable {
-				    public init() {}
-				}
-
-				public struct Fake: Api {
+				\(live)public struct Fake: Api {
 				    public init() {}
 				}
 
