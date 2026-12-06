@@ -371,7 +371,7 @@ struct FillFacts: Sendable {
 				// the value too takes the wrapper from its dispatcher, which records do not model.
 				let labelsReadOnlyAsWrapper = Set(wrapperReads.map(\.label)).subtracting(Self.receivedForms(beneath: place.node, ofLabels: Set(wrapperReads.map(\.label)), in: world).filter { !readsTakenMemo($0) && !($0.propertyType == .sendableLazilyInstantiated && !$0.typeDescription.isOptional) }.map(\.label))
 				guard wrapperReads.allSatisfy({ readsTakenMemo($0) || (handedMemos[$0.label] == nil && labelsReadOnlyAsWrapper.contains($0.label)) }) else {
-					return .refused(.fillHandedSendableMemo)
+					return .refused(refusal(ofHandedMemoBeneath: call, in: world))
 				}
 				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: wrapperReads)
 				if !instancePropertyByLabel.isEmpty {
@@ -399,12 +399,28 @@ struct FillFacts: Sendable {
 			let nonSendableMemoLabels = Set(fill.fields.filter { $0.deferral == .deferred(isSendable: false) && (fill.hole.innerSeamType != nil || fill.labelsHandedAsMemo.contains($0.property.label)) }.map(\.property.label))
 			var labelsBoundByValue = Set<String>()
 			if !nonSendableMemoLabels.isEmpty {
-				guard let labelsReadInsideSendableFunction = labelsReadInsideSendableFunction(beneath: fillNode, among: nonSendableMemoLabels, in: world) else { return .refused(.fillHandedSendableMemo) }
+				guard let labelsReadInsideSendableFunction = labelsReadInsideSendableFunction(beneath: fillNode, among: nonSendableMemoLabels, in: world) else { return .refused(refusal(ofHandedMemoBeneath: call, in: world)) }
 				labelsBoundByValue = labelsReadInsideSendableFunction
 			}
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue, log: &log))
 		}
 		return .facts(allFacts)
+	}
+
+	/// Why node records leave the fills of `call`, handed a memo they do not model, to the tree: for a finding, where the
+	/// world answers one beneath the call (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`),
+	/// as the tree's check reports it in a build that compiles the generated mocks, so that the world reports it in place of
+	/// the tree (`NodeRecordRefusal.fillFinding`); otherwise for the memo. A fill whose tree reads a `Sendable` wrapper
+	/// beside a plain memo a route hands it is most often such a finding (`sendableWrapperReadBesidePlainMemo`,
+	/// `declarationHiddenByField`, a deferring seam's two forms). A call inside a fill is answered from the outermost call
+	/// enclosing it, whose keys its findings read, as `FillFindingFacts.refuses(_:call:in:routes:)` answers it.
+	private static func refusal(ofHandedMemoBeneath call: DeclarationID, in world: TypeFactsGraph) -> NodeRecordRefusal {
+		let root = world.scope(of: world.rootDeclaration).instantiable
+		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
+		let answeredCall = FillInnerScopes.isInsideFill(call, in: world) ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true) else { return .fillHandedSendableMemo }
+		GenerationWork.record(work, by: .answeringFilledCalls)
+		return findings.isEmpty ? .fillHandedSendableMemo : .fillFinding
 	}
 
 	/// The labels among `labels` that the tree of the fill whose node is `node` reads inside a `@Sendable` function, beneath no
