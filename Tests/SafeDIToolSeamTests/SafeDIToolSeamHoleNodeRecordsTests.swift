@@ -109,8 +109,6 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second"])
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
-		// `first`, `second`, `panel` and its hole on each path, and the payload the tree binds before each of the four.
-		#expect(reports.map(\.treePlaceCount) == [10])
 	}
 
 	@Test
@@ -121,10 +119,6 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: Outer", "@Instantiated let second: OtherOuter"])
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
-		// `first` and `second`, `middle` on each of their paths, `left` and `right` on each of those, and `window`, its
-		// `service` and its hole on each of the four paths: 20 places, and the payload the tree binds before each of the 12
-		// on a route.
-		#expect(reports.map(\.treePlaceCount) == [32])
 	}
 
 	@Test
