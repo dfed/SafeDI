@@ -46,6 +46,23 @@ enum WorldCaptureFold {
 	}
 
 	/// What answers a label for a state: the scope that declares it, and the functions around the read that it is outside.
+	/// A receive's read of one wrapper, which `captures(in:…)` reports once for each chain no other of its chains leads to.
+	private struct CaptureRead: Hashable {
+		let receivedProperty: Property
+		let declarationLocation: Dependency.DeclarationLocation?
+		let wrapperProperty: Property
+		let wrapperDeclaringType: TypeDescription?
+		let wrapperDeclarationLocation: Dependency.DeclarationLocation?
+
+		init(_ capture: ScopeGenerator.NonSendableWrapperCapture) {
+			receivedProperty = capture.receivedProperty
+			declarationLocation = capture.declarationLocation
+			wrapperProperty = capture.wrapperProperty
+			wrapperDeclaringType = capture.wrapperDeclaringType
+			wrapperDeclarationLocation = capture.wrapperDeclarationLocation
+		}
+	}
+
 	private struct Context: Hashable {
 		let label: String
 		/// The declaration whose scope declares the label, or `aboveRoot` where what the root is handed answers it.
@@ -67,6 +84,10 @@ enum WorldCaptureFold {
 		/// For a fill's field, the declarations of its label on every other route to the place's case that other types
 		/// make: one fill fills the case for every route, and each capture names the declaration it reads.
 		var routeWrappers = [CaptureFold.Declaration]()
+		/// In a mock world, what the required receives of the label read on the path from the root to the body: each pins
+		/// the declaration it reads to its form, so that a receive only if available beneath it of a form no one declaration
+		/// provides beside that one is passed `nil` (`MockReceivesPassedNil.labelsPinnedFromAbove`).
+		var requiredReadsAbove = Set<Property>()
 	}
 
 	private enum Item {
@@ -101,6 +122,9 @@ enum WorldCaptureFold {
 		/// (`TypeFactsWorld.dropsClosingOfVariantMetAgain`), the variants on cycles on the path to the body, root first; empty
 		/// in every other world.
 		var stack: [VariantID]
+		/// In a mock world, for a body walked with no label, what the required receives of each label read on the path from
+		/// the root to it (`Context.requiredReadsAbove`).
+		var requiredReadsAbove = [String: Set<Property>]()
 	}
 
 	/// A parameter of a function a lazy cycle closes on: the property it binds, and the receive of its label its body's walk
@@ -156,6 +180,7 @@ enum WorldCaptureFold {
 		rootDeclarations: [String: [CaptureFold.Declaration]],
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
+		mockPromotedProperties: Set<Property> = [],
 		functionParameters: [[Property]]? = nil,
 		callPlaces: inout CallPlaces,
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
@@ -480,6 +505,14 @@ enum WorldCaptureFold {
 				let calls = world.calls(of: variant)
 				let edgeOrder = world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
 				if let context = state.context {
+					// What the body's own required receives of the label read pins what the receives beneath it read, in a mock,
+					// except in the trees of the children the mock root promotes, which production builds above it.
+					var requiredReadsAbove = context.requiredReadsAbove
+					if isMockWorld {
+						for receive in receives(ofLabel: context.label, in: variant) where !receive.isOnlyIfAvailable {
+							requiredReadsAbove.insert(receive.property.asUnwrappedProperty)
+						}
+					}
 					// The body's own receives of the label.
 					for receive in receives(ofLabel: context.label, in: variant) where mockReceivesPinned[context.label]?[type(of: declaration)]?.contains(receive.property) != true {
 						guard let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant) else { continue }
@@ -492,7 +525,9 @@ enum WorldCaptureFold {
 							guard declaration.property.propertyType.isNonSendableWrapper, !receive.isOnlyIfAvailable || !context.isPassedNilOnlyIfAvailable else { continue }
 							wrapper = declaration
 							capturingBuilder = builder
-						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper {
+						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper,
+						          !receive.isOnlyIfAvailable || !context.requiredReadsAbove.contains(where: { !DependencyTreeGenerator.oneDeclarationFulfills([unwrappedReceive], and: [$0]) })
+						{
 							// No declaration provides the receive's form: `mock()` binds it at the root, also where the declaration of
 							// its label above passes `nil` for that form.
 							wrapper = CaptureFold.Declaration(property: receive.property, instanceProperty: nil, declaringType: nil, declarationLocation: nil)
@@ -559,12 +594,29 @@ enum WorldCaptureFold {
 							isInsideFill: context.isInsideFill || isFillCall,
 							builderOutsideFills: context.isInsideFill ? context.builderOutsideFills : (isFillCall ? context.builder : calleeBuilder),
 							routeWrappers: context.routeWrappers,
+							requiredReadsAbove: variant == world.rootVariant && world.property(of: world.declaration(of: callee)).map(mockPromotedProperties.contains) == true ? context.requiredReadsAbove : requiredReadsAbove,
 						), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 					}
 				} else {
+					// What the body's own required receives read, beside those above it, for the labels it hands on.
+					var requiredReadsAbove = state.requiredReadsAbove
+					if isMockWorld, world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole {
+						for dependency in world.scope(of: declaration).instantiable.dependencies {
+							switch dependency.source {
+							case .received(onlyIfAvailable: false):
+								requiredReadsAbove[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
+							case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+								requiredReadsAbove[fulfillingProperty.label, default: []].insert(fulfillingProperty.asUnwrappedProperty)
+							case .instantiated, .forwarded, .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true):
+								break
+							}
+						}
+					}
 					for edgeIndex in edgeOrder {
 						let callee = calls[calls.startIndex + edgeIndex]
 						let calleeDeclaration = world.declaration(of: callee)
+						// The children the mock root promotes are built above the mocked type in production.
+						let calleeReadsAbove = variant == world.rootVariant && world.property(of: calleeDeclaration).map(mockPromotedProperties.contains) == true ? state.requiredReadsAbove : requiredReadsAbove
 						let functions = functions(ofCall: edgeIndex, of: variant, beneath: state.stack)
 						let edgeBuilder = functions.outermost
 						let outermost = isMockWorld ? state.outermost ?? edgeBuilder : nil
@@ -572,7 +624,7 @@ enum WorldCaptureFold {
 						let calleeIsInsideFill = state.isInsideFill || isFillCall
 						let isClosingCall = closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) != nil
 						if !isClosingCall {
-							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill, stack: closings.pushing(callee, onto: state.stack), requiredReadsAbove: calleeReadsAbove), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label the call binds that a wrapper may answer, once.
 						var boundLabels = [String: (declaring: DeclarationID, isPassedNilOnlyIfAvailable: Bool)]()
@@ -616,6 +668,7 @@ enum WorldCaptureFold {
 								isPassedNilOnlyIfAvailable: bound.isPassedNilOnlyIfAvailable,
 								isInsideFill: calleeIsInsideFill,
 								builderOutsideFills: calleeIsInsideFill ? nil : edgeBuilder,
+								requiredReadsAbove: calleeReadsAbove[label] ?? [],
 							), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label nothing in the tree binds for the call that `mock()` binds at the root, read outside every
@@ -639,6 +692,7 @@ enum WorldCaptureFold {
 									isPassedNilOnlyIfAvailable: false,
 									isInsideFill: calleeIsInsideFill,
 									builderOutsideFills: calleeIsInsideFill ? nil : outermost,
+									requiredReadsAbove: calleeReadsAbove[label] ?? [],
 								), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 							}
 						}
@@ -663,7 +717,16 @@ enum WorldCaptureFold {
 			}
 		}
 		GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
-		let captures = projections.compactMap { captureByProjection[$0] }
+		// A receive that reads one wrapper through `@Sendable` functions nested in another of its reports, whose chain leads
+		// on from that report's, is that report again: the fix of the outer capture clears it.
+		let folded = projections.compactMap { captureByProjection[$0] }
+		var chainsByRead = [CaptureRead: [[TypeDescription]]]()
+		for capture in folded {
+			chainsByRead[CaptureRead(capture), default: []].append(capture.chain)
+		}
+		let captures = folded.filter { capture in
+			!chainsByRead[CaptureRead(capture), default: []].contains { $0.count < capture.chain.count && capture.chain.starts(with: $0) }
+		}
 		// Where each variant's function is laid out once for every path, a receive reads, on another path, a declaration no
 		// call hands its function. Its type must match the receive's all the same, so the remedy of a capture of a declared
 		// wrapper names every declaration of the label a path above the receive meets first. Found only for the errors.
