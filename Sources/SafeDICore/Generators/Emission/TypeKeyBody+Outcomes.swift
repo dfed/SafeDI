@@ -428,6 +428,14 @@ extension TypeKeyLayout {
 			      let instanceType = wrapper.lazilyInstantiatedInstanceType
 			else { return nil }
 			let instances = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType == nil }
+			if instanceType.isOptional, !instances.isEmpty, !wrappers.contains(where: \.isOptional),
+			   instances.allSatisfy({ $0.unwrapped == instanceType.unwrapped })
+			{
+				// A wrapper of an optional instance beside that instance's values, as a seam's deferred optional parameter
+				// beside a declaration of the label by value: the function takes the optional instance, which a call
+				// holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`).
+				return instanceType
+			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
 			if passesNone || wrappers.contains(where: \.isOptional) {
 				guard instances.isEmpty else { return nil }

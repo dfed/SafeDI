@@ -27,7 +27,9 @@ import Testing
 struct SafeDIToolSeamTreeReuseSmokeTests {
 	/// Every run through the test executors compares each reused seam tree with one built anew (`ReusedSeamTreeChecks`);
 	/// this test makes that check non-vacuous over the seam smoke seeds: the tool reuses trees there, of seams with holes
-	/// among them.
+	/// among them. Each seed draws the DOT graph, which reads every tree (`TreeReader`): a run a test observes lays a
+	/// seam's own root out from its node records wherever they accept it, building no tree of it to reuse
+	/// (`node-records-layout.md`, "A seam’s own root").
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_reusesTreesOfSeamsWithHoles_whenSeamSmokeSeedsRun() async throws {
@@ -35,7 +37,7 @@ struct SafeDIToolSeamTreeReuseSmokeTests {
 		try await SeamTreeReuseObservation.$comparesBuiltTrees.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			for seed in SafeDIToolGraphFuzzerTests.seamSmokeSeeds {
 				let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
-				_ = try await GraphFuzzerOracle.toolOutcome(of: fixture)
+				_ = try await GraphFuzzerOracle.toolOutcome(of: fixture, writesDOTTrees: true)
 			}
 		}
 		continuation.finish()

@@ -378,6 +378,7 @@ func executeSafeDIToolMultiModuleTest(
 	writesModuleProjections: Bool = false,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
@@ -400,6 +401,7 @@ func executeSafeDIToolMultiModuleTest(
 			writesModuleProjections: writesModuleProjections,
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			recordDirectory: recordDirectory,
 			placeGraphComparison: placeGraphComparison,
 			sourceLocation: sourceLocation,
@@ -424,6 +426,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	writesModuleProjections: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool,
 	recordDirectory: URL?,
 	placeGraphComparison: PlaceGraphComparison,
 	sourceLocation: SourceLocation,
@@ -680,7 +683,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				await lastSettlingPassPlaces.recordMismatches()
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
