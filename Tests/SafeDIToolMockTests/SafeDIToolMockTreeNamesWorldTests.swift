@@ -2036,7 +2036,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		// `B` builds `A` again, which closes the cycle on `A` from inside `B`'s `SendableInstantiator` builder function, so
 		// `A`'s own builder function is `@Sendable` though its wrapper is not: `A`'s `engine` is instantiated inside a
 		// `@Sendable` function, and its `radio`, which nothing fulfills, is bound to `nil` only inside one.
-		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>"))
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>"), buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
@@ -2059,7 +2059,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	mutating func treeNames_equalTreesNames_whenRootEntersSendableCycleAtSendableInstantiatorsType() async throws {
 		// The root builds `B` by value, outside the cycle, and enters the cycle at the `A` that `B` builds: the cycle closes
 		// on that `A` from inside the `SendableInstantiator` of the `B` beneath it, so `A`'s builder function is `@Sendable`.
-		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "b: B"))
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "b: B"), buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
