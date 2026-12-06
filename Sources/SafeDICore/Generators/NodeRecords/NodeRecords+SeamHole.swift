@@ -195,13 +195,9 @@ extension NodeRecords {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
 		let fillOrdinal = (edges.firstIndex(of: declaration) ?? edges.startIndex) - edges.startIndex - scope.propertiesToGenerate.count
-		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
-			switch argument {
-			case let .fill(hole, _, _):
-				hole
-			case .passUp:
-				nil
-			}
+		var filledHoles = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledHoles.append(hole)
 		}
 		guard filledHoles.indices.contains(fillOrdinal) else { return [property] }
 		return filledHoles[fillOrdinal].pathBeforePropertyInItsFill + [property]
