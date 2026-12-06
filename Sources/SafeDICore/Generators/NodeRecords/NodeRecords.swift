@@ -1484,8 +1484,11 @@ struct NodeRecords: Sendable {
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
-		if bindsHolesPayloads, holdsCycle, !isBuiltTwoWays {
-			heldInstanceProperties.cycleParametersByVariant = (0..<Int32(world.variantCount)).map { cycleParameters(of: $0).map(\.property) }
+		if bindsHolesPayloads, holdsCycle {
+			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
+			// on a hole's route inside the function reads the parameter, never the instance of a wrapper above the function
+			// that a cycle parameter of its label hides.
+			heldInstanceProperties.cycleParametersByVariant = (0..<Int32(world.variantCount)).map { (isBuiltTwoWays ? twoWaysParameters(of: $0) : cycleParameters(of: $0)).map(\.property) }
 		}
 		// What a receive by value reads as a wrapper's instance (`lazilyInstantiatedInstanceProperties`), at each place's
 		// own construction and at the call of its function. A place's own type's reads come from its key
