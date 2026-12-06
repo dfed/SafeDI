@@ -230,9 +230,10 @@ struct UnbuiltMockRoot: Sendable {
 		// any other root that holds a call, which the top graphs' naming was not shown to name, has its world built whole.
 		// A root named so reads its world's top graph, which is made where no reader made it before, the root's world being laid
 		// out; the join of a root named from its world is read, and its top graph made, only where some world holds an
-		// erased instantiator that forwards other properties.
+		// erased instantiator that forwards other properties. A public mock is named from its world alone
+		// (`namedFromWorld`, which answers for its root), as the top graphs' naming does not name one.
 		if treeChecks.asksWorldForFills {
-			if let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
+			if !isPublicMock, let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 				return outcome
 			}
 		} else if !isPublicMock, !treeChecks.holdsCall, let outcome = await topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
@@ -683,6 +684,10 @@ extension ScopeGenerator {
 				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
 					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
 				}
+				// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
+				// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
+				// (`ScopeGenerator.seamRootBodyDeclarations(of:seamRoot:)`).
+				outerDeclarations.beforeReceivesBoundAgain += (root.inputs.mockBuilders?.builders ?? []).map { Property(label: $0.internalName, typeDescription: $0.parameterType) }
 			}
 			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
 			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
