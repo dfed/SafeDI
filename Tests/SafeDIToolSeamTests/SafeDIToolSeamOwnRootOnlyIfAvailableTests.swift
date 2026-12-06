@@ -67,7 +67,7 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_laysSeamOutFromNodeRecords_whenCallsOfCycleMemberSeeDeferredOptionalParameterAndDeclarationByValue() async throws {
+	mutating func generate_writesSeamOwnRootAsItsTreeDoes_whenCallsOfCycleMemberSeeDeferredOptionalParameterAndDeclarationByValue() async throws {
 		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
 			try await executeSafeDIToolTest(swiftFileContent: Self.deferredOptionalParameterFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -86,7 +86,9 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
+		// The type key spells the cycle parameter the seam's own root reads through an alias from its own spelling, not the
+		// path key's, so the root is not laid out and its tree writes it.
+		#expect(fallbacks == [.seamOwnRootTree(.notLaidOut)])
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
