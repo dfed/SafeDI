@@ -671,7 +671,13 @@ struct FillCallerSources {
 			}
 		}
 		holdsPlaceByDeclaration = holdsPlace
+		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
+		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
+
+	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:seamTree:)`);
+	/// empty in a world whose root is no seam.
+	let callRoutesThroughFills: [DeclarationID: [SeamCallRoutes.RouteThroughFill]]
 
 	/// Whether the tree of `node`, a fill's node, holds a site of the calling tree's holes, or a call that passes a place
 	/// up, the node's own included (`ScopeGenerator`'s `containsBuildSite || passesUpBuilder` of a fill), which the code
