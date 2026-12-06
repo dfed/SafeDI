@@ -122,15 +122,10 @@ enum FillFindingFacts {
 			var visited: Set = [fill.declaration]
 			while let declaration = pending.popLast() {
 				let instantiable = world.scope(of: declaration).instantiable
+				// A receive reads its own label, an alias the label of the property it renames.
 				let receivesPathLabel = instantiable.dependencies.contains { dependency in
-					switch dependency.source {
-					case .received:
-						pathLabels.contains(dependency.property.label)
-					case let .aliased(fulfillingProperty, _, _):
-						pathLabels.contains(fulfillingProperty.label)
-					case .instantiated, .forwarded:
-						false
-					}
+					let labelRead = dependency.source.fulfillingProperty?.label ?? (dependency.source.isReceived ? dependency.property.label : nil)
+					return labelRead.map(pathLabels.contains) ?? false
 				}
 				guard !world.isOnCycle(declaration), !receivesPathLabel else { return true }
 				for child in world.edges(from: declaration) where visited.insert(child).inserted {
