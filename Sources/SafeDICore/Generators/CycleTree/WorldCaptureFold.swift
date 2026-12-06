@@ -103,6 +103,27 @@ enum WorldCaptureFold {
 		var stack: [VariantID]
 	}
 
+	/// A parameter of a function a lazy cycle closes on: the property it binds, and the receive of its label its body's walk
+	/// meets first, which its error names.
+	private struct CycleParameter {
+		let property: Property
+		let receiver: TypeFactsVariantCycleParameters.Receiver
+	}
+
+	/// What the walk for a receiver visits next: a variant's body, or a call that closes a cycle on a function, which receives
+	/// what that function's parameter receives.
+	private enum ReceiverEntry {
+		case body(VariantID)
+		case closingCall(on: VariantID)
+	}
+
+	/// A label whose receiver beneath a variant's body is looked for
+	/// (`receiver(ofLabel:beneath:in:closedOnVariantByCall:functionParameters:found:)`).
+	private struct ReceiverKey: Hashable {
+		let variant: VariantID
+		let label: String
+	}
+
 	/// A function a lazy cycle closes on whose parameter's reads a call made: its variant, the label, and the cycle members on
 	/// the path to it, empty unless the fold goes path by path.
 	private struct ParameterContextKey: Hashable {
@@ -124,12 +145,17 @@ enum WorldCaptureFold {
 	///   - mockReceivesPinned: In a mock root's world, by label and then by the concrete type that declares each, the
 	///     receives only if available a required receive pins, which the mock passes `nil` wherever their type is built
 	///     (`MockReceivesPassedNil.pinnedWhereverBuilt`).
+	///   - functionParameters: Where the root's code is laid out from its node records, the parameters each variant's
+	///     function takes (`NodeRecords.functionParametersByVariant`), which a call that closes a cycle passes: each variant
+	///     is then one function, whichever path reaches it, so the fold goes path by path nowhere and solves no cycle
+	///     function. `nil` where the world's cycle fold answers them, for a root that keeps its tree.
 	///   - callPlaces: The fields of the places of the calls the module's worlds hold, which every root's fold shares.
 	static func captures(
 		in world: some NodeRecordWholeWorld,
 		rootDeclarations: [String: [CaptureFold.Declaration]],
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
+		functionParameters: [[Property]]? = nil,
 		callPlaces: inout CallPlaces,
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let isMockWorld = mockBoundProperties != nil
@@ -222,7 +248,7 @@ enum WorldCaptureFold {
 		// Where the world shares a variant between paths whose cycles close apart, its marks and the walk above hold for the
 		// first path alone, so the fold carries each state's cycle heads and closes cycles on them, as the tree does per path
 		// (`PathClosings`).
-		var closings = PathClosings(world: world, closedOnVariantByCall: closedOnVariantByCall)
+		var closings = PathClosings(world: world, closedOnVariantByCall: closedOnVariantByCall, foldsPerPath: functionParameters == nil && world.dropsClosingOfVariantMetAgain)
 		func functions(ofCall edgeIndex: Int, of variant: VariantID, beneath stack: [VariantID]) -> CallFunctions {
 			let declaration = world.declaration(of: variant)
 			let edgeFacts = world.edgeFacts(from: declaration)
@@ -288,16 +314,26 @@ enum WorldCaptureFold {
 			return Builder(property: property, declaringType: type(of: declaration), seamType: type(of: declaration))
 		}
 
-		// The parameters each function a lazy cycle closes on takes, by label, made the first time a call that closes a cycle
-		// is handed a value: most worlds' folds never ask, and the cycle fold walks the whole world.
-		var cycleParameters: TypeFactsVariantCycleParameters?
-		var madeCycleParameters = false
-		func parameter(ofLabel label: String, of variant: VariantID) -> TypeFactsVariantCycleParameters.Parameter? {
-			if !madeCycleParameters {
-				cycleParameters = world.cycleFacts.map { world.placeCycleParameters(in: $0) }
-				madeCycleParameters = true
+		// The parameters each function a lazy cycle closes on takes, by label. Where the root's records were made, each
+		// variant's function takes what its record declares (`NodeRecords.functionParametersByVariant`), with the receiver
+		// `receiver(ofLabel:beneath:in:closedOnVariantByCall:functionParameters:found:)` finds; elsewhere the world's cycle
+		// fold, made the first time a call that closes a cycle is handed a value: most worlds' folds never ask, and the
+		// cycle fold walks the whole world.
+		var placeCycleParameters: TypeFactsVariantCycleParameters?
+		var madePlaceCycleParameters = false
+		var receiversFound = [ReceiverKey: TypeFactsVariantCycleParameters.Receiver?]()
+		func parameter(ofLabel label: String, of variant: VariantID) -> CycleParameter? {
+			if let functionParameters {
+				guard let property = functionParameters[Int(variant)].first(where: { $0.label == label }),
+				      let receiver = Self.receiver(ofLabel: label, beneath: variant, in: world, closedOnVariantByCall: closedOnVariantByCall, functionParameters: functionParameters, found: &receiversFound)
+				else { return nil }
+				return CycleParameter(property: property, receiver: receiver)
 			}
-			return cycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }
+			if !madePlaceCycleParameters {
+				placeCycleParameters = world.cycleFacts.map { world.placeCycleParameters(in: $0) }
+				madePlaceCycleParameters = true
+			}
+			return placeCycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }.map { CycleParameter(property: $0.parameter.property, receiver: $0.receiver) }
 		}
 		var parameterContextsMade = Set<ParameterContextKey>()
 
@@ -377,8 +413,8 @@ enum WorldCaptureFold {
 				/// Where `callee`, called at `edgeIndex`, takes `label` as a parameter of the function a lazy cycle closes on: the
 				/// capture the call makes reading it among `declarations`, inside `builder`, and the body's own reads of the
 				/// parameter, declared inside the function, which the first call met makes.
-				func passParameter(_ cycleParameter: TypeFactsVariantCycleParameters.Parameter, ofLabel label: String, to callee: VariantID, at edgeIndex: Int, declaredBy declaring: DeclarationID, declarations: [CaptureFold.Declaration], isPassedNil: Bool, builder: Builder?, functions: CallFunctions) {
-					let parameterProperty = cycleParameter.parameter.property
+				func passParameter(_ cycleParameter: CycleParameter, ofLabel label: String, to callee: VariantID, at edgeIndex: Int, declaredBy declaring: DeclarationID, declarations: [CaptureFold.Declaration], isPassedNil: Bool, builder: Builder?, functions: CallFunctions) {
+					let parameterProperty = cycleParameter.property
 					let unwrappedParameter = parameterProperty.asUnwrappedProperty
 					if let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
 						let calleeType = type(of: world.declaration(of: callee))
@@ -647,6 +683,55 @@ enum WorldCaptureFold {
 		}
 		return declarations
 	}
+
+	/// The receive of `label` that the walk of `variant`'s body meets first, depth first in call order, each variant once:
+	/// the type that receives it and where. A call that closes a cycle (`closedOnVariantByCall`) on a function that takes
+	/// `label` receives what that function's parameter receives. `nil` where nothing beneath receives the label. Each
+	/// variant's answer is found once per root, and a function met again while its own answer is being found answers `nil`
+	/// there, so the walks together visit each variant once per label asked.
+	private static func receiver(
+		ofLabel label: String,
+		beneath variant: VariantID,
+		in world: some NodeRecordWholeWorld,
+		closedOnVariantByCall: [Int64: VariantID],
+		functionParameters: [[Property]],
+		found: inout [ReceiverKey: TypeFactsVariantCycleParameters.Receiver?],
+	) -> TypeFactsVariantCycleParameters.Receiver? {
+		let key = ReceiverKey(variant: variant, label: label)
+		if let answer = found[key] {
+			return answer
+		}
+		found[key] = .some(nil)
+		var answer: TypeFactsVariantCycleParameters.Receiver?
+		var visited = Set<VariantID>()
+		var entries = [ReceiverEntry.body(variant)]
+		while answer == nil, let entry = entries.popLast() {
+			switch entry {
+			case let .closingCall(closedOn):
+				answer = receiver(ofLabel: label, beneath: closedOn, in: world, closedOnVariantByCall: closedOnVariantByCall, functionParameters: functionParameters, found: &found)
+			case let .body(body):
+				guard visited.insert(body).inserted else { continue }
+				let instantiable = world.scope(of: world.declaration(of: body)).instantiable
+				answer = ScopeGenerator.receivesFromAbove(ofOwnDependencies: instantiable.dependencies).first { $0.property.label == label }.map {
+					TypeFactsVariantCycleParameters.Receiver(type: instantiable.concreteInstantiable, declarationLocation: $0.dependency.declarationLocation)
+				}
+				var children = [ReceiverEntry]()
+				for (edgeIndex, callee) in world.calls(of: body).enumerated() {
+					if let closedOn = closedOnVariantByCall[Int64(body) << 32 | Int64(edgeIndex)] {
+						if functionParameters[Int(closedOn)].contains(where: { $0.label == label }) {
+							children.append(.closingCall(on: closedOn))
+						}
+					} else {
+						children.append(.body(callee))
+					}
+				}
+				// The entry visited next is the last one, so the first call goes last.
+				entries.append(contentsOf: children.reversed())
+			}
+		}
+		found[key] = .some(answer)
+		return answer
+	}
 }
 
 /// How the capture fold closes cycles (`WorldCaptureFold`): from the walk's first path in a world that closes each
@@ -655,13 +740,13 @@ enum WorldCaptureFold {
 /// the fold's own functions capture none of this.
 ///
 /// Workaround: Swift 6.4.2's optimizer crashed a release build ("Found over consume?!" in CopyPropagation) on
-/// `WorldCaptureFold.captures(in:rootDeclarations:mockBoundProperties:mockReceivesPinned:callPlaces:)` while these functions were
+/// `WorldCaptureFold.captures(in:rootDeclarations:mockBoundProperties:mockReceivesPinned:functionParameters:callPlaces:)` while these functions were
 /// nested in it, capturing its world argument; held in this struct, nothing nested captures them.
 private struct PathClosings<World: NodeRecordWholeWorld> {
-	init(world: World, closedOnVariantByCall: [Int64: VariantID]) {
+	init(world: World, closedOnVariantByCall: [Int64: VariantID], foldsPerPath: Bool) {
 		self.world = world
 		self.closedOnVariantByCall = closedOnVariantByCall
-		foldsPerPath = world.dropsClosingOfVariantMetAgain
+		self.foldsPerPath = foldsPerPath
 		// Only a cycle's head, where a path enters it, is ever closed on, so a state carries the variant of each head on its
 		// path, in the heads' order, and no other member: paths that differ only in the members between heads meet again.
 		headOrder = foldsPerPath ? CycleHeads.order(in: world) : [:]

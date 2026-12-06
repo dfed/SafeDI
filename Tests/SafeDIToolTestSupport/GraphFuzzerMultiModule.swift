@@ -142,7 +142,9 @@ struct GraphFuzzerPartition: Equatable, Sendable {
 	///   for the count `moduleCount(forComponentCount:of:)` chooses, which the oracle uses.
 	static func partition(of fixture: GraphFuzzerFixture, moduleCount requestedModuleCount: Int? = nil) -> GraphFuzzerPartition {
 		let prefix = NSRegularExpression.escapedPattern(for: fixture.typeNamePrefix)
-		let declarationExpression = try! NSRegularExpression(pattern: "(?:class|protocol|extension)\\s+(" + prefix + "[A-Za-z0-9_]+)")
+		// An `actor` declares a type a file of another module can name, as a class does: left out, a module naming an
+		// actor got no dependency on the module declaring it, and its graph did not compile.
+		let declarationExpression = try! NSRegularExpression(pattern: "(?:class|actor|protocol|extension)\\s+(" + prefix + "[A-Za-z0-9_]+)")
 		let referenceExpression = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9_])" + prefix + "[A-Za-z0-9_]+")
 		func matches(of expression: NSRegularExpression, in content: String, group: Int) -> [String] {
 			let source = content as NSString

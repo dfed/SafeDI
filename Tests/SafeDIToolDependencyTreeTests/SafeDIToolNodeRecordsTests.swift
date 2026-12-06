@@ -324,6 +324,86 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesWorld_whenCycleOpenedInBothFamiliesIsBesideLoopOfBuildersMadeAgain() async throws {
+		// `Page`'s cycle is opened in both families, which the per-type plan would lay out, but `Root` also builds `First`
+		// and `Second`, a loop of builders each of which `Third` makes again. Laid out from the plan, such a world handed a
+		// member another place's mate (base corpus seeds 281 and 3880, whose query oracle found a supplier the code does
+		// not hand): a world that makes a loop's members again keeps its tree.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    @Instantiated let plain: Plain
+				    @Instantiated let holderBuilder: SendableInstantiator<Holder>
+				    @Instantiated let firstBuilder: Instantiator<First>
+				    @Instantiated let secondBuilder: Instantiator<Second>
+				    public init(plain: Plain, holderBuilder: SendableInstantiator<Holder>, firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+				        self.plain = plain
+				        self.holderBuilder = holderBuilder
+				        self.firstBuilder = firstBuilder
+				        self.secondBuilder = secondBuilder
+				    }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Plain: Instantiable {
+				    @Instantiated let pageBuilder: Instantiator<Page>
+				    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    @Instantiated let pageBuilder: Instantiator<Page>
+				    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Page: Instantiable {
+				    @Instantiated let pageBuilder: Instantiator<Page>
+				    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class First: Instantiable {
+				    @Received let secondBuilder: Instantiator<Second>
+				    @Instantiated let thirdBuilder: Instantiator<Third>
+				    public init(secondBuilder: Instantiator<Second>, thirdBuilder: Instantiator<Third>) {
+				        self.secondBuilder = secondBuilder
+				        self.thirdBuilder = thirdBuilder
+				    }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Second: Instantiable {
+				    @Received let firstBuilder: Instantiator<First>
+				    public init(firstBuilder: Instantiator<First>) { self.firstBuilder = firstBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Third: Instantiable {
+				    @Instantiated let firstBuilder: Instantiator<First>
+				    @Instantiated let secondBuilder: Instantiator<Second>
+				    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+				        self.firstBuilder = firstBuilder
+				        self.secondBuilder = secondBuilder
+				    }
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == ["cycleSharedAcrossFamilies"])
+		#expect(reports.map(\.everyRefusal) == [["cycleSharedAcrossFamilies"]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeBuiltByValueHoldsInstantiatorOfItself() async throws {
 		// `Folder` is built by value and holds an instantiator of its own type, whose cycle closes on `__safeDI_folder`, the
 		// function that builds it by value, as the release's code does: node records lay the root out.
