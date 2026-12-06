@@ -299,8 +299,9 @@ struct FilledCallRecords: Sendable {
 			guard !DeclarationsAnsweringReads.isNonSendableWrapper(parameter) else { throw .sendableFunctionCapturesWrapper }
 		}
 		// A call that names a function an enclosing call declares keeps the tree where a level of either call takes a struct
-		// of the calling tree's levels, whose fields the tree reads where the call re-enters it, or where the call passes a
-		// place up: node records decide each call's structs and places alone. Where a function of either call is `@Sendable`,
+		// of the calling tree's levels, whose fields the tree reads where the call re-enters it: node records decide each
+		// call's structs alone. A place the call passes up does not keep the tree: its builder is read from the struct the
+		// seam's own tree passes it up in, whichever calls enclose it (`SeamCallRoutes`). Where a function of either call is `@Sendable`,
 		// records lay the call out: a `@Sendable` function captures only what is declared before it, and the functions an
 		// inner call names are its enclosing calls', each already `@Sendable` where a `@Sendable` function captures it
 		// (`TypeFactsGraph.isBuiltInsideSendableFunction`, `FillEmissionDecisions.sendableKeys`).
@@ -314,15 +315,7 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
-			switch argument {
-			case .passUp:
-				true
-			case .fill:
-				false
-			}
-		}
-		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace && !enclosing.passesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !enclosing.passesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()

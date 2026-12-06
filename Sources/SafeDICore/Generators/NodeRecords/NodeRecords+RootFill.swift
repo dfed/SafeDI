@@ -152,21 +152,22 @@ struct FillFacts: Sendable {
 	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
 	/// records make: some node from the fill down, or a field a place of `call` or of a seam call beneath hands its fill,
 	/// is a lazily built or other wrapper, or a deferred or memo-binding field, whose reads the tree decides across the
-	/// calls, or such a call passes a place up. Such a fill's facts are the tree's, which records do not make yet. A
-	/// `@Sendable` node, field or hole is of the plain shape: records decide its attribute call by call
-	/// (`TypeFactsGraph.isBuiltInsideSendableFunction`).
+	/// calls. Such a fill's facts are the tree's, which records do not make yet. A `@Sendable` node, field or hole is of
+	/// the plain shape: records decide its attribute call by call (`TypeFactsGraph.isBuiltInsideSendableFunction`). So is a
+	/// place a call passes up: its records read the builder from the struct the seam's own tree passes it up in, whichever
+	/// calls enclose it (`SeamCallRoutes`).
 	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
 		func isPlain(_ propertyType: Property.PropertyType) -> Bool {
 			propertyType.isConstant || propertyType.isAnyInstantiator
 		}
-		// Whether the call's places hand their fills only plain fields, and it passes no place up.
+		// Whether the call's places hand their fills only plain fields.
 		func holeArgumentsArePlain(of declaration: DeclarationID) -> Bool {
 			world.scope(of: declaration).holeArguments.allSatisfy { argument in
 				switch argument {
 				case let .fill(hole, _, _):
 					hole.fields.allSatisfy { $0.deferral == .none && !$0.bindsMemo && isPlain($0.property.propertyType) }
 				case .passUp:
-					false
+					true
 				}
 			}
 		}
