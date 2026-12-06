@@ -1188,13 +1188,6 @@ struct NodeRecords: Sendable {
 					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
-					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again; the records write the shared place once, building its own variant: other text, the same
-					// values. A mock's world keeps its tree there: its shared place's function takes the entered configuration,
-					// which a call built inside another builder's body of the cycle does not hand it (base corpus seed 114).
-					guard !world.isMockWorld || calleesCycleVariantsBuilt.allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
-						throw NodeRecordRefusal.cycleVariantsPartitionApart
-					}
 					// The shared place's closers close on places above on this path too, so what this path's places between
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
@@ -1285,19 +1278,24 @@ struct NodeRecords: Sendable {
 				cycleVariantIndex[Int(variant)] = cycleVariants.count
 				cycleVariants.append(variant)
 			}
-			// A mock's function on a cycle reads the configuration of the nearest place of its configuration's type
-			// (`MockEnteredSlot.nearestOfTypeSlotName`), where the walk reads the nearest node of its type as instantiated
-			// and as built (`MockLowering.cycleNodeKey(of:builtAs:)`): two members of one concrete type built as two types,
-			// as a type and a protocol it fulfills, would read each other's, so such a world keeps the walk.
-			if world.isMockWorld {
-				var instantiatedTypeByConcreteType = [TypeDescription: TypeDescription]()
+			// A mock's world whose cycles build one concrete type as two types reads a node's own field before the nearest of
+			// its type (`MockEnteredSlots.readsFieldBeforeNearest`), where a call finds the node of its property and type around
+			// it by its slot: each slot then answers for one key of the walk's (`MockLowering.cycleNodeKey(of:builtAs:)`), or
+			// the world keeps the walk.
+			if world.isMockWorld, MockEnteredSlots.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: cycleVariants.lazy.compactMap { variant in
+				let declaration = world.declaration(of: variant)
+				return world.property(of: declaration).map { (declaration, $0) }
+			}) {
+				var cycleByWalkKey = [String: CycleID]()
+				var walkKeyByCycle = [CycleID: String]()
 				for variant in cycleVariants {
 					let declaration = world.declaration(of: variant)
 					guard let property = world.property(of: declaration) else { continue }
-					let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
-					let instantiatedType = property.typeDescription.asInstantiatedType
-					guard instantiatedTypeByConcreteType[concreteType, default: instantiatedType] == instantiatedType else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					instantiatedTypeByConcreteType[concreteType] = instantiatedType
+					let walkKey = MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)
+					let cycle = world.cycle(of: declaration)
+					guard cycleByWalkKey[walkKey, default: cycle] == cycle, walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					cycleByWalkKey[walkKey] = cycle
+					walkKeyByCycle[cycle] = walkKey
 				}
 			}
 		}

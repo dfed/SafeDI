@@ -98,13 +98,13 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
+		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, ownFieldLeftOut: leavesOut || parentHoldsNoMembers, from: entered, in: world, slots: slots)]
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
-	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
+	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, ownFieldLeftOut: Bool, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
@@ -113,7 +113,16 @@ extension NodeRecords {
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
-		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
+		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
+			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+			.callHanding(
+				ReservedName.mockEnteringFieldFirstFunctionName,
+				of: entered,
+				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
+				value: configuration,
+				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
+			)
+		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
 				of: entered,
