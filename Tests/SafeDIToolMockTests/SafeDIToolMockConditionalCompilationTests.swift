@@ -1970,10 +1970,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesFillsHandWrittenMockConstruction_whenItTakesDependencyOnlyInactiveClauseDeclares() async throws {
+	mutating func mock_laysOutFillsHandWrittenMockConstruction_whenItTakesDependencyOnlyInactiveClauseDeclares() async throws {
 		// The fill builds `DefaultUserService` with its mock, whose `analytics` only the inactive `#if FEATURE` clause
-		// declares, so the walk passes it the value of its own name, which the world records no read of: the records refuse
-		// the construction, by name, and the root keeps the walk's text.
+		// declares, so the walk passes it the value of its own name. The records pass it the value of its own name too, as
+		// they do where the mock's own tree builds a node so, and lay the root out with the walk's text.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
@@ -2059,8 +2059,8 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		}
 		#endif
 		"""])
-		#expect(reports.map(\.refusal) == ["construction"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test

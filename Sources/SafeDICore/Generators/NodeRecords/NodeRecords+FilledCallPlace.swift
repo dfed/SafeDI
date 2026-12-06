@@ -79,6 +79,28 @@ extension NodeRecords {
 		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 	}
 
+	/// Each argument of `function`, the hand-written mock a fill's tree builds a node with (`fillTreeHandWrittenMock(of:in:)`),
+	/// that has no default value and that none of `dependencies` is passed to, with its position among the arguments the
+	/// call passes: each argument a dependency is passed to and each such argument, as the walk passes them
+	/// (`Initializer.createHandWrittenMockArgumentList`), which leaves every other default-valued argument to the mock's own
+	/// default. The walk passes such an argument the value of its own name, and so do the records. It takes a dependency
+	/// only an `#if` clause the build does not select declares, in a build that compiles no generated mock, since
+	/// `DependencyTreeGenerator.validateHandWrittenMocksTakeOnlyFulfilledParameters` reports it in every other build, so no
+	/// compiler reads the call, as a node the mock's own tree builds so (`argumentsPassedTheirOwnName(of:given:)`).
+	static func fillTreeArgumentsPassedTheirOwnName(of function: Initializer, given dependencies: [Dependency]) -> [(position: Int, argument: Initializer.Argument)] {
+		var passed = [(position: Int, argument: Initializer.Argument)]()
+		var position = 0
+		for argument in function.arguments {
+			if dependencies.contains(where: argument.isFulfilled(by:)) {
+				position += 1
+			} else if !argument.hasDefaultValue {
+				passed.append((position: position, argument: argument))
+				position += 1
+			}
+		}
+		return passed
+	}
+
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
 	/// engine spells where its place is written (`InPlaceCall`), as `seamCallRecord` makes one, whose function holds after
 	/// its guard line the call's children, each fill's function or, where a dispatcher's case holds it, nothing, and then the
