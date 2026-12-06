@@ -41,10 +41,22 @@ extension NodeRecords {
 		return [.uncoveredDependency]
 	}
 
-	/// Whether `declaration`'s type instantiates a dependency `mock()` takes as a `@Sendable` autoclosure, which the node
-	/// binds from the local `mock()` reads it into.
-	static func bindsUncoveredAutoclosureDependency(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		world.scope(of: declaration).instantiatedDependenciesNotGenerated.contains { world.mockRootNames.uncoveredAutoclosureBinding(of: $0.property) != nil }
+	/// Whether a type of `world` reads under its own label a dependency another type instantiates that `mock()` takes as
+	/// a `@Sendable` autoclosure: a receive or an alias of that label, or a forwarded property of it, matched by label
+	/// alone so that no form is missed. The type that instantiates one binds it at the top of its function from the local
+	/// `mock()` reads it into (`mockBindingsAtTopOfFunction(of:in:)`), and where no type reads that label beneath it,
+	/// only the type's own construction reads that binding.
+	static func readsUncoveredAutoclosureDependency(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		let declarations = 0..<Int32(world.declarationCount)
+		let labels = Set(declarations.flatMap { declaration in
+			world.scope(of: declaration).instantiatedDependenciesNotGenerated.filter { world.mockRootNames.uncoveredAutoclosureBinding(of: $0.property) != nil }.map(\.property.label)
+		})
+		guard !labels.isEmpty else { return false }
+		return declarations.contains { declaration in
+			world.scope(of: declaration).instantiable.dependencies.contains { dependency in
+				!dependency.source.isInstantiated && labels.contains(dependency.source.fulfillingProperty?.label ?? dependency.property.label)
+			}
+		}
 	}
 
 	/// The bindings `declaration`'s function makes at its top, after the receives it binds again, of the dependencies its
