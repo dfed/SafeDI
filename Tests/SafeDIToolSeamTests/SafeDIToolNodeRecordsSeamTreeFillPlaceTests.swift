@@ -166,6 +166,36 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_returnsFillsSeamCallAsItsWrappersBuilder_whenPlaceHeldInLazyWrapperIsFilledBySeam() async throws {
+		// `Panel`'s place is held in a lazy wrapper, and `Screen` fills it with `DefaultService`, itself a seam: the fill's node
+		// is a call of `DefaultService` that the call declares where its place is, and the fill returns what the wrapper
+		// wraps, as the tree's fill does.
+		let defaultService = seamFixtureType(named: "DefaultService", isSeam: true, declarations: ["@Instantiated let token: Token"], conformances: ", Service")
+			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Service.self])\n")
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Service {}",
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: LazilyInstantiated<any Service>"]),
+				]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Token", declarations: []),
+					defaultService,
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				ModuleFixture(name: "Main", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
+			],
+			root: "Screen",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().screen.panel.service.instance")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
