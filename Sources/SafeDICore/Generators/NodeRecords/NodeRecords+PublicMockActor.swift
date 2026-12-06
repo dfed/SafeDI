@@ -268,7 +268,7 @@ extension NodeRecords {
 
 	/// The value a public configuration's member holds of a field declared `declared`, as its `Sendable` form wraps it:
 	/// an `@autoclosure` parameter's as the closure a public mock takes, made optional where it is not.
-	private static func publicSendableMemberValueType(of declared: TypeDescription) -> TypeDescription {
+	static func publicSendableMemberValueType(of declared: TypeDescription) -> TypeDescription {
 		let valueType = declared.autoclosureValueType.map { MockLowering.closureTaken(forAutoclosureReturning: $0, isSendable: MockLowering.isSendableAutoclosure(declared)) } ?? declared
 		return valueType.isOptional ? valueType : .optional(valueType)
 	}

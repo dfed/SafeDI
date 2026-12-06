@@ -822,7 +822,7 @@ extension DependencyTreeGenerator {
 		} else {
 			calls = []
 		}
-		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path), draftsPlaceLevels: false)
+		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path), draftsPlaceLevels: presentsPlaces)
 		let (passedUpNamingCandidates, namingCandidateByPassedUpHole) = Self.namingCandidates(amongPassedUpHoles: presented.passedUpHoles.map(\.hole))
 		let candidates = ownSites.map(\.builderLabelCandidate) + passedUpNamingCandidates.map { passedUpIndex in
 			Self.builderLabelCandidate(of: presented.passedUpHoles[passedUpIndex])
@@ -864,10 +864,24 @@ extension DependencyTreeGenerator {
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 		var holesAndPlaces = HolesAndPlaces(holes: order.map { holes[$0] }, sitePathsInWalkOrder: placedSites.map(\.path))
 		if presentsPlaces {
-			holesAndPlaces.places = assembledPlaces.places(presentedWith: [:])
 			for (hole, placedSite) in zip(holes, placedSites) {
 				holesAndPlaces.caseIndexBySite[hole.site] = placedSite.caseIndex
 			}
+			// Each place a call presents is a case of the call's, whose hole is the first call's, as the tree's walk presents
+			// it (`presentPassedUpPlaces(in:)`); a call whose seam's graph was not built names no case to look up.
+			var presentationByCase = [Int: SeamAssembledPlaces.CasePresentation]()
+			for presentedPlace in presented.presentedPlaces where presentedPlace.calledCase.caseIndex >= 0 {
+				guard let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presentedPlace.callRoute, isBuiltInSendableFunction: presentedPlace.isInSendableFunction, calledCase: presentedPlace.calledCase) else { continue }
+				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
+					calledCopyDeclarations: presentedPlace.place.calledCopyDeclarations,
+					reenteringCallDeclarations: presentedPlace.place.reenteringCallDeclarations,
+					reenteringPlaceFields: presentedPlace.place.reenteringPlaceFields,
+				)
+				if holesAndPlaces.caseIndexBySite[presentedPlace.place.hole.site] == nil {
+					holesAndPlaces.caseIndexBySite[presentedPlace.place.hole.site] = caseIndex
+				}
+			}
+			holesAndPlaces.places = assembledPlaces.places(presentedWith: presentationByCase)
 		}
 		return holesAndPlaces
 	}
@@ -5727,5 +5741,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				message: "\(seamName) generates its dependency tree, and `\(owner.asSource)`’s @\(Dependency.Source.instantiatedRawValue) property `\(dependency.property.asSource)` in it instantiates \(typeName), which no @\(InstantiableVisitor.macroName) declaration this module reads fulfills. SafeDI does not know which module declares \(seamName), so it cannot know what that module’s callers see, and the initializer it generates cannot take a builder for \(label). Declare an @\(InstantiableVisitor.macroName) type that fulfills \(typeName) in this module or in a module it depends on, or declare \(seamName) without `generateDependencyTree: true`. For the initializer to take a builder instead, SafeDI must know \(seamName)’s module. \(DependencyTreeGenerator.DependencyTreeGeneratorError.xcodeProjectPluginCannotNameModules) A SafeDITool run by hand names this module with `--module-name`.",
 			)
 		}
+	}
+}
+
+extension Result<ScopeGenerator.SeamRoot?, any Error> {
+	/// The facts' decline of a place, where this outcome of reading a seam's signature from its facts is one
+	/// (`DependencyTreeGenerator.PlacesNotReadFromFacts`).
+	var placesNotReadFromFacts: DependencyTreeGenerator.PlacesNotReadFromFacts? {
+		guard case let .failure(error) = self else { return nil }
+		return error as? DependencyTreeGenerator.PlacesNotReadFromFacts
 	}
 }

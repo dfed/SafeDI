@@ -241,6 +241,21 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeBesideItIsBuiltBothInsideAndOutsideThePublicMock() async throws {
+		// `Root` builds `Shared` itself and `G` builds it again inline, so `Shared`'s `leaf` is reached beneath `G` and beneath
+		// no public mock: the world does not say which builder that declaration's places read, and the root keeps its tree,
+		// whose place `service` still reads the builder.
+		let modules = Self.sharedBesideInlineModules()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock().g.service is App.Live", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).g.service is App.Fake", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).f.api is App.Fake", "true"),
+		])
+	}
+
 	// MARK: Tests – work
 
 	@Test
@@ -602,6 +617,89 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 				    @Instantiated let f: F
 				    @Instantiated let g: G
+				}
+				""",
+			], dependencies: ["Base", "Feat"]),
+		]
+	}
+
+	/// `modules(rootAttribute:gLabel:)` with `G` labeling its place `service` and building `Shared`, which builds `Leaf`,
+	/// and `Root` building `Shared` too.
+	private static func sharedBesideInlineModules() -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
+				"BaseTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+				""",
+			]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import Base
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public struct F: Instantiable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated public let api: any Api
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct G: Instantiable {
+				    public init(service: any Api, shared: Shared) {
+				        self.service = service
+				        self.shared = shared
+				    }
+
+				    @Instantiated public let service: any Api
+				    @Instantiated public let shared: Shared
+				}
+
+				@Instantiable
+				public struct Shared: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated public let leaf: Leaf
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Base
+				import Feat
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init() {}
+				}
+
+				public struct Fake: Api {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(f: F, g: G, shared: Shared) {
+				        self.f = f
+				        self.g = g
+				        self.shared = shared
+				    }
+
+				    @Instantiated let f: F
+				    @Instantiated let g: G
+				    @Instantiated let shared: Shared
 				}
 				""",
 			], dependencies: ["Base", "Feat"]),

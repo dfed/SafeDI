@@ -1522,7 +1522,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 					try? FileManager.default.removeItem(at: file)
 				}
 			}
-			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
+			// The tests read the places of the root's tree, which no root laid out from its node records builds unless a test keeps it.
+			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification, keepsEveryTree: true)
 		}
 		continuation.finish()
 		var reports = [TypeFactsReport]()
@@ -1615,7 +1616,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { recordsContinuation.yield($0) }) {
 				try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in factsContinuation.yield(report) }) {
-					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 				}
 			}
 		}

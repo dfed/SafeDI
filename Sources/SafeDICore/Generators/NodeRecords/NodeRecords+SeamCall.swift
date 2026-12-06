@@ -106,14 +106,12 @@ extension NodeRecords {
 				closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
 				continue
 			}
-			let structProperty = Property(label: passedUp.structName, typeDescription: passedUp.read.structType)
-			// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
-			let structRead = PlaceRead(argumentLabel: label, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true)
+			let structRead = passedUp.structRead(argumentLabel: label)
 			argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
 			arguments.append(structRead)
 			closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))
 			if !reads.contains(where: { $0.label == passedUp.structName }) {
-				reads.append(PlaceRead(argumentLabel: passedUp.structName, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true))
+				reads.append(passedUp.structRead(argumentLabel: passedUp.structName))
 			}
 		}
 		var record = BuiltPlaceRecord(
@@ -242,7 +240,8 @@ struct SeamCallRoutes: Sendable {
 		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
 		while let node = declaration, position < sitePath.endIndex {
 			let edges = world.edges(from: node)
-			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names.
+			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names. Where two fills'
+			// whole ways both match, the fill with the lower index is taken, an order the world fixes.
 			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
 				let fill = world.fill(index)
 				let child = edges[Int(fill.edge)]
@@ -322,6 +321,12 @@ struct SeamCallRoutes: Sendable {
 	struct PassedUp: Equatable, Sendable {
 		let read: PassedOnRead
 		let structName: String
+
+		/// The read of the struct, passed as `argumentLabel`. SafeDI cannot tell the struct is `Sendable`, as for a hole
+		/// site's read of it.
+		func structRead(argumentLabel: String) -> PlaceRead {
+			PlaceRead(argumentLabel: argumentLabel, label: structName, property: Property(label: structName, typeDescription: read.structType), source: .binding(label: structName), staysOutsideSendableFunctions: true)
+		}
 	}
 
 	private struct CallPath: Hashable {
