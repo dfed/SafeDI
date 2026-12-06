@@ -20,11 +20,12 @@
 
 import Foundation
 import SafeDICore
+@testable import SafeDIToolLibrary
 import Testing
 
 /// The oracle of the skipped confirming pass: every seam the tool settles after its first signature pass is computed
 /// once more by the pass the tool skips (`SeamSignatureObservation.confirmsSkippedPasses`), and the two signatures must
-/// encode to the same bytes, `nil` included.
+/// be written as the same bytes, `nil` included.
 enum SkippedConfirmingPassChecks {
 	/// An observer that records an issue for each skipped pass whose confirming pass threw or found another signature, then
 	/// hands the pass to `enclosingObserver`.
@@ -43,14 +44,21 @@ enum SkippedConfirmingPassChecks {
 		guard !skippedPass.confirmingPassThrew else {
 			return "The confirming signature pass the tool skipped for \(seam) threw."
 		}
-		let skipped = encoded(skippedPass.skipped)
-		let confirmed = encoded(skippedPass.confirmed)
-		guard skipped != confirmed else { return nil }
+		// The signatures compare as the bytes a module info file would hold of them: a seam with hundreds of holes encodes
+		// to more JSON than a test process can hold (gigabytes for twenty-four screens of layers), so JSON is written only
+		// to show a difference.
+		guard written(skippedPass.skipped) != written(skippedPass.confirmed) else { return nil }
 		return """
 		The confirming signature pass the tool skipped for \(seam) found another signature:
-		first pass:      \(skipped)
-		confirming pass: \(confirmed)
+		first pass:      \(encoded(skippedPass.skipped))
+		confirming pass: \(encoded(skippedPass.confirmed))
 		"""
+	}
+
+	private static func written(_ signature: StoredSeamSignature) -> [UInt8] {
+		var writer = BinaryWriter.writingStringsInline()
+		writer.write(signature)
+		return writer.bytes
 	}
 
 	private static func encoded(_ signature: StoredSeamSignature) -> String {
