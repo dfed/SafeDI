@@ -264,10 +264,6 @@ extension NodeRecordParentFacts {
 	var parentChainAnswers: [NodeRecordParentChainAnswers] {
 		[]
 	}
-
-	var reachedInsideSendableFunctionAnswers: [Bool] {
-		[]
-	}
 }
 
 /// What a declaration's chain of one-parent parents answers, folded once per whole world.
