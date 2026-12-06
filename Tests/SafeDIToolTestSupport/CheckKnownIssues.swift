@@ -23,16 +23,14 @@ import Testing
 /// The issues a check records that are known. Each entry names one graph fuzzer seed, the check, the one kind of issue
 /// it masks, and why; what the check judges is of that seed's graph where it names one of the graph's types, `S<seed>_`
 /// or, under the rename oracle, `Z<seed>_`. An issue of another kind, or of another check, stays an issue. A check that
-/// judges each root once reports a listed root it judges without recording the kind as stale, so the entry is deleted
-/// once its fix lands; a check that judges each call of a plan judges passing calls of the seed too, so it reports no
-/// stale entry, and its owner deletes the entry with the fix. Each entry's owner deletes it.
+/// judges each call of a plan judges passing calls of the seed too, so it reports no stale entry, and its owner deletes
+/// the entry with the fix.
 enum CheckKnownIssues {
 	struct Entry {
 		let seed: UInt64
 		let check: Check
 		let kind: String
-		/// What the check judges that records the issue, exactly, where the check judges each root once: its other roots
-		/// of the seed pass and are no stale entry. `nil` takes whatever names the seed.
+		/// What the check judges that records the issue, exactly. `nil` takes whatever names the seed.
 		var judged: Set<String>?
 		let reason: String
 
@@ -47,16 +45,7 @@ enum CheckKnownIssues {
 	}
 
 	enum Check: String {
-		case unpassableCycleLabels = "UnpassableCycleLabelChecks"
 		case planFactsKey = "PlanFactsKeyChecks"
-
-		/// Whether the check judges each root once, so that a listed root it judges without the issue is stale.
-		var judgesEachRootOnce: Bool {
-			switch self {
-			case .unpassableCycleLabels: true
-			case .planFactsKey: false
-			}
-		}
 	}
 
 	static let entries: [Entry] = [
@@ -69,9 +58,8 @@ enum CheckKnownIssues {
 		),
 	]
 
-	/// Judges one root, or one call, of `check`, described by `judged`: records `comment` when `fails`, as a known issue
-	/// where an entry lists the seed `judged` names for the kind, and records a stale entry where one lists it, the check
-	/// judges each root once, and it does not fail.
+	/// Judges one call of `check`, described by `judged`: records `comment` when `fails`, as a known issue where an entry
+	/// lists the seed `judged` names for the kind.
 	static func judge(_ judged: String, of check: Check, kind: String, fails: Bool, _ comment: @autoclosure () -> Comment) {
 		let entry = entries.first { $0.check == check && $0.kind == kind && $0.lists(judged) }
 		switch (fails, entry) {
@@ -81,8 +69,6 @@ enum CheckKnownIssues {
 			}
 		case (true, .none):
 			Issue.record(comment())
-		case let (false, .some(entry)) where check.judgesEachRootOnce:
-			Issue.record(Comment(rawValue: "The known \(kind) issue of seed \(entry.seed) in \(check.rawValue) is stale: \(judged) no longer records it. Delete its entry."))
 		case (false, _):
 			break
 		}
