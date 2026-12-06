@@ -54,28 +54,28 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 			rawValue
 		}
 
-		/// The expression the calling mock's path evaluates.
-		var featureExpression: String {
+		/// The expression the calling mock's path evaluates, where `G` labels its place `gLabel`.
+		func featureExpression(gLabel: String = "api") -> String {
 			switch self {
 			case .nothing:
 				"App.Root.mock()"
 			case .builder:
 				"App.Root.mock(apiBuilder: { App.Fake() })"
 			case .builderAndPlaceOverride:
-				"App.Root.mock(apiBuilder: { App.Fake() }, safeDIOverrides: .init(g: .init(api: { App.Other() })))"
+				"App.Root.mock(apiBuilder: { App.Fake() }, safeDIOverrides: .init(g: .init(\(gLabel): { App.Other() })))"
 			}
 		}
 
 		/// The expression the inline path evaluates, which builds the values the calling mock should: `G`'s place is
-		/// built as `F`'s is, by the builder, unless its own override is set.
-		var knownRightExpression: String {
+		/// built as `F`'s is, by the builder, unless its own override is set. `G` labels its place `gLabel`.
+		func knownRightExpression(gLabel: String = "api") -> String {
 			switch self {
 			case .nothing:
 				"App.Root.mock()"
 			case .builder:
-				"App.Root.mock(safeDIOverrides: .init(f: .init(api: { App.Fake() }), g: .init(api: { App.Fake() })))"
+				"App.Root.mock(safeDIOverrides: .init(f: .init(api: { App.Fake() }), g: .init(\(gLabel): { App.Fake() })))"
 			case .builderAndPlaceOverride:
-				"App.Root.mock(safeDIOverrides: .init(f: .init(api: { App.Fake() }), g: .init(api: { App.Other() })))"
+				"App.Root.mock(safeDIOverrides: .init(f: .init(api: { App.Fake() }), g: .init(\(gLabel): { App.Other() })))"
 			}
 		}
 	}
@@ -83,17 +83,31 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	@Test(arguments: Self.inlineBuildingRootAttributes, Passed.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenBuilderIsPassed(rootAttribute: String, passed: Passed) async throws {
-		let modules = Self.modules(rootAttribute: rootAttribute)
+		try await expectInlineValues(rootAttribute: rootAttribute, passed: passed, gLabel: "api")
+	}
+
+	/// `G` labels its place apart from `F`'s, so no type of `Root`'s world is built in two forms, and `Root`'s calls fill a
+	/// builder: the root builds no tree, and its node records bind `G`'s place to the builder, as they do where the labels match.
+	@Test(arguments: Self.inlineBuildingRootAttributes, Passed.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenPlaceIsLabeledApartFromCalledMocksPlace(rootAttribute: String, passed: Passed) async throws {
+		try await expectInlineValues(rootAttribute: rootAttribute, passed: passed, gLabel: "service")
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectInlineValues(rootAttribute: String, passed: Passed, gLabel: String) async throws {
+		let modules = Self.modules(rootAttribute: rootAttribute, gLabel: gLabel)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		let compilation = try #require(output.compilation)
 		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
 		guard compilation.failure == nil else { return }
-		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: Self.inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let inlineModules = Self.inlineModules(gLabel: gLabel)
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let comparison = try #require(try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: inlineOutput, modules: Self.inlineModules),
-			probes: [DifferentialValueProbe(name: "App.Root", expression: passed.featureExpression, knownRightExpression: passed.knownRightExpression)],
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe(name: "App.Root", expression: passed.featureExpression(gLabel: gLabel), knownRightExpression: passed.knownRightExpression(gLabel: gLabel))],
 			filesToDelete: &filesToDelete,
 		))
 		for difference in comparison.differences {
@@ -249,6 +263,29 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 			resolutions.append(resolved)
 		}
 		#expect(resolutions == [1, 1])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsInlinePlaceBuildersInWorkLinearInDeclarations_whenInlineBuiltPublicMockHoldsManyLeaves() async throws {
+		// `G`, built inline by `Root`'s mock and labeling its place apart from `F`'s, holds five, ten or twenty leaves beside
+		// it: the records find the builder `G`'s place reads in one walk of the root's world, each edge and declaration once.
+		var workPerLeaf = [Double]()
+		for leafCount in [5, 10, 20] {
+			let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", leafCountOfG: leafCount, gLabel: "service")
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .findingInlinePlaceBuildersOfMockRoot {
+				work += counted.elementCount
+			}
+			workPerLeaf.append(Double(work) / Double(leafCount))
+		}
+		#expect(workPerLeaf.allSatisfy { $0 > 0 })
+		#expect(workPerLeaf.allSatisfy { $0 <= workPerLeaf[0] * 1.1 }, "work per leaf at 5, 10 and 20 leaves: \(workPerLeaf)")
 	}
 
 	// MARK: Private
@@ -500,7 +537,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	/// `api`, which only `App`'s `Live` fulfills. `F`'s initializer is internal, so `Root`'s mock calls `F`'s mock and
 	/// fills `api`, taking `apiBuilder` for it; `G`'s is public, so the mock builds `G` inline.
 	/// `G` holds `leafCountOfG` places of `Feat`'s own types beside `api`, which `Feat` sees.
-	private static func modules(rootAttribute: String, leafCountOfG: Int = 0) -> [ModuleFixture] {
+	private static func modules(rootAttribute: String, leafCountOfG: Int = 0, gLabel: String = "api") -> [ModuleFixture] {
 		let leaves = (0..<leafCountOfG).map { "\n\n@Instantiable\npublic struct Leaf\($0): Instantiable {\n    public init() {}\n}" }.joined()
 		let leafProperties = (0..<leafCountOfG).map { "\n    @Instantiated public let leaf\($0): Leaf\($0)" }.joined()
 		let leafParameters = (0..<leafCountOfG).map { ", leaf\($0): Leaf\($0)" }.joined()
@@ -529,11 +566,11 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 				@Instantiable(generateMock: .public)
 				public struct G: Instantiable {
-				    public init(api: any Api\(leafParameters)) {
-				        self.api = api\(leafAssignments)
+				    public init(\(gLabel): any Api\(leafParameters)) {
+				        self.\(gLabel) = \(gLabel)\(leafAssignments)
 				    }
 
-				    @Instantiated public let api: any Api\(leafProperties)
+				    @Instantiated public let \(gLabel): any Api\(leafProperties)
 				}
 				""" + leaves,
 			], dependencies: ["Base"]),
@@ -571,56 +608,58 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		]
 	}
 
-	/// The same types in one module, whose mock builds `F` and `G` inline.
-	private static let inlineModules = [
-		ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
-			"AppTypes.swift": """
-			import SafeDI
+	/// The same types in one module, whose mock builds `F` and `G` inline, `G` labeling its place `gLabel`.
+	private static func inlineModules(gLabel: String = "api") -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import SafeDI
 
-			public protocol Api {}
+				public protocol Api {}
 
-			@Instantiable
-			public struct F: Instantiable {
-			    init(api: any Api) {
-			        self.api = api
-			    }
+				@Instantiable
+				public struct F: Instantiable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
 
-			    @Instantiated public let api: any Api
-			}
+				    @Instantiated public let api: any Api
+				}
 
-			@Instantiable
-			public struct G: Instantiable {
-			    public init(api: any Api) {
-			        self.api = api
-			    }
+				@Instantiable
+				public struct G: Instantiable {
+				    public init(\(gLabel): any Api) {
+				        self.\(gLabel) = \(gLabel)
+				    }
 
-			    @Instantiated public let api: any Api
-			}
+				    @Instantiated public let \(gLabel): any Api
+				}
 
-			@Instantiable(fulfillingAdditionalTypes: [Api.self])
-			public struct Live: Api, Instantiable {
-			    public init() {}
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init() {}
+				}
 
-			public struct Fake: Api {
-			    public init() {}
-			}
+				public struct Fake: Api {
+				    public init() {}
+				}
 
-			public struct Other: Api {
-			    public init() {}
-			}
+				public struct Other: Api {
+				    public init() {}
+				}
 
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(f: F, g: G) {
-			        self.f = f
-			        self.g = g
-			    }
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(f: F, g: G) {
+				        self.f = f
+				        self.g = g
+				    }
 
-			    @Instantiated let f: F
-			    @Instantiated let g: G
-			}
-			""",
-		]),
-	]
+				    @Instantiated let f: F
+				    @Instantiated let g: G
+				}
+				""",
+			]),
+		]
+	}
 }
