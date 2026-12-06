@@ -2169,21 +2169,17 @@ extension DependencyTreeGenerator {
 	/// Whether a seam's signature can be read from the facts of its tree, read from the scopes `rootScope` reaches, a seam
 	/// call's fills among them, each a child of the call: a fill's tree, whose receives the facts fold through the fill's
 	/// edge (`SeamTreeReads`), is read as any other; it holds no erased instantiator whose first generic argument building
-	/// the tree would reject, so that the tree's error is the one reported; and where it holds a hole site or makes a seam
-	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle: the records of such a seam's own root
-	/// refuse the cycle, so its code is written from its tree, which its pass builds and keeps for emission
-	/// (`firstPassTrees`) instead of reading the facts beside a tree emission would build again. Then the seam's signature
-	/// reads no tree (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its places, its
-	/// own sites' and those its calls pass up, which the facts give such a tree (`ownHolesFromFacts`). `nil` where they do
-	/// not. Each scope is visited once, depth first, in a map that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's
+	/// the tree would reject, so that the tree's error is the one reported. Then the seam's signature reads no tree
+	/// (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its places, its own sites' and
+	/// those its calls pass up, which the facts give such a tree (`ownHolesFromFacts`), the builders that close a cycle back
+	/// to a place's owner included (`SeamSiteWalk`). `nil` where they do not. Each scope is visited once, depth first, in a
+	/// set that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's
 	/// scopes (`createSeamScopeMapping`, `seamRootScope`) are plain or seam calls, and only a mock's scope map makes a scope
 	/// of such a call (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
 	private static func treeReadFromFacts(of rootScope: Scope, declaredTypeNames: DeclaredTypeNames) -> TreeReadFromFacts? {
 		var callsSeam = false
 		var holdsOwnSites = false
-		var closesCycle = false
-		// Each scope's state: on the walk's stack, or finished. A child on the stack closes a cycle.
-		var isOnStack = [ObjectIdentifier(rootScope): true]
+		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
 		var stack = [(scope: rootScope, nextChild: 0)]
 		let (rootFills, rootPassesUp) = Self.fillsAndPassUps(of: rootScope)
 		var passesUp = rootPassesUp
@@ -2194,7 +2190,6 @@ extension DependencyTreeGenerator {
 		while let (scope, nextChild) = stack.last {
 			let fills = fillsOfScope[ObjectIdentifier(scope)] ?? []
 			guard nextChild < scope.propertiesToGenerate.count + fills.count else {
-				isOnStack[ObjectIdentifier(scope)] = false
 				stack.removeLast()
 				continue
 			}
@@ -2214,23 +2209,14 @@ extension DependencyTreeGenerator {
 			} else {
 				childScope = fills[nextChild - scope.propertiesToGenerate.count]
 			}
-			switch isOnStack[ObjectIdentifier(childScope)] {
-			case true?:
-				closesCycle = true
-			case false?:
-				continue
-			case nil:
-				let (childFills, childPassesUp) = Self.fillsAndPassUps(of: childScope)
-				passesUp = passesUp || childPassesUp
-				fillsOfScope[ObjectIdentifier(childScope)] = childFills
-				fillsSeamHoles = fillsSeamHoles || !childFills.isEmpty
-				callsSeam = callsSeam || childScope.seamCall != nil
-				isOnStack[ObjectIdentifier(childScope)] = true
-				stack.append((childScope, 0))
-			}
+			guard visited.insert(ObjectIdentifier(childScope)).inserted else { continue }
+			let (childFills, childPassesUp) = Self.fillsAndPassUps(of: childScope)
+			passesUp = passesUp || childPassesUp
+			fillsOfScope[ObjectIdentifier(childScope)] = childFills
+			fillsSeamHoles = fillsSeamHoles || !childFills.isEmpty
+			callsSeam = callsSeam || childScope.seamCall != nil
+			stack.append((childScope, 0))
 		}
-		// A cycle beside a place: the own root's records refuse it, so the pass reads the tree its code is written from.
-		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
 	}
 
