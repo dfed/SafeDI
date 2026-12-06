@@ -699,8 +699,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		// The run past the limit, with seam-world records off, lays `Root` out from its plan and keeps the seam's own root on
 		// its tree; the run within the limit the tool ships with lays both out from their records.
 		#expect(tallies.map(\.pinLine) == [
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=1; compared walk=0 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1",
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=2 perTypePlan=0; compared walk=0 tree=2 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=1; compared walk=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1 checkedByValuesAndCompiles=0",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=2 perTypePlan=0; compared walk=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=2",
 		])
 		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[], []])
 	}

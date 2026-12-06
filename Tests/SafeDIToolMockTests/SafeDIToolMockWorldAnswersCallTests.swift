@@ -60,19 +60,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: []))
 		""")
-		switch layout {
-		case .byTheWalk:
-			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-			// (`MockRootTreeChecks.asksWorldForFillFindings`).
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 5,
-				sendableCapture: CaptureFinding(foldClears: true, world: false),
-				cycleLabel: Finding(foldClears: true, world: false, tree: false),
-			))
-		case .laidOut:
-			// A root laid out from node records compares no tree with its world, so nothing answers for it.
-			#expect(answers == nil)
-		}
+		// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+		// (`MockRootTreeChecks.asksWorldForFillFindings`); a root laid out from node records asks it fewer questions.
+		#expect(answers == Answers(
+			questionsAskedOfWorld: layout == .byTheWalk ? 5 : 2,
+			sendableCapture: CaptureFinding(foldClears: true, world: false),
+			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
+		))
 	}
 
 	@Test(arguments: MockLayout.allCases)
@@ -104,21 +98,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
-		// The count holds `F`’s own two questions too (`answersOfRoot`).
-		switch layout {
-		case .byTheWalk:
-			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-			// (`MockRootTreeChecks.asksWorldForFillFindings`).
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 5,
-				sendableCapture: CaptureFinding(foldClears: true, world: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
-			))
-		case .laidOut:
-			// Laid out, the root's world answers that no label is unpassable, so the root leaves its tree unbuilt and no tree
-			// answers beside the world.
-			#expect(answers == nil)
-		}
+		// The count holds `F`’s own two questions too (`answersOfRoot`). The root keeps its tree, laid out by the walk, so its
+		// world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`).
+		#expect(answers == Answers(
+			questionsAskedOfWorld: layout == .byTheWalk ? 5 : 3,
+			sendableCapture: CaptureFinding(foldClears: true, world: false),
+			cycleLabel: CycleLabelFinding(foldClears: false, world: false, factsFind: false),
+		))
 	}
 
 	@Test(arguments: MockLayout.allCases)
@@ -142,12 +128,14 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 3,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: true, world: false, tree: false),
+				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 			))
 		case .laidOut:
-			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
-			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:callPlaces:)`).
-			#expect(answers == nil)
+			#expect(answers == Answers(
+				questionsAskedOfWorld: 2,
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
+				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
+			))
 		}
 	}
 
@@ -171,9 +159,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
-		// The root's filled call is left to its world, which is asked only for its labels where the root is named, so nothing
-		// compares its answers: its world's capture fold reports the capture, the error this test expects.
-		#expect(answers == nil)
+		// The root asks for its fills and its captures, which the fold, reading the fill inside the `@Sendable` function,
+		// does not clear, so the root keeps its tree, which reports the capture.
+		#expect(answers == Answers(
+			questionsAskedOfWorld: 2,
+			sendableCapture: CaptureFinding(foldClears: false, world: true),
+			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
+		))
 	}
 
 	@Test(arguments: MockLayout.allCases)
@@ -210,29 +202,29 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 3,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: true, world: false, tree: false),
+				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 			))
 		case .laidOut:
-			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
-			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:callPlaces:)`).
-			#expect(answers == nil)
+			#expect(answers == Answers(
+				questionsAskedOfWorld: 2,
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
+				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
+			))
 		}
 	}
 
 	// MARK: Private
 
-	/// What the fold and the root's world find of a `Sendable` capture. The world's capture is the error reported, so no tree
-	/// is compared.
 	private struct CaptureFinding: Equatable {
 		let foldClears: Bool
 		let world: Bool?
 	}
 
-	private struct Finding: Equatable {
+	private struct CycleLabelFinding: Equatable {
 		let foldClears: Bool
 		let world: Bool?
-		/// What the tree finds of a `Sendable` capture; what the world's facts find of a label no one parameter can pass.
-		let tree: Bool
+		/// What the world's facts find of a label no one parameter can pass.
+		let factsFind: Bool
 	}
 
 	private struct Answers: Equatable {
@@ -240,12 +232,12 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		/// a run that reports an error generates the module again.
 		let questionsAskedOfWorld: Int
 		let sendableCapture: CaptureFinding
-		let cycleLabel: Finding
+		let cycleLabel: CycleLabelFinding
 	}
 
 	private var filesToDelete: [URL]
 
-	/// What the fold clears of the mock of `App`'s `Root`, and what its world and its tree find, in a run over module `Base`,
+	/// What the fold clears of the mock of `App`'s `Root`, and what its world finds, in a run over module `Base`,
 	/// which declares `Api`, `Feat`, holding `feat`, and `App`, holding `app`, which reports an error exactly where
 	/// `expectsError`.
 	private mutating func answersOfRoot(layout: MockLayout = .laidOut, feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
@@ -265,25 +257,21 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			], dependencies: ["Base", "Feat"]),
 		]
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
-		let (treeComparisons, treeContinuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
-			await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { treeContinuation.yield($0) }) {
-				await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-					await layout.generating {
-						do {
-							_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-							#expect(!expectsError)
-						} catch {
-							// The tree reports the capture it finds as the error.
-							#expect(expectsError, "\(error)")
-						}
+			await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				await layout.generating {
+					do {
+						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+						#expect(!expectsError)
+					} catch {
+						// The tree reports the capture it finds as the error.
+						#expect(expectsError, "\(error)")
 					}
 				}
 			}
 		}
 		foldContinuation.finish()
-		treeContinuation.finish()
 		workContinuation.finish()
 		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
 		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
@@ -298,16 +286,12 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			foldsByRoot[comparison.root] = comparison
 			asksOfRoot += comparison.root == "Root" ? 1 : 0
 		}
-		var answers: Answers?
-		for await comparison in treeComparisons where comparison.root == "Root" {
-			guard let fold = foldsByRoot[comparison.root] else { continue }
-			answers = Answers(
-				questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
-				sendableCapture: CaptureFinding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds),
-				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: fold.cycleLabel.factsFind),
-			)
-		}
-		return answers
+		guard let fold = foldsByRoot["Root"] else { return nil }
+		return Answers(
+			questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
+			sendableCapture: CaptureFinding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds),
+			cycleLabel: CycleLabelFinding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, factsFind: fold.cycleLabel.factsFind),
+		)
 	}
 
 	/// Module `Feat`'s public mock `F`, which instantiates `api: any Api`, a hole: no type of `Feat` fulfills `Api`.

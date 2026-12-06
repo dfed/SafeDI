@@ -48,7 +48,7 @@ extension TypeFactsGraph {
 			callsPassingFills.append(declaration)
 		}
 		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
-		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
+		guard !holdsFillSendableBeyondItsEdge else { return false }
 		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 

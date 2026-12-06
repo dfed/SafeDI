@@ -42,21 +42,21 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkOrTreeMetIt() {
-		// `Compared` met only `Compared`; `Exempt` owes nothing; `Whole` was compared only with its world built whole, which
-		// compares records with records; `Silent` was never compared, as a public mock laid out from records once was.
+	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkMetIt() {
+		// `Compared` met only `Compared`; `Exempt` and `Production` owe nothing; `Whole` was compared only with its world
+		// built whole, which compares records with records; `Silent` was never compared, as a public mock laid out from
+		// records once was.
 		let tally = NodeRecordsOracleTally(events: [
 			.taken(root: "Compared", path: .mockWalk, exemption: nil),
 			.compared(root: "Compared", against: .walk),
 			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
 			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
 			.compared(root: "Whole", against: .worldBuiltWhole),
-			.taken(root: "Tree", path: .productionNodeRecords, exemption: nil),
-			.compared(root: "Tree", against: .tree),
+			.taken(root: "Production", path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles),
 			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
 		])
 		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
-		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 tree=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0")
+		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=1")
 	}
 
 	@Test
@@ -2602,7 +2602,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// Soundness rule 2: a record is made from per-type facts, never from a tree's generator or text it spelled. Only
 		// the static helpers of `ScopeGenerator` listed here are called, until they move: a new one is a decision. The
 		// generator's hook (`DependencyTreeGenerator+NodeRecords.swift`) also calls `rootInitializer(of:)`, and plans the
-		// tree beside the records for the comparison. A mock world's records (`NodeRecords+MockConstruction.swift`) read two
+		// tree where the records do not lay the root out. A mock world's records (`NodeRecords+MockConstruction.swift`) read two
 		// more, both facts of one type: its default-valued parameters, and the name of the configuration it declares. A seam
 		// call's fills (`NodeRecords+FillLevels.swift`) are keyed as the tree keys them (`fillKey(of:)`, `fillCaseKey(of:)`)
 		// and its dispatchers made by `FillDispatcher`'s statics, as step 3's interface allows. A world with a cycle names a

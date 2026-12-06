@@ -22,8 +22,7 @@
 /// its world (`TypeFactsImports`, `TypeFactsSendableConfigurations`). A root its node records lay out
 /// (`NodeRecordsObservation.laysOutMockRoots`), or one left with no tree, folds them once it is accepted, so no world's
 /// table is kept until the roots are lowered; any other root folds them when its facts are made, which replaces the walks
-/// of its tree. Where a test sets `TypeFactsImportsObservation.comparesWalk`, the walk's imports are computed too and the
-/// two are compared, on every mock root of every test and fuzzer graph.
+/// of its tree.
 enum MockRootTreeFacts: Sendable {
 	/// Folded over the root's world, which is not kept.
 	case folded(Folded)
@@ -85,15 +84,5 @@ enum MockRootTreeFacts: Sendable {
 		case let .readFromTree(_, fulfillers):
 			fulfillers
 		}
-	}
-
-	/// Hands `TypeFactsImportsObservation.comparesWalk`, where a test sets it, the imports the walk of `tree`, the mock root
-	/// of `instantiable`, finds beside the fold's (`fulfillers`).
-	func compareFulfillersWithWalk(of instantiable: Instantiable, tree: ScopeGenerator) async {
-		guard let observer = TypeFactsImportsObservation.comparesWalk else { return }
-		let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-			await tree.fulfillersOfTree(buildingMock: true)
-		}
-		observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: fulfillers, walkedFulfillers: walkedFulfillers))
 	}
 }

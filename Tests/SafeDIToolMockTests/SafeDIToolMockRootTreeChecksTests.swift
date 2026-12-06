@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A mock root's scopes say which checks of its generator tree can find anything there (`MockRootTreeChecks`), so that each
-/// check walks only the trees that need it. The executors' oracle (`MockRootTreeChecksOracle`) holds every test to the
-/// answers' soundness; these tests pin what the scopes answer for each shape.
+/// check walks only the trees that need it. These tests pin what the scopes answer for each shape; a check left out that
+/// would have found something is a mock that compiles where it must not, which the compile checks of the tests report.
 struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	// MARK: Initialization
 
@@ -399,11 +399,11 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	/// The checks each mock root's scopes say need its tree, by mocked type, of a run over `swiftFileContent`.
 	/// Where `throwsError`, the run must throw, as a capture's error does: its roots are compared before any tree is checked.
 	private mutating func needingTreeByRoot(layout: MockLayout = .laidOut, of swiftFileContent: [String], throwsError: Bool = false) async throws -> [String: Set<MockRootTreeCheck>] {
-		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
+		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
 		var didThrow = false
 		do {
 			_ = try await layout.generating {
-				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: swiftFileContent,
 						buildSwiftOutputDirectory: true,
@@ -417,8 +417,8 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		continuation.finish()
 		#expect(didThrow == throwsError)
 		var needingTreeByRoot = [String: Set<MockRootTreeCheck>]()
-		for await comparison in comparisons {
-			needingTreeByRoot[comparison.root] = comparison.needingTree
+		for await report in reports {
+			needingTreeByRoot[report.root] = report.needingTree
 		}
 		return needingTreeByRoot
 	}
@@ -440,15 +440,12 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		var didThrow = false
 		do {
 			_ = try await layout.generating {
-				// The world answers the fold's comparison only where a test compares the tree's checks too.
-				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { _ in }) {
-					try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(
-							swiftFileContent: [swiftFileContent],
-							buildSwiftOutputDirectory: true,
-							filesToDelete: &filesToDelete,
-						)
-					}
+				try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [swiftFileContent],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
 				}
 			}
 		} catch {

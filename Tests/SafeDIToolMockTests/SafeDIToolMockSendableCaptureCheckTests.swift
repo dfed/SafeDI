@@ -394,7 +394,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 
 	/// Runs `body` with every mock root's world answers handed to `continuation` (`MockRootTreeChecksObservation`).
 	private static func comparingFold<Result>(handingTo continuation: AsyncStream<MockRootWorldAnswersFoldComparison>.Continuation, _ body: () async throws -> Result) async rethrows -> Result {
-		try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { _ in }) {
+		try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { _ in }) {
 			try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body()
 			}

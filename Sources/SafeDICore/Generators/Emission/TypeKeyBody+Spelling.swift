@@ -391,6 +391,10 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			// A rename only if available whose fulfilling label the class's look-up finds no declaration of is bound to `nil`.
+			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty, typeLookUp(fulfillingProperty.label, inClass: owner, before: index) == .none {
+				return textBoundToNil
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, _):
@@ -725,6 +729,11 @@ extension TypeKeyLayout {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
 			// unwrapped type, is the instance of the lazy wrapper the parameter takes.
+			if !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType, instanceType == parameterType || instanceType == parameterType.unwrapped {
+				// A cycle parameter the path key takes by value (`pathKeyCycleParameterType(labeled:inClass:)`), where the call
+				// holds the value's lazy wrapper, is passed its instance, as the path key's call passes it.
+				return "\(label).instance"
+			}
 			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
 			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}

@@ -644,22 +644,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every root’s imports from its union fact must equal the walk of its generator tree’s (`TypeFactsImportsChecks`).
-	observers.append { generate in
-		try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {
-			try await generate()
-		}
-	}
 	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
 	observers.append { generate in
 		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
-			try await generate()
-		}
-	}
-	// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
-	// (`TypeFactsReceivedValueSuppliesChecks`).
-	observers.append { generate in
-		try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
 			try await generate()
 		}
 	}
@@ -732,9 +719,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+	// Every mock root's world is checked, and a cycle label the fold clears is one its world answers no to (`MockRootTreeChecksOracle`).
 	observers.append { generate in
-		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.reportsChecks) {
 			try await generate()
 		}
 	}
