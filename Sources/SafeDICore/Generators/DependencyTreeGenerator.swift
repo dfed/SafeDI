@@ -428,10 +428,10 @@ public actor DependencyTreeGenerator {
 			}
 		}
 		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
-		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
-		// trees past this point, and the child task holds the last reference.
-		async let releasedTrees: Void = Self.release(trees)
-		_ = consume trees
+		// trees takes long enough to show in its wall time. The child task consumes them, so it holds the last reference and
+		// the optimizer cannot keep them past this point. A `consume` after the `async let` instead is a use after consume
+		// in the Swift 5 language mode, which Bazel builds SafeDI in (Swift 6.2).
+		async let releasedTrees: Void = Self.release(consume trees)
 		// The roots' plans are spelled in a child task while the mocks are made.
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
