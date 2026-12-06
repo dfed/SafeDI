@@ -173,7 +173,7 @@ struct FilledCallRecords: Sendable {
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
-					FillEmissionDecisions.Fill(
+					var fill = FillEmissionDecisions.Fill(
 						key: facts.key,
 						hole: facts.hole,
 						carrierUse: facts.carrierUse,
@@ -187,6 +187,8 @@ struct FilledCallRecords: Sendable {
 						holdsPlace: callerSources.holdsPlace(beneath: facts.declaration),
 						holdsCallNamingInPlaceFunctions: keptInPlace.contains(facts.declaration),
 					)
+					fill.readsCallersFormOfHandedLabel = facts.readsCallersFormOfHandedLabel
+					return fill
 				},
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
