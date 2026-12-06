@@ -656,18 +656,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	observers.append { generate in
-		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
-		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
-			try await generate()
-		}
-	}
 	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
 	observers.append { generate in
 		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {
@@ -696,13 +684,6 @@ func generateUnderTestObservers(
 	// Every check of sections D, F and H on a mock root's records must find what the Scope path's finds.
 	observers.append { generate in
 		try await MockRootPromotionRecordsChecks.comparingChecks(handingOn: MockRootPromotionObservation.comparesChecks) {
-			try await generate()
-		}
-	}
-	// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-	// (`TypeFactsSendableConfigurationsChecks`).
-	observers.append { generate in
-		try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
 			try await generate()
 		}
 	}

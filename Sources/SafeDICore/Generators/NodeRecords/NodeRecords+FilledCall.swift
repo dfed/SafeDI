@@ -161,7 +161,6 @@ struct FilledCallRecords: Sendable {
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world does not answer yet
 		// (`FillFindingsFromFacts.answeredKindNames`): the tree's check reports it.
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
-		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
 		// keeps the tree, whose nearest declarations hold the function's parameters.
 		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
@@ -279,9 +278,9 @@ struct FilledCallRecords: Sendable {
 		// another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill
 		// takes the parameters of its own facts. Where one does not, no one place serves the case, and the call keeps the
 		// tree. Every variant is asked, not only the first that serves: how many edges a call has to one case's fill follows
-		// how many of its places get a fill of their own (`SeamFillSharing`), which a run can decide otherwise for the same
-		// graph, so a decision that read a later variant only where an earlier one does not serve would lay a root out in one
-		// run and keep its tree in another.
+		// how many of its places get a fill of their own, which a run can decide otherwise for the same graph, so a decision
+		// that read a later variant only where an earlier one does not serve would lay a root out in one run and keep its
+		// tree in another.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
 		var caseKeysByCallee = [VariantID: Set<String>]()
