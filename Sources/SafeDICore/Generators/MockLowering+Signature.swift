@@ -171,10 +171,13 @@ extension MockLowering {
 
 		/// The declarations of the builders `mock()` takes only for the places its calls fill, which a root left unbuilt
 		/// declares as the walk does (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`):
-		/// each is optional, since no place is its own and no call passes it up.
+		/// optional where it replaces its calls' fills, and required where it builds a place inside a fill that nothing the
+		/// module sees fulfills, which the fill binds from it (`FillPlaceBindings`).
 		var filledCallBuilderDeclarations: [(label: String, declaration: String)] {
-			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty && $0.isOptional }.map { builder in
-				(builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty }.map { builder in
+				builder.isOptional
+					? (builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+					: (builder.label, "\(builder.label): \(builder.parameterType.asSource)")
 			}
 		}
 
