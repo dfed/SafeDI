@@ -430,8 +430,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
-						// label from its calls as a parameter, the world is refused.
-						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+						// label from its calls as a parameter, the world is refused. A callee whose tree reads no such label from
+						// above, which a place of its tree declares before any read, is passed none, so where its function is
+						// written does not matter (`takesAsParameters(_:_:in:)`).
+						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameters([$0], callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
 							throw .onlyIfAvailableAnsweredApart
 						}
 					}
