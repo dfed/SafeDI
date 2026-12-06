@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
+@testable import SafeDICore
 import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
@@ -159,6 +159,30 @@ struct SafeDIToolCallingMockBuilderLabelTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.mismatchModules(caller: Self.twinCaller, callee: Self.twinCalledTypes, order: order), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWithoutKeepingMocksTree_whenInternalMocksMergedPlacesForwardDifferentValues() async {
+		// `Screen`'s internal mock takes one builder for the places `Panel` and `Deck` pass up: its records compare what they
+		// forward, as the tree's build does, so no tree is built for the error.
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["Screen.swift"]):8:5: error: `serviceBuilder: ErasedInstantiator<String, any Service>` on `Deck` forwards `String`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
+				\(fixtures["App"]!["Screen.swift"]):9:5: error: `serviceBuilder: ErasedInstantiator<Bool, any Service>` on `Card` forwards `Bool`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.mismatchModules(caller: CallingMockCaller.internal.attribute, callee: Self.twinCalledTypes, order: .panelDeckCard), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream where fallback.hasPrefix("Screen\t") {
+			fallbacks.append(fallback)
+		}
+		#expect(fallbacks == [])
 	}
 
 	// MARK: Private

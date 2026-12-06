@@ -64,16 +64,10 @@ struct PromotionRecordFacts: Sendable {
 		/// A hole's site (`holdsHole(_:)`), in the tree or inside a fill a record of it passes, at any depth: a place of the
 		/// public mock or seam whose tree holds it, which `MockRootTreeChecks` counts as a place of a public mock's own.
 		var holeSite = false
-		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or places of one hole
-		/// type the tree's calls of two public mocks pass up. A builder a call passes up is a parameter of the mock root's
-		/// `mock()`, which the check of fills does not judge, so the root asks its world for its fills as for a call that fills
-		/// every builder. The places of one hole type merge into one builder, whose places the tree's build checks forward the
-		/// same values (`DependencyTreeGenerator.placesForwardingOtherValuesErrors`), which the world does not: places one
-		/// public mock passes up are its own builder's, which its module checked so, while places two pass up are checked
-		/// only by the tree.
-		var placeOrFillBesidePublicMockCalls: Bool {
-			placeOrFillBesidePublicMockCallsBesidePassUps || passesUpHoleTypeOfTwoCalledTypes
-		}
+		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock. A builder a call
+		/// passes up is a parameter of the mock root's `mock()`, which the check of fills does not judge, so the root asks its
+		/// world for its fills as for a call that fills every builder.
+		private(set) var placeOrFillBesidePublicMockCalls = false
 
 		/// Whether a call of another module's public mock in the tree passes a builder up: a place of a public mock, whose
 		/// builder its facts shape beside its own sites' (`SeamSiteWalk.callsPassingUpPlaces`).
@@ -81,12 +75,14 @@ struct PromotionRecordFacts: Sendable {
 			!calledTypeByPassedUpHoleType.isEmpty
 		}
 
-		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock.
-		private var placeOrFillBesidePublicMockCallsBesidePassUps = false
 		/// The called type whose call passes up each hole type the tree's calls pass up places of, the first one read.
 		private var calledTypeByPassedUpHoleType = [SeamSignature.HoleType: TypeDescription]()
-		/// Whether the tree's calls of two types pass up places of one hole type.
-		private var passesUpHoleTypeOfTwoCalledTypes = false
+		/// Whether the tree's calls of two types pass up places of one hole type. The places of one hole type merge into one
+		/// builder of the mock, whose places must forward the same values
+		/// (`DependencyTreeGenerator.placesForwardingOtherValuesErrors`): places one called type passes up are its own
+		/// builder's, which its module checked so, while places two pass up are checked by the mock root
+		/// (`MockRootTreeChecks.passedUpPlacesToCompare`).
+		private(set) var passesUpHoleTypeOfTwoCalledTypes = false
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
 		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
@@ -113,7 +109,7 @@ struct PromotionRecordFacts: Sendable {
 			call = record.holdsCall
 			sendableWrapper = record.holdsSendableWrapper
 			fillOrPlace = record.seamCall != nil || !record.holeArguments.isEmpty
-			placeOrFillBesidePublicMockCallsBesidePassUps = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty)
+			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty)
 			for argument in record.holeArguments {
 				switch argument {
 				case .fill:
@@ -145,7 +141,7 @@ struct PromotionRecordFacts: Sendable {
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
-			placeOrFillBesidePublicMockCallsBesidePassUps = placeOrFillBesidePublicMockCallsBesidePassUps || other.placeOrFillBesidePublicMockCallsBesidePassUps
+			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || other.passesUpHoleTypeOfTwoCalledTypes
 			for (holeType, calledType) in other.calledTypeByPassedUpHoleType {
 				addPassedUp(holeType, calledType: calledType)
