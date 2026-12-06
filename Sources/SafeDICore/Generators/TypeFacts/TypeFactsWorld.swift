@@ -361,6 +361,11 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
 	/// call's caller.
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
+	/// The indices of the fills whose edges are among `edges`, one node's.
+	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
+	/// The labels a site's path inside the fill at `index` holds before the hole's property
+	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
+	func sitePathLabels(ofFill index: Int) -> [String]
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -905,5 +910,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
 		let fill = fills[index]
 		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
+	}
+
+	func sitePathLabels(ofFill index: Int) -> [String] {
+		let fill = fills[index]
+		return fillSitePathLabels[Int(fill.sitePathStart)..<Int(fill.sitePathStart + fill.sitePathCount)].map { labelTexts[Int($0)] }
 	}
 }

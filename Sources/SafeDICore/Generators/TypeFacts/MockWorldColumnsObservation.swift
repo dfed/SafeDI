@@ -35,7 +35,7 @@ public enum MockWorldColumnsObservation {
 	/// The report over the worlds of `graph`, each compared where `comparedRoots` holds its root's promotion, joined from
 	/// the columns the module folded once. The worlds built whole are built here, and their work is no step of the run's
 	/// (`GenerationWork`). Whether a world's calls that fill builders need no tree is compared wherever the join answers
-	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), for every world, a root that never asks included; the
+	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:)`), for every world, a root that never asks included; the
 	/// world built whole answers for `callerModule`, the module that makes the calls.
 	static func report(of graph: MockWorldsGraph, comparedRoots: [TypeDescription: ComparedRoot], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockWorldColumnsReport {
 		var differences = [String]()

@@ -62,8 +62,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""")
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
+				questionsAskedOfWorld: 5,
 				sendableCapture: CaptureFinding(foldClears: true, world: false),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
@@ -105,15 +107,16 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		// The count holds `F`’s own two questions too (`answersOfRoot`).
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
+				questionsAskedOfWorld: 5,
 				sendableCapture: CaptureFinding(foldClears: true, world: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			// The world holds no label no one parameter passes, so its cycle keeps no tree
-			// (`TypeFactsGraph.filledCallsNeedNoTree`): a root laid out from node records then compares no tree with its world,
-			// and nothing answers for it.
+			// Laid out, the root's world answers that no label is unpassable, so the root leaves its tree unbuilt and no tree
+			// answers beside the world.
 			#expect(answers == nil)
 		}
 	}
@@ -134,14 +137,16 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
-			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:)`).
+			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:callPlaces:)`).
 			#expect(answers == nil)
 		}
 	}
@@ -200,14 +205,16 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
-			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:)`).
+			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:callPlaces:)`).
 			#expect(answers == nil)
 		}
 	}
