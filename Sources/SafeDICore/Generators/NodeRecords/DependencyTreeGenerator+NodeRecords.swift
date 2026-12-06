@@ -407,7 +407,22 @@ extension DependencyTreeGenerator {
 	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
 	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
 	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
-		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+		ownSeamRootWorld(rootScope: rootScope, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+	}
+
+	/// The world of a seam's own root, `rootScope`, whose root is handed `rootDeclarations` (`RootScopeInfo.SeamTree.rootDeclarations`).
+	static func ownSeamRootWorld(rootScope: ConstructionScope, rootDeclarations: [Property]) -> TypeFactsGraph {
+		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootDeclarations)
+	}
+
+	/// The findings of the fills of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, that its world answers in
+	/// place of the root's tree (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), or
+	/// `nil` where the world holds a cycle, whose tree reports them, or does not answer them.
+	static func ownSeamRootFillFindingsFromFacts(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> FillFindingsFromFacts.Recorded? {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
+		guard world.cycleFacts == nil else { return nil }
+		return FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
