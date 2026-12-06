@@ -57,7 +57,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
 			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) { [types] in
+			_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -1152,8 +1152,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. The test keeps every tree, which keeps the root off its node records, so the plan
-		// orders the parameters.
+		// grew with the square of the chain. The root is laid out from its node records, whose world orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
 			var types = [
@@ -1174,7 +1173,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
 			var work = 0
@@ -1186,8 +1185,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
 		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
-		// once, by the line's closer entries.
-		#expect(workByLength == [16, 40])
+		// once, by the line's closer entries. With no tree, only the root's world orders its cycle parameters, and the
+		// chain adds none: the work stays at the cycle's own two labels.
+		#expect(workByLength == [2, 2])
 	}
 
 	@Test
@@ -1247,7 +1247,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private func report(ofRoot root: String, in types: [String]) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {

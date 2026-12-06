@@ -245,6 +245,11 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		private let spelling: String
 	}
 
+	/// `types` in the order `<` sorts them, spelling each type once rather than both types at every comparison.
+	static func sortedBySpelling(_ types: some Sequence<TypeDescription>) -> [TypeDescription] {
+		types.map { (key: SpellingOrderKey($0), type: $0) }.sorted { $0.key < $1.key }.map(\.type)
+	}
+
 	/// This type as a seam names a hole type: without `any` at every depth, each composition's members in the order of their
 	/// identifiers, so spellings of one type name one hole type.
 	var spelledCanonically: TypeDescription {
@@ -1848,5 +1853,14 @@ extension Sequence<TypeDescription> {
 		map { (key: TypeDescription.SpellingOrderKey($0), type: $0) }
 			.sorted { $0.key < $1.key }
 			.map(\.type)
+	}
+}
+
+extension Sequence<TypeDescription> {
+	/// The types in the order `<` sorts them, as the standard library's `sorted()` returns them, each spelled once
+	/// (`TypeDescription.sortedBySpelling(_:)`): `<` spells both types at every comparison, which made each sort of a
+	/// module's types allocate two strings per comparison.
+	func sorted() -> [TypeDescription] {
+		TypeDescription.sortedBySpelling(self)
 	}
 }

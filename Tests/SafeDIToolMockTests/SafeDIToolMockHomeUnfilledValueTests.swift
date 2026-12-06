@@ -221,11 +221,9 @@ struct SafeDIToolMockHomeUnfilledValueTests: ~Copyable {
 
 	private static func homesReport(_ body: () async throws -> some Any) async throws -> [String] {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockBuilderHomesReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body()
-				}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body()
 			}
 		}
 		continuation.finish()

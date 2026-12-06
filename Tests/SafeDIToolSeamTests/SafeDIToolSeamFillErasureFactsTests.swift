@@ -69,7 +69,7 @@ struct SafeDIToolSeamFillErasureFactsTests: ~Copyable {
 			],
 		)
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -81,7 +81,6 @@ struct SafeDIToolSeamFillErasureFactsTests: ~Copyable {
 
 		let fills = report.graph.graph.nodes.filter(\.key.isFill).map { "\($0.property?.label ?? "") erased \($0.key.erasedToConcreteExistential)" }
 		#expect(fills.sorted() == ["erasedGadget erased true", "gadget erased false"])
-		#expect(report.places.filter(\.isFill).map { $0.node != nil } == [true, true])
 	}
 
 	// MARK: Private
