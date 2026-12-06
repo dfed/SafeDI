@@ -135,11 +135,15 @@ struct FillFacts: Sendable {
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
 	/// (`FilledCallRecordsMemo.records(of:variant:in:)`).
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts & NodeRecordFillFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		// A call on a cycle is laid out only where it re-enters itself alone and some route reaches it through no fill
+		// (`FillInnerScopes.of(call:in:seamTree:enclosing:)`'s guard).
+		if world.isOnCycle(call), !FillInnerScopes.reentersOnlyItself(call, in: world) || !FillInnerScopes.isReachedThroughNoFill(call, in: world) {
+			.fillCycleMember
+		} else if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
