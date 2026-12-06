@@ -102,6 +102,20 @@ extension NodeRecords {
 		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
 	}
 
+	/// The payloads the seam's tree binds just before building `declaration` in `parent`'s body, each a place of its own: a
+	/// node two parents build reads, before its one shared place, the struct of the parent's own level, which the path through
+	/// that parent names.
+	static func payloadPlacesOnEdge(
+		to declaration: DeclarationID,
+		from parent: DeclarationID,
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> [GeneratedCode] {
+		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
+		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+	}
+
 	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
 	/// payloads bound before the node's place on one of its paths (`PlaceOnPath.payloadsBefore`).
 	static func payloadPlacesOnRouteToHole(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode] {

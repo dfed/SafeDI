@@ -5513,6 +5513,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    public enum __safeDI_Host_7C814D36D99D87FC {}
 		}
 		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
 	@Test

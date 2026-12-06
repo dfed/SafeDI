@@ -786,6 +786,11 @@ struct NodeRecords: Sendable {
 		// In a mock's world, the payloads bound just before each variant's place on a route to a hole's place, which its
 		// parent's body writes before the place `mockPlace(_:record:of:builtBy:in:slots:)` makes of it.
 		var payloadPlacesBeforeVariant = [[GeneratedCode]](repeating: [], count: world.variantCount)
+		// In a seam's tree, the variants built by parents of more than one declaration on a route to a hole's place: the struct
+		// each binds before the variant's place is read from that parent's own level, so each parent's body writes the
+		// payloads of its own edge before the variant's one shared place (`payloadPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`),
+		// one binding per edge, never a place per path.
+		var payloadsWrittenByEachParent = Set<VariantID>()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		func makePlace(
@@ -939,6 +944,9 @@ struct NodeRecords: Sendable {
 				return (Self.placeOnRouteToHole(boundPlace, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove), record, escaping, loopOverridesBinding)
 			} else if bindsHolesPayloads, let seamHoles, path == nil, !seamLoops.hoistedMembers.contains(variant), world.isMockWorld {
 				payloadPlacesBeforeVariant[Int(variant)] = Self.payloadPlacesOnRouteToHole(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				return (boundPlace, record, escaping, loopOverridesBinding)
+			} else if bindsHolesPayloads, path == nil, !seamLoops.hoistedMembers.contains(variant), Set(world.parents(of: declaration).map(\.parent)).count > 1 {
+				payloadsWrittenByEachParent.insert(variant)
 				return (boundPlace, record, escaping, loopOverridesBinding)
 			} else if bindsHolesPayloads, let seamHoles, path == nil, !seamLoops.hoistedMembers.contains(variant) {
 				return (Self.placeOnRouteToHole(boundPlace, of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties), record, escaping, loopOverridesBinding)
@@ -2029,6 +2037,11 @@ struct NodeRecords: Sendable {
 					if let enteredConfigurationAhead {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(enteredConfigurationAhead))), by: indentation))
+					}
+					if payloadsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
+						for place in Self.payloadPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
 					}
 					var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
 					var record = records[Int(callee)]
