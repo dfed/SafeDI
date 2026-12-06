@@ -88,8 +88,7 @@ extension DependencyTreeGenerator {
 	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first, or none of whose labels is received in
 	/// forms one parameter may not pass (`TypeFactsGraph.receivesSomeLabelInFormsOneParameterMayNotPass`), which a world
 	/// with a twin can answer where the linear check cannot. Every root's error reads them, whatever
-	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
-	/// with the tree's wherever a test still builds the tree.
+	/// its code is made from.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
 		solvedCycleFunctionParameters(of: world).map { world.unpassableCycleLabelValues(of: $0) } ?? []
 	}
@@ -573,6 +572,16 @@ extension DependencyTreeGenerator {
 	/// The world of a seam's own root, `rootScope`, whose root is handed `rootDeclarations` (`RootScopeInfo.SeamTree.rootDeclarations`).
 	static func ownSeamRootWorld(rootScope: ConstructionScope, rootDeclarations: [Property]) -> TypeFactsGraph {
 		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootDeclarations)
+	}
+
+	/// The findings of the fills of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, that its world answers in
+	/// place of the root's tree (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), or
+	/// `nil` where the world holds a cycle, whose tree reports them, or does not answer them.
+	static func ownSeamRootFillFindingsFromFacts(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> FillFindingsFromFacts.Recorded? {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
+		guard world.cycleFacts == nil else { return nil }
+		return FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world
