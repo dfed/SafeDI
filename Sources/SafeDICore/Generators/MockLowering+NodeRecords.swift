@@ -93,7 +93,6 @@ extension ScopeGenerator {
 				isLaidOutFromNodeRecords: isLaidOut,
 				differences: [],
 				recordCount: recordCount,
-				treePlaceCount: 0,
 				treeForcers: [],
 			)
 			report.isMockRoot = true
