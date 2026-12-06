@@ -47,7 +47,7 @@ extension NodeRecords {
 			/// Any other shape: every variant on a cycle is one function of the per-type plan, called by index, `@Sendable`
 			/// once any call builds it inside a `@Sendable` function, as in a world whose cycle members are built two ways.
 			/// Today's tree writes a function per path instead, each closing its cycle on its own: other text, the same values.
-			/// A world that makes a loop's members again is refused instead (`NodeRecordRefusal.cycleSharedAcrossFamilies`).
+			/// A place outside the cycle that makes a loop's mate again takes the mate as a parameter, each body making its own.
 			case variantsByIndex
 		}
 
