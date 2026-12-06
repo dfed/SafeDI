@@ -42,18 +42,22 @@ extension DependencyTreeGenerator {
 			}
 			unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: labels)
 		}
-		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
+		let trees = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
 			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
-				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: []).roots
+				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: [])
 			}
+		}
+		// Each root's supplies, in the roots' order, whether or not its node records lay it out: the query reads its world.
+		var suppliesOfRoots = trees.roots.map(\.receivedValueSupplies)
+		for root in trees.suppliesOfRootsNotLaidOut.reversed() {
+			suppliesOfRoots.insert(root.supplies, at: root.position)
 		}
 		var supplies = [ReceivedValueSupply]()
 		var constructedTypes = [TypeDescription]()
 		var isJudged = true
-		for root in roots {
-			// Read from the root's per-type graph, where a node stands for every place of its declaration, where the tree was
-			// built.
-			guard let tree = root.receivedValueSupplies else {
+		for rootSupplies in suppliesOfRoots {
+			// Read from the root's per-type graph, where a node stands for every place of its declaration.
+			guard let tree = rootSupplies else {
 				isJudged = false
 				continue
 			}

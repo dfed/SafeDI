@@ -470,7 +470,7 @@ extension DependencyTreeGenerator {
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
@@ -555,6 +555,7 @@ extension DependencyTreeGenerator {
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		var roots = [RootScopeInfo?]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
+		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -576,6 +577,12 @@ extension DependencyTreeGenerator {
 					typeDescription: typeDescription,
 					recorded: recordedFillFindings.recorded,
 				))
+				continue
+			}
+			// A query reads the supplies of a root whose node records do not lay it out from its world, as in a module
+			// without seams (`rootTrees`).
+			if layout == nil, TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt {
+				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
 				continue
 			}
 			guard let layout else {
@@ -663,7 +670,7 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut)
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.

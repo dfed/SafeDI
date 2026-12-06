@@ -839,6 +839,11 @@ public actor DependencyTreeGenerator {
 		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing
 		/// (`seamWorldRootLayout`), in the order of `roots`.
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
+		/// The supplies of each root whose node records do not lay it out, read where a query reads supplies alone
+		/// (`TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt`), which needs the world's supplies and no code: such a
+		/// root is in none of `roots`, and generates nothing. Each is held with the number of `roots` before it, so that the
+		/// supplies are read in the roots' order.
+		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree
@@ -884,6 +889,7 @@ public actor DependencyTreeGenerator {
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
+		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
 		var typeFacts = TypeFactsModuleSet.Builder()
@@ -948,7 +954,7 @@ public actor DependencyTreeGenerator {
 					},
 				)
 				rootsOfOtherModules = rootScopesToGenerate.rootsOfOtherModules
-				rootScopeGenerators = try await rootTrees(
+				(rootScopeGenerators, suppliesOfRootsNotLaidOut) = try await rootTrees(
 					of: rootScopesToGenerate.rootScopes,
 					frozenScopeMap: validatedWorld.frozenScopeMap,
 					plansCyclesPerType: plansCyclesPerType,
@@ -963,6 +969,7 @@ public actor DependencyTreeGenerator {
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
+				suppliesOfRootsNotLaidOut = seamWorldRoots.suppliesOfRootsNotLaidOut
 			}
 		}
 		// Each root's labels are its world's, whatever its code is made from.
@@ -973,6 +980,7 @@ public actor DependencyTreeGenerator {
 		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
+		dependencyTrees.suppliesOfRootsNotLaidOut = suppliesOfRootsNotLaidOut
 		return dependencyTrees
 	}
 
@@ -997,11 +1005,12 @@ public actor DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer]?,
 		cache: inout ReceivedPropertiesCache,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> [RootScopeInfo] {
+	) async throws -> (roots: [RootScopeInfo], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)]) {
 		// The limit's question reads the cache when a tree asks it, so the cache is held here and handed back.
 		var receivedPropertiesCache = cache
 		defer { cache = receivedPropertiesCache }
 		var roots = [RootScopeInfo]()
+		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -1057,10 +1066,16 @@ public actor DependencyTreeGenerator {
 				))
 			}
 			guard nodeRecordsLayout == nil else { continue }
+			// A query reads the supplies of a root whose node records do not lay it out, such as one built around a receive
+			// nothing provides, from its world: it needs no code.
+			guard !TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt else {
+				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
+				continue
+			}
 			// A root whose node records do not lay it out, which the place tree laid out before it was deleted.
 			throw DependencyTreeGeneratorError.notLaidOut(.productionRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable)
 		}
-		return roots
+		return (roots, suppliesOfRootsNotLaidOut)
 	}
 
 	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds
