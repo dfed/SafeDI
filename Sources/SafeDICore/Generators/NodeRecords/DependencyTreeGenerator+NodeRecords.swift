@@ -695,10 +695,12 @@ extension DependencyTreeGenerator {
 	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root.
 	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		var callPlaces = WorldCaptureFold.CallPlaces()
 		return WorldCaptureFold.captures(
 			in: ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations),
 			rootDeclarations: seamRoot.captureDeclarations(of: seam),
 			mockBoundProperties: nil,
+			callPlaces: &callPlaces,
 		)
 	}
 

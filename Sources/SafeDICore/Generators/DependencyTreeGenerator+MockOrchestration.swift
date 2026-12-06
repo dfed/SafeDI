@@ -429,7 +429,7 @@ extension DependencyTreeGenerator {
 								nil
 							}
 							let wrapperInstances = Self.instancesReadThroughWrapperParameters(of: unbuilt, promoted: promoted, flatParameterMockDefaults: flatParameterMockDefaults)
-							capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: wrapperInstances, worldAnswers: wrapperInstances.isEmpty ? worldAnswers : nil, worldBuiltWhole: worldBuiltWhole)))
+							capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: wrapperInstances, worldAnswers: wrapperInstances.isEmpty ? worldAnswers : nil, worldBuiltWhole: worldBuiltWhole, callPlaces: &worldAnswersFold.callPlaces)))
 						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))

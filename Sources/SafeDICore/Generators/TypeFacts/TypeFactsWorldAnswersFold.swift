@@ -71,6 +71,10 @@
 struct TypeFactsWorldAnswersFold {
 	init() {}
 
+	/// The fields of the places of the calls the module's mock roots' worlds hold, which each root's capture fold reads
+	/// (`WorldCaptureFold.CallPlaces`): found once for the module, not once per root.
+	var callPlaces = WorldCaptureFold.CallPlaces()
+
 	/// Which of a mock root's questions its world cannot answer yes to.
 	struct Clearance: Equatable, Sendable {
 		/// Whether no `@Sendable` function of the world can read, from outside it, a wrapper that is not `Sendable`.

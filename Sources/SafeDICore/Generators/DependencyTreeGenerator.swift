@@ -1180,11 +1180,14 @@ public actor DependencyTreeGenerator {
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			// The root's captures, folded from its world whatever its code is laid out from.
+			// A production root's fold runs beside the other roots', so it reads the places of the calls its world holds itself.
+			var callPlaces = WorldCaptureFold.CallPlaces()
 			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures {
 				WorldCaptureFold.captures(
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
 					rootDeclarations: [:],
 					mockBoundProperties: nil,
+					callPlaces: &callPlaces,
 				)
 			} else {
 				nil

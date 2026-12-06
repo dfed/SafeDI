@@ -111,12 +111,6 @@ enum WorldCaptureFold {
 		let stack: [VariantID]
 	}
 
-	/// A call that fills a place, and the place: the fields its fill binds do not depend on the path to the call.
-	private struct FillPlaceKey: Hashable {
-		let filler: DeclarationID
-		let site: SeamSignature.Hole.Site
-	}
-
 	/// A field a fill binds, and its label's declarations on the place's other routes.
 	private struct FillField: Hashable {
 		let field: CaptureFold.Declaration
@@ -136,11 +130,13 @@ enum WorldCaptureFold {
 	///   - mockReceivesPinned: In a mock root's world, by label and then by the concrete type that declares each, the
 	///     receives only if available a required receive pins, which the mock passes `nil` wherever their type is built
 	///     (`MockReceivesPassedNil.pinnedWhereverBuilt`).
+	///   - callPlaces: The fields of the places of the calls the module's worlds hold, which every root's fold shares.
 	static func captures(
 		in world: some NodeRecordWholeWorld,
 		rootDeclarations: [String: [CaptureFold.Declaration]],
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
+		callPlaces: inout CallPlaces,
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let isMockWorld = mockBoundProperties != nil
 		let mockBoundLabels = mockBoundProperties.map { Set($0.map(\.label)) }
@@ -322,59 +318,6 @@ enum WorldCaptureFold {
 			case .none:
 				false
 			}
-		}
-
-		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other route
-		/// to the place's case, which the call `filler` makes fills: found once per call and place, however many states reach
-		/// the call, since neither depends on the path to it.
-		/// The query of the place graph of the call `filler` makes, built once per call, so that its answers are folded once
-		/// for every place the call's fills fill.
-		var placesQueryByCall = [DeclarationID: (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)?]()
-		func placesQuery(ofCallBy filler: DeclarationID) -> (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)? {
-			if let query = placesQueryByCall[filler] {
-				return query
-			}
-			let callerScope = world.scope(of: filler)
-			let calledBuilders = callerScope.seamCall?.calledBuilders ?? callerScope.publicMockCall?.calledBuilders
-			let query = calledBuilders.flatMap { calledBuilders in
-				calledBuilders.builtPlacesQuery.map { (calledBuilders, $0) }
-			}
-			placesQueryByCall[filler] = query
-			return query
-		}
-		var fillFieldsByPlace = [FillPlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
-		func fillFields(ofHole hole: SeamSignature.Hole, filledBy filler: DeclarationID) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
-			let key = FillPlaceKey(filler: filler, site: hole.site)
-			if let fields = fillFieldsByPlace[key] {
-				return fields
-			}
-			var holding: SeamSignature.Places.Query.ResolvedCase?
-			var holdingIsFound = false
-			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
-			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
-				if !holdingIsFound {
-					holdingIsFound = true
-					holding = placesQuery(ofCallBy: filler).flatMap { calledBuilders, query in
-						calledBuilders.holdingCase(ofSite: hole.site, in: query)
-					}
-				}
-				var routeWrappers = [CaptureFold.Declaration]()
-				if let holding {
-					for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
-						guard case let .field(level, routeDeclaration) = answer else { continue }
-						let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
-						guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
-						let routeWrapper = CaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
-						if !routeWrappers.contains(routeWrapper) {
-							routeWrappers.append(routeWrapper)
-						}
-					}
-				}
-				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
-			}
-			GenerationWork.record(1, by: .findingFillRouteWrappers)
-			fillFieldsByPlace[key] = fields
-			return fields
 		}
 
 		var visited = Set<State>()
@@ -655,7 +598,7 @@ enum WorldCaptureFold {
 						// declarations once.
 						var fillFieldsMet = Set<FillField>()
 						for hole in functions.holes {
-							for (field, routeWrappers) in fillFields(ofHole: hole, filledBy: declaration) where functions.fieldLabels.contains(field.property.label) {
+							for (field, routeWrappers) in callPlaces.fillFields(ofHole: hole, filledBy: world.scope(of: declaration)) where functions.fieldLabels.contains(field.property.label) {
 								guard fillFieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted else { continue }
 								items.append(.state(State(variant: callee, context: Context(
 									label: field.property.label,
@@ -722,7 +665,7 @@ enum WorldCaptureFold {
 /// the fold's own functions capture none of this.
 ///
 /// Workaround: Swift 6.4.2's optimizer crashed a release build ("Found over consume?!" in CopyPropagation) on
-/// `WorldCaptureFold.captures(in:rootDeclarations:mockBoundProperties:mockReceivesPinned:)` while these functions were
+/// `WorldCaptureFold.captures(in:rootDeclarations:mockBoundProperties:mockReceivesPinned:callPlaces:)` while these functions were
 /// nested in it, capturing its world argument; held in this struct, nothing nested captures them.
 private struct PathClosings<World: NodeRecordWholeWorld> {
 	init(world: World, closedOnVariantByCall: [Int64: VariantID]) {
@@ -859,5 +802,83 @@ extension ScopeGenerator.SeamRoot {
 			declarationsByLabel[parameter.property.label, default: []].append(declaration)
 		}
 		return declarationsByLabel
+	}
+}
+
+extension WorldCaptureFold {
+	/// What a fold reads of the places a call's fills fill, found once for the module however many roots' worlds hold the
+	/// call: a call's scope record, which every world of the module made from one frozen map shares, names the call, and
+	/// neither the place graph of the call nor the fields of a place depend on the root or the path to the call.
+	///
+	/// Memory: one place query per call met, and the fields of each place met.
+	struct CallPlaces {
+		init() {}
+
+		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other
+		/// route to the place's case, which the call of `caller` fills.
+		mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
+			let key = PlaceKey(call: ObjectIdentifier(caller.identity), site: hole.site)
+			if let fields = fieldsByPlace[key] {
+				return fields
+			}
+			var holding: SeamSignature.Places.Query.ResolvedCase?
+			var holdingIsFound = false
+			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
+			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+				if !holdingIsFound {
+					holdingIsFound = true
+					holding = placesQuery(ofCallOf: caller).flatMap { calledBuilders, query in
+						calledBuilders.holdingCase(ofSite: hole.site, in: query)
+					}
+				}
+				var routeWrappers = [CaptureFold.Declaration]()
+				if let holding {
+					for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
+						guard case let .field(level, routeDeclaration) = answer else { continue }
+						let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
+						guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
+						let routeWrapper = CaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
+						if !routeWrappers.contains(routeWrapper) {
+							routeWrappers.append(routeWrapper)
+						}
+					}
+				}
+				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
+			}
+			GenerationWork.record(1, by: .findingFillRouteWrappers)
+			fieldsByPlace[key] = fields
+			return fields
+		}
+
+		/// A call, by its scope record, and a place it fills.
+		private struct PlaceKey: Hashable {
+			let call: ObjectIdentifier
+			let site: SeamSignature.Hole.Site
+		}
+
+		/// A call's place query, with the record that names the call, which the entry keeps alive so that no other record
+		/// takes its identifier.
+		private struct CallQuery {
+			let record: ScopeRecord
+			let placesQuery: (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)?
+		}
+
+		private var fieldsByPlace = [PlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
+		private var queryByCall = [ObjectIdentifier: CallQuery]()
+
+		/// The query of the place graph of the call of `caller`, built once, so that its answers are folded once for every
+		/// place the call's fills fill and every root that holds it.
+		private mutating func placesQuery(ofCallOf caller: ConstructionScope) -> (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)? {
+			let call = ObjectIdentifier(caller.identity)
+			if let callQuery = queryByCall[call] {
+				return callQuery.placesQuery
+			}
+			let calledBuilders = caller.seamCall?.calledBuilders ?? caller.publicMockCall?.calledBuilders
+			let placesQuery = calledBuilders.flatMap { calledBuilders in
+				calledBuilders.builtPlacesQuery.map { (calledBuilders, $0) }
+			}
+			queryByCall[call] = CallQuery(record: caller.identity, placesQuery: placesQuery)
+			return placesQuery
+		}
 	}
 }

@@ -879,6 +879,7 @@ extension DependencyTreeGenerator {
 				boundProperties: boundProperties,
 				wrapperParameters: mockRoot.wrapperParameters,
 				countingWork: generationAsksWorldSendableCapture,
+				callPlaces: &fold.callPlaces,
 			)
 		} else {
 			nil
@@ -914,7 +915,7 @@ extension DependencyTreeGenerator {
 	/// `promoted` (`WorldCaptureFold`), whose root binds `boundProperties` and takes `wrapperParameters`, a public mock's
 	/// wrappers whose instances its tree reads, which are declared above its root. Counted as work of generation's only
 	/// where `countingWork` (`GenerationWork.Step.findingMockSendableCapture`).
-	private static func foldedSendableCaptures(of promoted: PromotedMockRoot, in world: TypeFactsGraph, boundProperties: Set<Property>, wrapperParameters: [DeclarationsAnsweringReads.Declaration], countingWork: Bool) -> [ScopeGenerator.NonSendableWrapperCapture] {
+	private static func foldedSendableCaptures(of promoted: PromotedMockRoot, in world: TypeFactsGraph, boundProperties: Set<Property>, wrapperParameters: [DeclarationsAnsweringReads.Declaration], countingWork: Bool, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		if countingWork {
 			GenerationWork.record(world.declarationCount, by: .findingMockSendableCapture)
 		}
@@ -924,6 +925,7 @@ extension DependencyTreeGenerator {
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 				mockBoundProperties: boundProperties,
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
+				callPlaces: &callPlaces,
 			)
 		}
 	}
@@ -932,7 +934,7 @@ extension DependencyTreeGenerator {
 	/// check reports (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`), whatever its code is laid out from:
 	/// what its world answers (`worldAnswers`) where it was asked them, and otherwise, where a function of its world may
 	/// capture a wrapper (`MockRootTreeChecks.mayCaptureWrapper`), the fold of `worldBuiltWhole`, or of its world built here.
-	static func sendableCaptures(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, worldAnswers: MockRootWorldAnswers?, worldBuiltWhole: TypeFactsGraph?) -> [ScopeGenerator.NonSendableWrapperCapture] {
+	static func sendableCaptures(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, worldAnswers: MockRootWorldAnswers?, worldBuiltWhole: TypeFactsGraph?, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		if let captures = worldAnswers?.sendableCaptures {
 			return captures
 		}
@@ -948,6 +950,7 @@ extension DependencyTreeGenerator {
 			boundProperties: boundProperties,
 			wrapperParameters: Self.answeringMockRoot(boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters).wrapperParameters,
 			countingWork: true,
+			callPlaces: &callPlaces,
 		)
 	}
 
