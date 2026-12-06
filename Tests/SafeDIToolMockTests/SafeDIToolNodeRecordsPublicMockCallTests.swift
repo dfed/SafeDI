@@ -360,6 +360,46 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock() async throws {
+		// `Root`'s mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds `Badge`, whose
+		// type declares a public mock and has no place: no override reaches a fill's tree, so the walk builds `Badge` with its
+		// initializer, as production does, and the records make the fill's tree the same way. The root keeps its tree, whose
+		// walk the records are compared with.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.rootFillingServiceWithBadge)
+		}
+		#expect(output == Self.rootFillingServiceWithBadgeMock)
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenFillBuildsTypeThatDeclaresPublicMockAndHasPlace() async throws {
+		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, but `Badge` has a place of `Gadget`,
+		// which the walk binds from the builder `Root`'s mock takes, and which no record of a fill's tree reads yet.
+		let (_, reports, _, _) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadgeWithPlace, app: Self.rootFillingServiceWithBadge)
+		}
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root publicMockCallFills false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsFillsTreeFromRecords_whenPublicMocksFillBuildsTypeThatDeclaresPublicMock() async throws {
+		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, with `Root`'s mock public.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.publicRootFillingServiceWithBadge)
+		}
+		#expect(output == Self.publicRootFillingServiceWithBadgeMock)
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_leavesPublicMockUnbuilt_whenItsWorldNamesBuilderForPlacesItsCallFills() async throws {
 		// `Root` is left unbuilt, and takes its signature from its world, which names the builder of the places its call of
 		// `Screen`'s public mock fills (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`): the records hand the call
@@ -6911,9 +6951,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
-		// A place of a public mock built inline in a fill's tree is bound from a builder `mock()` takes, which no record reads
-		// yet, so a fill whose tree builds a type that declares a public mock is left to the walk.
+	mutating func mock_makesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
+		// No override reaches a fill's tree, so `Clock`, whose type declares a public mock and has no place, is built by its
+		// initializer, as production builds it, and the records make the call.
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: Self.screen(holdsService: true),
@@ -6945,8 +6985,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				""",
 			)
 		}
-		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -8377,6 +8417,232 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	    @Instantiated let gadget: Gadget
 	}
+	"""
+
+	/// `Feed`'s `Screen`, whose public mock takes a builder of the places of `Service`, and `Badge`, which declares a public
+	/// mock and has no place.
+	private static let screenFillingServiceAndBadge = """
+	import SafeDI
+
+	public protocol Service {}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(service: Service) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: Service
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Badge: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	/// `screenFillingServiceAndBadge` with a place of `Gadget` in `Badge`.
+	private static let screenFillingServiceAndBadgeWithPlace = """
+	import SafeDI
+
+	public protocol Service {}
+	public protocol Gadget {}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(service: Service) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: Service
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Badge: Instantiable {
+	    public init(gadget: Gadget) {
+	        self.gadget = gadget
+	    }
+
+	    @Instantiated let gadget: Gadget
+	}
+	"""
+
+	/// `App`'s `Root`, whose mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds `Badge`.
+	private static let rootFillingServiceWithBadge = """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(badge: Badge) {
+	        self.badge = badge
+	    }
+
+	    @Instantiated let badge: Badge
+	}
+	"""
+
+	/// `rootFillingServiceWithBadge` with `Root`'s mock public.
+	private static let publicRootFillingServiceWithBadge = """
+	@Instantiable(generateMock: .public)
+	public final class Root: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(badge: Badge) {
+	        self.badge = badge
+	    }
+
+	    @Instantiated let badge: Badge
+	}
+	"""
+
+	/// `App`'s generated mock of `Root` (`publicRootFillingServiceWithBadge`).
+	private static let publicRootFillingServiceWithBadgeMock = generatedFileHeader + """
+	#if canImport(Feed)
+	import Feed
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            screen: ((@escaping () -> Service) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen
+	            )
+	        }
+
+	        public var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                screen: ((@escaping () -> Service) -> Screen)?
+	            ) {
+	                self.screen = screen
+	            }
+
+	            let screen: ((@escaping () -> Service) -> Screen)?
+	        }
+	    }
+
+	    public static func mock(
+	        serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        Root.__safeDI_mock(serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        serviceBuilder __safeDI_serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_screen() -> Screen {
+	            func __safeDI_serviceBuilder_Screen_service() -> Service {
+	                func __safeDI_service() -> DefaultService {
+	                    let badge = Badge()
+	                    return DefaultService(badge: badge)
+	                }
+	                let service: Service = __safeDI_service()
+	                return service
+	            }
+	            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+	                .init(service: { _ in __safeDI_serviceBuilder_Screen_service() })
+	            }
+	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_serviceBuilder_Screen_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen()) }
+	        }
+	        let screen: Screen = __safeDI_screen()
+	        return Root(screen: screen)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_mock_E1553F902C7FFA09 {}
+	}
+	#endif
+	"""
+
+	/// `App`'s generated mock of `Root` (`rootFillingServiceWithBadge`).
+	private static let rootFillingServiceWithBadgeMock = generatedFileHeader + """
+	#if canImport(Feed)
+	import Feed
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            screen: ((@escaping () -> Service) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen
+	            )
+	        }
+
+	        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                screen: ((@escaping () -> Service) -> Screen)?
+	            ) {
+	                self.screen = screen
+	            }
+
+	            let screen: ((@escaping () -> Service) -> Screen)?
+	        }
+	    }
+
+	    static func mock(
+	        serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_screen() -> Screen {
+	            func __safeDI_serviceBuilder_Screen_service() -> Service {
+	                func __safeDI_service() -> DefaultService {
+	                    let badge = Badge()
+	                    return DefaultService(badge: badge)
+	                }
+	                let service: Service = __safeDI_service()
+	                return service
+	            }
+	            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+	                .init(service: { _ in __safeDI_serviceBuilder_Screen_service() })
+	            }
+	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Screen_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen()) }
+	        }
+	        let screen: Screen = __safeDI_screen()
+	        return Root(screen: screen)
+	    }
+	}
+	#endif
 	"""
 
 	/// `App`'s `Root`, whose public mock builds `Holder`, which calls `Screen`'s public mock and fills its place of `Service`
