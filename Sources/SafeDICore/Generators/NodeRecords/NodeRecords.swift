@@ -257,10 +257,19 @@ protocol NodeRecordParentFacts {
 	/// of a whole world ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any
 	/// world that was not.
 	var parentChainAnswers: [NodeRecordParentChainAnswers] { get }
+	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
+	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once for every declaration of a whole world ahead of
+	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
+	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
+	var reachedInsideSendableFunctionAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
 	var parentChainAnswers: [NodeRecordParentChainAnswers] {
+		[]
+	}
+
+	var reachedInsideSendableFunctionAnswers: [Bool] {
 		[]
 	}
 }
@@ -392,7 +401,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The sources of the world's fills' caller reads, made the first time any filled call's records, or a call's variants,
 	/// are asked for, and read by each after it (`FilledCallRecordsMemo`).
 	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources
-	/// Folds `overridesLocalParentChainAnswers` and `sendableNodeHandedConfigurationAnswers` for every declaration, once, so
+	/// Folds `overridesLocalParentChainAnswers`, `sendableNodeHandedConfigurationAnswers` and
+	/// `reachedInsideSendableFunctionAnswers` for every declaration, once, so
 	/// that a mock root's walk, which asks them of each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
 }
@@ -558,9 +568,11 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
+			reachedInsideSendableFunctionAnswers = NodeRecords.reachedInsideSendableFunctionAnswers(in: self)
 		} else {
 			// No node is built in a `@Sendable` function, so no body runs inside one.
 			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
+			reachedInsideSendableFunctionAnswers = builtInsideSendableFunctionAnswers
 		}
 	}
 
