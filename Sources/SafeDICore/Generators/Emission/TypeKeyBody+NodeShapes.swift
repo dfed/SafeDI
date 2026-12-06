@@ -109,16 +109,14 @@ extension TypeKeyLayout {
 						stack.append(.close(.close))
 						stack.append(.code(plan.code))
 					}
-				case let .rootFunction(_, inPlace):
+				// A place's code holds no `.omittingRootFunctions`, which stands only around a root's body
+				// (`GeneratedCode.statementsAreLaidOutByTypeKey`), so the walk reads it as a root function's code, never meeting it.
+				case let .rootFunction(_, inPlace), let .omittingRootFunctions(inPlace, _):
 					pieces.append(.open("rootFunction"))
 					stack.append(.close(.close))
 					stack.append(.code(inPlace))
 				case let .sendableFunction(child):
 					pieces.append(.open("sendableFunction"))
-					stack.append(.close(.close))
-					stack.append(.code(child))
-				case let .omittingRootFunctions(child, names):
-					pieces.append(.open("omittingRootFunctions \(names.sorted())"))
 					stack.append(.close(.close))
 					stack.append(.code(child))
 				}
