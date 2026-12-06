@@ -1366,6 +1366,62 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"inner\""), "No value is marked inner:\n\(comparison.featureDescription)")
 	}
 
+	/// A `@Sendable` member of a loop that makes only itself again is placed by the mock root and by the root's own type
+	/// built again on a cycle, whose function takes the places entered: each body reads the member's override of the
+	/// overrides it was handed.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableLoopMemberIsPlacedByLevelThatTakesEnteredPlaces() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(rootBuilder: SendableInstantiator<Root>, loopBuilder: SendableInstantiator<Loop>) {
+			        self.rootBuilder = rootBuilder
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated let rootBuilder: SendableInstantiator<Root>
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			}
+
+			@Instantiable
+			public final class Loop: Instantiable, @unchecked Sendable {
+			    public init(loopBuilder: SendableInstantiator<Loop>?) {
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) let loopBuilder: SendableInstantiator<Loop>?
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		rootBuilder: .init(loopBuilder: { loopBuilder in let loop = Loop(loopBuilder: loopBuilder); loop.marker = "inner"; return loop }), \
+		loopBuilder: { loopBuilder in let loop = Loop(loopBuilder: loopBuilder); loop.marker = "outer"; return loop }\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "outer", expression: "\(overridden).loopBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "outer again", expression: "\(overridden).loopBuilder.instantiate().loopBuilder?.instantiate().marker"),
+				DifferentialValueProbe(name: "inner", expression: "\(overridden).rootBuilder.instantiate().loopBuilder.instantiate().marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"inner\""), "No value is marked inner:\n\(comparison.featureDescription)")
+	}
+
 	/// A `@Sendable` node whose type another node builds outside any `@Sendable` function, with builders beneath both: the
 	/// builder inside is a `@Sendable` copy of the one outside, and each reads its own node's overrides, the configuration
 	/// the `@Sendable` function's child is handed inside it and `mock()`'s own outside it.

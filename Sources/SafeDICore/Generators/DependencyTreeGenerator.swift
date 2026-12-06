@@ -1051,6 +1051,7 @@ public actor DependencyTreeGenerator {
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
 					rootDeclarations: [:],
 					mockBoundProperties: nil,
+					functionParameters: nodeRecordsLayout?.functionParametersByVariant,
 					callPlaces: &callPlaces,
 				)
 			} else {
