@@ -94,7 +94,7 @@ struct FillInnerScopes: Sendable {
 		// `enclosing` holds, unless it is on a cycle: some route then reaches it beneath no call that takes the fill it passes,
 		// where it builds that fill itself. A call of a public mock, whose caller declares level functions, is
 		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty && !world.isOnCycle(call) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
