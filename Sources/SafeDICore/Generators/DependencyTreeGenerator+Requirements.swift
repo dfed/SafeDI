@@ -346,9 +346,7 @@ extension DependencyTreeGenerator {
 		// `MockTreeNamesFromWorld.Refusal.callOrPlace` names, and `MockRootTreeChecks.callsThatNeedTree` keeps a tree for
 		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
 		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
-		var fallbacks = [TreeFallback]()
-		do {
-			switch UnbuiltMockRoot.namedFromWorld(
+		switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
 				declaredTypeNames: declaredTypeNames,
@@ -370,27 +368,9 @@ extension DependencyTreeGenerator {
 					MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
 				)
 			case let .keepsTree(refusal, _):
-				fallbacks.append(.mockKeepsTree(refusal))
+				// A mock root its world does not name, which the place tree named before it was deleted.
+				throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
 			}
-		}
-		for fallback in fallbacks {
-			TreeFallbackObservation.record(fallback, root: instantiable.concreteInstantiable.asSource)
-		}
-		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
-		if generatesMock, let publicMockContext {
-			try await Self.requireNoPublicMockFindings(mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: mockDefaults))
-		}
-		let parameters = await mockRoot.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return (parameters, parameters.treeNames.propertyNodes.map { node in
-			MockTreeNamesFromWorld.BuiltNode(
-				property: node.property,
-				instantiable: node.instantiable,
-				isRootLevel: node.parentIndex == nil,
-				erasedToConcreteExistential: node.erasedToConcreteExistential,
-				usesMockInitializer: node.usesMockInitializer,
-			)
-		})
 	}
 
 	/// Throws what keeps a public mock from being generated, read from its world or its tree, where anything does.

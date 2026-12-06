@@ -537,12 +537,8 @@ extension DependencyTreeGenerator {
 				reason = .refused(refusal)
 			}
 		}
-		TreeFallbackObservation.record(.publicMockPlanTree(reason), root: instantiable.concreteInstantiable.asSource)
-		// One root's world is asked here, so the fold is its alone.
-		var worldAnswersFold = TypeFactsWorldAnswersFold()
-		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
-		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockDefaults, publicMockContext: publicMockContext)
+		// A public mock whose plan its world does not give, which the place tree gave before it was deleted.
+		throw DependencyTreeGeneratorError.notLaidOut(.publicMockPlanTree(reason), root: instantiable)
 	}
 
 	/// The whole plan of the public mock of one of this generator's own types, which the callers' view compares with the
