@@ -404,7 +404,7 @@ extension NodeRecords {
 		let recordsConfiguration: Bool
 		let walkOrder: Int
 		/// What the frame was entered with (`MockConfigurationSubtreeKey`), `nil` for the root's.
-		var key: MockConfigurationSubtreeKey? = nil
+		var key: MockConfigurationSubtreeKey?
 		var next = 0
 		var finishedChildren = [MockLowering.FinishedConfiguredChild]()
 	}
