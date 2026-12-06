@@ -637,7 +637,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_buildsTreeForPlan_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, and `B` instantiates a closure only
 		// if available, which nothing fulfills and whose spelling no hole can build (`canBeHole`), so the tree binds it to
-		// `nil`. Whether that binding is inside a `@Sendable` function reads which path reached `B`, so the world refuses to
+		// `nil`. `B` is also on a cycle through `C` that passes no `Sendable` wrapper, so not every path to `B` is inside a
+		// `@Sendable` function. Whether that binding is inside one reads which path reached `B`, so the world refuses to
 		// name the plan's root (`MockTreeNamesFromWorld.Refusal.sendableCycle`) and the plan is computed from its tree. A hole
 		// there would not do: a public mock's world names a root beneath whose cycle a hole sits, and the holes piece declines
 		// it after (`PublicMockHolesDecline.siteBesideCycle`).
@@ -657,13 +658,24 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 				@Instantiable
 				public final class B: Instantiable {
-				    public init(aBuilder: Instantiator<A>, makeIdentifier: (() -> String)?) {
+				    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, makeIdentifier: (() -> String)?) {
 				        self.aBuilder = aBuilder
+				        self.cBuilder = cBuilder
 				        self.makeIdentifier = makeIdentifier
 				    }
 
 				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let cBuilder: Instantiator<C>
 				    @Instantiated(onlyIfAvailable: true) let makeIdentifier: (() -> String)?
+				}
+
+				@Instantiable
+				public final class C: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        self.bBuilder = bBuilder
+				    }
+
+				    @Instantiated let bBuilder: Instantiator<B>
 				}
 
 				@Instantiable(generateMock: .public)
