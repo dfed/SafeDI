@@ -134,6 +134,73 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(output.mockFiles["A+SafeDIMock.swift"] == walkOutput.mockFiles["A+SafeDIMock.swift"])
 	}
 
+	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
+	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
+	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
+	/// out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesParametersWhoseDefaultsAreLiterals() async throws {
+		let fixture = [
+			"A.swift": """
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
+			        self.holderBuilder = holderBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, isEnabled: Bool = false, title: String = "default", count: Int = -1, ratio: Double = 0.5, note: String? = nil, pollInterval: @autoclosure @escaping () -> Int = 3) {
+			        self.aBuilder = aBuilder
+			        self.isEnabled = isEnabled
+			        self.title = title
+			        self.count = count
+			        self.ratio = ratio
+			        self.note = note
+			        self.pollInterval = pollInterval()
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			    let isEnabled: Bool
+			    let title: String
+			    let count: Int
+			    let ratio: Double
+			    let note: String?
+			    let pollInterval: Int
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [DifferentialValueProbe("A.mock()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.
 	@Test
 	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfSendableBuilders() async throws {

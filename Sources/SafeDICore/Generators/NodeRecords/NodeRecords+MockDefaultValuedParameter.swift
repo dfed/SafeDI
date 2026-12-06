@@ -18,6 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import SwiftParser
+import SwiftSyntax
+
 // The mock kind `mockDefaultValuedParameter`: a node whose construction takes a parameter with a default value, which a
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
@@ -110,6 +113,35 @@ extension NodeRecords {
 	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
 		world.mockConfigurationFieldArguments(of: declaration)
 	}
+
+	/// Whether evaluating `argument`'s default again makes a value no one can tell from the first: `nil` for an optional, a
+	/// `true` or `false` for a `Bool`, an integer for an integer type or a floating-point type, a floating-point literal for
+	/// a floating-point type, each perhaps negated, and a string with no interpolation for a `String`, or such a literal an
+	/// `@autoclosure` of one of those types returns. A literal of any other type calls that type's initializer, which may
+	/// have a side effect.
+	static func defaultValueIsTheSameOnEveryEvaluation(of argument: Initializer.Argument) -> Bool {
+		// A configuration's field always has a default (`mockConfigurationFieldArguments(of:in:)`).
+		var parser = Parser(argument.defaultValueExpression ?? "")
+		let expression = ExprSyntax.parse(from: &parser)
+		let unsignedExpression = expression.as(PrefixOperatorExprSyntax.self).flatMap { $0.operator.tokenKind == .prefixOperator("-") ? $0.expression : nil } ?? expression
+		switch argument.typeDescription.autoclosureValueType ?? argument.typeDescription {
+		case .optional:
+			return expression.is(NilLiteralExprSyntax.self)
+		case let .simple(name, generics) where generics.isEmpty && name == "Bool":
+			return expression.is(BooleanLiteralExprSyntax.self)
+		case let .simple(name, generics) where generics.isEmpty && name == "String":
+			return expression.as(StringLiteralExprSyntax.self)?.segments.allSatisfy { $0.is(StringSegmentSyntax.self) } == true
+		case let .simple(name, generics) where generics.isEmpty && Self.integerTypeNames.contains(name):
+			return unsignedExpression.is(IntegerLiteralExprSyntax.self)
+		case let .simple(name, generics) where generics.isEmpty && Self.floatingPointTypeNames.contains(name):
+			return unsignedExpression.is(IntegerLiteralExprSyntax.self) || unsignedExpression.is(FloatLiteralExprSyntax.self)
+		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .nested, .simple, .some, .tuple, .unknown, .variadic, .void:
+			return false
+		}
+	}
+
+	private static let integerTypeNames: Set<String> = ["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64"]
+	private static let floatingPointTypeNames: Set<String> = ["Double", "Float"]
 
 	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
