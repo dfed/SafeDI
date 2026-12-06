@@ -97,10 +97,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
-	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
-	/// `@Sendable` function `VariantSharedAcrossFamilies` does not lay out, in a world that makes a loop's members again,
-	/// whose cycles the per-type plan, called by index, does not lay out either.
-	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
 	case cycleBuilderNameShared
@@ -1238,10 +1234,6 @@ struct NodeRecords: Sendable {
 			case let .shared(shared):
 				sharedAcrossFamilies = shared
 			case .variantsByIndex:
-				// A world that makes a loop's members again keeps its tree: the plan's function of a member would read the
-				// mates of the place the walk meets first, where today's tree hands each place its own (base corpus seeds 281
-				// and 3880, whose query oracle found a supplier the code does not hand).
-				guard !(0..<Int32(world.variantCount)).contains(where: { !world.madeAgainProperties(of: $0).isEmpty }) else { throw NodeRecordRefusal.cycleSharedAcrossFamilies }
 				isBuiltTwoWays = true
 				laysOutFamiliesByIndex = true
 			}
@@ -1484,6 +1476,16 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
+		// A place outside the cycle of a world laid out by index because a cycle is opened in both families, whose type no
+		// member shares, is one function for every place of its variant, where today's tree writes one in each body that
+		// builds it. Where it makes a mate of its loop of builders again, the one function would read the mate's `_received`
+		// function of the outermost body (base corpus seeds 281 and 3880): it takes the mate as a parameter, as a member
+		// does, and each body wraps its call through a `_received` function of its own that makes the mate again first.
+		func makesMatesAgainOutsideTheCycle(_ variant: VariantID) -> Bool {
+			guard laysOutFamiliesByIndex, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant, !world.madeAgainProperties(of: variant).isEmpty else { return false }
+			let concreteType = world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable
+			return !cycleVariants.contains { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }
+		}
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
@@ -1495,7 +1497,7 @@ struct NodeRecords: Sendable {
 			// A member of a loop of builders takes each mate it makes again as a parameter, as today's tree does: each call
 			// makes again the mates its own body declares, through their `_received` functions, and passes the others it
 			// holds, where the variant making them again at its top would make again a mate a call that closes on it holds.
-			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil {
+			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
@@ -1749,7 +1751,7 @@ struct NodeRecords: Sendable {
 				// beneath the `Second` its own tree builds, which declares `theme`), it takes that label, as today's tree's
 				// function for it does, and its place and each call pass their own nearest declaration
 				// (`twoWaysParameters(of:)`, which a call that closes on it passes too).
-				return labelsDeclaredBetween[Int(variant)].isEmpty ? [] : twoWaysParameters(of: variant)
+				return labelsDeclaredBetween[Int(variant)].isEmpty && !makesMatesAgainOutsideTheCycle(variant) ? [] : twoWaysParameters(of: variant)
 			}
 			return twoWaysParameters(of: firstMember)
 		}
