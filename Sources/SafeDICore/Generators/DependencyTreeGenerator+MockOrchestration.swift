@@ -1055,7 +1055,6 @@ extension DependencyTreeGenerator {
 			try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
 				let (instantiable, mockRoot) = instantiableAndMockRoot
 				let facts = treeFacts[instantiable.concreteInstantiable]
-				await facts?.compareFulfillersWithWalk(of: instantiable, tree: mockRoot)
 				let treeFulfillers = facts?.fulfillers ?? []
 				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
 				let lowered = try await mockRoot.lowerMockRoot(context: context, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
@@ -2620,7 +2619,7 @@ extension DependencyTreeGenerator {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
-		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
