@@ -30,16 +30,17 @@ enum ConstructionMemoChecks {
 	/// An observer that records an issue for each tree whose builds with and without the memo differ, then hands both
 	/// builds to `enclosingObserver`.
 	/// It also checks the places of the build without the memo against the tree's graph of per-type facts
-	/// (`TypeFactsChecks`).
+	/// (`TypeFactsChecks`), and its DOT graph (`TypeFactsDOTChecks`), holding the findings of DOT 3 in `heldDOTFindings`.
 	static func recordingDifferences(
 		handingOn enclosingObserver: TaskLocalFunction<@Sendable (any Sendable, any Sendable, TypeFactsReport) -> Void>?,
+		holdingDOTFindingsIn heldDOTFindings: TypeFactsDOTChecks.HeldFindings,
 	) -> TaskLocalFunction<@Sendable (any Sendable, any Sendable, TypeFactsReport) -> Void> {
 		TaskLocalFunction { treeBuiltWithMemo, treeBuiltWithoutMemo, typeFacts in
 			if let difference = difference(between: treeBuiltWithMemo, and: treeBuiltWithoutMemo) {
 				Issue.record(Comment(rawValue: difference))
 			}
 			TypeFactsChecks.check(typeFacts)
-			TypeFactsDOTChecks.check(typeFacts)
+			TypeFactsDOTChecks.check(typeFacts, holdingFindingsOfCheck3In: heldDOTFindings)
 			enclosingObserver?(treeBuiltWithMemo, treeBuiltWithoutMemo, typeFacts)
 		}
 	}

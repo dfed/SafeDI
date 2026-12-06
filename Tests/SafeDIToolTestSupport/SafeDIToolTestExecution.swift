@@ -611,10 +611,14 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// A run that throws draws no DOT graph, so the findings of DOT 3 are recorded only once it returns.
 	observers.append { generate in
-		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
+		let heldDOTFindings = TypeFactsDOTChecks.HeldFindings()
+		let output = try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer, holdingDOTFindingsIn: heldDOTFindings)) {
 			try await generate()
 		}
+		heldDOTFindings.recordAll()
+		return output
 	}
 	observers.append { generate in
 		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {

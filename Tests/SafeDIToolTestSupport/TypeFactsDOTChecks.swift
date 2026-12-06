@@ -32,16 +32,24 @@ import Testing
 /// DOT 3. The text drawn from the world's facts alone (`TypeFactsDOT.init(graph:)`) equals the tree's: what a run that
 /// draws writes for every root, whatever its code is made from.
 ///
-/// A finding of DOT 3 fails the test, since it names a graph a run would draw otherwise than the tree; findings of DOT 1
-/// and DOT 2 are recorded as issues only where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes. A run that
-/// sets `SAFEDI_TYPE_FACTS_DOT_LOG` to a file appends a line per tree to it, for a sweep.
+/// A finding of DOT 3 fails the test, since it names a graph a run would draw otherwise than the tree, but only where the
+/// run returns (`HeldFindings`): a run that throws draws nothing, and the tree of a rejected graph can order a scope's
+/// children otherwise than its facts, which no output reads. Findings of DOT 1 and DOT 2 are recorded as issues only
+/// where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes. A run that sets `SAFEDI_TYPE_FACTS_DOT_LOG` to a
+/// file appends a line per tree to it, for a sweep.
 enum TypeFactsDOTChecks {
-	static func check(_ report: TypeFactsReport) {
+	/// - Parameter heldFindings: Where a finding of DOT 3 is held until the run returns, or `nil` to record it at once.
+	static func check(_ report: TypeFactsReport, holdingFindingsOfCheck3In heldFindings: HeldFindings?) {
 		let findings = findings(of: report.dot)
 		let environment = ProcessInfo.processInfo.environment
 		let isStrict = environment["SAFEDI_TYPE_FACTS_STRICT"] != nil
 		for (check, finding) in findings where check == 3 || isStrict {
-			Issue.record(Comment(rawValue: "Type facts DOT check \(check), root \(report.root): \(finding)"))
+			let comment = "Type facts DOT check \(check), root \(report.root): \(finding)"
+			if check == 3, let heldFindings {
+				heldFindings.add(comment)
+			} else {
+				Issue.record(Comment(rawValue: comment))
+			}
 		}
 		if let path = environment["SAFEDI_TYPE_FACTS_DOT_LOG"], !path.isEmpty {
 			var line = "root=\(report.root) mock=\(report.forMockGeneration) nodes=\(report.nodes.count) places=\(report.places.count) lines=\(report.dot.drawnByTree.isEmpty ? 0 : report.dot.drawnByTree.split(separator: "\n", omittingEmptySubsequences: false).count)"
@@ -83,5 +91,25 @@ enum TypeFactsDOTChecks {
 		defer { close(descriptor) }
 		let bytes = Array(line.utf8)
 		_ = bytes.withUnsafeBufferPointer { write(descriptor, $0.baseAddress, $0.count) }
+	}
+}
+
+extension TypeFactsDOTChecks {
+	/// The findings of DOT 3 of one run of `generate`, recorded only once it returns (`recordAll()`).
+	final class HeldFindings: Sendable {
+		// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+		private let lock = NSLock()
+		nonisolated(unsafe) private var comments = [String]()
+
+		func add(_ comment: String) {
+			lock.withLock { comments.append(comment) }
+		}
+
+		/// Records each held finding as an issue, in the order they came.
+		func recordAll() {
+			for comment in lock.withLock({ comments }) {
+				Issue.record(Comment(rawValue: comment))
+			}
+		}
 	}
 }
