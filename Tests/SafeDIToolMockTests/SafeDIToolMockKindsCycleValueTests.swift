@@ -2002,11 +2002,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 		// `mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators` holds its values to the walk's.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
-					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()

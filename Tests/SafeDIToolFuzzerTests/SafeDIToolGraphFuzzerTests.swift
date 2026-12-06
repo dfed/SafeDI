@@ -4883,10 +4883,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func toolRunsLayingOutMockRoots(of fixture: GraphFuzzerFixture) async throws -> (toolRuns: GraphFuzzerToolRuns, mockRootReports: [NodeRecordsReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let toolRuns = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
-			}
+		let toolRuns = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
@@ -7211,10 +7209,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
-			try await Self.bindingMockWorldSwitches {
-				try await longRun()
-			}
+		try await Self.bindingMockWorldSwitches {
+			try await longRun()
 		}
 	}
 

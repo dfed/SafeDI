@@ -645,16 +645,14 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		let (work, workContinuation) = AsyncStream.makeStream(of: Int.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-					if work.step == .foldingMockWorldColumns {
-						workContinuation.yield(work.elementCount)
-					}
-				}) {
-					try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesMade)
-					}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+				if work.step == .foldingMockWorldColumns {
+					workContinuation.yield(work.elementCount)
+				}
+			}) {
+				try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await body(&filesMade)
 				}
 			}
 		}

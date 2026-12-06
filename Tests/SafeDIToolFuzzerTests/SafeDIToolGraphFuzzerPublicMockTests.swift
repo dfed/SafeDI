@@ -93,12 +93,10 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		// Seed 666's `.public` consumer `S666_T8` promotes `t0`, which it builds by `S666_T0`'s public mock, and takes it as
 		// `t0: S666_T0? = nil`. With the switches the mock gate runs with, its mock laid out from node records reads that
 		// parameter first, as the walk's does: a records layout that calls the mock alone ignores a `t0` a test passes.
-		let roots = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await Self.wholeMockTextDifferencesByRoot(of: GraphFuzzerGenerator.fixture(forSeed: 666, features: [.generateMockPublic]))
-					}
+		let roots = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await Self.wholeMockTextDifferencesByRoot(of: GraphFuzzerGenerator.fixture(forSeed: 666, features: [.generateMockPublic]))
 				}
 			}
 		}

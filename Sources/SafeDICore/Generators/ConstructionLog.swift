@@ -37,16 +37,6 @@ struct ConstructionLog {
 		/// Whether a mock passes `nil` to a receive of a property only if available, by a dependency on a concrete type
 		/// (`NearestDeclarations.resolvingPassesNil(to:receivedBy:on:)`).
 		case passesNil(Property, Dependency, TypeDescription)
-
-		/// Whether this read asks what a cycle closes on or passes: what most places of one key differ in.
-		var isCycleRead: Bool {
-			switch self {
-			case .nearestDeclaration, .binding, .cycleArgumentBinding, .passesNil:
-				false
-			case .declarationClosedOn, .cycleParameterContext:
-				true
-			}
-		}
 	}
 
 	/// The answer to a `Read`. Two answers are alike when the synthesized `==` of everything a generator is built from,
@@ -61,45 +51,6 @@ struct ConstructionLog {
 		case declarationClosedOn(PropertyID?)
 		case cycleParameterContext([CycleParameter]?)
 		case passesNil(Bool)
-
-		func isAlike(_ other: Self) -> Bool {
-			guard self == other else { return false }
-			// `==` holds, so each property of one answer has exactly one `==` counterpart in the other, which it must be
-			// spelled as: a `Set` or `Dictionary` holds no two properties `==` merges. `==` holds only between answers of one
-			// case, so each arm's `guard` binds `other` as that case, and its `else` runs on no input.
-			switch self {
-			case let .nearestDeclaration(declaration):
-				guard case let .nearestDeclaration(otherDeclaration) = other else { return false }
-				guard let declaration, let otherDeclaration, !declaration.isUnchangedCopy(of: otherDeclaration) else { return true }
-				return declaration.bindings.allSatisfy { key, value in
-					guard let index = otherDeclaration.bindings.index(forKey: key) else { return false }
-					let (otherKey, otherValue) = otherDeclaration.bindings[index]
-					return key.isSpelledAlike(otherKey) && value.isSpelledAlike(otherValue)
-				} && declaration.formsBeingBuilt.isSpelledAlike(otherDeclaration.formsBeingBuilt)
-			case let .binding(property):
-				guard case let .binding(otherProperty) = other else { return false }
-				guard let property, let otherProperty else { return true }
-				return property.isSpelledAlike(otherProperty)
-			case let .cycleParameterContext(parameters):
-				guard case let .cycleParameterContext(otherParameters) = other else { return false }
-				guard let parameters, let otherParameters else { return true }
-				return zip(parameters, otherParameters).allSatisfy { parameter, otherParameter in
-					parameter.property.isSpelledAlike(otherParameter.property)
-						&& parameter.receiver.property.isSpelledAlike(otherParameter.receiver.property)
-						&& zip(parameter.receiver.chain, otherParameter.receiver.chain).allSatisfy { $0.isSpelledAlike($1) }
-						&& parameter.redeclaration.property.isSpelledAlike(otherParameter.redeclaration.property)
-						&& parameter.redeclaration.declaringType.isSpelledAlike(otherParameter.redeclaration.declaringType)
-						&& parameter.receivedForms.isSpelledAlike(otherParameter.receivedForms)
-						&& parameter.requiredForms.isSpelledAlike(otherParameter.requiredForms)
-						&& parameter.requiredAliasFulfillingForms.isSpelledAlike(otherParameter.requiredAliasFulfillingForms)
-						&& parameter.onlyIfAvailableUnwrappedForms.isSpelledAlike(otherParameter.onlyIfAvailableUnwrappedForms)
-				}
-			case .declarationClosedOn, .passesNil:
-				// `==` holds, so the other answer names the same ID, which is one spelling, or passes `nil` exactly when this
-				// one does.
-				return true
-			}
-		}
 	}
 
 	/// - Parameter recording: Whether the log keeps what it is told: `false` for a place whose reads no memo entry can hold
@@ -158,90 +109,6 @@ struct ConstructionLog {
 		if !log.ownReads.isEmpty {
 			parts.append(.reads(log.ownReads))
 		}
-	}
-
-	/// Calls `body` with each read of what a cycle closes on or passes, in the
-	/// order it asks them, each with its recorded answer, until `body` returns `false`. A context whose answer to one is
-	/// not `==` the recorded one answers the log otherwise (`Answer.isAlike` requires `==`).
-	/// - Returns: Whether `body` returned `true` for every read.
-	func forEachCycleRead(_ body: (Read, Answer) -> Bool) -> Bool {
-		forEachRead(where: \.isCycleRead) { body($0.read.read, $0.answer) }
-	}
-
-	/// Calls `body` with each read of this log, in the order the reads were added, each read and depth once, with the first
-	/// answer it was added with and the depth that answered it: what a test observes of a place (`TypeFactsObservation`).
-	func forEachRead(_ body: (_ read: Read, _ answer: Answer, _ depth: Int) -> Void) {
-		_ = forEachRead(where: { _ in true }) { recorded in
-			body(recorded.read.read, recorded.answer, recorded.read.depth)
-			return true
-		}
-	}
-
-	/// The labels of the reads of this log that are no cycle reads: what a place's subtree asked of the declarations above
-	/// it (`PlaceReadsObservation`).
-	var labelsOfReadsOfDeclarations: Set<String> {
-		var labels = Set<String>()
-		_ = forEachRead(where: { _ in true }) { recorded in
-			switch recorded.read.read {
-			case let .nearestDeclaration(label):
-				labels.insert(label)
-			case let .binding(property), let .passesNil(property, _, _):
-				labels.insert(property.label)
-			case .declarationClosedOn, .cycleParameterContext, .cycleArgumentBinding:
-				break
-			}
-			return true
-		}
-		return labels
-	}
-
-	/// Calls `body` with each read of this log whose kind `isIncluded` admits, in the order the reads were added, each read
-	/// (and depth) once, with the first answer it was added with, until `body` returns `false`.
-	/// - Returns: Whether `body` returned `true` for every read.
-	private func forEachRead(where isIncluded: (Read) -> Bool, _ body: (RecordedRead) -> Bool) -> Bool {
-		// Most candidates are set aside after a read or two, and most logs are one run of distinct reads: a log this one
-		// recorded or answered alike, or a short one a place kept as a copy. Their reads are read in place, with no stack
-		// and no set of the reads visited, which cost more than the reads.
-		if let reads = distinctReadsInOneRun {
-			for recorded in reads where isIncluded(recorded.read.read) {
-				guard body(recorded) else { return false }
-			}
-			return true
-		}
-		var readsVisited = Set<AnsweredRead>()
-		// A segment refers to the segments of the places beneath it, which can be as deep as the module has types, so the
-		// walk keeps a stack of its own rather than recursing.
-		var stack = [(parts: allParts, index: 0, answeredAbove: Int.max)]
-		while let frame = stack.last {
-			guard frame.index < frame.parts.count else {
-				stack.removeLast()
-				continue
-			}
-			stack[stack.count - 1].index += 1
-			switch frame.parts[frame.index] {
-			case let .reads(reads):
-				for recorded in reads where recorded.read.depth < frame.answeredAbove && isIncluded(recorded.read.read) {
-					guard readsVisited.insert(recorded.read).inserted else { continue }
-					guard body(recorded) else { return false }
-				}
-			case let .segment(segment, answeredAbove):
-				let answeredAbove = min(answeredAbove, frame.answeredAbove)
-				if segment.shallowestDepth < answeredAbove {
-					stack.append((segment.parts, 0, answeredAbove))
-				}
-			}
-		}
-		return true
-	}
-
-	/// This log's reads when they are one run of distinct reads, every one of which a walk reads: the one part of reads a
-	/// place's copy (`reads(answeredAbove:)`) holds, or the reads it recorded.
-	private var distinctReadsInOneRun: [RecordedRead]? {
-		let allParts = allParts
-		guard allParts.count == 1, case let .reads(reads) = allParts[0] else {
-			return allParts.isEmpty ? [] : nil
-		}
-		return reads
 	}
 
 	/// The most reads a place's log keeps as a copy (`reads(answeredAbove:)`).
@@ -373,78 +240,6 @@ struct ConstructionLog {
 	/// (`reads(answeredAbove:)`) holds none.
 	private var ownReadsRecorded = Set<AnsweredRead>()
 	private let isRecording: Bool
-}
-
-extension Property {
-	/// The label and the type as declared (see `ConstructionLog.Answer`).
-	private var spelling: String {
-		"\(label): \(typeDescription.asSource)"
-	}
-
-	/// The spellings of each set's properties, one entry per set, for a construction memo's key (see `ConstructionMemo.Key`).
-	static func spellingsForConstructionMemo(of propertySets: Set<Property>...) -> [[UInt8]] {
-		var spellings = [[UInt8]]()
-		for properties in propertySets {
-			spellings.append(Array(properties.map(\.spelling).sortedByUTF8().joined(separator: ",").utf8))
-		}
-		return spellings
-	}
-}
-
-extension Property {
-	/// Whether `other`, which `==` equates with this property, is spelled as it is, byte for byte.
-	fileprivate func isSpelledAlike(_ other: Property) -> Bool {
-		label.utf8.elementsEqual(other.label.utf8) && typeDescription.isSpelledAlike(other.typeDescription)
-	}
-}
-
-extension TypeDescription {
-	/// Whether `other`, which `==` equates with this type, is spelled as it is, byte for byte.
-	fileprivate func isSpelledAlike(_ other: TypeDescription) -> Bool {
-		isBuiltAlike(other) || asSource.utf8.elementsEqual(other.asSource.utf8)
-	}
-
-	/// Whether `other` is built of the same cases and names as this type, so that it is spelled alike without either
-	/// spelling being made. `false` for a pair this does not compare, which `isSpelledAlike` then spells.
-	fileprivate func isBuiltAlike(_ other: TypeDescription) -> Bool {
-		switch (self, other) {
-		case let (.simple(name, generics), .simple(otherName, otherGenerics)):
-			name.utf8.elementsEqual(otherName.utf8) && generics.isBuiltAlike(otherGenerics)
-		case let (.nested(name, parentType, generics), .nested(otherName, otherParentType, otherGenerics)):
-			name.utf8.elementsEqual(otherName.utf8) && parentType.isBuiltAlike(otherParentType) && generics.isBuiltAlike(otherGenerics)
-		case let (.optional(wrapped), .optional(otherWrapped)),
-		     let (.any(wrapped), .any(otherWrapped)),
-		     let (.some(wrapped), .some(otherWrapped)),
-		     let (.array(wrapped), .array(otherWrapped)):
-			wrapped.isBuiltAlike(otherWrapped)
-		case (.simple, _), (.nested, _), (.optional, _), (.any, _), (.some, _), (.array, _), (.void, _), (.composition, _), (.implicitlyUnwrappedOptional, _), (.metatype, _), (.attributed, _), (.dictionary, _), (.tuple, _), (.closure, _), (.variadic, _), (.unknown, _):
-			false
-		}
-	}
-}
-
-extension [TypeDescription] {
-	/// Whether each of `other`'s types is built as this array's type at its index (see `TypeDescription.isBuiltAlike`).
-	fileprivate func isBuiltAlike(_ other: [TypeDescription]) -> Bool {
-		count == other.count && zip(self, other).allSatisfy { $0.isBuiltAlike($1) }
-	}
-}
-
-extension Set<Property> {
-	/// Whether `other`, which `==` equates with this set, spells each property as this set does.
-	fileprivate func isSpelledAlike(_ other: Set<Property>) -> Bool {
-		allSatisfy { property in
-			other.firstIndex(of: property).map { property.isSpelledAlike(other[$0]) } ?? false
-		}
-	}
-}
-
-extension [String] {
-	/// The strings in the order of their UTF-8 bytes. `String`'s `==` and `<` read canonically equivalent spellings as one,
-	/// which generated code spells as declared, so spellings a memo compares are compared and ordered by their bytes.
-	fileprivate func sortedByUTF8() -> [String] {
-		sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-	}
 }
 
 /// What a place's log keeps of the reads its subtree made: the elements each place adds to what the logs and the memo

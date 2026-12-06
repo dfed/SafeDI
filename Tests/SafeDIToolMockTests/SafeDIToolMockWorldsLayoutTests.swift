@@ -1485,13 +1485,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
-						try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
-						}
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
+					try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
 					}
 				}
 			}
@@ -1513,13 +1511,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
-						try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-						}
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
+					try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 					}
 				}
 			}
@@ -1538,13 +1534,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	private mutating func layoutReports(ofFixtureThatThrows fixture: [String], diagnostics: (_ fixtures: FixturePaths) -> String) async -> [MockWorldsLayoutReport] {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
-		await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						await assertThrowsError(diagnostics: diagnostics) {
-							try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-						}
+		await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					await assertThrowsError(diagnostics: diagnostics) {
+						try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 					}
 				}
 			}

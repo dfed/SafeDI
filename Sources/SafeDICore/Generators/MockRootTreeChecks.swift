@@ -50,11 +50,6 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// A public mock's calls and their fills keep each of its checks on its tree. Its own hole sites are places whose builders
 /// its facts shape, so a public mock that holds only those asks its world for its fills, as a call's are asked.
 ///
-/// The scopes are read only where `readsScopes`: where node records lay the root out
-/// (`NodeRecordsObservation.laysOutMockRoots`), and so may leave it with no tree, or a test compares the module's fold
-/// with the root's world (`MockRootTreeChecksObservation`). Any other root keeps its tree, and every check walks it, as
-/// 2.4.4 did: reading its scopes, and asking its world, would only add to the walks.
-///
 /// Memory: nine flags and three sets of at most two checks.
 struct MockRootTreeChecks: Sendable {
 	/// - Parameters:
@@ -64,22 +59,7 @@ struct MockRootTreeChecks: Sendable {
 	///     labels with.
 	///   - isPublicMock: Whether the root is a public mock, whose calls are its tree's alone, and whose own hole sites are
 	///     places.
-	init(plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope, readsScopes: Bool, isPublicMock: Bool) {
-		guard readsScopes else {
-			needingTree = Set(MockRootTreeCheck.allCases)
-			// The scopes are not read, so the module's fold decides alone whether the world is built for the labels.
-			asksWorldForCycleLabels = true
-			holdsCall = true
-			callsThatNeedTree = true
-			self.readsScopes = false
-			holdsOwnHoleSite = false
-			needingTreeBesideFills = needingTree
-			asksWorldForFills = false
-			recordsRefuseCallersOwnValue = false
-			self.isPublicMock = isPublicMock
-			callsUnderOtherMockCondition = []
-			return
-		}
+	init(plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope, isPublicMock: Bool) {
 		// The mock root itself calls no tree; what it holds is its type's dependencies and its children's properties,
 		// and each child's tree.
 		var holdings = PromotionRecordFacts.TreeHoldings(
@@ -129,7 +109,6 @@ struct MockRootTreeChecks: Sendable {
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
 		callThatNeedsTree = holdings.callThatNeedsTree || holdings.callUnderOtherMockCondition || (holdings.callPassingOnlyIfAvailable && holdings.sendableWrapper)
-		self.readsScopes = true
 		self.holdsOwnHoleSite = holdsOwnHoleSite
 		// What needs the tree once the world answers for the fills: none. The `Sendable` capture check is answered by the
 		// world the root is named from, fills included
@@ -287,9 +266,6 @@ struct MockRootTreeChecks: Sendable {
 	/// the tree for them.
 	let asksWorldForFills: Bool
 
-	/// Whether the scopes were read (`init(plan:rows:mockRootScope:readsScopes:isPublicMock:)`): where they are not, every check walks the tree.
-	let readsScopes: Bool
-
 	/// Whether the root is a public mock, whose calls keep its tree as the seam's walk lays them out, so its world answers
 	/// none of its fills.
 	private let isPublicMock: Bool
@@ -311,7 +287,7 @@ struct MockRootTreeChecks: Sendable {
 
 	/// Whether the root's world must answer the `Sendable` capture check: its scopes, read, say the check needs the tree.
 	var asksWorldForSendableCaptures: Bool {
-		needingTree.contains(.sendableCaptures) && readsScopes
+		needingTree.contains(.sendableCaptures)
 	}
 
 	/// Whether the root's world is asked for the labels no one parameter of a cycle's function can pass, which the module
@@ -325,7 +301,7 @@ struct MockRootTreeChecks: Sendable {
 	/// the world judges (`asksWorldForFills`), in an internal mock. A deliberate gap (`mock-node-records-layout.md`): a
 	/// public mock's calls keep its tree as the seam's walk lays them out, so its tree's check of fills runs.
 	var asksWorldForFillFindings: Bool {
-		needingTree.contains(.fills) && asksWorldForFills && readsScopes && !isPublicMock
+		needingTree.contains(.fills) && asksWorldForFills && !isPublicMock
 	}
 
 	/// These checks, with each check the root's world is asked for left out where the world finds nothing: the `Sendable`

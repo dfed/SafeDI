@@ -154,7 +154,7 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 		// fill's call of a hand-written mock does, where the walk reads a member of the node's override: the generated mock
 		// is under the same `#if DEBUG`, so no compiler reads either text, and only a run that leaves the mock condition
 		// inactive writes this one.
-		let (output, outcomes) = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { () -> (MultiModuleTestOutput, [String]) in
+		let (output, outcomes) = try await { () async throws -> (MultiModuleTestOutput, [String]) in
 			let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 			let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
 				if report.isMockRoot {
@@ -221,7 +221,7 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 				reports.append(report)
 			}
 			return (output, reports)
-		}
+		}()
 
 		#expect(outcomes == ["Screen laid out"])
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """

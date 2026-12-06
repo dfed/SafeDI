@@ -1978,15 +1978,13 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolMultiModuleTest(
-							modules: Self.fillModules(isReleaseConfiguration: true),
-							integration: .moduleInfo,
-							filesToDelete: &filesMade,
-						)
-					}
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(
+						modules: Self.fillModules(isReleaseConfiguration: true),
+						integration: .moduleInfo,
+						filesToDelete: &filesMade,
+					)
 				}
 			}
 		}

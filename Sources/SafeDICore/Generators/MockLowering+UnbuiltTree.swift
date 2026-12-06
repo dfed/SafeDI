@@ -830,10 +830,6 @@ extension ScopeGenerator {
 
 /// What a test observes of the mock roots `generateMockCode` builds no generator tree for (`UnbuiltMockRoot`).
 public enum MockRootTreeSkipObservation {
-	/// Whether a mock root that node records may lay out with no tree is left unbuilt, where node records lay mock roots
-	/// out (`NodeRecordsObservation.laysOutMockRoots`). On unless a test turns it off, to compare a root's code with and
-	/// without its tree.
-	@TaskLocal public static var leavesTreesUnbuilt = true
 	/// Handed each mock root's outcome where node records lay mock roots out, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockRootTreeSkipReport) -> Void>?
 }
