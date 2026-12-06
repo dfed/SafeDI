@@ -163,7 +163,7 @@ extension ScopeGenerator {
 		let moduleEnteredPlacesUse = declaresEnteredPlacesInModule && placesForms.contains(.plain) ? nodeRecords.mockEnteredPlacesUse : nil
 		let enteredPlacesDeclarations: [String] = nodeRecords.mockEnteredPlacesUse.map { use in
 			placesForms.flatMap { form -> [String] in
-				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount)
+				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, slotCount: use.slotCount)
 				return form == .plain && moduleEnteredPlacesUse != nil ? Array(declaration.suffix(1)) : declaration
 			}
 		} ?? []
