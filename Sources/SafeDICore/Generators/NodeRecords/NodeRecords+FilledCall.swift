@@ -123,6 +123,9 @@ struct FilledCallRecords: Sendable {
 		// (`FillFindingsFromFacts.answeredKindNames`): the tree's check reports it.
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
+		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
+		// keeps the tree, whose nearest declarations hold the function's parameters.
+		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before

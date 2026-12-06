@@ -776,6 +776,27 @@ struct FillCallerSources {
 		}
 	}
 
+	/// Whether a label the fill `facts` are of reads from above it, a caller read or one it sees where `call`, reached as
+	/// `variant`, declares it (`visibleDeclarations(facts:call:variant:)`), climbs past a declaration on a cycle before a
+	/// declaration answers it: the function a lazy cycle closes on there can take the label as a parameter
+	/// (`CycleParameter`), which is then the tree's nearest declaration, and which these sources do not read.
+	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		let labels = Set(facts.callerReads.map(\.label)).union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
+		return labels.contains { label in
+			guard callsOwnDeclaration(of: label, call: call) == nil else { return false }
+			var variant = variant
+			while let (caller, _) = callerByVariant[Int(variant)] {
+				let binder = world.declaration(of: caller)
+				guard !world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }),
+				      !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label })
+				else { return false }
+				guard !world.isOnCycle(binder) else { return true }
+				variant = caller
+			}
+			return false
+		}
+	}
+
 	/// Whether some caller read of `facts`, where `call` is reached as `variant`, is answered by no declaration from the call
 	/// up to the root: the read reaches the root as what its caller would hand it, or no scope that encloses the call
 	/// declares its label, and nothing the mock's body is declared inside declares a form it takes
