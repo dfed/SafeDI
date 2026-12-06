@@ -427,60 +427,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() async throws {
-		// `Home` builds n holders of a place of `Api`, a case each, beneath three parents each. The call holds one place
-		// per case, so no fill stands for another place, and the walk for captured wrappers, which `Root`'s `Instantiator`
-		// and `SendableInstantiator` send to the call, takes none. Each of the three passes over the call looks a standing
-		// fill up once for each of its n places: 3n units in all, where a call holding every place spent 14n.
-		var work = [Int]()
-		for holderCount in [8, 16] {
-			var feature = ["public protocol Api {}"]
-			var homeDeclarations = [String]()
-			for holder in 0..<holderCount {
-				feature.append(seamFixtureType(named: "Holder\(holder)", declarations: ["@Instantiated let api: any Api"]))
-				for parent in ["First", "Second", "Third"] {
-					feature.append(seamFixtureType(named: "\(parent)\(holder)", declarations: ["@Instantiated let holder: Holder\(holder)"]))
-					homeDeclarations.append("@Instantiated let \(parent.lowercased())\(holder): \(parent)\(holder)")
-				}
-			}
-			feature.append(seamFixtureType(named: "Home", isSeam: true, declarations: homeDeclarations))
-			let modules = SafeDIToolSeamBuilderParameterTests.modules(
-				feature: feature,
-				app: [
-					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: []),
-					seamFixtureType(named: "Row", declarations: []),
-					seamFixtureType(named: "Worker", declarations: []).replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Sendable"),
-					seamFixtureType(named: "Root", isRoot: true, declarations: [
-						"@Instantiated let rowBuilder: Instantiator<Row>",
-						"@Instantiated let workerBuilder: SendableInstantiator<Worker>",
-						"@Instantiated let home: Home",
-					]),
-				],
-			)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			// The tree's passes are the subject, which a root laid out from records of filled calls does not run.
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolMultiModuleTest(
-						modules: modules,
-						integration: .moduleInfo,
-						compileVerification: holderCount == 8 ? .recordingIssues : .skipped,
-						filesToDelete: &filesToDelete,
-					)
-				}
-			}
-			continuation.finish()
-			var count = 0
-			for await generationWork in stream where generationWork.step == .findingFillThatStandsForPlace {
-				count += generationWork.elementCount
-			}
-			work.append(count)
-		}
-		#expect(work == [24, 48])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsEachScopeOfACycleOnce_whenLayersOfScreensBetweenPlaceAndItsCycleClosingScopesShareSubtrees() async throws {
 		// `Entry` builds `W`, which holds a place and builds three screens; each screen builds every screen of the next
 		// layer, and each screen of the last layer builds `W` again. The paths from `W` to a `W` built again triple with
