@@ -63,7 +63,10 @@ extension NodeRecords {
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
 	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
-		guard world.construction(of: declaration) == .publicMockCall else { return nil }
+		// A fill's node that calls another module's public mock is claimed as that call, as one that calls a seam is
+		// (`seamCallClaim(of:in:)`).
+		let construction = world.construction(of: declaration)
+		guard construction == .publicMockCall || construction == .fill else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
 		var refusals = [NodeRecordRefusal]()
@@ -428,7 +431,10 @@ extension NodeRecords {
 		let extractedOverride = world.mockRootNames.publicMock == nil ? nil : publicMockActorExtractionStart(of: declaration, in: world).flatMap { start in
 			publicMockActorLocals(of: declaration, startedBy: start, in: world)?.builder.local
 		}
-		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if !(call.takesOverrides || !isSpelledInPlace || takesOverrideFills) || publicMockRootPassesPlaceUp(through: declaration, in: world) {
+		// A fill's node that calls a public mock reads no override: no configuration holds a field for a fill's place, and the
+		// walk calls the mock with none.
+		let fillsAPlace = world.construction(of: declaration) == .fill
+		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if !(call.takesOverrides || !isSpelledInPlace || takesOverrideFills) || publicMockRootPassesPlaceUp(through: declaration, in: world) || fillsAPlace {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
@@ -452,6 +458,7 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: loopRebindings + receivesBoundAgain.map(\.place),
 			isSpelledInPlace: isSpelledInPlace,
+			fillsAPlace: fillsAPlace,
 			promotedParameterName: world.mockRootNames.publicMock.flatMap { publicMock in
 				publicMock.promotedProperties.contains(property) && world.edges(from: world.rootDeclaration).contains(declaration)
 					? publicMock.promotedParameterNames[property] ?? property.label
@@ -597,8 +604,9 @@ extension NodeRecords {
 			isErased: inputs.isErased,
 			concreteType: calledType,
 			isExtension: false,
-			// A call spelled in place names the mock's guard in a statement of its own (`publicMockFilledCallRecord`).
-			target: isSpelledInPlace ? .mock(calledType, name: ReservedName.publicMockFunctionName) : .publicMockCall(calledType, guard: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment)),
+			// A call spelled in place names the mock's guard in a statement of its own (`publicMockFilledCallRecord`), and a fill's
+			// node that calls the mock names none, as the walk's fill writes it.
+			target: isSpelledInPlace || inputs.fillsAPlace ? .mock(calledType, name: ReservedName.publicMockFunctionName) : .publicMockCall(calledType, guard: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment)),
 			arguments: arguments,
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
 			cycleParameters: [],
@@ -717,6 +725,8 @@ struct PublicMockCallInputs: Sendable {
 	/// The code of the receives the call's function binds again.
 	let children: [GeneratedCode]
 	let isSpelledInPlace: Bool
+	/// Whether the call is the node of a fill, which names no guard of the called mock and reads no override.
+	let fillsAPlace: Bool
 	/// The name of the parameter `mock()` takes for the call where the public mock's root promotes it, which the call reads
 	/// first (`NodeRecords.publicMockPromotedAlternative(named:of:)`), or `nil` where it does not.
 	let promotedParameterName: String?
@@ -742,6 +752,7 @@ struct PublicMockCallInputs: Sendable {
 			isMockErased: isMockErased,
 			typesDeclaredEscaping: Set(typesDeclaredEscaping.map(\.asSource)),
 			isSpelledInPlace: isSpelledInPlace,
+			fillsAPlace: fillsAPlace,
 			promotedParameterName: promotedParameterName,
 		)
 	}
@@ -763,6 +774,7 @@ struct PublicMockCallInputs: Sendable {
 		let isMockErased: Bool
 		let typesDeclaredEscaping: Set<String>
 		let isSpelledInPlace: Bool
+		let fillsAPlace: Bool
 		let promotedParameterName: String?
 
 		static func == (lhs: Key, rhs: Key) -> Bool {
@@ -780,6 +792,7 @@ struct PublicMockCallInputs: Sendable {
 				&& lhs.isMockErased == rhs.isMockErased
 				&& lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping
 				&& lhs.isSpelledInPlace == rhs.isSpelledInPlace
+				&& lhs.fillsAPlace == rhs.fillsAPlace
 				&& lhs.promotedParameterName == rhs.promotedParameterName
 		}
 
@@ -798,6 +811,7 @@ struct PublicMockCallInputs: Sendable {
 			hasher.combine(isMockErased)
 			hasher.combine(typesDeclaredEscaping)
 			hasher.combine(isSpelledInPlace)
+			hasher.combine(fillsAPlace)
 			hasher.combine(promotedParameterName)
 		}
 	}
