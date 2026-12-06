@@ -230,6 +230,15 @@ extension FilledCallRecords.Fill {
 		return callerDeclarations.filter { !takenLabels.contains($0.label) }
 	}
 
+	/// The fields among `outerDeclarations` the fill declares as a deferred parameter's memo, each as its own property: the
+	/// body reads the memo's instance where its tree reads the field, so a receive the field gives reads the memo, its
+	/// instance optional too where the field is (`TypeKeyBody.spelledRead(_:declaredAs:)`), as the tree reads it.
+	var fieldsDeclaredAsMemos: [Property] {
+		let captured = Set(capturedCallerDeclarations.map(\.label))
+		let bound = signature.bound.filter(\.bindsMemo).map(\.field.property)
+		return (bound + (signature.fieldsTakenUnbound + signature.parameters).filter(\.bindsMemo).map(\.property)).filter { !captured.contains($0.label) }
+	}
+
 	/// What the fill binds of its case and takes as a function's parameters.
 	private var takenDeclarations: [Property] {
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
