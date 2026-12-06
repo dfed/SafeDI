@@ -5029,6 +5029,98 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Public mock corpus seeds 4 and 190, rings of `RingLink<n>`s: where one naming leaves the ring's back-edge out, a
+	/// laid-out mock's functions that only new configurations reach bind each link's `ringCache` with no override, while the
+	/// other naming's read the leaf override the handed configuration may set
+	/// (`let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { … } else { … }`). Releases 2.4.5
+	/// and 2.4.6 show the same split as the presence of a field alone.
+	@Test(arguments: [4, 190] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBindsWithNoOverrideALeafChildOfATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	/// Base seed 508: under the reversal of type names, one naming enters `T3`'s function with a dropped field and the other
+	/// with a new configuration outright, and both bind its leaf child with the override the handed configuration may set.
+	/// Only new configurations enter that function in either naming, so the leaf override reads as `nil` in both, which
+	/// leaves the presence of a field alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenOneNamingEntersWithANewConfigurationOutrightAFunctionADroppedFieldReachesInTheOther() async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 508, features: []))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let override = "{ safeDIBuilder(ringSession) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }"
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "{ safeDIBuilder(nil) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	/// Public mock corpus seed 190: `RingLink1`'s function is entered with the mock root's own `ringLink1` field, which both
+	/// namings keep, so its leaf child's override is read in both, and binding `ringCache` there with no override is the
+	/// file's code, the leaf twin of `differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockBindsWithNoOverrideALeafChildInAFunctionAKeptConfigurationReaches() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let construction = "S190_RingCache.__safeDI_mock(ringSession: ringSession)"
+		let override = "let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { safeDIBuilder(ringSession) } else { \(construction) }\n            let ringNext1Builder = "
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "let ringCache = \(construction)\n            let ringNext1Builder = ")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	/// The differences between the first outcome of `toolRuns`, its file named `fileName` edited by `editOutcome`, and its
+	/// outcome under the move of type names across wrapper names alone.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func differencesUnderMoveOfTypeNames(
+		of toolRuns: GraphFuzzerToolRuns,
+		fixture: GraphFuzzerFixture,
+		editingFileNamed fileName: String,
+		outcomeBy editOutcome: (String) -> String,
+	) throws -> [GraphFuzzerOutcomeDifference] {
+		let move = try #require(toolRuns.renamedOutcomes.first { $0.renaming.movesTypeNamesAcrossWrapperNames })
+		guard case let .accepted(files, warnings) = toolRuns.firstOutcome else {
+			Issue.record("The fixture's graph is rejected.")
+			return []
+		}
+		var editedFiles = files
+		editedFiles[fileName] = editOutcome(files[fileName, default: ""])
+		return GraphFuzzerToolOutcome.differences(
+			between: .accepted(generatedFiles: editedFiles, warnings: warnings),
+			and: move.outcome,
+			comparingCode: .inAnyOrderOfExtensions,
+			renaming: move.renaming,
+			of: fixture,
+		)
+	}
+
 	/// A public mock laid out from node records builds a node with a construction function, which takes the node's override
 	/// (`safeDIBuilder:`), and builds a leaf child with its override read beside it, or hands a leaf's function its override
 	/// (`safeDIOverrides:`). Where no configuration that could set one reaches the node's function, one naming passes `nil`
