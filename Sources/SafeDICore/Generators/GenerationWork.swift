@@ -221,6 +221,14 @@ public struct GenerationWork: Sendable {
 		/// Reaching the declarations of a mock root's world that its tree names read
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
+		/// Finding the twins of a mock root's world that its tree closes on another twin of their cycle identity
+		/// (`MockTreeNamesFromWorld.closingTwins(in:world:)`): each node of the reach's built graph its walk of the dominator
+		/// tree visits, once, on a world that holds a twin.
+		case closingTwinsInMockTreeNamesReach
+		/// Finding the places of other modules' public mocks that a mock root's world builds inline, and the builder each reads
+		/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`): each edge of the world its walk
+		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
+		case findingInlinePlaceBuildersOfMockRoot
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
 		case readingMockTreeNamesInGenerationOrder
