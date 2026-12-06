@@ -577,8 +577,9 @@ extension NodeRecords {
 	static func aliasPlace(of alias: AliasPlaceRecord) -> GeneratedCode {
 		if let call = alias.call, case let statements = call.statementsBeforeLeadingStatement + call.statementsAfterLeadingStatement, statements.contains(where: \.holdsRootFunction) {
 			// A call written in place whose function declares a root function (a filled call's dispatcher): the place
-			// holds its statements, so the root finds the function to declare once (`RootFunctionHoisting`).
-			.place(PlacePlan(code: .sequence(statements), record: .alias(alias)))
+			// holds its statements, so the root finds the function to declare once (`RootFunctionHoisting`), inside a
+			// `@Sendable` function where the call's is one, as the tree's builder function holds them.
+			.place(PlacePlan(code: call.record.isSendable ? .sendableFunction(.sequence(statements)) : .sequence(statements), record: .alias(alias)))
 		} else {
 			// A place written as text: the engine copies it as written.
 			.place(PlacePlan(code: .text(alias.text), record: .alias(alias)))
@@ -907,8 +908,9 @@ struct NodeRecords: Sendable {
 					Self.aliasPlace(of: aliasRecord)
 				}
 			case let .built(builtRecord) where builtRecord.children.contains(where: \.holdsRootFunction):
-				// A place whose tree holds a root function holds its children, so the root finds the function to declare once.
-				.place(PlacePlan(code: .sequence(builtRecord.children), record: record))
+				// A place whose tree holds a root function holds its children, so the root finds the function to declare once,
+				// inside a `@Sendable` function where the place's is one, as the tree's builder function holds them.
+				.place(PlacePlan(code: builtRecord.isSendable ? .sendableFunction(.sequence(builtRecord.children)) : .sequence(builtRecord.children), record: record))
 			case .built, .closer:
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
