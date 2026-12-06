@@ -24,10 +24,19 @@ extension NodeRecords {
 	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it. A fill's
 	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
 	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
+	/// A rename its type declares is a node of its own (`renameClaim(of:in:)`), which its construction reads
+	/// (`fillRenameDischarges`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges))
 	}
+
+	/// `renameOrHole` where the node is a fill, or a node a fill's tree builds, whose type declares a rename: the rename is
+	/// a node of its own, bound from its fulfilling property as any rename is (`renameClaim(of:in:)`), and the node's
+	/// construction reads it, as a node of kind `receivesOnlyIfAvailable` outside a fill does
+	/// (`receivesOnlyIfAvailableClaim(of:in:)`). A node either claim makes is never a hole or a rename, the only other nodes
+	/// `refusalsOfBuiltByInitializer(_:in:)` refuses as `renameOrHole`.
+	static let fillRenameDischarges: Set<NodeRecordRefusal> = [.renameOrHole]
 
 	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
 	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
@@ -60,7 +69,7 @@ extension NodeRecords {
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
@@ -86,8 +95,6 @@ extension NodeRecords {
 	/// (`RootFunctionHoisting`), and whose construction passes each builder it fills the call of its root dispatcher. A fill's
 	/// body is its place laid out by the engine with what the fill binds and takes declared around it.
 	/// - Parameters:
-	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
-	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
 	///   - routes: How the seam's tree passes its builders' structs up, which the call passes each builder it fills no place
 	///     of (`SeamCallRoutes`), as `seamCallRecord` reads them, at `sitePath`.
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
@@ -95,7 +102,10 @@ extension NodeRecords {
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
-	/// - Throws: `NodeRecordRefusal.fill` in a seam's own tree, and `NodeRecordRefusal.notLaidOut` where the engine cannot
+	///   - loopRebindings: What the call's function binds before its guard, as `seamCallRecord`'s: the member calls a seam's
+	///     own tree makes at the top of the function on a route to a place inside a fill (`memberCallPlaces`), and the
+	///     members of a loop of builders it makes again.
+	/// - Throws: `NodeRecordRefusal.fill` where the call's records are not made, and `NodeRecordRefusal.notLaidOut` where the engine cannot
 	///   lay a fill's body out.
 	static func filledSeamCallRecord(
 		of declaration: DeclarationID,
@@ -104,7 +114,6 @@ extension NodeRecords {
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
 		routes: SeamCallRoutes,
 		sitePath: [Property]?,
-		isInSeamTree: Bool,
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -113,7 +122,7 @@ extension NodeRecords {
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
-		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
+		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		let indent = ScopeGenerator.standardIndent

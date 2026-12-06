@@ -2447,9 +2447,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
 		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
 		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
-		// the records, every count doubled.
+		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [2: 77, 3: 641, 4: 4_729])
+		#expect(work == [2: 45, 3: 345, 4: 2_489])
 	}
 
 	@Test
@@ -2468,9 +2468,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
-		// doubled.
+		// doubled. Each function's body is walked once, not once per pass of the solve.
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 78, 3: 642, 4: 4_730])
+		#expect(work == [2: 46, 3: 346, 4: 2_490])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
@@ -2612,6 +2612,140 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		""")
 		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFromNodeRecords_whenCycleClosesOnPlaceOutsideItWhoseTypeNoMemberShares() async throws {
+		// `Second` is on the cycle, which `Model`'s `secondBuilder` closes on the root's `secondBuilder`; `First` builds `Model`
+		// lazily, outside the cycle, and the `Second` that `Model` builds there builds `Model` again by value, closing a cycle
+		// on `First`'s place of `Model` from beneath `Second`'s own `theme`, which `Model` reads. No member of the cycle is a
+		// `Model`, so that place is a function of its own: it takes `theme`, and `First`'s place and each call that closes on it
+		// pass their own nearest, as the tree's function does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+					        self.firstBuilder = firstBuilder
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class First: Instantiable {
+					    public init(theme: Theme, screen: Screen, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.screen = screen
+					        self.model = model
+					    }
+
+					    @Instantiated let theme: Theme
+					    @Instantiated let screen: Screen
+					    @Instantiated let model: LazilyInstantiated<Model>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Second: Instantiable {
+					    public init(theme: Theme, model: Model, screen: Screen) {
+					        self.theme = theme
+					        self.model = model
+					        self.screen = screen
+					    }
+
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Model: Instantiable {
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(panel: Panel, model: Model?) {
+					        self.panel = panel
+					        self.model = model
+					    }
+
+					    @Instantiated let panel: Panel
+					    @Received(onlyIfAvailable: true) let model: Model?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(model: Model) {
+					        self.model = model
+					    }
+
+					    @Received let model: Model
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_model(theme: Theme) -> Model {
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+		            return Model(theme: theme, secondBuilder: secondBuilder)
+		        }
+		        func __safeDI_secondBuilder() -> Second {
+		            let theme = Theme()
+		            let model: Model = __safeDI_model(theme: theme)
+		            let screen: Screen = __safeDI_screen(model: model)
+		            return Second(theme: theme, model: model, screen: screen)
+		        }
+		        func __safeDI_screen(model: Model) -> Screen {
+		            let panel = Panel(model: model)
+		            return Screen(panel: panel, model: model)
+		        }
+		        func __safeDI_screen_(model: LazilyInstantiated<Model>) -> Screen {
+		            let panel = Panel(model: model.instance)
+		            return Screen(panel: panel, model: model.instance)
+		        }
+		        func __safeDI_firstBuilder() -> First {
+		            let theme = Theme()
+		            let model = LazilyInstantiated<Model> {
+		                __safeDI_model(theme: theme)
+		            }
+		            let screen: Screen = __safeDI_screen_(model: model)
+		            return First(theme: theme, screen: screen, model: model)
+		        }
+		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
+		        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+		        self.init(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private

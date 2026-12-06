@@ -878,6 +878,28 @@ def shape_public_mock_layers(layers, hole, width=4):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_nested_cycles(depth, receives_tag=False, mocks=None):
+    """One module: a root that builds `X0` and `Tag` through `Instantiator`s above `depth` nested cycles. Level l's cycle
+    is `Xl` and `Yl`, each building the other through an `Instantiator`; `Xl` also builds `X(l+1)` and `X(l-1)`, and `Yl`
+    builds `Y(l+1)` through a `SendableInstantiator`, so each level's cycle is entered at two types from the level above.
+    Where `receives_tag` is true, the deepest `X` receives the root's `Tag` builder, which a `@Sendable` function above
+    it cannot capture: the graph is refused. `mocks` "root" gives the root a mock, and "every" gives every type one."""
+    properties = {}
+    for level in range(depth):
+        inner = {"X": ("@Instantiated", f"x{level + 1}Builder", f"Instantiator<X{level + 1}>"), "Y": ("@Instantiated", f"y{level + 1}Builder", f"SendableInstantiator<Y{level + 1}>")} if level + 1 < depth else {}
+        partner = {"X": ("@Instantiated", f"y{level}Builder", f"Instantiator<Y{level}>"), "Y": ("@Instantiated", f"x{level}Builder", f"Instantiator<X{level}>")}
+        outer = ("@Instantiated", f"x{level - 1}Builder", f"Instantiator<X{level - 1}>") if level > 0 else None
+        for name in "XY":
+            declared = [partner[name]] + ([inner[name]] if name in inner else []) + ([outer] if name == "X" and outer else [])
+            declared += [("@Received", "tagBuilder", "Instantiator<Tag>")] if receives_tag and name == "X" and level + 1 == depth else []
+            properties[f"{name}{level}"] = declared
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true, generateMock: true)" if mocks else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "x0Builder", "Instantiator<X0>"), ("@Instantiated", "tagBuilder", "Instantiator<Tag>")])
+    source += declaration("@Instantiable", "Tag", [])
+    for name, declared in properties.items():
+        source += declaration("@Instantiable(generateMock: true)" if mocks == "every" else "@Instantiable", name, declared)
+    return [("App", [], source)]
+
+
 def shape_public_mock_seam_chain(depth, fan=3):
     """Modules `M{depth-1}` up to `M0`, then `App`, each depending on every module beneath it. Each module declares
     `fan` seams with public mocks, `F{k}_{j}`, each receiving `service`, instantiating `any Api` (which only `LiveApi`
@@ -1878,6 +1900,24 @@ GROWTH_ROWS = {
     # `.safedi` (2.01); 736,030 and 1,478,990 bytes of code (2.01). Its time is 2.4.6's growth, which grows with each
     # seam's chain beneath it, with room for noise: listed debt of the release, and no more.
     "PF-package-seam-fill-chain": (lambda seams: shape_package_seam_fill_chain(seams), (20, 40), {"time": 2.9, "size": 2.3, "code": 2.3}),
+    # NC: nested cycles 5 and 10 levels deep, each level's cycle entered at two types from the level above. Every walk
+    # that folds a path's state through the cycles keeps only what a later call can still close on, so the work grows
+    # with the levels; one that kept every member it passed grew by a factor at each level (25.8 s at 10 levels against
+    # 0.03 s without that walk), so its limits are a doubling's, as CH's are.
+    "NC-nested-cycles-entered-twice": (lambda levels: shape_nested_cycles(levels), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # NCR: NC with a mock of its root alone, one mock world over every level, so every measure is a doubling's, as NC's.
+    "NCR-nested-cycles-entered-twice-with-a-mocked-root": (lambda levels: shape_nested_cycles(levels, mocks="root"), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # NCM: NC with a mock of every type. Every release so far grew by a factor per level here: 2.4.5 took 2.19 s and
+    # 103 MB at 8 levels and 11.4 s and 484 MB at 10, 2.4.6 2.08 s and 9.80 s, and the 2.4.7 line before its walk of the
+    # mock configurations entered each place once per state 0.50 s at 8, 1.28 s at 10, 5.40 s at 12 and 38.3 s and
+    # 2.96 GB at 14. Each of the 2L + 2 mocks writes the configurations of every level of cycles beneath it, so the code
+    # grows with the square of the levels: listed debt, "mock roots times types", which a mock configuration shared by
+    # the module removes. So time, peak memory and instructions are judged per byte of the code written, at a doubling's
+    # limit, which a walk that grows by a factor per level again is far over; the code and `.safedi` bytes are printed,
+    # not judged. NC's refused form, where the deepest type receives what a `@Sendable` function above it cannot
+    # capture, grew the same way in the refusal's search for its chain (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the
+    # line); a refused `generate` fails a row here, so a counted test holds that form instead.
+    "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}}),
     # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
     # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
     # release took 2.007 s and 7.746 s (3.86), 106.1 MB and 266.8 MB (2.51), 129,013 and 259,615 bytes of code (2.01);
@@ -2146,6 +2186,21 @@ def row_parts(row):
     return build, layers if isinstance(layers, tuple) else (layers, layers + GROWTH_STEP), row_limits, under_plugin[0] if under_plugin else None
 
 
+def per_code_ratio(fewer, more):
+    """How many times the code of the larger graph is the smaller's, the measure a row's "per code" measures are divided by."""
+    return more / fewer if fewer else float("inf") if more else 1.0
+
+
+def judged_ratio(ratio, measure, row_limits, code_ratio):
+    """The ratio a row's `measure` is judged by, and the words that say how: its own, or, for a measure the row lists
+    under "per code", its ratio per byte of the code written, which holds a row whose code grows on purpose (listed debt)
+    to work that grows with that code and no faster."""
+    if measure in row_limits.get("per code", ()):
+        judged = ratio / code_ratio
+        return judged, f", {judged:.2f} per byte of code"
+    return ratio, ""
+
+
 def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_LIMIT_SECONDS):
     """Returns (the growth table's rows, the failures): each of `growth_rows` generated by `head_tool` at its two
     numbers of layers."""
@@ -2189,15 +2244,20 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
         ]
         cells = []
         over = []
+        code_ratio = per_code_ratio(code[depths[0]], code[depths[1]])
         for measure, phrase, figures, printed, floor in measures:
             smaller, larger = figures[depths[0]], figures[depths[1]]
             ratio = larger / smaller if smaller else float("inf") if larger else 1.0
+            if measure in row_limits.get("listed", {}):
+                cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f} (not judged: {row_limits['listed'][measure]})")
+                continue
+            judged, per_code = judged_ratio(ratio, measure, row_limits, code_ratio)
             measure_limit = row_limits.get(measure, limit)
-            if ratio >= measure_limit and larger - smaller > floor:
+            if judged >= measure_limit and larger - smaller > floor:
                 over.append(measure)
-                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
+                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}){per_code}; the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
                 failures.append(GrowthTiming(failure) if measure == "time" else Measure(failure))
-            cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
+            cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}{per_code}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
         rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' if over else 'within the limits'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, " + "; ".join(f"{measure} {cell}" for (measure, _, _, _, _), cell in zip(measures, cells)), flush=True)
     return rows, failures
@@ -2271,13 +2331,15 @@ def count_instructions(head_tool, directory, growth_rows, limit, command=("valgr
         counter = f"{place}/counter"
         write(counter, COUNTER.format(tool=head_tool, command=list(command), directory=f"{place}/counts", shim=shim))
         os.chmod(counter, 0o755)
-        generate(counter, modules, f"{place}/sources", f"{place}/output", time_limit=INSTRUCTIONS_TIME_LIMIT_SECONDS, under_plugin=timed_module(depth) if timed_module else None)
+        under_plugin = timed_module(depth) if timed_module else None
+        generate(counter, modules, f"{place}/sources", f"{place}/output", time_limit=INSTRUCTIONS_TIME_LIMIT_SECONDS, under_plugin=under_plugin)
+        code = sum(length for length, _ in generated_code(modules, f"{place}/output", under_plugin))
         total = 0
         for file in sorted(os.listdir(f"{place}/counts")):
             if file.endswith(".out"):
                 with open(f"{place}/counts/{file}", "rb") as handle:
                     total += sum(int(line.split()[1]) for line in handle.read().splitlines() if line.startswith(b"totals:"))
-        return total
+        return total, code
 
     def counted(name, depth):
         try:
@@ -2292,18 +2354,19 @@ def count_instructions(head_tool, directory, growth_rows, limit, command=("valgr
     failures = []
     for name, row in growth_rows.items():
         _, depths, row_limits, _ = row_parts(row)
-        smaller, larger = counts[(name, depths[0])], counts[(name, depths[1])]
-        refused = [(depth, count) for depth, count in zip(depths, (smaller, larger)) if isinstance(count, Failure)]
+        refused = [(depth, counts[(name, depth)]) for depth in depths if isinstance(counts[(name, depth)], Failure)]
         if refused:
             rows.append(f"| {name} | {depths[0]} and {depths[1]} | not counted | | | **failed** |")
             failures.append(f"{name}: the head tool's instructions were not counted at {refused[0][0]} layers: {refused[0][1]}")
             continue
+        (smaller, fewer_code), (larger, more_code) = counts[(name, depths[0])], counts[(name, depths[1])]
         ratio = larger / smaller if smaller else float("inf") if larger else 1.0
+        judged, per_code = judged_ratio(ratio, "instructions", row_limits, per_code_ratio(fewer_code, more_code))
         row_limit = row_limits.get("instructions", row_limits.get("time", limit))
-        over = ratio >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
+        over = judged >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
         if over:
-            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}); the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
-        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
+            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}){per_code}; the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
+        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f}{per_code} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, instructions {smaller}, {larger}, {ratio:.3f}", flush=True)
     return rows, failures
 
@@ -2533,6 +2596,12 @@ def self_test(directory):
     expect_growth("growth-within-the-rows-limit", tool("cubic-size-known", 0.0, module_info_size=1, grows={"size": 3}), 0, "(limit 4)", row_limits={"size": 4.0})
     expect_growth("growth-over-the-rows-limit", tool("cubic-size-worse", 0.0, module_info_size=1, grows={"size": 3}), 1, "**size over the limit**", row_limits={"size": 3.0})
     expect_growth("growth-of-another-measure-than-the-rows-limit", tool("cubic-code-beside-a-size-limit", 0.0, grows={"code": 3}), 1, "**code over the limit**", row_limits={"size": 4.0})
+    # A row whose code grows on purpose judges the measures it lists "per code" per byte of that code and prints the ones
+    # it lists as "listed" unjudged: time that grows with the cube beside code that does passes, and the same time beside
+    # code that does not grow is over 2.
+    per_code = {"per code": ("time",), "listed": {"code": "listed debt"}}
+    expect_growth("growth-per-code-with-the-code", tool("cubic-time-and-code-per-code", 0.00001, grows={"time": 3, "code": 3}), 0, "(not judged: listed debt)", row_limits=per_code)
+    expect_growth("growth-per-code-faster-than-the-code", tool("cubic-time-constant-code-per-code", 0.00001, grows={"time": 3}), 1, "**time over the limit**", row_limits=per_code)
     expect_growth("growth-refused", tool("growth-refuses", 0.0, refuses=True), 1, "**failed**")
     expect_growth("growth-never-ends", tool("never-ends", 30.0), 1, "**failed**", time_limit=1)
 
@@ -2597,6 +2666,14 @@ def self_test(directory):
     expect_instructions("instructions-not-counted", counter("counts-nothing", 1, hangs=False, writes=False), 1, "| not counted | | | **failed** |")
     expect_instructions("instructions-of-a-tool-that-refuses", linear + ["--refuse"], 1, "| not counted | | | **failed** |")
     expect_instructions("instructions-under-the-plugin", cubic, 1, "| P | 4 and 7 |", under_plugin=True)
+    # Per byte of code: a cubic count beside code that grows with the cube passes, and beside constant code fails.
+    def expect_instructions_per_code(name, head, expected_failures, expected_row):
+        rows, found = count_instructions(head, f"{directory}/{name}", {"P": (shape_p, 4, {"per code": ("instructions",)})}, 2.0, command=cubic, jobs=2)
+        if len(found) != expected_failures or expected_row not in rows[0]:
+            failures.append(f"{name}: expected {expected_failures} failure(s) and a row with {expected_row!r}, got {found} and {rows}")
+
+    expect_instructions_per_code("instructions-per-code-with-the-code", tool("cubic-code-counted", 0.0, grows={"code": 3}), 0, "1.00 per byte of code")
+    expect_instructions_per_code("instructions-per-code-of-constant-code", fast, 1, "**over the limit**")
     # A row over its limit is a measure, which `--report-measures` lists apart and does not fail; a row that was not
     # counted is no measure and fails either way.
     for name, command, expected_measures in (("instruction-measure", cubic, 1), ("instruction-refusal", linear + ["--refuse"], 0)):
@@ -2609,7 +2686,8 @@ def self_test(directory):
             failures.append(f"report {name}: of {found} it failed {failing} and wrote {text!r}")
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
-        if not set(row_limits) <= {"time", "memory", "size", "code", "instructions"}:
+        measure_names = {"time", "memory", "size", "code", "instructions"}
+        if not set(row_limits) <= measure_names | {"per code", "listed"} or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
             failures.append(f"growth row {row} limits {sorted(row_limits)}, which are not all measures")
         for module, dependencies, _ in build(fewer):
             if not all(dependency in [earlier for earlier, _, _ in build(fewer)] for dependency in dependencies):

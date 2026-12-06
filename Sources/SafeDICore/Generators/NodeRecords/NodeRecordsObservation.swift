@@ -75,11 +75,6 @@ public enum NodeRecordsObservation {
 		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
 	}
 
-	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
-	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
-	/// tree's values: only a test turns it on.
-	@TaskLocal public static var recordsFilledCallsInSeamTrees = false
-
 	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
 	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.
 	@TaskLocal public static var assemblesPlacesFromFacts = false
@@ -211,11 +206,7 @@ public enum NodeRecordsObservation {
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
 		compare("calledRootFunctionNames", tree.calledRootFunctionNames, nodeRecords.calledRootFunctionNames)
-		// The tree writes a call that makes a member of a loop of builders again as text, which the engine spells from the call
-		// node records hold (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
-		if !Self.rebindsLoopMember(nodeRecords.call) {
-			compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
-		}
+		compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
 		if let treeCall = tree.call, let nodeRecordsCall = nodeRecords.call {
 			differences += fieldDifferences(between: treeCall.record, and: nodeRecordsCall.record).map { "call: \($0)" }
 			compare("call: argumentValues", treeCall.record.argumentValues, nodeRecordsCall.record.argumentValues)
@@ -223,14 +214,6 @@ public enum NodeRecordsObservation {
 			compare("call: statements after the leading statement", treeCall.statementsAfterLeadingStatement.count, nodeRecordsCall.statementsAfterLeadingStatement.count)
 		}
 		return differences
-	}
-
-	/// Whether `call` makes a member of a loop of builders again before its guard.
-	static func rebindsLoopMember(_ call: InPlaceCall?) -> Bool {
-		call?.statementsBeforeLeadingStatement.contains { code in
-			guard case let .closer(closer)? = code.placeRecord else { return false }
-			return closer.rebindsLoopMember
-		} ?? false
 	}
 
 	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the optional parameter of one function that serves a

@@ -26,10 +26,9 @@
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
 ///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
 ///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
-/// - `nonSendableWrapperCaptures` judges a `@Sendable` builder function, which only a `Sendable` wrapper or a cycle makes:
-///   node records refuse a world in which one captures a wrapper (`NodeRecordRefusal.sendableFunctionCapturesWrapper`,
-///   from `DeclarationsAnsweringReads`, which reads a seam call's `@Sendable` deferrals as one more such function), and
-///   every cycle (`.cycle`), whose labels no one parameter can pass the world's facts find (`unpassableCycleLabels(of:)`).
+/// - A `@Sendable` builder function's captures are folded from every root's world (`WorldCaptureFold`), whatever the root
+///   is laid out from, so they force no tree. Node records refuse every cycle (`.cycle`), whose labels no one parameter can
+///   pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - The imports are folded over the root's declarations (`TypeFactsImports`).
 public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 	/// The root is a seam's own, which node records do not lay out yet. Where the run names refusals
@@ -117,6 +116,9 @@ struct NodeRecordsLayout: Sendable {
 	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
 	/// which the tier omission check judges from the world.
 	let seamCallOmitsProvidedValue: Bool
+	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
+	/// captures reads.
+	let functionParametersByVariant: [[Property]]
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -135,5 +137,6 @@ struct NodeRecordsLayout: Sendable {
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
 		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
+		functionParametersByVariant = nodeRecords.functionParametersByVariant
 	}
 }

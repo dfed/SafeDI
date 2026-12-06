@@ -99,6 +99,34 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsOnlyPlaceOfFillThatBuildsOne_whenOtherFillOfCaseOfBothRootEnumsBuildsRenamedPropertyAndNoPlace() async {
+		// `Panel`'s `service` and `tool` are both cases both of `Inner`'s root enums reach. `DefaultService`'s tree builds
+		// `Helper`'s `gadget`, which `Middle` cannot fill; `DefaultTool`'s tree builds `Gizmo`, which renames `DefaultTool`'s
+		// `thing`, and no place. The one error names `Helper`'s `gadget`: the walk passes the rename and finds no place in
+		// `tool`'s fill.
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["Helper.swift"]):9:5: error: SafeDI fills every place of the builder for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) with one function, whose tree builds `Helper`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or declare an @Instantiable type that fulfills `Service` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Panel.swift"]):8:5: note: `Panel` instantiates `service: any Service` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
+					seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+					seamFixtureType(named: "Thing", declarations: [], conformances: ", Sendable"),
+					seamFixtureType(named: "Gizmo", declarations: ["@Received(fulfilledByDependencyNamed: \"thing\", ofType: Thing.self) public let renamedThing: Thing"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultTool", fulfilling: "Tool", declarations: ["@Instantiated public let thing: Thing", "@Instantiated public let gizmo: Gizmo"], conformances: ", Sendable"),
+					Self.outer,
+				]),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPassedUpPlace_whenFillCallsSeamWhosePlaceItPassesUp() async {
 		// `DefaultService` calls `Deep`, a seam whose `gadget` `Middle` cannot fill, so the call passes it up. The error names
 		// `Deep`'s `gadget`, the place the call passes up.
