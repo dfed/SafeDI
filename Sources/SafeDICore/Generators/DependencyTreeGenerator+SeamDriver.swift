@@ -699,6 +699,13 @@ extension DependencyTreeGenerator {
 			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
 			switch ownRootOutcome {
 			case let .failure(reason):
+				// A seam whose own root's records refuse its world only for a fill `validateFills` may report, whose world holds
+				// no cycle and answers every finding its tree would report and finds one, builds no tree: the run reports the
+				// world's findings where the tree's would be, as a seam world's root does (`seamWorldRootLayout`).
+				if reason == .recordsRefused(.fillFinding), let recorded = Self.ownSeamRootFillFindingsFromFacts(of: seam, seamRoot: finalSeamRoot, rootScope: frozenSeamRootScope(), callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded, comparison: nil))
+					continue
+				}
 				treeFallback = reason
 			case let .success(laidOut):
 				firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
