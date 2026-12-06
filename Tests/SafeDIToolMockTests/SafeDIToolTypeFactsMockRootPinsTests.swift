@@ -87,7 +87,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
 	}
 
 	@Test
@@ -124,7 +123,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
 	}
 
 	@Test
@@ -314,7 +312,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
 	}
 
 	@Test
@@ -450,7 +447,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		"""
 		let report = try await mockReport(of: [root, leaf, token], skipCompileVerification: true)
-
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -747,5 +743,4 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		return pins
 	}
-
 }

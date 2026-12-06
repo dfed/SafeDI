@@ -269,7 +269,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
 			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
 		])
-
 	}
 
 	// MARK: Private
