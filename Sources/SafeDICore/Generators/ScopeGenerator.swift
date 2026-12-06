@@ -1841,7 +1841,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty {
 			nil
 		} else {
-			boundLabels.filter { !labelsSomeInnerRouteLacks.contains($0) && !callerReadLabels.contains($0) }
+			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
 		}
 		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
 	}
