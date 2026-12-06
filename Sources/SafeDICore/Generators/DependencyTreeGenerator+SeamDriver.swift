@@ -624,12 +624,24 @@ extension DependencyTreeGenerator {
 			// builds its tree only where they refuse, with the reason they give. Whatever the seam's code is made from, its
 			// world is walked, and built where it holds a cycle, for the labels its facts find no one parameter of a cycle's
 			// function can pass, which the module reports.
+			// The seam's own root frozen from the seam world, once, for its records and for the world that answers its fills'
+			// findings where they refuse it.
+			var frozenRootScope: ConstructionScope?
+			func rootScope() -> ConstructionScope {
+				if let frozenRootScope {
+					return frozenRootScope
+				} else {
+					let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
+					let constructionScope = ConstructionScope(table: table, record: record)
+					frozenRootScope = constructionScope
+					return constructionScope
+				}
+			}
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
-				let constructionScope = ConstructionScope(table: table, record: record)
+				let constructionScope = rootScope()
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: nil)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
@@ -640,12 +652,9 @@ extension DependencyTreeGenerator {
 				// A seam whose own root's records refuse its world only for a fill `validateFills` may report, whose world holds
 				// no cycle and answers every finding its tree would report and finds one, generates nothing: the run reports the
 				// world's findings where the tree's would be, as a seam world's root does (`seamWorldRootLayout`).
-				if reason == .recordsRefused(.fillFinding) {
-					let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
-					if let recorded = Self.ownSeamRootFillFindingsFromFacts(of: seam, seamRoot: finalSeamRoot, rootScope: ConstructionScope(table: table, record: record), callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
-						fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded))
-						continue
-					}
+				if reason == .recordsRefused(.fillFinding), let recorded = Self.ownSeamRootFillFindingsFromFacts(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope(), callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded))
+					continue
 				}
 				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted.
 				throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam)
