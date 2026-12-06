@@ -772,6 +772,9 @@ public struct Generate: AsyncParsableCommand {
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
+		// The module info file and its bytes, where the run made them beside its code; otherwise they are made where the
+		// file is written.
+		var madeModuleInfo: (file: ModuleInfoFile, data: Data)?
 		if manifest != nil || combinedOutput != nil {
 			if !filesWithUnexpectedNodes.isEmpty {
 				// Write `#error(…)` instead of generated Swift so the
@@ -976,6 +979,12 @@ public struct Generate: AsyncParsableCommand {
 				treeForcerLines = results.treeForcers.lines
 				storedSeamSignatures = results.storedSeamSignatures
 				storedPublicMockPlans = results.mocks?.storedPublicMockPlans ?? []
+				// The module info file is made in a child task while the code is joined and written, which runs on one core
+				// and holds everything the file holds: on a module of eight hundred seams the file took a tenth of the run.
+				// It is still written last, below.
+				async let moduleInfo = moduleInfoDestination.map { [storedSeamSignatures, storedPublicMockPlans, storesOwnEntryChecksum = moduleInfoViewsReferToModules] moduleInfoDestination in
+					try Self.moduleInfo(of: module, named: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: storesOwnEntryChecksum)
+				}
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
@@ -1197,6 +1206,7 @@ public struct Generate: AsyncParsableCommand {
 						writtenOutputs = checksummedOutputs
 					}
 				}
+				madeModuleInfo = try await moduleInfo
 			}
 		}
 
@@ -1220,8 +1230,8 @@ public struct Generate: AsyncParsableCommand {
 		// read; and only when its bytes change, so a dependent whose build compares modification times reruns only when
 		// what the file describes changed.
 		if let moduleInfoDestination {
-			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
-			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
+			let (moduleInfoFile, moduleInfoData) = try madeModuleInfo ?? Self.moduleInfo(of: module, named: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
+			try moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
 			}
@@ -1260,6 +1270,20 @@ public struct Generate: AsyncParsableCommand {
 			builtValues: [generator, moduleInfoViewToWrite],
 			writtenOutputs: writtenOutputs,
 		)
+	}
+
+	/// The module info file of `module`, named `moduleName`, and its bytes.
+	private static func moduleInfo(
+		of module: ModuleInfo,
+		named moduleName: String,
+		seamSignatures: [StoredSeamSignature],
+		publicMockPlans: [StoredPublicMockPlan],
+		walkedUnder evaluator: ConditionalCompilationEvaluator,
+		view: ModuleInfoView,
+		storesOwnEntryChecksum: Bool,
+	) throws(BinaryFileWriteError) -> (file: ModuleInfoFile, data: Data) {
+		let file = ModuleInfoFile(module: module, moduleName: moduleName, seamSignatures: seamSignatures, publicMockPlans: publicMockPlans, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: view, storesOwnEntryChecksum: storesOwnEntryChecksum)
+		return try (file, file.moduleInfoData)
 	}
 
 	/// What the steps of `generate` after its module is assembled read of the steps before them.
