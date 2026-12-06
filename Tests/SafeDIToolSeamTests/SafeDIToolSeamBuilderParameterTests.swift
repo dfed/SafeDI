@@ -2055,6 +2055,27 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]))
 	}
 
+	/// The call of `Service` fills its place with `DefaultUserService`, whose `c` leads back through `p1Builder` to the call,
+	/// so the call is on a cycle; records lay `Root` out as the tree does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysRootOutFromNodeRecords_whenFillsTreeLeadsBackToItsCall() async throws {
+		let feature = [
+			Self.userServiceProtocol,
+			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
+			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let userService: any UserService"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let c: C"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let p1Builder: Instantiator<P1>"])
+		let (_, reports) = try await Self.layingOutRoots(Self.modules(feature: feature, app: fulfillers + [root]), filesToDelete: &filesToDelete)
+
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_closesCycleInFillWithConstant_whenFillsTreeClosesCycleAnInstantiatorDefers() async throws {
@@ -6767,6 +6788,28 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> (MultiModuleTestOutput, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
+		for await report in stream where report.placesDraftDifferences == nil {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
 
 	private var filesToDelete: [URL]
 
