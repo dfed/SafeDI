@@ -719,51 +719,51 @@ public struct Generate: AsyncParsableCommand {
 		)
 		func makeGenerator() -> DependencyTreeGenerator {
 			DependencyTreeGenerator(
-			importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
-			// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
-			mockImportStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.mockImports) + viewOnlyDeclarations.flatMap(\.mockImports) + additionalImportStatements + module.mockImports)),
-			typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
-			compilesGeneratedMocks: evaluator.compilesGeneratedMocks,
-			emittingModule: DependencyTreeGenerator.EmittingModule(
-				identity: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
-				isOwnFile: isOwnFile,
-				// A declaration records its file as this run named it: relative to the project root, or else to the
-				// working directory, or absolute. Another module's file can also be read where `DiagnosticLocator` reads it,
-				// under the directory this run's inputs resolve under, as in a sandboxed Bazel action.
-				isReadableFile: { [inputFilePaths] filePath in
-					// safedi-source-rule: allow outsideRead — decides only where an error points, for a declaration in a file another module owns; a run that throws leaves no generate record.
-					FileManager.default.isReadableFile(atPath: comparisonFilePaths.projectFilePath(of: filePath).path)
-						|| DiagnosticLocator.isReadable(underResolvedRootOfAnyOf: inputFilePaths, recordedPath: filePath)
-				},
-				additionalMocksToGenerateLocation: sourceConfiguration?.declarationLocation,
-				modulesReadByRunOfModule: { [membership] moduleName in
-					Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
-				},
-			),
-			seams: seamResolution,
-			plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
-			// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
-			// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
-			writtenImportAccessLevels: GeneratedImportAccess.WrittenLevels(
-				ownImportStatements: module.imports + module.mockImports,
-				importStatements: dependentModuleInfo.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
-					+ viewOnlyDeclarations.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
-					// Under the plugin's target graph the module's files include its dependencies', of several modules.
-					+ [(moduleName: nil, importStatements: module.imports + module.mockImports)],
-				isOwnFile: isOwnFile,
-			),
-			unreadImports: unreadImports(
-				membership: membership,
-				dependentModuleInfo: dependentModuleInfo,
-				isOwnFile: isOwnFile,
-				comparisonFilePaths: comparisonFilePaths,
-				conditionalCompilation: evaluator,
-			),
-			readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator, log: ownFilesReadLog),
-			viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
-			viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
-			viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
-		)
+				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
+				// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
+				mockImportStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.mockImports) + viewOnlyDeclarations.flatMap(\.mockImports) + additionalImportStatements + module.mockImports)),
+				typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
+				compilesGeneratedMocks: evaluator.compilesGeneratedMocks,
+				emittingModule: DependencyTreeGenerator.EmittingModule(
+					identity: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
+					isOwnFile: isOwnFile,
+					// A declaration records its file as this run named it: relative to the project root, or else to the
+					// working directory, or absolute. Another module's file can also be read where `DiagnosticLocator` reads it,
+					// under the directory this run's inputs resolve under, as in a sandboxed Bazel action.
+					isReadableFile: { [inputFilePaths] filePath in
+						// safedi-source-rule: allow outsideRead — decides only where an error points, for a declaration in a file another module owns; a run that throws leaves no generate record.
+						FileManager.default.isReadableFile(atPath: comparisonFilePaths.projectFilePath(of: filePath).path)
+							|| DiagnosticLocator.isReadable(underResolvedRootOfAnyOf: inputFilePaths, recordedPath: filePath)
+					},
+					additionalMocksToGenerateLocation: sourceConfiguration?.declarationLocation,
+					modulesReadByRunOfModule: { [membership] moduleName in
+						Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
+					},
+				),
+				seams: seamResolution,
+				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
+				// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
+				// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
+				writtenImportAccessLevels: GeneratedImportAccess.WrittenLevels(
+					ownImportStatements: module.imports + module.mockImports,
+					importStatements: dependentModuleInfo.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
+						+ viewOnlyDeclarations.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
+						// Under the plugin's target graph the module's files include its dependencies', of several modules.
+						+ [(moduleName: nil, importStatements: module.imports + module.mockImports)],
+					isOwnFile: isOwnFile,
+				),
+				unreadImports: unreadImports(
+					membership: membership,
+					dependentModuleInfo: dependentModuleInfo,
+					isOwnFile: isOwnFile,
+					comparisonFilePaths: comparisonFilePaths,
+					conditionalCompilation: evaluator,
+				),
+				readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator, log: ownFilesReadLog),
+				viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
+				viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
+				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
+			)
 		}
 		let generator = makeGenerator()
 
