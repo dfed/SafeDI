@@ -301,7 +301,13 @@ func assertThrowsMultiModuleError(
 		_ = try await block()
 		Issue.record("Did not throw error!", sourceLocation: sourceLocation)
 	} catch let error as SafeDIToolMultiModuleTestError {
-		#expect(error.moduleName == expectedModuleName, sourceLocation: sourceLocation)
+		// The expected diagnostics name fixtures of the modules up to the one expected to fail, which an error thrown by
+		// an earlier module was never given: such an error fails the test, rather than the expectation trapping on a
+		// fixture path the harness did not write.
+		guard error.moduleName == expectedModuleName else {
+			Issue.record("Threw in module \(error.moduleName), not \(expectedModuleName): \(error.underlyingError)", sourceLocation: sourceLocation)
+			return
+		}
 		if let recordDirectory {
 			// The expected diagnostics are evaluated once, as without recording, since a fixture they name that the
 			// harness did not write records an issue.

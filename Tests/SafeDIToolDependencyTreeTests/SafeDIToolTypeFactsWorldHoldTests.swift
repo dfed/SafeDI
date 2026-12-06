@@ -34,7 +34,8 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 	}
 
 	deinit {
-		for fileToDelete in filesToDelete {
+		// A run that throws writes no tree forcer file, whose path the test named before the run.
+		for fileToDelete in filesToDelete where FileManager.default.fileExists(atPath: fileToDelete.path) {
 			try! FileManager.default.removeItem(at: fileToDelete)
 		}
 	}
