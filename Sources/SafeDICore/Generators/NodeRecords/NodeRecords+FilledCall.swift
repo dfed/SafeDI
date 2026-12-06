@@ -214,9 +214,9 @@ struct FilledCallRecords: Sendable {
 		// another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill
 		// takes the parameters of its own facts. Where one does not, no one place serves the case, and the call keeps the
 		// tree. Every variant is asked, not only the first that serves: how many edges a call has to one case's fill follows
-		// how many of its places get a fill of their own (`SeamFillSharing`), which a run can decide otherwise for the same
-		// graph, so a decision that read a later variant only where an earlier one does not serve would lay a root out in one
-		// run and keep its tree in another.
+		// how many of its places get a fill of their own, which a run can decide otherwise for the same graph, so a decision
+		// that read a later variant only where an earlier one does not serve would lay a root out in one run and keep its
+		// tree in another.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
 		var caseKeysByCallee = [VariantID: Set<String>]()

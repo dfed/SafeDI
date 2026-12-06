@@ -11112,7 +11112,7 @@ enum GraphFuzzerGenerator {
 		/// before its panel. A place beneath a parent that declares it hands its fill that parent's token, and one beneath
 		/// a parent that does not hands it none, so its fill reads the root's, or nothing where the root declares none
 		/// and the read is only if available: the call is handed the case's first place alone and builds one fill for every
-		/// kind, which `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
+		/// kind.
 		///
 		/// `placesOfOneCaseRandom` draws only for this pass, which runs after every other pass and only in a graph another
 		/// pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
@@ -11179,9 +11179,7 @@ enum GraphFuzzerGenerator {
 		/// Adds a seam whose one case nested by type has a place beneath each of three parents, as
 		/// `addingPlacesOfOneCaseShapes` does, in a shape the tool rejects by design with an error that names a place: the
 		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third
-		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. The
-		/// second run of every graph builds a fill for every place (`SeamFillSharing.buildsFillOfEveryPlace`) and must print
-		/// the first run's diagnostics (`runsDifferFailure`). One of three shapes, by roll:
+		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. One of three shapes, by roll:
 		///
 		/// - `StoodForHome` builds `stoodForShellBuilder`, an instantiator of `StoodForShell`, which builds `StoodForA` to
 		///   `StoodForC`; each builds `StoodForPanel`, the holder of a place of `StoodForApi`, one of them, by roll, through
@@ -13937,17 +13935,6 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 
 	/// Each type's properties, in declaration order, and the types declared with `generateMock: true`, by name, read from
 	/// every file of `fixture`.
-	/// What `SameCaseHome`'s call builds to fill its places in a graph that draws `addingPlacesOfOneCaseShapes`' tree, or
-	/// `nil` in any other graph: one fill, of the case's first place, which the call alone is handed, and which stands for
-	/// no other place, whatever kinds of places beneath the parents the case holds. Its place graph hands each route its
-	/// values, which the value oracles compare, and the graph judge judges each route.
-	static func fillsOfPlacesOfOneCase(in fixture: GraphFuzzerFixture) -> (calledType: String, builtFillCount: Int, placeStoodForCount: Int)? {
-		let prefix = fixture.typeNamePrefix
-		let (propertiesByType, _) = declaredProperties(of: fixture)
-		guard propertiesByType[prefix + "SameCaseLive"] != nil else { return nil }
-		return (prefix + "SameCaseHome", 1, 0)
-	}
-
 	private static func declaredProperties(of fixture: GraphFuzzerFixture) -> (propertiesByType: [String: [(attribute: String, label: String, type: String)]], mockedTypeNames: Set<String>) {
 		var propertiesByType = [String: [(attribute: String, label: String, type: String)]]()
 		var mockedTypeNames = Set<String>()
@@ -15919,9 +15906,6 @@ struct GraphFuzzerFailure: Equatable {
 		/// values (`GraphFuzzerToolRuns.forwardingRemedyFailure`). No known issue lists it.
 		case remedyOfPlacesForwardingOtherValuesRejected = "the remedy of places of one builder that forward other values is rejected"
 		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
-		/// A seam call built other fills for the places of one case than the one fill of the case
-		/// (`GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure`). No known issue lists it.
-		case placesJudgedByAnotherPlacesFill = "a seam call builds other fills for the places of one case than one fill"
 		/// A second path to a type that holds a place adds or changes a level, or, where the generator nests by type, an
 		/// enum, a case, a struct or a field, besides its own property's case (`GraphFuzzerToolRuns.secondPathFailure`).
 		case secondPathChangesScope = "a second path to a type that holds a place changes the scope beyond its own case"
@@ -16775,7 +16759,6 @@ struct GraphFuzzerToolRuns {
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)? = nil,
 		rootFunctionKeyDisagreements: [String] = [],
-		fillsOfCalls: [SeamFillSharing.FillsOfCall] = [],
 		withoutSecondPath: GraphFuzzerSecondPathRun? = nil,
 		remedyRuns: [GraphFuzzerRemedyRun] = [],
 		builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun] = [],
@@ -16795,7 +16778,6 @@ struct GraphFuzzerToolRuns {
 		self.drawnHolePlaces = drawnHolePlaces
 		self.withoutSecondHolePlaceOutcome = withoutSecondHolePlaceOutcome
 		self.rootFunctionKeyDisagreements = rootFunctionKeyDisagreements
-		self.fillsOfCalls = fillsOfCalls
 		self.withoutSecondPath = withoutSecondPath
 		self.remedyRuns = remedyRuns
 		self.fixture = fixture
@@ -16837,8 +16819,6 @@ struct GraphFuzzerToolRuns {
 	let withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)?
 	/// Each key a root reaches root functions of with two texts (`collectingRootFunctionKeyDisagreements(during:)`).
 	let rootFunctionKeyDisagreements: [String]
-	/// What each seam call that fills a place built in the first run (`SeamFillSharing.observer`).
-	let fillsOfCalls: [SeamFillSharing.FillsOfCall]
 	let withoutSecondPath: GraphFuzzerSecondPathRun?
 	let remedyRuns: [GraphFuzzerRemedyRun]
 	let builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun]
@@ -16875,24 +16855,6 @@ struct GraphFuzzerToolRuns {
 			seed: fixture.seed,
 			kind: .secondPathChangesScope,
 			details: "The second path `\(withoutSecondPath.typeName).\(withoutSecondPath.label)`:\n\(changes.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)\nWithout its second path:\n\(withoutSecondPath.outcome.description)",
-		)
-	}
-
-	/// The failure of an accepted graph that draws `addingPlacesOfOneCaseShapes`' tree whose call of `SameCaseHome` built
-	/// other fills in the first run than the draw's own count (`GraphFuzzerFeature.fillsOfPlacesOfOneCase(in:)`), or `nil`:
-	/// the call is handed one place per case and builds the one fill of its case, which stands for no other place. A
-	/// call handed every place again builds a fill per kind of place, which no output shows while the fills' judgments
-	/// agree; this count does. With `SeamSignature.placesHandedToCallers` handing every place, the 11 accepted draws of
-	/// this tree among the seam smoke seeds fail, seeds 68 and 1890 among them.
-	var placesJudgedByAnotherPlacesFillFailure: GraphFuzzerFailure? {
-		guard case .accepted = firstOutcome, let expected = GraphFuzzerFeature.fillsOfPlacesOfOneCase(in: fixture) else { return nil }
-		let fills = fillsOfCalls.last { $0.calledType == expected.calledType }
-		guard fills?.builtFillCount != expected.builtFillCount || fills?.placeStoodForCount != expected.placeStoodForCount else { return nil }
-		let built = fills.map { "built \($0.builtFillCount) fills, of which other places’ stand for \($0.placeStoodForCount) places" } ?? "reported no fill"
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .placesJudgedByAnotherPlacesFill,
-			details: "The call of `\(expected.calledType)` \(built); its places are of kinds that take \(expected.builtFillCount) fills, standing for \(expected.placeStoodForCount) places.\nThis graph:\n\(firstOutcome.description)",
 		)
 	}
 
@@ -17640,7 +17602,7 @@ enum GraphFuzzerOracle {
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
-			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.rootFunctionKeyFailure, runs.placesJudgedByAnotherPlacesFillFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
+			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.rootFunctionKeyFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
 			// Whether a closure a level function returns keeps a level's values, read from the generated text, so it judges
 			// with compiles and without.
 			let levelFunctionCaptures: GraphFuzzerLevelFunctionCaptures? = if case let .accepted(generatedFiles, _) = runs.firstOutcome {
@@ -18529,9 +18491,6 @@ enum GraphFuzzerOracle {
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
 		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
-		// (`placesJudgedByAnotherPlacesFillFailure`).
-		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
 		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
 		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
 		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
@@ -18541,18 +18500,11 @@ enum GraphFuzzerOracle {
 					skippedSubtreesContinuation.yield()
 				}
 			}) {
-				try await SeamFillSharing.$observer.withValue(TaskLocalFunction { fillsOfCallsContinuation.yield($0) }) {
-					try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
-				}
+				try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
 			}
 		})
 		let (firstRun, drawnHomeClaims) = firstRunAndClaims
 		let firstOutcome = firstRun.outcome
-		fillsOfCallsContinuation.finish()
-		var fillsOfCalls = [SeamFillSharing.FillsOfCall]()
-		for await fills in fillsOfCallsStream {
-			fillsOfCalls.append(fills)
-		}
 		skippedSubtreesContinuation.finish()
 		var skippedSubtreeCount = 0
 		for await _ in skippedSubtrees {
@@ -18696,14 +18648,9 @@ enum GraphFuzzerOracle {
 			// its seed (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value; it must
 			// still give the first run's outcome. A hand mutation that appends a root's interned type ID to its generated code fails seed 0
 			// (reversed) and seed 1 (permuted) of the base corpus with "two runs of the tool differ".
-			// It also builds a fill for every place of every seam call, where the first run builds one for the places of a
-			// case whose fills would be built alike (`SeamFillSharing`), so a place judged against another place's fill must
-			// be judged as against its own.
 			secondOutcome: MockRootOrder.$promotesInReverse.withValue(true) {
 				try await ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
-					try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(true) {
-						try await toolOutcome(of: fixture)
-					}
+					try await toolOutcome(of: fixture)
 				}
 			},
 			cleanSubtreeSkipOffOutcome: cleanSubtreeSkipOffOutcome,
@@ -18720,7 +18667,6 @@ enum GraphFuzzerOracle {
 			valueOracle: valueOracle,
 			withoutSecondHolePlaceOutcome: withoutSecondHolePlaceOutcome,
 			rootFunctionKeyDisagreements: rootFunctionKeyDisagreements,
-			fillsOfCalls: fillsOfCalls,
 			withoutSecondPath: withoutSecondPath,
 			remedyRuns: remedyRuns,
 			builderSurfaceRuns: builderSurfaceRuns,

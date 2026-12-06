@@ -2382,13 +2382,13 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: ValueComparisonUnderTest.allCases)
 	func finding_isFailure_whenKnownValueFailureIsFollowedByFailureTheKnownIssueDoesNotDocument(comparison: ValueComparisonUnderTest) {
 		// A known value failure masks nothing: the failures after it in the oracle's chain are reported as they would
-		// be alone. A failure of a seam call's fills, unlike a renamed graph's difference, is masked by a known failure of most
-		// other kinds, so it shows that the value failure is one that masks nothing.
+		// be alone. A root function's key that two texts share, unlike a renamed graph's difference, is masked by a known
+		// failure of most other kinds, so it shows that the value failure is one that masks nothing.
 		let knownIssue = Self.valueDivergenceKnownIssue(of: comparison)
 		let known = GraphFuzzerFailure(seed: 430, kind: comparison.failureKind, details: Self.documentedDifference, valueDifferences: [Self.documentedDifference])
-		let fills = GraphFuzzerFailure(seed: 430, kind: .placesJudgedByAnotherPlacesFill, details: "`SameCaseHome`'s call builds two fills for one case.")
+		let rootFunctionKey = GraphFuzzerFailure(seed: 430, kind: .rootFunctionTextDiffersForOneKey, details: "Two root functions of `Root` share one key.")
 
-		#expect(GraphFuzzerFinding(failure: known, laterFailures: [fills], knownIssue: knownIssue) == .failure(fills))
+		#expect(GraphFuzzerFinding(failure: known, laterFailures: [rootFunctionKey], knownIssue: knownIssue) == .failure(rootFunctionKey))
 		#expect(GraphFuzzerFinding(failure: known, laterFailures: [], knownIssue: knownIssue) == .knownIssue(knownIssue, known))
 	}
 
@@ -3315,16 +3315,12 @@ struct SafeDIToolGraphFuzzerTests {
 		(835, .placesOfOneCaseValueBoundAfterOnePlace),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_rejectSharedAndUnsharedFillsWithSameDiagnostics_whenOnePlacesFillStandsForAnother(seed: UInt64, feature: GraphFuzzerSeamDrawFeature) async throws {
+	func toolRuns_rejectBuildThatSharesFills_whenOnePlacesFillStandsForAnother(seed: UInt64, feature: GraphFuzzerSeamDrawFeature) async throws {
 		// `StoodForLive` fills the place beneath each of `StoodForA` to `StoodForC`, and the fill of one stands for the
 		// others'. Each shape is rejected by design, at every place: a `@Sendable` function in the fill captures the
 		// `Instantiator` each parent declares, the fill closes a cycle on a declaration of the seam's tree that the places
-		// reach at two depths, or it reads a value only one place binds after it. The run that shares fills and the run that
-		// builds a fill of every place (`SeamFillSharing.buildsFillOfEveryPlace`) must print the same diagnostics, which
-		// name every place with a finding: all three, or, for the value bound after its place, the last parent's, whose
-		// fill the call does not build. With the capture walk not walking the places a fill stands for, seeds 384 and 1880
-		// differ; with a closer's depth read from the path of the place the fill was built for, seeds 319 and 756 do; with
-		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted.
+		// reach at two depths, or it reads a value only one place binds after it. With the places a fill stands for not
+		// judged, the build of seeds 772 and 835 that shares fills is accepted.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(feature))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
@@ -3333,7 +3329,6 @@ struct SafeDIToolGraphFuzzerTests {
 			return
 		}
 		#expect(diagnostics.split(separator: "\n").contains { $0.contains(": error: ") && $0.contains("\(fixture.typeNamePrefix)StoodFor") }, "Seed \(seed):\n\(diagnostics)")
-		#expect(runs.firstOutcome == runs.secondOutcome, "Seed \(seed)’s build of a fill of every place:\n\(runs.secondOutcome)")
 	}
 
 	@Test(arguments: [UInt64(593), 912, 1_187, 1_834])

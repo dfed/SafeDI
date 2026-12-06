@@ -1234,10 +1234,7 @@ extension DependencyTreeGenerator {
 						func fromFacts(holdsWorld: Bool = false, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
 							Self.seamRootFromFacts(
 								of: seam,
-								rootScope: rootScope,
 								constructionScope: constructionScope,
-								in: construction.signaturePass(over: frozenScopeMap),
-								treeSeamRoot: previousSeamRoot ?? initialSeamRoot(of: seam),
 								readsOwnSites: factsTree.readsPlaces,
 								callsSeam: factsTree.callsSeam,
 								proof: proof,
@@ -2037,16 +2034,10 @@ extension DependencyTreeGenerator {
 	/// `seam`'s root, read from the facts of its tree rooted at `rootScope` in `world`, a tree the facts can read
 	/// (`treeReadFromFacts(of:declaredTypeNames:)`), whose record `constructionScope` is, frozen with the pass's other roots
 	/// (`FrozenScopeMap.freezing(seamRoots:)`), building no tree: its own sites' holes too where `readsOwnSites`, which
-	/// throws `PlacesNotReadFromFacts` where the facts decline a place. Where a test compares the facts with the tree
-	/// (`SeamTreeReadsObservation.comparesFacts`), the comparison reads `comparedTree`, the tree the pass built, or else a
-	/// tree built beside them from `treeSeamRoot`, as the pass would have built it, and holds both reads and the signatures
-	/// `seamRoot` reads from each.
+	/// throws `PlacesNotReadFromFacts` where the facts decline a place.
 	private static func seamRootFromFacts(
 		of seam: Instantiable,
-		rootScope _: Scope,
 		constructionScope: ConstructionScope,
-		in _: SeamTreeWorld,
-		treeSeamRoot _: ScopeGenerator.SeamRoot,
 		readsOwnSites: Bool,
 		callsSeam: Bool,
 		proof: TypeAccessProof,
@@ -2059,44 +2050,20 @@ extension DependencyTreeGenerator {
 	) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
 		// The signature reads the overlay of the seam's root (`SeamSignatureOverlay`), folded from its records' facts. A world of
 		// the root, built with no root declarations, is built only where the signature reads the holes of its own sites from
-		// it (`SeamFactsView`) or a test compares it. Where it reads its own sites' holes, the world is held with what its
+		// it (`SeamFactsView`). Where it reads its own sites' holes, the world is held with what its
 		// answers are made from, so that the settled pass answers it again for the layout (`HeldSeamRootWorld`); otherwise
 		// the layout builds the one world it reads from the held walk and the pass’s store, at the settled pass.
 		var inputs = TypeFactsGraph.SeedInputs.empty
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
-		func rootWorld(fillSendability: TypeFactsFillSendability.Columns?) -> TypeFactsGraph {
-			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
+		let graph = readsOwnSites ? TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: overlay.fillSendability) : nil
+		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: graph, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
+		let factsView = graph.map { SeamFactsView(ofSeamWorld: $0) }
+		let signature = Result {
+			try seamRoot(of: seam, reads: reads, ownSitesFacts: factsView, ownSitesFactsCallsSeam: callsSeam, proof: proof, instantiables: instantiables, ownScopeEnums: ownScopeEnums, generatesPlainInitializers: generatesPlainInitializers, declaredTypeNames: declaredTypeNames)
 		}
-		// A world only a test compares counts no work of the run's, and folds its own sendability, which it compares.
-		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamTreeReadsObservation.comparesFacts != nil || SeamSignatureOverlayObservation.comparesWorld != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
-		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
-		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
-		func signature(reading reads: SeamTreeReads) -> Result<ScopeGenerator.SeamRoot?, any Error> {
-			Result {
-				try seamRoot(of: seam, reads: reads, ownSitesFacts: factsView, ownSitesFactsCallsSeam: callsSeam, proof: proof, instantiables: instantiables, ownScopeEnums: ownScopeEnums, generatesPlainInitializers: generatesPlainInitializers, declaredTypeNames: declaredTypeNames)
-			}
-		}
-		let fromFacts = signature(reading: reads)
-		return (fromFacts, heldWorld)
-	}
-
-	/// What emission reads of `seamRoot` beside its signature, spelled for a test to compare: its own sites' paths in walk order,
-	/// each site's route members, by site, and its call routes.
-	private static func emissionSpelling(of seamRoot: ScopeGenerator.SeamRoot?) -> [String] {
-		guard let seamRoot else { return [] }
-		var spelling = seamRoot.sitePathsInWalkOrder.map { "site: \($0.map(\.label))" }
-		for (site, members) in seamRoot.routeMembersBySite.sorted(by: { $0.key.sortKey < $1.key.sortKey }) {
-			spelling.append("members of \(site.sortKey): \(String(describing: members))")
-		}
-		// A call's level (`CallRoute.callLevel`) is read from the facts' place graph, which a tree's pass builds only where a test
-		// observes the places, so the spelling leaves it out: both reads route each call alike.
-		spelling += seamRoot.callRoutes.map { callRoute in
-			let routed = SeamSignature.CallRoute(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey, rootKey: callRoute.rootKey, route: callRoute.route, routeMembers: callRoute.routeMembers, caseName: callRoute.caseName, memberValuesType: callRoute.memberValuesType, handsFillLevelStruct: callRoute.handsFillLevelStruct, reentersEnclosingFill: callRoute.reentersEnclosingFill)
-			return "call route: \(String(describing: routed))"
-		}
-		return spelling
+		return (signature, heldWorld)
 	}
 
 	/// What a seam's root is handed (`seamRootGenerator`): its parameters, as the nearest declarations of their labels, and

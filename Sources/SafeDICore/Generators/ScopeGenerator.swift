@@ -657,13 +657,11 @@ actor ScopeGenerator: Sendable {
 		var fillCarrierUse: SeamCarrierValues.Use?
 		var fillJudgementTree: ScopeGenerator?
 		var fillsStoodFor: [FillStoodFor] = []
-		var buildsFillOfEveryPlace = false
 
 		/// Whether any field differs from its default.
 		var holdsAnything: Bool {
 			publicMockCall != nil
 				|| !fillsStoodFor.isEmpty
-				|| buildsFillOfEveryPlace
 				|| mockBuilders != nil
 				|| fillCallerReads != nil
 				|| publicMockLevelFunctions != nil
