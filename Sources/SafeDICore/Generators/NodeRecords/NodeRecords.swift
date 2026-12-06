@@ -1416,6 +1416,34 @@ struct NodeRecords: Sendable {
 		// carry is never a variant. A parameter keeps the facts' form, unlike a cycle parameter's: where a lazily instantiated
 		// declaration answers the read, the function takes its wrapper and the body reads the instance where the receiver
 		// is built, so the instance is created where the tree creates it, never at the call (approved difference 64).
+		// The payloads a seam's tree binds just before a call of a function of the per-type plan, which a hole place in the
+		// function's body reads (`SeamHoles.valuesBindings(onEdgeFrom:to:)`): bound in the calling body, and passed to the
+		// function, which takes each payload bound on any edge into it as a parameter of the binding's name, so each call
+		// passes its own nearest binding. A binding's name is its node's, so every edge into a variant binds it alike.
+		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
+			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
+			let calledDeclaration: DeclarationID = switch entry {
+			case let .place(placed): world.declaration(of: placed)
+			case let .closer(closingOn: _, building: declaration): declaration
+			}
+			guard let property = world.property(of: calledDeclaration) else { return [] }
+			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+		}
+		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
+		if isBuiltTwoWays, bindsHolesPayloads {
+			for body in 0..<Int32(world.variantCount) {
+				GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					let callee = cycleVariants[index]
+					let bindings = edgeBindings(of: entry, inBodyOf: body)
+					GenerationWork.record(bindings.count * (edgeBindingParametersByVariant[Int(callee)].count + 1), by: .foldingEdgeBindingParameters)
+					for binding in bindings where !edgeBindingParametersByVariant[Int(callee)].contains(where: { $0.property.label == binding.bindingName }) {
+						edgeBindingParametersByVariant[Int(callee)].append(TypeFactsParameter(property: Property(label: binding.bindingName, typeDescription: binding.boundType), readsInstanceOfWrapper: false))
+					}
+				}
+			}
+		}
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
@@ -1447,6 +1475,9 @@ struct NodeRecords: Sendable {
 						parameters.append(parameter)
 					}
 				}
+			}
+			if !edgeBindingParametersByVariant.isEmpty {
+				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
@@ -1829,6 +1860,11 @@ struct NodeRecords: Sendable {
 				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
 					let callee = cycleVariants[index]
+					if let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: edgeBindings(of: entry, inBodyOf: variant), readingInstancesOf: instancePropertiesInBody(of: variant)) {
+						for place in bindingPlaces {
+							children.append(.indented(place, by: indentation))
+						}
+					}
 					let record = try Self.callPlaceRecord(
 						callingVariant: index,
 						of: world.declaration(of: callee),
@@ -2506,9 +2542,9 @@ struct NodeRecords: Sendable {
 			// A row holds no call of another module's public mock (`MockWorldsTable`), so only a whole world's claims one.
 			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
-				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:isOnCycleEnteredAtSeveralDeclarations:)`); an internal mock's
+				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:)`); an internal mock's
 				// world holds no place, only values `mock()` takes that its tree cannot build.
-				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { parent in world.wholeWorld.map { filledCalls.isOnCycleEnteredAtSeveralDeclarations(parent, in: $0) } ?? true }) : nil)
+				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
 				?? fillClaim(of: declaration, in: world)
@@ -2518,7 +2554,7 @@ struct NodeRecords: Sendable {
 				?? mockConstructionClaim(of: declaration, in: world, filledCalls: &filledCalls)
 		}
 		// A hole is claimed apart from the chains below, which the compiler cannot type-check as one.
-		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { filledCalls.isOnCycleEnteredAtSeveralDeclarations($0, in: world) }) else {
+		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world) else {
 			let seamClaim = inlineSeamClaim(of: declaration, in: world)
 				?? filledSeamCallClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				?? seamCallClaim(of: declaration, in: world)
