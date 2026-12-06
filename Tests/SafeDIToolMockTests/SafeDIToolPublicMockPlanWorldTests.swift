@@ -1667,7 +1667,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeFillsPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree calls `Client`'s public mock and fills its place with `Services`' `LiveApi`: the calls piece reads
-		// the call, the fills piece reads the fill, and the plan is named from the root's world.
+		// the call, and the fills piece reads the fill, so its plan is named from its world.
 		let reads = try await planReads(of: [
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -1978,7 +1978,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget`: the fills piece reads the fill's tree,
-		// which holds no call and no cycle, the calls piece reads the call, and neither declines.
+		// which holds no call and no cycle, and the calls piece reads the call, so neither declines.
 		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
 		    init(gadget: Gadget) {
 		        self.gadget = gadget
