@@ -393,6 +393,70 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A node built in a `@Sendable` function has two parents of one type, each built in a `@Sendable` function of its
+	/// own: each parent's body reads its own field of `mock()`'s overrides and binds the node's configuration of it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableNodesTwoParentsOfOneTypeAreBuiltInSendableFunctions() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<Middle>, secondBuilder: SendableInstantiator<Middle>) {
+			        self.firstBuilder = firstBuilder
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<Middle>
+			    @Instantiated let secondBuilder: SendableInstantiator<Middle>
+			}
+
+			@Instantiable
+			public struct Middle: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "firstLeaf"; return leaf }), \
+		secondBuilder: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "secondLeaf"; return leaf })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().leafBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().leafBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).secondBuilder.instantiate().leafBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Each override was read by its own parent's body: each marks the value its closure built.
+		for marker in ["firstLeaf", "secondLeaf"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
 	/// A child of two `@Sendable` nodes of one type, in a world that holds a cycle: each `@Sendable` function reads its own
 	/// field of `mock()`'s overrides, beside the cycle's places.
 	@Test

@@ -85,7 +85,7 @@ extension NodeRecords {
 		// so the node stays refused (a deliberate gap).
 		let parents = world.parents(of: declaration)
 		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && parents.allSatisfy { parent in
-			parent.parent == world.rootDeclaration || (!isWrapperSentToActor(parent.parent, in: world) && (!isBuiltInSendableFunction(parent.parent, in: world) || !parents.contains { $0.parent != parent.parent && isBuiltInSendableFunction($0.parent, in: world) && world.scope(of: $0.parent).instantiable.concreteInstantiable == world.scope(of: parent.parent).instantiable.concreteInstantiable }))
+			parent.parent == world.rootDeclaration || !isWrapperSentToActor(parent.parent, in: world)
 		}) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
