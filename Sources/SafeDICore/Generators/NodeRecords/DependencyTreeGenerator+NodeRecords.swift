@@ -642,7 +642,7 @@ extension DependencyTreeGenerator {
 	/// cannot lay out every statement of the body.
 	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
-		let hoisting = rootFunctionHoisting(of: body)
+		let hoisting = RootFunctionHoisting.hoisting(ofNodeRecordsBody: body)
 		// A root whose cycle members are called by index is laid out from the per-type plan of its cycles.
 		guard cycleVariants.isEmpty else {
 			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting) else { return nil }
@@ -654,15 +654,6 @@ extension DependencyTreeGenerator {
 		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
-	}
-
-	/// The root functions `body`, a root's body laid out from node records, reaches: those the root declares once at its top,
-	/// and those it cannot (`RootFunctionHoisting`), which the calls that hold them write where they are, as the tree writes
-	/// them (`Hoisting.callsWriteKeptFunctions`).
-	private static func rootFunctionHoisting(of body: [GeneratedCode]) -> RootFunctionHoisting.Hoisting {
-		var hoisting = RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
-		hoisting.callsWriteKeptFunctions = true
-		return hoisting
 	}
 
 	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
@@ -705,7 +696,7 @@ extension DependencyTreeGenerator {
 		// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 		try LocalFunctionInlining.$isNeverInlined.withValue(true) { () throws -> GeneratedCode? in
 			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)
-			let hoisting = rootFunctionHoisting(of: nodeRecords.rootBody)
+			let hoisting = RootFunctionHoisting.hoisting(ofNodeRecordsBody: nodeRecords.rootBody)
 			// A root whose cycle members are called by index is laid out from the per-type plan of its cycles, as a root's is
 			// (`laidOutRootCode(of:body:cycleVariants:)`).
 			let laidOutStatements: [GeneratedCode]? = if nodeRecords.cycleVariants.isEmpty {

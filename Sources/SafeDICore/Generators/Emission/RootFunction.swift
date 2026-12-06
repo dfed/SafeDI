@@ -239,6 +239,15 @@ public enum RootFunctionHoisting {
 		}
 	}
 
+	/// The root functions `body`, a root's body laid out from node records, reaches: those the root declares once at its top,
+	/// and those it cannot, which the calls that hold them write where they are, as the tree writes them
+	/// (`Hoisting.callsWriteKeptFunctions`).
+	static func hoisting(ofNodeRecordsBody body: [GeneratedCode]) -> Hoisting {
+		var nodeRecordsHoisting = hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
+		nodeRecordsHoisting.callsWriteKeptFunctions = true
+		return nodeRecordsHoisting
+	}
+
 	/// The root functions `statements`, the root's body, reaches, and which of them the root declares once at its top,
 	/// indented as its statements are, written after `indentation`. The body is read once, and the observer handed what it
 	/// reaches.

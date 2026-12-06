@@ -48,7 +48,8 @@ enum TypeKeyBody {
 	/// so that a root laid out from node records writes the path key's bytes where the path key keeps 2.4.0's form for a
 	/// loop; once the records place functions themselves, placement comes from them and this goes.
 	/// - Parameter hoisting: The root functions `rootBody` reaches (`RootFunctionHoisting.hoisting(_:indentation:)`), which a
-	///   caller that keeps the path key's body where this returns `nil` reads once for both.
+	///   caller that keeps the path key's body where this returns `nil` reads once for both; without it, `rootBody` is a node
+	///   records body (`RootFunctionHoisting.hoisting(ofNodeRecordsBody:)`).
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
 	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
 	///   in the root's body, as the path key declares a root's.
@@ -123,7 +124,8 @@ enum TypeKeyBody {
 		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
 		// records body's calls write such a function where they are themselves (`Hoisting.callsWriteKeptFunctions`).
 		let given = layout
-		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(rootBody, indentation: rootStatementIndentation)
+		// A body given without its root functions read is a node records body: the tree's callers read them and pass them.
+		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(ofNodeRecordsBody: rootBody)
 		let rootFunctionDeclarations = hoisting.declarations
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
