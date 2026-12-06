@@ -1245,7 +1245,9 @@ extension GraphFuzzerGenerator {
 			declarations[holderIndex].properties.append(PropertyDeclaration(
 				attribute: "@Instantiated(fulfilledByType: \"\(prefix)HoleService\")",
 				label: "holeServiceForwarding",
-				type: "ErasedInstantiator<\(forwarded), \(serviceType)>",
+				// A `Sendable` holder stores only `Sendable` values, so a graph whose types all are takes the `@Sendable` erasure,
+				// as the inner seam's place does.
+				type: "\(context.isSendableGraph ? "SendableErasedInstantiator" : "ErasedInstantiator")<\(forwarded), \(serviceType)>",
 			))
 		case .instantiatorPlaceMovedToPlainPlace,
 		     .instantiatorChangedToErasedInstantiator,
