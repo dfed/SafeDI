@@ -259,8 +259,12 @@ extension NodeRecords {
 	static func mockLoopLevels(in world: some NodeRecordMockLoopFacts) -> MockLoopLevels {
 		var levels = MockLoopLevels()
 		guard world.isMockWorld else { return levels }
-		let members = (0..<world.declarationCount).map { DeclarationID($0) }.filter { isMockLoopMember($0, in: world) }
-		guard !members.isEmpty else { return levels }
+		let loopMembers = (0..<world.declarationCount).map { DeclarationID($0) }.filter { isMockLoopMember($0, in: world) }
+		guard !loopMembers.isEmpty else { return levels }
+		// No override reaches a fill's tree, which is built as production builds it (`insideFillClaim(of:in:filledCalls:)`),
+		// so a loop of builders there hands its members nothing, as the walk's does.
+		let isBuiltBeneathFill = FilledCallRecordsMemo.declarationsBuiltBeneathFill(in: world)
+		let members = loopMembers.filter { !isBuiltBeneathFill[Int($0)] }
 		var changed = true
 		while changed {
 			changed = false
