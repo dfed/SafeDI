@@ -217,7 +217,10 @@ extension TypeKeyLayout {
 						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return false }
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
-						return false
+						// A body laid out on its own closes on a place above it by name: the function declared around it for that
+						// place (`functionsDeclaredOutside`), which takes nothing the closer would pass it.
+						guard !closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
+						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: [], forwarding: closer.forwardedProperties, onOneLine: true), reads: []))
 					}
 				}
 			case let .alias(alias):

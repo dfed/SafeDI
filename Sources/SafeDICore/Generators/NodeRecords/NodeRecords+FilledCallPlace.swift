@@ -110,6 +110,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
@@ -144,21 +145,22 @@ extension NodeRecords {
 			   declaredFillKeys.insert(fill.facts.key).inserted
 			{
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+				let outside = functionsClosedOnOutsideOf(variant)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
-				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 				{
 					inlinedFills[fill.facts.key] = inlinedFill
 				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
 					// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
 					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it: the call leaves it out where it is spelled
 					// where the root declares it (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and writes it there otherwise.
-					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent, functionsDeclaredOutside: outside)
 					statements.append(.rootFunction(record))
 				} else {
 					// A fill kept in its call holds the root functions of a call inside its tree after its function, as the call's own
 					// dispatchers are: the root finds and declares them at its top, as the tree does, rather than the fill's function
 					// declaring them at its own top.
-					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
+					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside)
 					statements.append(.indented(code, by: indent))
 					if !rootFunctions.isEmpty {
 						statements.append(.lines(rootFunctions))
@@ -273,18 +275,20 @@ extension FilledCallRecords.Fill {
 	/// its close.
 	/// - Parameter namesInScope: The names visible where the call declares the fill, beside what the fill binds and takes.
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
-	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
+	/// - Parameter functionsDeclaredOutside: The functions of places above the call that the fill's tree closes a cycle on,
+	///   declared where the fill can call them (`TypeKeyLayout.functionsDeclaredOutside`).
+	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = []) throws(NodeRecordRefusal) -> GeneratedCode {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside) else { throw .notLaidOut }
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
 	}
 
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
 	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
 	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
-	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = []) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside) else { throw .notLaidOut }
 		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
 	}
 
@@ -305,9 +309,9 @@ extension FilledCallRecords.Fill {
 
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`'s lines, for a fill a dispatcher's case holds, whose
 	/// body it takes as lines (`TypeKeyBody.lines(ofBodyHolding:outerDeclarations:namesInScope:)`, a bridge).
-	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> [String] {
+	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = []) throws(NodeRecordRefusal) -> [String] {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside) else { throw .notLaidOut }
 		let indent = ScopeGenerator.standardIndent
 		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
 		lines += body.map { indent + $0 }
@@ -331,9 +335,9 @@ extension FilledCallRecords.Fill {
 	/// public mock), whose body the root declares once where two or more fills call it and holds in place otherwise
 	/// (`RootFunctionHoisting.hoisting(_:indentation:)`), as the walk's `declareFillBodies(of:isInsideSendableFunction:)` does.
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
-	func sharedBodyFunctionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
+	func sharedBodyFunctionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = []) throws(NodeRecordRefusal) -> GeneratedCode {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside) else { throw .notLaidOut }
 		return signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: ScopeGenerator.standardIndent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
 	}
 
@@ -343,10 +347,10 @@ extension FilledCallRecords.Fill {
 	/// (`FillSignature.sharedBodyFunction`), as the tree writes every such fill. A fill of a call no fill encloses names no
 	/// other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
-	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
+	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String, functionsDeclaredOutside: Set<String> = []) throws(NodeRecordRefusal) -> RootFunctionRecord {
 		// The root functions of a call inside the fill's tree are held after its body, where the root finds and declares them.
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside) else { throw .notLaidOut }
 		let code = signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
 		// Its code's root functions are listed, so a call around the fill's call reads them once.
 		return RootFunctionRecord.sharedFill(code: code, name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent).listingRootFunctionsOfItsCode

@@ -2081,7 +2081,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	mutating func generate_closesCycleInFillWithConstant_whenFillsTreeClosesCycleAnInstantiatorDefers() async throws {
 		// C1.21, H7 (4): `Root`'s inline walk closes the cycle on its own lazy `p1Builder`, and `Service`'s walk, from its root,
 		// meets `c: C` again through the fill. The cycle `c -> p1Builder -> a -> c` has an instantiator along it, so the fill
-		// `App` generates closes it with the constant `c`, which calls the fill's own function for `c`.
+		// `App` generates closes it on `Root`'s own `p1Builder`: the fill's `c` wraps the function `Root` declares for it,
+		// which reads nothing from above but the cycle's labels, so it builds what a copy nested in the fill would.
 		let feature = [
 			Self.userServiceProtocol,
 			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
@@ -2104,19 +2105,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
 			            func __safeDI_userService() -> DefaultUserService {
 			                func __safeDI_c() -> C {
-			                    func __safeDI_p1Builder() -> P1 {
-			                        func __safeDI_a() -> A {
-			                            let c: C = __safeDI_c()
-			                            func __safeDI_service() -> Service {
-			                                _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(Self.pluginComment(integration, seam: "Service"))
-			                                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-			                            }
-			                            let service: Service = __safeDI_service()
-			                            return A(c: c, service: service)
-			                        }
-			                        let a: A = __safeDI_a()
-			                        return P1(a: a)
-			                    }
 			                    let p1Builder = Instantiator<P1>(__safeDI_p1Builder)
 			                    return C(p1Builder: p1Builder)
 			                }

@@ -666,7 +666,13 @@ extension TypeKeyLayout {
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
 	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String? = nil, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
-		let functionName = functionNames[callee]
+		Self.spelledCall(ofFunctionNamed: functionNames[callee], binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: onOneLine)
+	}
+
+	/// The binding of `property` to a call of the function named `functionName`, by the rule
+	/// `spelledCall(of:binding:rebindingRenameAs:triedFirst:isErased:isExtension:handing:forwarding:onOneLine:)` spells a
+	/// call of a function the layout names.
+	static func spelledCall(ofFunctionNamed functionName: String, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
