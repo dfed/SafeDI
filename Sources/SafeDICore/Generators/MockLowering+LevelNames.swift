@@ -253,12 +253,6 @@ extension MockLowering {
 		return RootBindings(renames: rootRenames, receiverBindingLines: rootReceiverBindingLines, receivesBoundAgain: rootReceivesBoundAgain)
 	}
 
-	/// Whether `mock()`, which takes `signature`, takes an override of something its tree receives only if available that is
-	/// not a property instantiated only if available that nothing fulfills.
-	static func takesOnlyIfAvailableOverrides(signature: RootSignature) -> Bool {
-		signature.onlyIfAvailableOverrides.contains { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
-	}
-
 	/// Whether the mock root of `instantiable`, whose `mock()` takes `signature`, binds nothing before its nodes but what node
 	/// records bind there too, whatever names its level binds: beside the builders its calls pass up and the locals its
 	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the

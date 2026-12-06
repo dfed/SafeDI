@@ -1349,8 +1349,13 @@ extension DependencyTreeGenerator {
 						// A test that observes the place graph observes it drafted from the tree's walk of each site, which the tree
 						// path keeps.
 						if !factsTree.readsPlaces || SeamPlaceLevels.observer == nil {
-							do {
-								let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							// Where the facts decline a place (`PlacesNotReadFromFacts`), the tree is built and read below, for the
+							// decline's reason. No test and no seam of the graph fuzzer's corpora is declined here: a seam the facts
+							// can read (`treeReadFromFacts`) gives every place.
+							let notRead = signature.placesNotReadFromFacts
+							treeFallback = notRead?.reason ?? treeFallback
+							if notRead == nil {
 								let seamRoot = try signature.get()
 								heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
 								if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
@@ -1364,9 +1369,6 @@ extension DependencyTreeGenerator {
 								}
 								seamRoots[seam.concreteInstantiable] = seamRoot
 								continue
-							} catch let notRead as PlacesNotReadFromFacts {
-								treeFallback = notRead.reason
-								// The facts declined a place, so the tree is built and read.
 							}
 						}
 					}
