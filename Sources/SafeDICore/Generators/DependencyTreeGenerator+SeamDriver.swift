@@ -2210,6 +2210,11 @@ extension DependencyTreeGenerator {
 		}
 		// A cycle beside a place: the own root's records refuse it, so the pass reads the tree its code is written from.
 		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
+		// safedi-source-rule: allow outsideRead — PROBE ONLY, not for landing.
+		if ProcessInfo.processInfo.environment["SAFEDI_SEAM_KIND_PROBE"] != nil {
+			let kind = !callsSeam && !holdsOwnSites && !passesUp && !fillsSeamHoles && !closesCycle ? "plain" : "other"
+			FileHandle.standardError.write(Data("SEAMKIND\t\(rootScope.instantiable.concreteInstantiable.asSource)\t\(kind)\tcalls=\(callsSeam) sites=\(holdsOwnSites) passesUp=\(passesUp) fills=\(fillsSeamHoles) cycle=\(closesCycle) scopes=\(isOnStack.count)\n".utf8))
+		}
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
 	}
 
