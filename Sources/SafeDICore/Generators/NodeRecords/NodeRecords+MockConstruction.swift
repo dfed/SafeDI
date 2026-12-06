@@ -101,7 +101,7 @@ extension NodeRecords {
 	static func mockConstructionRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
 		unavailableProperties: Set<Property>,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
@@ -172,7 +172,7 @@ extension NodeRecords {
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 			(
 				mockEnteredConfiguration,
-				mockArgumentsHanded(to: declaration, labeled: record.property.label, by: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
+				mockCallArguments(to: declaration, labeled: record.property.label, from: .body(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, slots: enteredSlots), bodyValues: record.callCycleArguments, in: world).passed,
 			)
 		} else if hasConfiguration {
 			mockOverrideSlot(
