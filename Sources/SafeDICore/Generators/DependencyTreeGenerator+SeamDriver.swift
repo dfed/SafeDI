@@ -540,8 +540,8 @@ extension DependencyTreeGenerator {
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
 		// calls is a leaf; the module's own seams below keep theirs (`TreeForcer.seamWorld`). The trees a test builds beside
-		// the node records keep a memo of their own, so that the trees a plain run builds share what they share without
-		// them. What a scope of the seam world receives is collected apart from the validated scopes'.
+		// the node records to judge fills keep a memo of their own, so that the trees a plain run builds share what they
+		// share without them. What a scope of the seam world receives is collected apart from the validated scopes'.
 		var comparisonMemo = ConstructionMemo()
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		var roots = [RootScopeInfo?]()
@@ -595,23 +595,24 @@ extension DependencyTreeGenerator {
 					constructionMemo: &memo,
 				)
 			}
-			// The work of building it is no run's, so the tests that count a run's work count none of it.
-			let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
 			// A root whose seam call passes a fill, laid out from records, builds no tree: records refuse every fill `validateFills`
-			// may report (`NodeRecordRefusal.fillFinding`). A test still judges the tree it builds beside the records.
-			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil ? comparisonTree : nil
+			// may report (`NodeRecordRefusal.fillFinding`). A test that judges a root's fills on its tree builds one beside the
+			// records; the work of building it is no run's, so the tests that count a run's work count none of it.
+			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil
+				? try GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
+				: nil
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
 				instantiable: scope.instantiable,
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
-				built: .nodeRecords(layout, comparisonTree: comparisonTree),
+				built: .nodeRecords(layout),
 				fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
 					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
-					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
+					: nil,
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
@@ -690,20 +691,12 @@ extension DependencyTreeGenerator {
 			case let .failure(reason):
 				treeFallback = reason
 			case let .success(laidOut):
-				let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
-				// The work of building it is no run's, so the tests that count a run's work count none of it.
-				let comparisonTree: ScopeGenerator? = if NodeRecordsObservation.observer == nil {
-					nil
-				} else {
-					try GenerationWork.$observer.withValue(nil) {
-						try firstPassTree.map { ScopeGenerator.reseating(treeRootedAt: $0.generator, of: seam.concreteInstantiable, seamRoot: finalSeamRoot) } ?? builtTree(fallback: nil).generator
-					}
-				}
+				firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
 				rootScopeGenerators.append(RootScopeInfo(
 					typeDescription: seam.concreteInstantiable,
 					instantiable: seam,
 					sourceFilePath: seam.sourceFilePath,
-					built: .nodeRecords(laidOut.layout, comparisonTree: comparisonTree),
+					built: .nodeRecords(laidOut.layout),
 					fulfillers: laidOut.fulfillers,
 					receivedValueSupplies: laidOut.receivedValueSupplies,
 					rootScope: laidOut.rootScope,

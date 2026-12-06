@@ -78,12 +78,18 @@ struct MockHomes: Sendable {
 			let prelaidClass = prelaid.classes[skeleton.passClass]
 			let key = RowTextKey(row: row, isSendable: false, parameters: prelaidClass.parameters)
 			guard !prelaidClass.isSendableOfItself, prelaid.texts[key] != nil else { continue }
+			// The pass's text takes a label as a parameter where its calls pass the function other declarations of it, as a
+			// call from a function placed beside the one that declares it does, though the row's own reads, of one world's
+			// variant, capture it. The text's parameter is what its body reads, so the home takes the label once, as that
+			// parameter, and each call hands it what the world's call of the function hands it.
+			let passedReadLabels = Set(prelaidClass.passedReadLabels)
+			let capturedParameters = home.capturedParameters.filter { !passedReadLabels.contains($0.label) }
 			candidates[row] = Home(
 				row: row,
 				type: home.type,
 				mockAttributes: home.mockAttributes,
-				capturedLabels: home.capturedParameters.map(\.label),
-				capturedTypes: home.capturedParameters.map(\.typeDescription),
+				capturedLabels: capturedParameters.map(\.label),
+				capturedTypes: capturedParameters.map(\.typeDescription),
 				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
 				key: key,
 			)
