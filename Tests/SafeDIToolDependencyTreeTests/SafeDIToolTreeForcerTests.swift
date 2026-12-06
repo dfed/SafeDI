@@ -188,57 +188,6 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsEveryTreeOfSeamWorld_whenSeamWorldLayoutIsSwitchedOff() async throws {
-		let (forcers, _) = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await treeForcers(
-				of: [
-					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
-					seamFixtureType(named: "Service", declarations: []),
-				],
-				moduleMembershipArguments: ["--module-name", "Feature"],
-			)
-		}
-		// The world node records lay out with the switch on (`generate_buildsNoTreeForSeamsOwnRoot_whenItsNodeRecordsAcceptItsWorld`)
-		// builds both trees with it off.
-		#expect(forcers == """
-		Root\tseam world
-		Screen\tseam world
-		roots that built a tree: 2 of 2
-		mock roots listed: 0
-
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenRunNoTestObservesBuildsItsTree() async throws {
-		// With the seam world's layout switched off the seam's own root keeps its tree, and a run no test observes, which
-		// keeps the root's scope for `--tree-forcers-output`, lays the root out from its node records, which accept its
-		// world (`laidOutOwnSeamRootCode`): the code the observed run plans from the tree.
-		let files = [
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-			seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
-			seamFixtureType(named: "Service", declarations: []),
-		]
-		let observed = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await treeForcersAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: false)
-		}
-		let unobserved = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await treeForcersAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: true)
-		}
-		#expect(unobserved.forcers == """
-		Root\tseam world
-		Screen\tseam world
-		roots that built a tree: 2 of 2
-		mock roots listed: 0
-
-		""")
-		#expect(unobserved.generatedFiles == observed.generatedFiles)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutSeamsOwnRootWithNoComparisonTree_whenRunNoTestObservesListsTreeForcers() async throws {
 		// A run no test observes that lists what forced each tree lays the seam's own root out from its node records and
 		// builds no tree beside them to compare: the code the observed run lays out.
@@ -322,22 +271,6 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		])
 
 		#expect(fallbacks == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_countsTreeOfPlacelessSeamWithItsReason_whenSeamWorldLayoutIsSwitchedOff() async throws {
-		// The same run with the seam world's layout switched off builds both trees, each counted with why.
-		let fallbacks = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await treeFallbacksOfRunNoTestObserves(of: Self.rootCallingPlacelessSeam)
-		}
-
-		// The root's tree counts as a seam-world root's and as a production root's (`TreeFallback`).
-		#expect(fallbacks == [
-			"Root\tproduction root tree\tseam world",
-			"Root\tseam-world root tree\tseam world",
-			"Screen\tseam own root tree\tseam world layout switched off",
-		])
 	}
 
 	@Test

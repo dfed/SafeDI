@@ -647,8 +647,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Files are read in path order, so the two orders of the root's file and its types' file show that the function is
 		// named by the root's declaration order alone.
 		let fixtureFiles = Self.twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: rootFileIsReadFirst)
-		// The test keeps every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -658,73 +656,27 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// and every property calls it.
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 1)
 		#expect(rootFile.contains("func __safeDI_\(labels[0])() -> Shared {"))
-		// The tree writes a copy of the function for each property, which approved difference 28 alone tells apart.
-		let treeRootFile = try #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: rootFile, treeText: treeRootFile)?.entries == [28])
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	@Test
-	mutating func rewrite_writesTheTreesText_whenPropertiesOfOneTypeShareTheFirstPropertysFunction() async throws {
-		let texts = try await Self.sharedFunctionTexts(labels: Self.shuffledLabels, filesToDelete: &filesToDelete)
-		#expect(texts.nodeRecords != texts.tree)
-		#expect(SharedFunctionRewrite.rewritten(texts.nodeRecords, treeText: texts.tree) == texts.tree)
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree)?.entries == [28])
-	}
-
-	@Test
-	mutating func rewrite_returnsNil_whenSharedFunctionIsNamedForALaterProperty() async throws {
-		let labels = Self.shuffledLabels
-		let texts = try await Self.sharedFunctionTexts(labels: labels, filesToDelete: &filesToDelete)
-		// The function is named for the second property, which the first calls: a name chosen by anything but the order
-		// the walk builds the properties in is no approved difference.
-		let renamed = texts.nodeRecords.replacingOccurrences(of: "__safeDI_\(labels[0])(", with: "__safeDI_\(labels[1])(")
-		#expect(SharedFunctionRewrite.rewritten(renamed, treeText: texts.tree) == nil)
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: renamed, treeText: texts.tree) == nil)
-	}
-
-	@Test
-	mutating func normalized_returnsNil_whenTreesCopiesDifferBeyondTheirNames() async throws {
-		let labels = Self.shuffledLabels
-		let texts = try await Self.sharedFunctionTexts(labels: labels, filesToDelete: &filesToDelete)
-		// The tree's copy for the last property builds its leaf another way, so one function cannot stand for it.
-		var treeLines = texts.tree.components(separatedBy: "\n")
-		let lastCopy = try #require(treeLines.firstIndex(of: "        func __safeDI_\(labels[labels.count - 1])() -> Shared {"))
-		let leafLine = try #require(treeLines[lastCopy...].firstIndex { $0.contains("Leaf()") })
-		treeLines[leafLine] = treeLines[leafLine].replacingOccurrences(of: "Leaf()", with: "Leaf(other: ())")
-		let treeText = treeLines.joined(separator: "\n")
-		#expect(SharedFunctionRewrite.rewritten(texts.nodeRecords, treeText: treeText) != nil)
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: treeText) == nil)
 	}
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_sharesSendableFunction_whenASendableLazyWrapperAndASendableBuilderOfOneTypeShareIt(lazyWrapperIsDeclaredFirst: Bool) async throws {
-		let (output, treeOutput) = try await layOutWrapperPair(first: lazyWrapperIsDeclaredFirst ? "SendableLazilyInstantiated" : "SendableInstantiator", second: lazyWrapperIsDeclaredFirst ? "SendableInstantiator" : "SendableLazilyInstantiated")
+		let output = try await layOutWrapperPair(first: lazyWrapperIsDeclaredFirst ? "SendableLazilyInstantiated" : "SendableInstantiator", second: lazyWrapperIsDeclaredFirst ? "SendableInstantiator" : "SendableLazilyInstantiated")
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		// The one function both wrappers call is `@Sendable`, as each of them needs.
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 1)
 		#expect(rootFile.components(separatedBy: "@Sendable nonisolated func __safeDI_firstShared() -> Shared {").count - 1 == 1)
-		// The tree writes a copy of the function for each property, which approved difference 28 alone tells apart.
-		let treeRootFile = try #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: rootFile, treeText: treeRootFile)?.entries == [28])
 	}
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesAFunctionForEachWrapper_whenASendableBuilderAndABuilderOfOneTypeAreDeclared(sendableBuilderIsDeclaredFirst: Bool) async throws {
-		let (output, treeOutput) = try await layOutWrapperPair(first: sendableBuilderIsDeclaredFirst ? "SendableInstantiator" : "Instantiator", second: sendableBuilderIsDeclaredFirst ? "Instantiator" : "SendableInstantiator")
+		let output = try await layOutWrapperPair(first: sendableBuilderIsDeclaredFirst ? "SendableInstantiator" : "Instantiator", second: sendableBuilderIsDeclaredFirst ? "Instantiator" : "SendableInstantiator")
 		// A `@Sendable` function and one that is not differ beyond their names, so the records share neither: each wrapper
-		// keeps the function its own kind needs, as the tree writes them.
+		// keeps the function its own kind needs.
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 2)
 		#expect(rootFile.components(separatedBy: "@Sendable nonisolated func __safeDI_").count - 1 == 1)
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	@Test
@@ -750,23 +702,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let otherWrapper = Self.erasedPlaceCallingItsTwinsFunction.replacingOccurrences(of: "AnyT3(__safeDI_t3())", with: "OtherAnyT3(__safeDI_t3())")
 		#expect(otherWrapper != Self.erasedPlaceCallingItsTwinsFunction)
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: otherWrapper, treeText: Self.erasedPlaceWithAFunctionOfItsOwn) == nil)
-	}
-
-	// MARK: Tests – a function another body nests one of its name beside (entry 29, retired)
-
-	@Test(arguments: [true, false])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootWithTheTreesNames_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
-		// The type key names each function by the body that declares it, as the tree does, so the function another body
-		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
-		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
-		// The test keeps every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Tests – entry 24 on one function, a cycle both families open
@@ -1053,24 +988,15 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Lays out `Root`, which builds `Shared` through a `first` and a `second` wrapper, and compares its values, compiled,
-	/// with the tree's; returns both outputs.
+	/// Lays out `Root`, which builds `Shared` through a `first` and a `second` wrapper, and returns its output.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func layOutWrapperPair(first: String, second: String) async throws -> (output: TestOutput, treeOutput: TestOutput) {
+	private mutating func layOutWrapperPair(first: String, second: String) async throws -> TestOutput {
 		let fixtureFiles = ["Fixture.swift": Self.wrapperPairFixture(first: first, second: second)]
-		// The test keeps every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
-		return (output, treeOutput)
+		return output
 	}
 
 	/// `Root` builds `Shared` through `first` and then `second`, each a wrapper of `Shared`, and a loop of builders.
@@ -1110,29 +1036,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 	    @Received let loopBuilder: Instantiator<Loop>
 	}
 	"""
-
-	/// `nestingBodyIsDeclaredFirst` declares `t1Builder`, whose body nests the other function, before `t2Builder`.
-	private static func nameKeptApartFixture(nestingBodyIsDeclaredFirst: Bool) -> String {
-		let t1Builder = "    @Instantiated let t1Builder: Instantiator<T1>\n"
-		let t2Builder = "    @Instantiated let t2Builder: Instantiator<T0>\n"
-		var fixture = """
-		import SafeDI
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    public init(t1Builder: Instantiator<T1>, anyT0Builder: ErasedInstantiator<(), AnyT0>, t2Builder: Instantiator<T0>, service: Service) {
-		        self.t1Builder = t1Builder
-		        self.anyT0Builder = anyT0Builder
-		        self.t2Builder = t2Builder
-		        self.service = service
-		    }
-
-		"""
-		fixture += nestingBodyIsDeclaredFirst ? t1Builder : t2Builder
-		fixture += "    @Instantiated(fulfilledByType: \"T0\", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<(), AnyT0>\n"
-		fixture += nestingBodyIsDeclaredFirst ? t2Builder : t1Builder
-		fixture += "    @Instantiated let service: Service\n}\n"
-		fixture += nameKeptApartTypes
-		return fixture
-	}
 
 	/// `Root` builds `T1`, which captures `t3Builder`, and `T4`, whose `@Sendable` builder function builds `T1` again.
 	private static let nameKeptApartTypes = """
@@ -1204,21 +1107,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 		""" + loopTypes
 		return rootFileIsReadFirst ? ["A_Root.swift": root, "B_Types.swift": types] : ["B_Root.swift": root, "A_Types.swift": types]
-	}
-
-	/// The code generated for `Root` of `twentyPropertiesFixtureFiles(labels:rootFileIsReadFirst:)` from its tree and laid
-	/// out from its node records: no tree is built beside a root laid out from its records, so the tree's text is that of
-	/// a run that keeps every root's tree.
-	private static func sharedFunctionTexts(labels: [String], filesToDelete: inout [URL]) async throws -> (tree: String, nodeRecords: String) {
-		let fixtureFiles = twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: true)
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
-		let (output, _) = try await layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		return try (
-			tree: #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") }),
-			nodeRecords: #require(output.generatedFiles?.values.first { $0.contains("extension Root {") }),
-		)
 	}
 
 	private static func layingOutRoots<Output>(

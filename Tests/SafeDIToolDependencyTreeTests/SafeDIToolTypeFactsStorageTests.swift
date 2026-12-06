@@ -1174,7 +1174,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
 			var work = 0

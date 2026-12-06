@@ -474,7 +474,7 @@ extension DependencyTreeGenerator {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
-		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees && NodeRecordsObservation.laysOutSeamWorldRoots
+		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
 		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
@@ -613,9 +613,7 @@ extension DependencyTreeGenerator {
 				// The records of a seam's own tree refuse each call that fills a seam's holes as `fill`, until
 				// `NodeRecordsObservation.recordsFilledCallsInSeamTrees` holds, so a tree that fills one is built at that
 				// refusal without building records that would make it.
-				let treeReason: SeamOwnRootTreeReason? = if !NodeRecordsObservation.laysOutSeamWorldRoots {
-					.seamWorldLayoutSwitchedOff
-				} else if !NodeRecordsObservation.recordsFilledCallsInSeamTrees, Self.fillsSeamHoles(inTreeRootedAt: seamRootScope) {
+				let treeReason: SeamOwnRootTreeReason? = if !NodeRecordsObservation.recordsFilledCallsInSeamTrees, Self.fillsSeamHoles(inTreeRootedAt: seamRootScope) {
 					.recordsRefused(.fill)
 				} else {
 					nil

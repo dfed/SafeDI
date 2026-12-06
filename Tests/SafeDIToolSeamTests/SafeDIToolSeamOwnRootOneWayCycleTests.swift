@@ -42,12 +42,9 @@ struct SafeDIToolSeamOwnRootOneWayCycleTests: ~Copyable {
 
 	@Test(arguments: OneWayCycleCell.allCases)
 	mutating func generate_laysSeamOutFromNodeRecords_whenItsTreeHoldsCycleBuiltOneWay(cell: OneWayCycleCell) async throws {
-		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await executeSafeDIToolTest(swiftFileContent: cell.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
 		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if root == "Seam" {
 				continuation.yield(fallback)
 			}
@@ -61,7 +58,6 @@ struct SafeDIToolSeamOwnRootOneWayCycleTests: ~Copyable {
 			fallbacks.append(fallback)
 		}
 		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Private

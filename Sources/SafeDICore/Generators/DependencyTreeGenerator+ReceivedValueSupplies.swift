@@ -42,12 +42,9 @@ extension DependencyTreeGenerator {
 			}
 			unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: labels)
 		}
-		// The walk of each root's generator tree is compared with the fold where a test observes them, and only there is a tree
-		// built for this reader.
-		let comparesWalk = unfulfilledReceives != nil && TypeFactsReceivedValueSuppliesObservation.comparesWalk != nil
 		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
 			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
-				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: comparesWalk ? [.reader(.receivedValueSupplies)] : []).roots
+				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: []).roots
 			}
 		}
 		var supplies = [ReceivedValueSupply]()

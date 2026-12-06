@@ -76,7 +76,6 @@ func executeSafeDIToolTest(
 	moduleMembershipArguments: [String] = [],
 	treeForcersOutput: URL? = nil,
 	generatesAsRunNoTestObserves: Bool = false,
-	keepsEveryTree: Bool = false,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
@@ -350,7 +349,7 @@ func executeSafeDIToolTest(
 		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, keepsEveryTree: keepsEveryTree, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 			await lastSettlingPassPlaces.recordMismatches()
 		} catch {
 			await lastSettlingPassPlaces.recordMismatches()
@@ -571,18 +570,9 @@ func generateUnderTestObservers(
 	lastSettlingPassPlaces: LastSettlingPassPlaces,
 	sweepsMockTreeNames: Bool,
 	generatesAsRunNoTestObserves: Bool = false,
-	keepsEveryTree: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
-	// A test that counts what a tree builds keeps every root's tree, which no build reads (`NodeRecordsObservation.keepsEveryTree`).
-	if keepsEveryTree {
-		observers.append { generate in
-			try await NodeRecordsObservation.$keepsEveryTree.withValue(true) {
-				try await generate()
-			}
-		}
-	}
 	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
 	observers.append { generate in
 		try await TestObservation.$bindsObservers.withValue(true) {

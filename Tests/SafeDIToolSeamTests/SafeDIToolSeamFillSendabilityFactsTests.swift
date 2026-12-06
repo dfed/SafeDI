@@ -156,8 +156,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			// A root laid out from its node records builds no tree; the test keeps every root's tree.
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
@@ -191,9 +190,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
-			// The tree's decisions, beside the column: the test keeps every root's tree.
 			let report = try await Self.report(ofRoot: "Root") {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8, keepsEveryTree: true)
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 			}
 			var count = 0
 			for await step in stream where step.step == .foldingFillSendability {

@@ -236,7 +236,6 @@ extension DependencyTreeGenerator {
 		}
 		let solvedCycleFunctionParameters = holdsCycle ? solvedCycleFunctionParameters(of: world()) : nil
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
-		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false, unpassableCycleLabels, nil, nil) }
 		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
 		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
 		// nor the records of each call (`makingRecordsOfAFilledCall`).

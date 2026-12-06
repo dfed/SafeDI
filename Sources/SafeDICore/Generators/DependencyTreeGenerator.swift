@@ -368,7 +368,7 @@ public actor DependencyTreeGenerator {
 					ownAccessProof: ownAccessProof,
 					plansCyclesPerType: request.generatesDependencyTrees,
 					drawsTrees: request.generatesDOTTree,
-					readersOfEveryTree: NodeRecordsObservation.keepsEveryTree ? [.reader(.keptByTest)] : [],
+					readersOfEveryTree: [],
 				)
 			}
 			: nil

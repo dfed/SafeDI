@@ -136,42 +136,6 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		#expect(signature.casePlaces.map(\.hole.site) == signature.holes.map(\.site))
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFindingOfEveryPlaceOnce_whenAnotherPlacesFillStandsForPlaceWithFinding() async {
-		// `Home` builds `Panel` beneath `First`, `Second` and `Third`, so `Panel`'s `api` is three places of one case, each
-		// handed the same values, as is `Row`'s. `LiveApi` receives `rowBuilder`, which `Panel` builds after `api` and is
-		// building at `Row`'s `api`, at every one of them.
-		// A root whose world answers its fills' findings builds no tree (`FillFindingsFromFacts.reportedInPlaceOfTree`): with
-		// seam-world roots on their trees, `Root`'s is built, whose call's fills this test counts.
-		let (fills, error) = await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { await fillsOfCalls { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					parentDeclarations: [["@Instantiated let panel: Panel"], ["@Instantiated let panel: Panel"], ["@Instantiated let panel: Panel"]],
-					panelDeclarations: ["@Instantiated let api: any Api", "@Instantiated let rowBuilder: Instantiator<Row>"],
-					liveApiDeclarations: ["@Received(onlyIfAvailable: true) let rowBuilder: Instantiator<Row>?"],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		} }
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `rowBuilder: Instantiator<Row>?`, which `Panel` builds only after `Home`’s tree calls the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`), so SafeDI does not hand it to that builder. Instantiate `rowBuilder` on a type above `Home`, and receive it on `Panel` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):9:5: note: `Panel` declares `rowBuilder: Instantiator<Row>` here.
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `rowBuilder: Instantiator<Row>?`, which `Home`’s tree is building where it calls the builder for `Row`’s `api: any Api` (`api` of `apiBuilder`). Inline, `LiveApi` can get an instantiator of its own, made from the function `Home`’s initializer declares for `rowBuilder`, which code generated outside module `Feature` cannot refer to. Instantiate `rowBuilder` on a type above `Home`, and receive it on `Panel` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):9:5: note: `Panel` instantiates `rowBuilder: Instantiator<Row>` here.
-			"""
-		}) {
-			if let error {
-				throw error
-			}
-		}
-		// Of each case's three places, the first is judged with the fill that generates code, the second with a fill of its
-		// own, and the third against the second's.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [4, 2])
-	}
-
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsCaptureOfEveryPlacesDeclaration_whenAnotherPlacesFillStandsForPlaceWhoseFillCapturesWrapper(buildsFillOfEveryPlace: Bool) async {
@@ -499,45 +463,6 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		}
 		#expect(error == nil)
 		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [2, 0])
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFindingOfOnePlace_whenAnotherPlacesFillStandsForPlaceThatBindsValueAfterIt(buildsFillOfEveryPlace: Bool) async {
-		// Only `Third` declares `token`, which receives `panel` and so is built after it: no place hands its fill a `token`, so
-		// the three places' fills are alike and `Second`'s stands for `Third`'s, whose own record alone says that the value
-		// `LiveApi` reads is bound after it. A root whose world answers its fills' findings builds no tree
-		// (`FillFindingsFromFacts.reportedInPlaceOfTree`): with seam-world roots on their trees, `Root`'s is built, whose
-		// call's fills this test counts.
-		let (fills, error) = await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { await fillsOfCalls { filesToDelete in
-			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: Self.modules(
-						parentDeclarations: [
-							["@Instantiated let panel: Panel"],
-							["@Instantiated let panel: Panel"],
-							["@Instantiated let panel: Panel", "@Instantiated let token: Token"],
-						],
-						panelDeclarations: ["@Instantiated let api: any Api"],
-						liveApiDeclarations: ["@Received(onlyIfAvailable: true) let token: Token?"],
-						tokenDeclarations: ["@Received let panel: Panel"],
-					),
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
-		} }
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `token: Token?`, which `Third` builds only after `Home`’s tree calls the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Third.swift"]):9:5: note: `Third` declares `token: Token` here.
-			"""
-		}) {
-			if let error {
-				throw error
-			}
-		}
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == (buildsFillOfEveryPlace ? [3, 0] : [2, 1]))
 	}
 
 	@Test

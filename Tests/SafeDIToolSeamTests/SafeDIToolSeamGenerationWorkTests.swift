@@ -540,50 +540,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesEachSeamsOwnTreeOnLevelsBeforeItsCalls_whenFirstLayerCallsTierThatOmitsParameter() async throws {
-		// The layers of screens above, each screen of the first layer also calling `Library`'s `Panel`, whose `public` tier
-		// omits the `token` its `Badge` receives only if available, since `Token` is internal. Each screen of the first layer
-		// is a seam, whose own tree is judged on its place graph drafted to the calls that omit a parameter
-		// (`SeamTierOmissionsFromPlaces`): one level, the screen's root before the call, read for one label, and none of the
-		// layers beneath, which hold no such call. The walk of the tree enters nothing: the same work at four and six layers.
-		// Node records lay out a seam's own root that calls a seam where they accept its world, and their reads judge the
-		// omission with no tree (`DeclarationsAnsweringReads`); a world they refuse keeps its tree, which is judged as this
-		// test judges every screen, with node records' layout of seam worlds off.
-		let visits = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { try await visitsInLayersOfScreens(
-			screenDeclarations: { layer, _, _ in layer == 0 ? ["@Instantiated let panel: Panel"] : [] },
-			libraryModule: ModuleFixture(
-				name: "Library",
-				packageName: "App",
-				swiftFileContent: [
-					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let badge: Badge"]),
-					"""
-					@Instantiable
-					public struct Badge: Instantiable {
-					    init(token: Token?) {
-					        self.token = token
-					    }
-
-					    @Received(onlyIfAvailable: true) let token: Token?
-					}
-					""",
-					"""
-					@Instantiable
-					struct Token: Instantiable {
-					    init() {}
-					}
-					""",
-				],
-				dependencies: [],
-			),
-		) }
-		#expect(visits == [
-			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .judgingSeamTierOmissionsFromPlaces: 4],
-			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .judgingSeamTierOmissionsFromPlaces: 4],
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsEachScopeOfACycleOnce_whenLayersOfScreensBetweenPlaceAndItsCycleClosingScopesShareSubtrees() async throws {
 		// `Entry` builds `W`, which holds a place and builds three screens; each screen builds every screen of the next
 		// layer, and each screen of the last layer builds `W` again. The paths from `W` to a `W` built again triple with

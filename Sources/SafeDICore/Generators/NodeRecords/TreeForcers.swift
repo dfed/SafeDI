@@ -75,10 +75,6 @@ public enum TreeReader: String, Hashable, Sendable {
 	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
 	/// drawn from its world's facts, with no tree.
 	case dotGraph = "DOT graph"
-	/// A test keeps every root's tree (`NodeRecordsObservation.keepsEveryTree`).
-	case keptByTest = "kept by a test"
-	/// What each tree hands each receive (`DependencyTreeGenerator.receivedValueSupplies()`).
-	case receivedValueSupplies = "received value supplies"
 }
 
 /// The trees one run of `generate` built, and what forced each (`TreeForcer`), for each production root in type order.

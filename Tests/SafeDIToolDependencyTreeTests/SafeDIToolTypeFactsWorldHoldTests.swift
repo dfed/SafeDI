@@ -50,34 +50,6 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 		#expect(counts == [1, 2, 3, 4, 5, 6, 0])
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesUpEachWorldAtItsCodesPlan_whenRootsAreLaidOutFromWorldsBesideTrees() async throws {
-		// The test keeps every root's tree, and with roots laid out from node records each root's plan reads its
-		// world: the builder holds all six, and each root's task takes its own, so the count falls by one per plan.
-		let counts = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await heldWorldCounts(of: Self.roots(declaring: "@Instantiated let service: Service"), keepsEveryTree: true)
-		}
-		#expect(counts == [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesUpEachWorldAtItsRefusalReport_whenRunNamesWhatForcedEachTree() async throws {
-		// With the seam world's layout off, each root of the module with a seam keeps its tree, the seam's own root
-		// included, and the report of what forced each tree reads its world before any code is planned, which reads none.
-		let counts = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await heldWorldCounts(
-				of: Self.roots(declaring: "@Instantiated let screen: Screen") + [
-					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
-				],
-				moduleMembershipArguments: ["--module-name", "Feature"],
-				namesTreeForcers: true,
-			)
-		}
-		#expect(counts == [1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -90,7 +62,7 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 	}
 
 	/// The number of worlds the module's type facts hold, each time it changes, in the run that generates `files`.
-	private mutating func heldWorldCounts(of files: [String], keepsEveryTree: Bool = false, moduleMembershipArguments: [String] = [], namesTreeForcers: Bool = false) async throws -> [Int] {
+	private mutating func heldWorldCounts(of files: [String], moduleMembershipArguments: [String] = [], namesTreeForcers: Bool = false) async throws -> [Int] {
 		let treeForcersOutput: URL?
 		if namesTreeForcers {
 			let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
@@ -107,7 +79,6 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 				moduleMembershipArguments: moduleMembershipArguments,
 				treeForcersOutput: treeForcersOutput,
-				keepsEveryTree: keepsEveryTree,
 			)
 		}
 		continuation.finish()

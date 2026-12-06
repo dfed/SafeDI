@@ -285,12 +285,9 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 			}
 			""",
 		]
-		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
 		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if root == "Root" {
 				continuation.yield(fallback)
 			}
@@ -304,7 +301,6 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 			fallbacks.append(fallback)
 		}
 		#expect(fallbacks.isEmpty, "The root built a tree: \(fallbacks)")
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Private
