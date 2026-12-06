@@ -2424,7 +2424,7 @@ struct NodeRecords: Sendable {
 		// A mock's function on a cycle is handed its overrides and the places entered, as a call that closes the cycle on
 		// it hands them (`closingRecord(closingOn:building:from:functionName:cycleArguments:in:enteredSlots:)`).
 		if let enteredSlots {
-			closer.passedArguments = mockArgumentsHanded(to: declaration, labeled: property.label, by: world.declaration(of: caller), in: world, slots: enteredSlots)
+			closer.passedArguments = mockCallArguments(to: declaration, labeled: property.label, from: .body(of: world.declaration(of: caller), slots: enteredSlots), bodyValues: cycleArguments, in: world).passed
 		}
 		return .closer(closer)
 	}
