@@ -150,38 +150,22 @@ struct FillFacts: Sendable {
 
 	/// Whether the tree beneath a fill `call` passes holds a seam call that re-enters the levels of an enclosing call
 	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
-	/// records make: some node from the fill down, or a field a place of `call` or of a seam call beneath hands its fill,
-	/// is a lazily built or other wrapper, or a deferred or memo-binding field, whose reads the tree decides across the
-	/// calls. Such a fill's facts are the tree's, which records do not make yet. A `@Sendable` node, field or hole is of
-	/// the plain shape: records decide its attribute call by call (`TypeFactsGraph.isBuiltInsideSendableFunction`). So is a
-	/// place a call passes up: its records read the builder from the struct the seam's own tree passes it up in, whichever
-	/// calls enclose it (`SeamCallRoutes`).
+	/// records make: some node from the fill down is a lazily built or other wrapper, whose reads the tree decides across the
+	/// calls. Such a fill's facts are the tree's, which records do not make yet. A `@Sendable` node is of the plain shape:
+	/// records decide its attribute call by call (`TypeFactsGraph.isBuiltInsideSendableFunction`). So is every hole argument
+	/// of the calls: a place a call passes up, whose builder records read from the struct the seam's own tree passes it up in,
+	/// whichever calls enclose it (`SeamCallRoutes`), and a place's fill whatever the fields it is handed, deferred,
+	/// memo-binding, `@Sendable` or wrappers, which records hand it as the place's own fill facts say.
 	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
-		func isPlain(_ propertyType: Property.PropertyType) -> Bool {
-			propertyType.isConstant || propertyType.isAnyInstantiator
-		}
-		// Whether the call's places hand their fills only plain fields.
-		func holeArgumentsArePlain(of declaration: DeclarationID) -> Bool {
-			world.scope(of: declaration).holeArguments.allSatisfy { argument in
-				switch argument {
-				case let .fill(hole, _, _):
-					hole.fields.allSatisfy { $0.deferral == .none && !$0.bindsMemo && isPlain($0.property.propertyType) }
-				case .passUp:
-					true
-				}
-			}
-		}
 		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
 		var visited = Set(pending)
 		var holdsReenteringCall = false
-		var isPlainShape = holeArgumentsArePlain(of: call)
+		var isPlainShape = true
 		while let declaration = pending.popLast() {
-			if let propertyType = world.property(of: declaration)?.propertyType, !isPlain(propertyType) {
+			if let propertyType = world.property(of: declaration)?.propertyType, !propertyType.isConstant, !propertyType.isAnyInstantiator {
 				isPlainShape = false
 			}
-			let scope = world.scope(of: declaration)
-			if scope.seamCall != nil {
-				isPlainShape = isPlainShape && holeArgumentsArePlain(of: declaration)
+			if world.scope(of: declaration).seamCall != nil {
 				holdsReenteringCall = holdsReenteringCall || FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
 			}
 			for target in world.edges(from: declaration) where visited.insert(target).inserted {
