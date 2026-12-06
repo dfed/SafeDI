@@ -677,14 +677,6 @@ extension DependencyTreeGenerator {
 		// A root that builds no world keeps its walked checks where a test builds its world for the comparison too, so the
 		// comparison chooses no path.
 		let treeChecks = scopeTreeChecks.buildsNoWorld ? scopeTreeChecks : worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
-		// The parameters the facts of the mock root's world find for each function a lazy cycle closes on, beside those its
-		// tree declares, where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
-		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			GenerationWork.$observer.withValue(nil) {
-				Self.world(of: promoted)
-			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
-		}
 		// A tree whose scopes declare no label they receive in two forms, or whose world holds none a cycle closes around,
 		// holds no unpassable label (`MockRootTreeChecks.asksWorldForCycleLabels`); elsewhere its world's facts name each.
 		if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {

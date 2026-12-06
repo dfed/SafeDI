@@ -87,8 +87,7 @@ extension DependencyTreeGenerator {
 	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first, or none of whose labels is received in
 	/// forms one parameter may not pass (`TypeFactsGraph.receivesSomeLabelInFormsOneParameterMayNotPass`), which a world
 	/// with a twin can answer where the linear check cannot. Every root's error reads them, whatever
-	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
-	/// with the tree's wherever a test still builds the tree.
+	/// its code is made from.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
 		solvedCycleFunctionParameters(of: world).map { world.unpassableCycleLabelValues(of: $0) } ?? []
 	}

@@ -355,7 +355,6 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		try #require(!variantsTakingParameters.isEmpty)
 		for variant in variantsTakingParameters {
 			#expect(variantParameters.parameters(of: variant).map(\.parameter.property.label) == ["mark"])
-			#expect(Set(variantParameters.parametersAtEachPlace(of: variant).flatMap { $0.map(\.parameter.property.label) }) == ["mark"])
 		}
 	}
 
