@@ -3405,6 +3405,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""", "Unexpected output \(output ?? "")")
 	}
 
