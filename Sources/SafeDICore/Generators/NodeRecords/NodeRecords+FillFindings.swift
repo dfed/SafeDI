@@ -95,6 +95,7 @@ enum FillFindingFacts {
 	/// on its seam's path (`closesCycleInSeamTree`).
 	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
+		guard !fillsCaseOfBothRootEnums(call: call, in: world) else { return true }
 		let guessFires = mayBeReported(facts, in: world)
 		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(facts, in: world) else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
@@ -105,6 +106,18 @@ enum FillFindingFacts {
 		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
+	}
+
+	/// Whether `call` fills a case nested by type whose places the inner seam's two root enums both reach, which the tree's
+	/// check reports where the case's fill builds a place or passes one up (`placeInsideFillOfCaseOfBothRootEnums`): the
+	/// world finds no place inside a fill, so `FillFindingsFromFacts.answeredKindNames` leaves the kind out, and the tree
+	/// judges the call.
+	private static func fillsCaseOfBothRootEnums(call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var rootsAreSendableByCaseKey = [String: Set<Bool>]()
+		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where hole.enumPlace != nil {
+			rootsAreSendableByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].insert(SeamSignature.ScopeEnum.rootKey(of: hole).isSendable)
+		}
+		return rootsAreSendableByCaseKey.values.contains { $0.count > 1 }
 	}
 
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator

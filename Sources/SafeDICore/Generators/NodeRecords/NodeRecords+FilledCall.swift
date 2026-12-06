@@ -91,6 +91,45 @@ struct FilledCallRecords: Sendable {
 		return false
 	}
 
+	/// Whether two fills of `call` are one declaration of the world, which holds a place of a seam's hole beneath it, and
+	/// fill holes whose places sit at different paths of the called seam (`SeamSignature.Hole.pathBeforePropertyInItsFill`),
+	/// as a hole's plain and `@Sendable` builders do: the tree builds each fill with its own place, read through its own
+	/// hole's inner scope, and records make one place for a declaration beneath a parent, so the call keeps its tree.
+	private static func sharesFillHoldingPlaceAtTwoSites(call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: call)
+		let fillEdges = world.edges(from: call).dropFirst(scope.propertiesToGenerate.count)
+		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole
+			case .passUp:
+				nil
+			}
+		}
+		var pathBeforePropertyByFill = [DeclarationID: [Property]]()
+		var sharedFills = [DeclarationID]()
+		for (fill, hole) in zip(fillEdges, filledHoles) {
+			if let path = pathBeforePropertyByFill[fill] {
+				if path != hole.pathBeforePropertyInItsFill {
+					sharedFills.append(fill)
+				}
+			} else {
+				pathBeforePropertyByFill[fill] = hole.pathBeforePropertyInItsFill
+			}
+		}
+		for fill in sharedFills {
+			var pending = [fill]
+			var visited: Set = [fill]
+			while let declaration = pending.popLast() {
+				guard world.kind(of: declaration) != .hole else { return true }
+				for child in world.edges(from: declaration) where visited.insert(child).inserted {
+					pending.append(child)
+				}
+			}
+		}
+		return false
+	}
+
 	/// The records of `call`, a node of `world` that calls a seam and fills a place of it, whose variant is `variant`.
 	/// - Parameters:
 	///   - seamTree: What `world`'s root, where it is a seam, is handed, whose holes the places of the call's fills are: the
@@ -105,6 +144,7 @@ struct FilledCallRecords: Sendable {
 	///     asks and read by every one after it (`FillFindingsFromFacts.Routes`).
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: FillCallerSources, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
+		guard !sharesFillHoldingPlaceAtTwoSites(call: call, in: world) else { throw .fill }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
 		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
 		// made once for the call's record where the call hands no enum a level's scope or struct and no enclosing call declares
@@ -154,8 +194,10 @@ struct FilledCallRecords: Sendable {
 		// (`FillEmissionDecisions.of(fills:dispatchers:callerArguments:callerMemoArguments:references:enclosingKeysDeclaredInPlace:)`),
 		// and so is the enclosing call's fill that holds the call (`holdsCallNamingInPlaceFunctions`).
 		let keysNamed = allFacts.map(\.key) + unnamedLevels.dispatchers.flatMap { [$0.key] + $0.dispatcher.cases.compactMap(\.target?.key) }
+		// The call's names are claimed apart from those of the calls enclosing it and, in a seam's own tree, from those the
+		// seam binds for its builders, as the tree's construction claims them (`Scope`'s `NamesConsultedInTurn`).
 		let names = FillNames(
-			reserving: enclosing.names,
+			reserving: enclosing.names + (seamTree?.namesBoundForBuilders ?? []),
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)

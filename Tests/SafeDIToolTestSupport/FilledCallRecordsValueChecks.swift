@@ -41,7 +41,9 @@ enum FilledCallRecordsValueChecks {
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		let treeOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(false) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
 		}
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let recordsOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
