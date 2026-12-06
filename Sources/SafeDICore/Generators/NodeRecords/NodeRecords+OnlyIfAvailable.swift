@@ -356,7 +356,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// (`FilledCallRecords.Fill.outerDeclarations`). What it captures is the caller's declaration, which the call
 				// sees as the caller's scope holds it: one built after the call, or being built, gives a read nothing, and the
 				// tree passes it `nil`.
-				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
+				// The fills of one call that build one node are each a call of their own, by the fill argument its edge carries
+				// (`FillCallerSources.caseKey(ofFillEdge:of:in:)`): each answers the node's reads with its own declarations, and
+				// where two fills answer a read differently the merge below answers them apart, as it does any two calls.
+				let fillsOfCallee = (filledCallRecords?.fills ?? []).filter { $0.facts.declaration == world.declaration(of: callee) }
+				let edgeFill: FilledCallRecords.Fill? = world.fillIndices(ofEdgesIn: (edges.startIndex + edgeIndex)..<(edges.startIndex + edgeIndex + 1)).first.flatMap { fillIndex in
+					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
+					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
+				}
+				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
@@ -382,16 +390,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				let labelsReadBeneath = labelsReadByDeclaration[Int(world.declaration(of: callee))]
 				calleeContext = calleeContext.filter { labelsReadBeneath.contains($0.key) }
 				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
-				// The fills one node builds share its one construction, so a field some of them bind and another does not answers
-				// none of them there.
-				var labelsBoundByEveryFill: Set<String>?
-				var labelsBoundBySomeFill = Set<String>()
-				for fill in filledCallRecords?.fills ?? [] where fill.facts.declaration == world.declaration(of: callee) {
+				for fill in fillsOfCallee where fill.variant == callee || !fillsOfCallee.contains(where: { $0.variant == callee }) {
 					calleeLabelsDeclaredOutOfReach.formUnion(fill.facts.labelsDeclaredOutOfReachAtPlaces)
-					labelsBoundByEveryFill = labelsBoundByEveryFill.map { $0.intersection(fill.facts.boundLabels) } ?? Set(fill.facts.boundLabels)
-					labelsBoundBySomeFill.formUnion(fill.facts.boundLabels)
 				}
-				calleeLabelsDeclaredOutOfReach.formUnion(labelsBoundBySomeFill.subtracting(labelsBoundByEveryFill ?? []))
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
 					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
