@@ -643,8 +643,7 @@ public struct GenerationWork: Sendable {
 		/// Reading which of a seam's parameters its tree's facts read (`DependencyTreeGenerator.ParameterReads(facts:)`):
 		/// each label the world's nodes read or bind, and each node a walk for a site's reads visits, one walk for every
 		/// label nothing binds and one per label something binds. None of it reads the graph's label table, so it stays
-		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
-		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
+		/// flat in the module's other declarations once the table's IDs are the module's.
 		case readingParameterLabelsOfFacts
 		/// Reading whether a mock root's node reads its overrides beneath a child of a `@Sendable` function that captures the
 		/// local (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`): each node whose one-parent chain is asked, once per

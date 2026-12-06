@@ -27,16 +27,14 @@ import Testing
 /// out from node records with the walk's builds the walk's side so; it goes with the tree in 2.4.7. A sweep's
 /// switches turn none of them on, and neither does a test inside `body`.
 func generatingMocksByTheWalk<Result>(_ body: () async throws -> Result) async rethrows -> Result {
-	try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-		try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-					// A sweep's switches (`NodeRecordsChecks`) turn none of them on here.
-					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
-						try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-							try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(false) {
-								try await body()
-							}
+	try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+				// A sweep's switches (`NodeRecordsChecks`) turn none of them on here.
+				try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+					try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
+						try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(false) {
+							try await body()
 						}
 					}
 				}
@@ -68,12 +66,10 @@ enum MockLayout: CaseIterable, Sendable {
 	func generating<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		switch self {
 		case .byTheWalk:
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-				try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-						try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-							try await body()
-						}
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+					try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+						try await body()
 					}
 				}
 			}

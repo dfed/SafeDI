@@ -66,7 +66,6 @@ struct SafeDIToolSeamHoleVariantKeyTests: ~Copyable {
 			secondDeclarations: secondDeclarations,
 		)
 
-		#expect(report.places.count(where: { $0.declaration == "Panel as panel: Panel" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Panel as panel: Panel", in: report) == 1, "\(report.world)")
 	}
 
@@ -97,7 +96,7 @@ struct SafeDIToolSeamHoleVariantKeyTests: ~Copyable {
 			],
 		)
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -109,7 +108,7 @@ struct SafeDIToolSeamHoleVariantKeyTests: ~Copyable {
 	}
 
 	private func variantCount(ofNodeDeclaring declaration: String, in report: TypeFactsReport) -> Int? {
-		guard let node = report.places.first(where: { $0.declaration == declaration })?.node else {
+		guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else {
 			return nil
 		}
 		return report.variantCountsByNode[node]

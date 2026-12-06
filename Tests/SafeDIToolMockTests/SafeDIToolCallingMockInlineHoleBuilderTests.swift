@@ -264,10 +264,8 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		// tree: `G`'s place gets `api`, and `F`'s the builder's value.
 		let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", appFulfillsApi: false)
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-			}
+		let output = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
 		var outcomes = [String]()

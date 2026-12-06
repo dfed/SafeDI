@@ -22,42 +22,23 @@ import Foundation
 import SafeDICore
 import Testing
 
-/// The memo oracle: every tree the tool creates is created twice more, with the construction memo and without it
-/// (`ConstructionMemoOracle`), and the two must hold the same data on every path. A generator the memo shares between
-/// places is described at each place it is reached from, so the comparison is per path, as the code generated from it
-/// reads it.
-enum ConstructionMemoChecks {
-	/// An observer that records an issue for each tree whose builds with and without the memo differ, then hands both
-	/// builds to `enclosingObserver`.
-	/// It also checks the places of the build without the memo against the tree's graph of per-type facts
-	/// (`TypeFactsChecks`).
-	static func recordingDifferences(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (any Sendable, any Sendable, TypeFactsReport) -> Void>?,
-	) -> TaskLocalFunction<@Sendable (any Sendable, any Sendable, TypeFactsReport) -> Void> {
-		TaskLocalFunction { treeBuiltWithMemo, treeBuiltWithoutMemo, typeFacts in
-			if let difference = difference(between: treeBuiltWithMemo, and: treeBuiltWithoutMemo) {
-				Issue.record(Comment(rawValue: difference))
-			}
-			TypeFactsChecks.check(typeFacts)
-			TypeFactsDOTChecks.check(typeFacts)
-			enclosingObserver?(treeBuiltWithMemo, treeBuiltWithoutMemo, typeFacts)
-		}
-	}
-
-	/// The first line at which the descriptions of the two trees differ, with the line of each, or `nil` when the two
+/// Compares two values path by path, as the code generated from them reads them: a reference reached from two paths is
+/// described at each (`difference(between:and:)`).
+enum StructuralDifference {
+	/// The first line at which the descriptions of the two values differ, with the line of each, or `nil` when the two
 	/// hold the same data on every path.
-	static func difference(between treeBuiltWithMemo: Any, and treeBuiltWithoutMemo: Any) -> String? {
+	static func difference(between first: Any, and second: Any) -> String? {
 		var comparison = Comparison()
-		guard !comparison.holdSameData(treeBuiltWithMemo, treeBuiltWithoutMemo) else { return nil }
-		let withMemo = Description.text(of: treeBuiltWithMemo).split(separator: "\n", omittingEmptySubsequences: false)
-		let withoutMemo = Description.text(of: treeBuiltWithoutMemo).split(separator: "\n", omittingEmptySubsequences: false)
-		let index = Array(zip(withMemo, withoutMemo)).firstIndex { !$0.utf8.elementsEqual($1.utf8) } ?? min(withMemo.count, withoutMemo.count)
-		let lineWithMemo = index < withMemo.count ? String(withMemo[index]) : "(end)"
-		let lineWithoutMemo = index < withoutMemo.count ? String(withoutMemo[index]) : "(end)"
+		guard !comparison.holdSameData(first, second) else { return nil }
+		let firstLines = Description.text(of: first).split(separator: "\n", omittingEmptySubsequences: false)
+		let secondLines = Description.text(of: second).split(separator: "\n", omittingEmptySubsequences: false)
+		let index = Array(zip(firstLines, secondLines)).firstIndex { !$0.utf8.elementsEqual($1.utf8) } ?? min(firstLines.count, secondLines.count)
+		let firstLine = index < firstLines.count ? String(firstLines[index]) : "(end)"
+		let secondLine = index < secondLines.count ? String(secondLines[index]) : "(end)"
 		return """
-		The tree built with the construction memo differs from the tree built without it at line \(index + 1) of their descriptions:
-		with the memo:    \(lineWithMemo)
-		without the memo: \(lineWithoutMemo)
+		The two differ at line \(index + 1) of their descriptions:
+		first:  \(firstLine)
+		second: \(secondLine)
 		"""
 	}
 
@@ -465,24 +446,4 @@ private struct InlineBytes: Hashable {
 /// `LocalArchetypeRequirementCollector`).
 private func inlineBytes(of value: some Any) -> InlineBytes {
 	InlineBytes(of: value)
-}
-
-extension ConstructionSharingSchedule {
-	/// The schedule the graph fuzzer's second run of a graph follows: of three modes, chosen by the graph's seed so that
-	/// every graph is judged by one and the corpus by all three, each place shares the newest alike candidate a discarded
-	/// build of the same pass stored, takes a drawn candidate or builds again, or both. Running every graph under several
-	/// schedules would cost a run of the tool each; `SAFEDI_SHARING_ORACLE_SCHEDULE=<n>` picks the schedule numbered `n`
-	/// instead, so a dispatched run can sweep a corpus under twenty of them.
-	public static func sharingOracleSchedule(forGraphSeed graphSeed: UInt64) -> ConstructionSharingSchedule {
-		let scheduleNumber = ProcessInfo.processInfo.environment["SAFEDI_SHARING_ORACLE_SCHEDULE"].flatMap(UInt64.init) ?? graphSeed
-		let scheduleSeed = mixed(graphSeed &+ scheduleNumber &* 0xD1B54A32D192ED03)
-		switch scheduleNumber % 3 {
-		case 0:
-			return ConstructionSharingSchedule(seed: nil, offersLaterPlacesCandidates: true)
-		case 1:
-			return ConstructionSharingSchedule(seed: scheduleSeed, offersLaterPlacesCandidates: false)
-		default:
-			return ConstructionSharingSchedule(seed: scheduleSeed, offersLaterPlacesCandidates: true)
-		}
-	}
 }

@@ -1220,74 +1220,72 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOneHomeFromEachRoot_whenTwoRootsBuildMockedTypeWithCapturedValue() async throws {
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable(generateMock: true)
-							public struct AlphaRoot: Instantiable {
-							    public init(token: Token, screen: Screen) {
-							        self.token = token
-							        self.screen = screen
-							    }
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public struct AlphaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
 
-							    @Instantiated let token: Token
-							    @Instantiated let screen: Screen
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public struct BetaRoot: Instantiable {
-							    public init(token: Token, screen: Screen) {
-							        self.token = token
-							        self.screen = screen
-							    }
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct BetaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
 
-							    @Instantiated let token: Token
-							    @Instantiated let screen: Screen
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Screen: Instantiable {
-							    public init(feature: Feature) {
-							        self.feature = feature
-							    }
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Screen: Instantiable {
+						    public init(feature: Feature) {
+						        self.feature = feature
+						    }
 
-							    @Instantiated let feature: Feature
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public struct Feature: Instantiable {
-							    public init(token: Token, leaf: Leaf) {
-							        self.token = token
-							        self.leaf = leaf
-							    }
+						    @Instantiated let feature: Feature
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Feature: Instantiable {
+						    public init(token: Token, leaf: Leaf) {
+						        self.token = token
+						        self.leaf = leaf
+						    }
 
-							    @Received let token: Token
-							    @Instantiated let leaf: Leaf
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Leaf: Instantiable, Sendable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Token: Instantiable, Sendable {
-							    public init() {}
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
-				}
+						    @Received let token: Token
+						    @Instantiated let leaf: Leaf
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Leaf: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Token: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
 			}
 		}
 		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2310,86 +2308,84 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		// risks causing data races" in today's mock, in the mock that calls homes, and in production's tree alike, so
 		// homes change nothing there and keep no row local for it; with `Worker: Sendable`, every form compiles, which
 		// this test's compile check shows. To recheck on Swift 6.4.
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable
-							public final class Worker: Instantiable, Sendable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable
-							public final class Label: Instantiable {
-							    public init(worker: Worker) {
-							        self.worker = worker
-							    }
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable
+						public final class Worker: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Label: Instantiable {
+						    public init(worker: Worker) {
+						        self.worker = worker
+						    }
 
-							    @Received let worker: Worker
-							}
-							""",
-							"""
-							@Instantiable
-							public actor Store: Instantiable {
-							    public init(worker: Worker) {
-							        self.worker = worker
-							    }
+						    @Received let worker: Worker
+						}
+						""",
+						"""
+						@Instantiable
+						public actor Store: Instantiable {
+						    public init(worker: Worker) {
+						        self.worker = worker
+						    }
 
-							    @Received let worker: Worker
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public final class Screen: Instantiable {
-							    public init(store: Store) {
-							        self.store = store
-							    }
+						    @Received let worker: Worker
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Screen: Instantiable {
+						    public init(store: Store) {
+						        self.store = store
+						    }
 
-							    @Instantiated let store: Store
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public final class Feature: Instantiable {
-							    public init(screen: Screen) {
-							        self.screen = screen
-							    }
+						    @Instantiated let store: Store
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Feature: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-							    @Instantiated let screen: Screen
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public final class Banner: Instantiable {
-							    public init(label: Label) {
-							        self.label = label
-							    }
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Banner: Instantiable {
+						    public init(label: Label) {
+						        self.label = label
+						    }
 
-							    @Instantiated let label: Label
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public final class Root: Instantiable {
-							    public init(worker: Worker, feature: Feature, banner: Banner) {
-							        self.worker = worker
-							        self.feature = feature
-							        self.banner = banner
-							    }
+						    @Instantiated let label: Label
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Root: Instantiable {
+						    public init(worker: Worker, feature: Feature, banner: Banner) {
+						        self.worker = worker
+						        self.feature = feature
+						        self.banner = banner
+						    }
 
-							    @Instantiated let worker: Worker
-							    @Instantiated let feature: Feature
-							    @Instantiated let banner: Banner
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
-				}
+						    @Instantiated let worker: Worker
+						    @Instantiated let feature: Feature
+						    @Instantiated let banner: Banner
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
 			}
 		}
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -3556,10 +3552,8 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homeClaims_restoreMockWithoutHomes_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
-		let withoutHomes = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
+		let withoutHomes = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let (withHomes, claims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) {
 			try await Self.withHomesWritten {
@@ -5324,11 +5318,9 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	}
 
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await body()
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await body()
 			}
 		}
 	}
@@ -5337,11 +5329,9 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	/// laid out from records and sharing on.
 	private static func homesReport(_ body: () async throws -> some Any) async throws -> [String] {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockBuilderHomesReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body()
-				}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body()
 			}
 		}
 		continuation.finish()
