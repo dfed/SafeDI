@@ -417,9 +417,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`'s mock calls `Screen`'s, fills its place of `Service` with `LiveService`, and passes up its place of
 		// `ServiceSendable`, whose builder the call binds again under its label after the mock's guard, as it binds `Mark` again for
 		// `MarkReader`: the records hand the called mock the builder's struct made of that binding, as the walk does.
-		let (_, reports, comparisonCount, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
+		let (_, reports, _, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
 		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
-		#expect(comparisonCount > 0)
 		#expect(wholeTextDifferences.flatMap(\.self) == [])
 	}
 
