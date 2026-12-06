@@ -131,6 +131,72 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		#expect(publicMockPlans == withTree.publicMockPlans)
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	mutating func mock_leavesPublicMockUnbuilt_whenItsCallPassesUpHoleAndAnotherMockOfItsModuleFillsPlace(integration: MultiModuleIntegration) async throws {
+		let feed = """
+		import SafeDI
+
+		public protocol Service {}
+		public protocol Gadget {}
+
+		@Instantiable
+		public final class ServiceHost: Instantiable {
+		    public init(service: Service) {
+		        self.service = service
+		    }
+
+		    @Instantiated let service: Service
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(serviceHost: LazilyInstantiated<ServiceHost>) {
+		        self.serviceHost = serviceHost
+		    }
+
+		    @Instantiated let serviceHost: LazilyInstantiated<ServiceHost>
+		}
+
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init(gadget: Gadget) {
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let gadget: Gadget
+		}
+		"""
+		let app = """
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+		public final class LiveGadget: Gadget, Instantiable {
+		    public init() {}
+		}
+		"""
+		let (mockFile, reports, publicMockPlans) = try await mockOfRoot(feed: feed, app: app, integration: integration)
+		#expect(reports == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let withTree = try await mockOfRoot(feed: feed, app: app, integration: integration, leavesTreesUnbuilt: false)
+		#expect(mockFile == withTree.mockFile)
+		#expect(publicMockPlans == withTree.publicMockPlans)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
