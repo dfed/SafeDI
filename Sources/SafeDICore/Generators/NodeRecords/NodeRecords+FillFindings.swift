@@ -91,19 +91,49 @@ enum FillFindingFacts {
 	/// A world where a call inside a fill re-enters a fill of a call enclosing it (`OrderedGraph.isReenteredFill`) is
 	/// answered whether or not the guess fires, whose facts leave such a call out: the tree's findings of a fill that
 	/// re-enters its call are found beneath the outermost call on the call's route, which answers the calls inside its fills
-	/// with their enclosing keys.
+	/// with their enclosing keys. So is a world that holds a cycle, since only the answer judges a fill that closes a cycle
+	/// on its seam's path (`closesCycleInSeamTree`).
 	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
 		let guessFires = mayBeReported(facts, in: world)
-		guard guessFires || world.holdsReenteredFill else { return false }
+		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(facts, in: world) else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
-		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
+		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
 		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
+	}
+
+	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator
+	/// that path is building (`receivesInstantiatorBuildingSite`), which the guess of `mayBeReported(_:in:)` does not judge
+	/// in a world that holds a cycle: only a fill beneath which the world holds a cycle (a closer on the path is an edge
+	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.fillPropertyStack`) or of
+	/// the place itself, can, and there the world's answer judges it. Whether the world holds a cycle is read
+	/// from its cycle facts, never a scan of its declarations, which for each filled call cost the many-seams row 2%; each
+	/// fill's subtree is walked once.
+	private static func mayCloseCycleInSeamTree(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
+		guard world.cycleFacts != nil else { return false }
+		return facts.contains { fill in
+			let pathLabels = Set(fill.hole.fillPropertyStack.map(\.label) + [fill.hole.property.label])
+			var pending = [fill.declaration]
+			var visited: Set = [fill.declaration]
+			while let declaration = pending.popLast() {
+				let instantiable = world.scope(of: declaration).instantiable
+				// A receive reads its own label, an alias the label of the property it renames.
+				let receivesPathLabel = instantiable.dependencies.contains { dependency in
+					let labelRead = dependency.source.fulfillingProperty?.label ?? (dependency.source.isReceived ? dependency.property.label : nil)
+					return labelRead.map(pathLabels.contains) ?? false
+				}
+				guard !world.isOnCycle(declaration), !receivesPathLabel else { return true }
+				for child in world.edges(from: declaration) where visited.insert(child).inserted {
+					pending.append(child)
+				}
+			}
+			return false
+		}
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a memo of, a lazy wrapper its tree receives: the
@@ -114,19 +144,6 @@ enum FillFindingFacts {
 			guard !memoReadLabels.isEmpty else { return false }
 			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).values.contains { forms in
 				forms.contains { $0.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
-			}
-		}
-	}
-
-	/// Whether a fill of `facts` takes a value its seam's tree holds deferred, in a lazy wrapper whose instance the fill's
-	/// tree reads, of a label the fill's tree receives only if available: node records lay that receive out as a value not
-	/// available, so the guess's refusal stands for it.
-	private static func receivesDeferredValueOnlyIfAvailable(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
-		facts.contains { fill in
-			let deferredLabels = Set(fill.parametersTaken.filter { $0.deferral != .none }.map(\.property.label))
-			guard !deferredLabels.isEmpty else { return false }
-			return receivedForms(beneath: fill.declaration, ofLabels: deferredLabels, in: world).values.contains { forms in
-				forms.contains(where: \.isOnlyIfAvailable)
 			}
 		}
 	}

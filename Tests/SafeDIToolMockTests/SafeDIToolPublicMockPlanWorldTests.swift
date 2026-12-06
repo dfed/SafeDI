@@ -1072,9 +1072,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenHoleIsBesideCycle(integration: MultiModuleIntegration) async throws {
-		// `Service`'s tree closes the cycle through `A` and `B` beside its hole, which the seam's reader of its own sites leaves
-		// to the tree too: the plan is computed from the root's tree, and counted under the holes piece.
+	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideCycle(integration: MultiModuleIntegration) async throws {
+		// `Service`'s tree closes the cycle through `A` and `B` beside its hole, whose site the facts read beside a cycle as the
+		// tree does: the plan's builders are read from the root's world with no tree.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -1117,8 +1117,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (holes: siteBesideCycle)"])
-		// The root is named from its world before the holes piece reads its facts.
+		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1168,6 +1167,379 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		            }
 		            _ = Service.__safeDI_Service_mock_8F6A9F5D0ADC7195.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
 		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        }
+		        let service: Service = __safeDI_service()
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideTypeThatReceivesInstantiator(integration: MultiModuleIntegration) async throws {
+		// `User` receives the `Instantiator<Child>` `Service` builds beside its hole: the facts read the hole's site there as the
+		// tree does, so the plan's builders are read from the root's world with no tree.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class User: Instantiable {
+				    public init(childBuilder: Instantiator<Child>) {
+				        self.childBuilder = childBuilder
+				    }
+
+				    @Received let childBuilder: Instantiator<Child>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(childBuilder: Instantiator<Child>, user: User, api: any Api) {
+				        self.childBuilder = childBuilder
+				        self.user = user
+				        self.api = api
+				    }
+
+				    @Instantiated let childBuilder: Instantiator<Child>
+				    @Instantiated let user: User
+				    @Instantiated let api: any Api
+				}
+				""",
+			]),
+			Self.app(dependencies: ["Services"], files: [
+				"LiveApi.swift": Self.liveApi,
+			]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_service() -> Service {
+		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(api: { _ in
+		                    let api: any Api = LiveApi()
+		                    return api
+		                })
+		            }
+		            _ = Service.__safeDI_Service_mock_BAB8B859BD0EC4D5.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        }
+		        let service: Service = __safeDI_service()
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsBuildersFromFacts_whenBuilderClosesCycleBackToHolesOwner(integration: MultiModuleIntegration) async throws {
+		// `Part`’s `stepBuilder` builds a `Step` whose `partBuilder` closes the cycle back on `Part`, which holds the hole
+		// `api`: the tree carries the hole’s place through those builders, and the facts read it there as the tree does, so
+		// the plan’s builders are read from the root’s world with no tree.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable
+				public final class Part: Instantiable {
+				    public init(stepBuilder: Instantiator<Step>, api: any Api) {
+				        self.stepBuilder = stepBuilder
+				        self.api = api
+				    }
+
+				    @Instantiated let stepBuilder: Instantiator<Step>
+				    @Instantiated let api: any Api
+				}
+
+				@Instantiable
+				public final class Step: Instantiable {
+				    public init(partBuilder: Instantiator<Part>) {
+				        self.partBuilder = partBuilder
+				    }
+
+				    @Instantiated let partBuilder: Instantiator<Part>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(part: Part) {
+				        self.part = part
+				    }
+
+				    @Instantiated let part: Part
+				}
+				""",
+			]),
+			Self.app(dependencies: ["Services"], files: [
+				"LiveApi.swift": Self.liveApi,
+			]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_service() -> Service {
+		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(part: { _ in __safeDI_apiBuilder_Service_Part_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Service_Part_Scope() -> Service.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+		                .init(
+		                    stepBuilder: { _ in __safeDI_apiBuilder_Service_Step_Scope() },
+		                    api: { _ in
+		                        let api: any Api = LiveApi()
+		                        return api
+		                    }
+		                )
+		            }
+		            func __safeDI_apiBuilder_Service_Step_Scope() -> Service.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+		                .init(partBuilder: { _ in __safeDI_apiBuilder_Service_Part_Scope() })
+		            }
+		            _ = Service.__safeDI_Service_mock_E57A32A93994A6E9.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        }
+		        let service: Service = __safeDI_service()
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleSitsInLoopMemberEveryReceiverReceivesOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
+		// `A`, which holds the hole `api`, receives `bBuilder` only if available, and `B` receives `aBuilder`: inside `Flow`’s
+		// loop the hole’s builder takes `bBuilder` in the optional form the tree gives `A`’s level, which the facts read from
+		// their receives, so the plan’s builders are read from the root’s world with no tree and match `Service`’s own mock.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable
+				public final class Mark: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(mark: Mark, bBuilder: Instantiator<B>?, api: any Api) {
+				        self.mark = mark
+				        self.bBuilder = bBuilder
+				        self.api = api
+				    }
+
+				    @Instantiated let mark: Mark
+				    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+				    @Instantiated let api: any Api
+				}
+
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        self.aBuilder = aBuilder
+				    }
+
+				    @Received let aBuilder: Instantiator<A>
+				}
+
+				@Instantiable
+				public final class Flow: Instantiable {
+				    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+				        self.aBuilder = aBuilder
+				        self.bBuilder = bBuilder
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let bBuilder: Instantiator<B>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(flow: Flow, a: A) {
+				        self.flow = flow
+				        self.a = a
+				    }
+
+				    @Instantiated let flow: Flow
+				    @Instantiated let a: A
+				}
+				""",
+			]),
+			Self.app(dependencies: ["Services"], files: [
+				"LiveApi.swift": """
+				import SafeDI
+				import Services
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+				public final class LiveApi: Api, Instantiable {
+				    public init(bBuilder: Instantiator<B>?, mark: Mark) {
+				        self.bBuilder = bBuilder
+				        self.mark = mark
+				    }
+
+				    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+				    @Received let mark: Mark
+				}
+				""",
+			]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init(),
+		            bBuilder: Instantiator<B>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		            self.bBuilder = bBuilder
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+		        let bBuilder: Instantiator<B>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let bBuilder: Instantiator<B>? = safeDIOverrides.bBuilder
+		        func __safeDI_service() -> Service {
+		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(flow: { _ in __safeDI_apiBuilder_Service_Flow_Scope() }, a: { _ in __safeDI_apiBuilder_Service_A_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Service_Flow_Scope() -> Service.SafeDIMockScope_Api.Flow_Scope.__safeDI_Builder<any Api> {
+		                .init(aBuilder: { _ in __safeDI_apiBuilder_Service_A_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Service_A_Scope() -> Service.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+		                .init(api: { scope in
+		                    let bBuilder = scope.bBuilder
+		                    let mark = scope.mark
+		                    let api: any Api = LiveApi(bBuilder: bBuilder, mark: mark)
+		                    return api
+		                })
+		            }
+		            _ = Service.__safeDI_Service_mock_181568B8BE832CB7.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), bBuilder: bBuilder, safeDIOverrides: safeDIOverrides.service)
 		        }
 		        let service: Service = __safeDI_service()
 		        return Root(service: service)
@@ -1439,6 +1811,92 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenCallersViewBindsHoleSiteApart() async {
+		// `Mid` reads `Gizmo`'s declaration from a directory its `#SafeDIConfiguration` adds, which the modules that call
+		// `Screen`'s public mock cannot see, so `Mid` computes the plan over their view too. There `Gizmo` is a hole, and
+		// `Settings`, which `Screen` receives a builder of, receives `gizmo: Widget`, so the mock would bind the hole's site
+		// apart from its label: the facts decline the hole's builders, and the plan is computed from the tree, whose
+		// signature differs from `Mid`'s own, so `Mid` reports the declaration its callers cannot see. Only the SwiftPM plugin's target graph
+		// places a directory's declarations in no module, so the test runs under that integration alone.
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if case .publicMockPlanTree = fallback {
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}
+		}) {
+			await assertThrowsMultiModuleError(inModule: "Mid", diagnostics: { fixtures in
+				"""
+				\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Screen.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Screen`: its signature depends on `Gizmo`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Gizmo` in a file of this module, or of a module it depends on.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
+							"""
+							import SafeDI
+
+							@Instantiable
+							public final class Gizmo: Instantiable {
+							    public init() {}
+							}
+							""",
+						], isCheckoutPackage: true),
+						ModuleFixture(
+							name: "Mid",
+							packageName: "mid",
+							swiftFileContentByFilePath: [
+								"Screen.swift": """
+								import SafeDI
+								import Vendor
+
+								@Instantiable(generateMock: .public)
+								public final class Screen: Instantiable {
+								    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received public let settingsBuilder: Instantiator<Settings>
+								    @Instantiated public let gizmo: Gizmo
+								}
+								""",
+								"Settings.swift": """
+								import SafeDI
+
+								@Instantiable
+								public final class Settings: Instantiable {
+								    public init(gizmo: Widget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received public let gizmo: Widget
+								}
+
+								@Instantiable
+								public final class Widget: Instantiable {
+								    public init() {}
+								}
+								""",
+								"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
+							],
+							dependencies: ["Vendor"],
+						),
+					],
+					integration: .swiftPackagePlugin,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+
+		#expect(fallbacks == ["Screen: public mock plan tree (holes: siteBoundApart)"])
 	}
 
 	// MARK: Private
