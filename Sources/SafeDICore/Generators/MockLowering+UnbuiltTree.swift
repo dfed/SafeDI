@@ -682,10 +682,11 @@ extension ScopeGenerator {
 				world.mockRootNames.publicMock = publicMockRoot.names
 				// Its calls read each builder under the internal name its plan gives it.
 				world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
-				// It takes each child it promotes as an optional parameter, which the child reads first
+				// It takes each child it promotes as an optional parameter, `T? = nil` whether the child is optional or not
+				// (`ScopeGenerator.publicMockParameterProperty(of:)`), which the child reads first
 				// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
-					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: ScopeGenerator.publicMockParameterProperty(of: property).typeDescription)
 				}
 				// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
 				// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
