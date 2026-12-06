@@ -2699,7 +2699,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// Whether a receive of `unwrappedProperty`, or of its optional form, resolves to this declaration.
 		func provides(_ unwrappedProperty: Property) -> Bool {
 			property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty
-		}	}
+		}
+	}
 
 	/// A `@Sendable` builder function: the property it builds, and the type that declares that property. For a
 	/// seam's `@Sendable` deferred parameter, which a call of the seam's generated initializer hands what it passes,
