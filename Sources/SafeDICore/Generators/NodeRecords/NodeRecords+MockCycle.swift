@@ -229,7 +229,8 @@ extension NodeRecords {
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them.
+		var built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides), declaration: declaration, placedBy: parent, in: world)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the

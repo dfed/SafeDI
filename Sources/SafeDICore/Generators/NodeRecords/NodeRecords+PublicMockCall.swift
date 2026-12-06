@@ -114,10 +114,13 @@ extension NodeRecords {
 				refusals.append(.publicMockCallPassesUp)
 			}
 		}
-		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
+		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
+		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
+		// (`callReadingOverrides(of:declaration:placedBy:in:)`). A
+		// public mock reads a call's overrides into the locals of an extraction, in one form, so a call whose overrides one
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
-		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
+		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
+		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
 			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
 		}
@@ -548,7 +551,7 @@ extension NodeRecords {
 			// overrides, where each call of the function hands them.
 			let callsField = inputs.callsField
 			func made(by field: ValuePath) -> ValuePath {
-				.spliced([.value(field), .text("?() ?? .init()")])
+				madeByOverridesField(field)
 			}
 			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
 			argumentValues = values
@@ -647,6 +650,42 @@ extension NodeRecords {
 				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
 		})
 		return forms.count > 1 ? nil : forms.contains(true)
+	}
+
+	/// Whether the configuration `parent`'s body hands its children holds the overrides of `declaration`, a call of another
+	/// module's public mock that takes overrides, as a `@Sendable` closure: `parent`'s configuration is `@Sendable`-typed
+	/// (`MockRootNames.sendableConfigurationTypeNames`). `mock()`'s own overrides, which a call the root builds reads, hold
+	/// them as they are.
+	static func callReadsOverridesOfSendableForm(_: DeclarationID, placedBy parent: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		parent != world.rootDeclaration
+			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent).instantiable.concreteInstantiable.asSource)
+	}
+
+	/// `built`, the record of `declaration`, a call of another module's public mock that takes overrides, as `parent`'s body
+	/// places it. Where the call's parents hold its overrides in both forms (`callReadsOverridesOfSendableForm(_:in:)`),
+	/// its one record reads them as they are, and a body whose configuration is of the `Sendable` form, which holds them as
+	/// a `@Sendable` closure, reads them made by it, as the walk writes the call in each body: where the call reads the
+	/// field, and where it hands its function the overrides.
+	static func callReadingOverrides(of built: BuiltPlaceRecord, declaration: DeclarationID, placedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> BuiltPlaceRecord {
+		guard built.target.isPublicMockCall, world.scope(of: declaration).publicMockCall?.takesOverrides == true, callReadsOverridesOfSendableForm(declaration, in: world) == nil, callReadsOverridesOfSendableForm(declaration, placedBy: parent, in: world) else { return built }
+		var record = built
+		// A call that has a function is handed its overrides, which the function reads as its parameter.
+		if record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
+			record.passedArguments = record.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: madeByOverridesField(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					: argument
+			}
+		} else if let position = record.arguments.firstIndex(where: { $0.argumentLabel == ReservedName.mockOverridesParameterName }), let value = record.argumentValues[position] {
+			record.argumentValues[position] = madeByOverridesField(value)
+		}
+		return record
+	}
+
+	/// The called mock's overrides made by `field`, a `@Sendable` closure a configuration of the `Sendable` form holds,
+	/// `nil` by default.
+	static func madeByOverridesField(_ field: ValuePath) -> ValuePath {
+		.spliced([.value(field), .text("?() ?? .init()")])
 	}
 }
 
