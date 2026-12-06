@@ -1,13 +1,13 @@
 {
-  "originHash" : "62eddc0cb0277d02ac3e58829a5b1cbb811ba09d135ea003cd53e0c1e87529f7",
+  "originHash" : "REPLACE_BY_RUNNING_swift_package_resolve_AFTER_THE_TAG",
   "pins" : [
     {
       "identity" : "safedi",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/dfed/SafeDI.git",
       "state" : {
-        "revision" : "785b6ef8846e8ba10e45d837a22495b5bbc9a7cb",
-        "version" : "2.4.6"
+        "revision" : "REPLACE_WITH_2_4_7_TAG_SHA",
+        "version" : "2.4.7"
       }
     },
     {
