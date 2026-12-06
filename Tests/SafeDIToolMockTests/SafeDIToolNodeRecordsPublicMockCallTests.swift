@@ -343,6 +343,167 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRoot_whenPublicMockPromotesValueItsCallReceivesOnlyIfAvailable() async throws {
+		// `Screen`’s public mock takes `shelf` as `shelf: Shelf? = nil` and builds it when passed `nil`, so `Root`’s public mock
+		// promotes `shelf` for an optional receive and takes it as `shelf: Shelf? = nil` too: the records declare that
+		// parameter once optional, as `mock()` takes it, and lay the root out (graph fuzzer public mock corpus, seed 45), where they declared it
+		// `shelf: Shelf??`, which the call’s read of `shelf: Shelf?` could not be spelled from.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    package init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+
+			    @Received let shelf: Shelf
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(pageBuilder: SendableInstantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: SendableInstantiator<Page>
+			}
+
+			@Instantiable
+			public final class Page: Instantiable, @unchecked Sendable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            shelf: (() -> Shelf)? = nil,
+		            pageBuilder: __safeDI_App_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var shelf: (() -> Shelf)? { __safeDI_storage.shelf }
+		        public var pageBuilder: __safeDI_App_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: (() -> Shelf)?,
+		                pageBuilder: __safeDI_App_Page_MockConfiguration
+		            ) {
+		                self.shelf = shelf
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let shelf: (() -> Shelf)?
+		            let pageBuilder: __safeDI_App_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        shelf: Shelf? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(shelf: shelf, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        shelf: Shelf? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let shelf = if let shelf { shelf } else if let safeDIBuilder = safeDIOverrides.shelf { safeDIBuilder() } else { Shelf() }
+		        let __safeDI_pageBuilder__pageBuilder_screen_safeDIBuilder = safeDIOverrides.pageBuilder.screen
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            _ = Screen.__safeDI_Screen_mock_5B47CA5BED24E3CD.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let screen = Screen.__safeDI_mock(shelf: shelf, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_screen_safeDIBuilder?() ?? .init())
+		            return Page.__safeDI_init(screen: screen, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_5B47CA5BED24E3CD {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration {
+		    public init(
+		        screen: (@Sendable () -> Screen.SafeDIOverrides)? = nil,
+		        _ safeDIBuilder: (@Sendable (Screen) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            screen: screen,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var screen: (@Sendable () -> Screen.SafeDIOverrides)? { __safeDI_storage.screen }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Screen) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            screen: (@Sendable () -> Screen.SafeDIOverrides)?,
+		            safeDIBuilder: (@Sendable (Screen) -> Page)?
+		        ) {
+		            self.screen = screen
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let screen: (@Sendable () -> Screen.SafeDIOverrides)?
+		        let safeDIBuilder: (@Sendable (Screen) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(screen: Screen, safeDIBuilder: (@Sendable (Screen) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(screen) } else { Page(screen: screen) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_triesMocksOptionalBuilderFirst_whenPublicMocksCallOfAnotherModulesPublicMockFillsPlace() async throws {
 		// `Root`'s public mock calls `Screen`'s, whose place of `Service` its fill builds with `DefaultService`, and takes
 		// `serviceBuilder: (() -> Service)? = nil` for that place: the records hand the call the builder a test passes before
@@ -9180,7 +9341,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 
 	@Instantiable(generateMock: .public)
-	public final class Screen: Instantiable, Sendable {
+	public final class Screen: Instantiable, @unchecked Sendable {
 	    init(session: Session, analytics: Analytics) {
 	        self.session = session
 	        self.analytics = analytics
