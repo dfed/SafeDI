@@ -4606,9 +4606,8 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	mutating func generate_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextSeam() async throws {
 		// Each seam's hole is filled by a type that calls the next seam, so every call is made inside the fill of the call
 		// before it, and the switch to node records is on so each call's records are made. Each call's records gather what
-		// the calls inside its fills refer to of its functions, walking again the fills of every call nested in them: listed
-		// debt ("Listed growth debt" in `.claude/rules/generator-design.md`), so doubling the chain at most quadruples the
-		// work, and the change that folds each route's enclosing calls once lowers the limit to its own multiple.
+		// the calls inside its fills refer to of its functions. Until the shared fold of each call's enclosing calls lands,
+		// each walks again the fills of every call nested in them, so the bound is 4.5 per doubling; the fold makes it 2.2.
 		var work = [Int: Int]()
 		for chainLength in [4, 8] {
 			var feature = [String]()
