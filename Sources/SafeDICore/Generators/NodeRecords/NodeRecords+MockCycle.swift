@@ -225,9 +225,8 @@ extension NodeRecords {
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
 		// local the `@Sendable` function captures. A node built in a `@Sendable` function of its own reads its override
-		// from a local each body that builds it binds just before it, of that body's overrides; a deliberate gap leaves
-		// refused a node two of whose parents built in `@Sendable` functions are of one type, whose one function could not
-		// bind each its own local (`mockSendableRefusals(of:in:filledCalls:)`).
+		// from a local each body that builds it binds just before it, of that body's overrides, two parents of one type
+		// included, whose one function binds it of the overrides it is handed (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard let slots else {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil) || differsFromFirstParentsPlace else { return place }
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
