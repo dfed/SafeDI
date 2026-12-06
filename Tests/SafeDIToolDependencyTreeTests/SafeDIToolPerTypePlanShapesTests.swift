@@ -699,8 +699,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		// The run past the limit, with seam-world records off, lays `Root` out from its plan and keeps the seam's own root on
 		// its tree; the run within the limit the tool ships with lays both out from their records.
 		#expect(tallies.map(\.pinLine) == [
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=1; compared walk=0 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1",
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=2 perTypePlan=0; compared walk=0 tree=2 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=1; compared walk=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1 checkedByValuesAndCompiles=0",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=2 perTypePlan=0; compared walk=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=2",
 		])
 		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[], []])
 	}
@@ -1544,47 +1544,44 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsTodaysCaptureError_whenTwoCallsOfVariantOnCycleAreHandedNilAndNonSendableWrapper() async {
+	mutating func generate_reportsCaptureOnceThroughFirstChain_whenTwoCallsOfVariantOnCycleAreHandedNilAndNonSendableWrapper() async {
 		// `Root` builds `T0` through `anyT0Builder`, where nothing above declares `lazyT4`, so `T1`'s receive only if available
 		// is passed `nil`, and `X` builds it through `t0Builder` beneath its own `lazyT4`, which `T1`, built in a `@Sendable`
 		// function, would capture. `T1` is on a cycle through `T5`, so `Root` reaches a cycle and `T0`'s two builds would be
-		// calls of one variant whose reads of `lazyT4` the calls answer differently. A receive only if available keeps the root
-		// on today's tree, whose walk judges every path's capture.
+		// calls of one variant whose reads of `lazyT4` the calls answer differently. The capture is reported once, through the
+		// first chain in declaration order, though a second reaches `T1` again through `T5`.
 		let choices = await choicesThrowingTodaysError(
 			of: Self.twoCallsOfVariantOnCycle(t1Receives: "@Received(onlyIfAvailable: true) let t4: LazilyInstantiated<T4>?", rootDeclares: nil),
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["T1.swift"]):2:5: error: @Received property `t4: LazilyInstantiated<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> X -> T0 -> T1 -> T5 -> T1. SafeDI builds `anyT1Builder: SendableErasedInstantiator<(), AnyT1>` on `T0` in a `@Sendable` function, which cannot capture `t4: LazilyInstantiated<T4>` on `X`, because `LazilyInstantiated<T4>` is not `Sendable`. Declare `t4` on `X`, and this property, as `SendableLazilyInstantiated<T4>` to fix. A `SendableLazilyInstantiated` requires its instance type, `T4`, to be `Sendable`.
-				\(fixtures["X.swift"]):2:5: note: `t4: LazilyInstantiated<T4>` is declared here
 				\(fixtures["T1.swift"]):2:5: error: @Received property `t4: LazilyInstantiated<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> X -> T0 -> T1. SafeDI builds `anyT1Builder: SendableErasedInstantiator<(), AnyT1>` on `T0` in a `@Sendable` function, which cannot capture `t4: LazilyInstantiated<T4>` on `X`, because `LazilyInstantiated<T4>` is not `Sendable`. Declare `t4` on `X`, and this property, as `SendableLazilyInstantiated<T4>` to fix. A `SendableLazilyInstantiated` requires its instance type, `T4`, to be `Sendable`.
 				\(fixtures["X.swift"]):2:5: note: `t4: LazilyInstantiated<T4>` is declared here
 				"""
 			},
 		)
 
-		#expect(choices == ["Root": .holdsValueOnlyIfAvailable])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsTodaysCaptureError_whenTwoCallsOfVariantOnCycleReadValueAndInstanceOfNonSendableWrapper() async {
+	mutating func generate_reportsCaptureOnceThroughFirstChain_whenTwoCallsOfVariantOnCycleReadValueAndInstanceOfNonSendableWrapper() async {
 		// As above with a required receive by value: `Root` declares `t4` as a value, which `anyT0Builder`'s `T1` reads, and `X`
 		// declares it as a `LazilyInstantiated`, whose instance `t0Builder`'s `T1`, built in a `@Sendable` function, would read
-		// through the wrapper it captures. A label that a scope other than the root declares keeps the root on today's tree, so
-		// no variant's calls are answered by different declarations.
+		// through the wrapper it captures. The capture is reported once, through the first chain in declaration order.
 		let choices = await choicesThrowingTodaysError(
 			of: Self.twoCallsOfVariantOnCycle(t1Receives: "@Received let t4: T4", rootDeclares: "@Instantiated let t4: T4"),
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["T1.swift"]):2:5: error: @Received property `t4: T4` cannot be received inside a `@Sendable` function in chain: Root -> X -> T0 -> T1 -> T5 -> T1. SafeDI builds `anyT1Builder: SendableErasedInstantiator<(), AnyT1>` on `T0` in a `@Sendable` function, which cannot capture `t4: LazilyInstantiated<T4>` on `X`, because `LazilyInstantiated<T4>` is not `Sendable`. Declare `t4` on `X` as `SendableLazilyInstantiated<T4>` to fix. A `SendableLazilyInstantiated` requires its instance type, `T4`, to be `Sendable`.
-				\(fixtures["X.swift"]):2:5: note: `t4: LazilyInstantiated<T4>` is declared here
 				\(fixtures["T1.swift"]):2:5: error: @Received property `t4: T4` cannot be received inside a `@Sendable` function in chain: Root -> X -> T0 -> T1. SafeDI builds `anyT1Builder: SendableErasedInstantiator<(), AnyT1>` on `T0` in a `@Sendable` function, which cannot capture `t4: LazilyInstantiated<T4>` on `X`, because `LazilyInstantiated<T4>` is not `Sendable`. Declare `t4` on `X` as `SendableLazilyInstantiated<T4>` to fix. A `SendableLazilyInstantiated` requires its instance type, `T4`, to be `Sendable`.
 				\(fixtures["X.swift"]):2:5: note: `t4: LazilyInstantiated<T4>` is declared here
 				"""
 			},
 		)
 
-		#expect(choices == ["Root": .receivesLabelDeclaredOutsideItsCycle])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -1632,7 +1629,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -1680,7 +1678,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -1728,7 +1727,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -1778,7 +1778,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -1826,15 +1827,16 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsCaptureOnceThroughFirstDeclaredPath_whenPlanLaysOutRootWhoseCapturingScreenIsReachedOnTwoPaths() async {
 		// `S1` builds `W` in the `@Sendable` builder function of `wBuilder`, and `W` receives the `Instantiator` `S1` declares
-		// beside it. `S0` opens `S1` through `Zed`, declared first, and through `Alpha`: today's walk of a tree per path reports
-		// the capture once per chain, the fold over the plan's bodies once, through `Zed`, whose name sorts after `Alpha`'s.
+		// beside it. `S0` opens `S1` through `Zed`, declared first, and through `Alpha`: the capture is reported once, through
+		// `Zed`, whose name sorts after `Alpha`'s, whether or not the root is past the limit.
 		let swiftFileContent = [
 			"""
 			@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1899,11 +1901,10 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		for await (root, perPathReason) in stream {
 			choices[root] = perPathReason
 		}
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Alpha -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
-			\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
 			\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Zed -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
 			\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
 			"""
@@ -1981,14 +1982,15 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			continuation.finish()
 			choiceContinuation.finish()
 			var work = 0
-			for await counted in stream where counted.step == .foldingPlanCaptures {
+			for await counted in stream where counted.step == .foldingWorldCaptures {
 				work += counted.elementCount
 			}
 			var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 			for await (root, perPathReason) in choiceStream {
 				choices[root] = perPathReason
 			}
-			#expect(choices == ["Root": nil])
+			// The capture is reported from the root's world before any tree is built, so none is chosen.
+			#expect(choices == [:])
 			workByLayerCount[layerCount] = work
 			errorCounts.append(errorCount)
 		}
@@ -2130,7 +2132,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test
@@ -2182,7 +2185,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": nil])
+		// The capture is reported from the root's world before any tree is built, so none is chosen.
+		#expect(choices == [:])
 	}
 
 	@Test

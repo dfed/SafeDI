@@ -29,15 +29,16 @@
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A child of the mock root, named apart there, that another parent builds too, other than by a call.
 	case childNamedApartBuiltByAnotherParent = "A2"
-	/// A call of another module's public mock that takes overrides, whose parents hold its overrides in both forms
-	/// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
+	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
+	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
 	case callReadsOverridesOfBothForms = "A5"
 	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
 	case callBindsBuilderBeforeNodes = "B3"
 	/// A root whose `mock()` binds an adapter of a builder a call passes up.
 	case passedUpBuilderAdapter = "B4"
-	/// A root that binds before its nodes another count of values than its records bind there: the mocked type's receive
-	/// of a builder a call passes up, bound again under its label.
+	/// A root that binds before its nodes another count of values than its records bind there
+	/// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`). The mocked type's receive of a builder a
+	/// call passes up, bound again under its label, both bind (`MockLowering.passedUpBuilderReceivesBoundAgain(of:signature:bodyIndent:)`).
 	case bindingsBeforeNodesDifferFromRecords = "B5"
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).

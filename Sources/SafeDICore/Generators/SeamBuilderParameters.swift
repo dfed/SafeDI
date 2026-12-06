@@ -822,7 +822,7 @@ extension DependencyTreeGenerator {
 		} else {
 			calls = []
 		}
-		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path), draftsPlaceLevels: false)
+		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path), draftsPlaceLevels: presentsPlaces)
 		let (passedUpNamingCandidates, namingCandidateByPassedUpHole) = Self.namingCandidates(amongPassedUpHoles: presented.passedUpHoles.map(\.hole))
 		let candidates = ownSites.map(\.builderLabelCandidate) + passedUpNamingCandidates.map { passedUpIndex in
 			Self.builderLabelCandidate(of: presented.passedUpHoles[passedUpIndex])
@@ -864,10 +864,24 @@ extension DependencyTreeGenerator {
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 		var holesAndPlaces = HolesAndPlaces(holes: order.map { holes[$0] }, sitePathsInWalkOrder: placedSites.map(\.path))
 		if presentsPlaces {
-			holesAndPlaces.places = assembledPlaces.places(presentedWith: [:])
 			for (hole, placedSite) in zip(holes, placedSites) {
 				holesAndPlaces.caseIndexBySite[hole.site] = placedSite.caseIndex
 			}
+			// Each place a call presents is a case of the call's, whose hole is the first call's, as the tree's walk presents
+			// it (`presentPassedUpPlaces(in:)`); a call whose seam's graph was not built names no case to look up.
+			var presentationByCase = [Int: SeamAssembledPlaces.CasePresentation]()
+			for presentedPlace in presented.presentedPlaces where presentedPlace.calledCase.caseIndex >= 0 {
+				guard let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presentedPlace.callRoute, isBuiltInSendableFunction: presentedPlace.isInSendableFunction, calledCase: presentedPlace.calledCase) else { continue }
+				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
+					calledCopyDeclarations: presentedPlace.place.calledCopyDeclarations,
+					reenteringCallDeclarations: presentedPlace.place.reenteringCallDeclarations,
+					reenteringPlaceFields: presentedPlace.place.reenteringPlaceFields,
+				)
+				if holesAndPlaces.caseIndexBySite[presentedPlace.place.hole.site] == nil {
+					holesAndPlaces.caseIndexBySite[presentedPlace.place.hole.site] = caseIndex
+				}
+			}
+			holesAndPlaces.places = assembledPlaces.places(presentedWith: presentationByCase)
 		}
 		return holesAndPlaces
 	}
@@ -3263,7 +3277,24 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool = true,
 	) throws {
-		let findings = fillFindings(inTreesRootedAt: generators, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		try validateFills(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// What a root's fills are judged from: its tree, or the findings its world answers in the tree's place
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`).
+	enum FillFindingsSource {
+		case tree(ScopeGenerator)
+		case facts(FillFindingsFromFacts.Recorded)
+	}
+
+	/// Reports the findings of `sources`' fills, in their order, merged as one walk of them all would merge them, as
+	/// `validateFills(inTreesRootedAt:callerModule:compilesGeneratedMocks:)` does.
+	static func validateFills(
+		of sources: [FillFindingsSource],
+		callerModule: ModuleIdentity,
+		compilesGeneratedMocks: Bool = true,
+	) throws {
+		let findings = fillFindings(of: sources, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		if !findings.isEmpty {
 			throw DependencyTreeGeneratorError.fillFindings(findings)
 		}
@@ -3276,6 +3307,17 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
+		fillFindings(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// The findings of the fills of `sources`, in their order: a tree's walked here, and a root's its world answers recorded
+	/// as the walk of its tree would have recorded them (`FillFindingsMerge` merges a finding recorded again as it merged it
+	/// the first time).
+	private static func fillFindings(
+		of sources: [FillFindingsSource],
+		callerModule: ModuleIdentity,
+		compilesGeneratedMocks: Bool,
+	) -> [DependencyTreeGeneratorError.FillFinding] {
 		var merge = FillFindingsMerge()
 		func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			merge.record(finding)
@@ -3285,8 +3327,19 @@ extension DependencyTreeGenerator {
 		var seamTreeReceives = SeamTreeReceives()
 		var walkWork = 0
 		defer { GenerationWork.record(walkWork, by: .walkingTreeForFills) }
-		// A tree that holds no call of another module's seam or public mock, and no fill, has nothing to judge.
-		for root in generators where root.treeHoldsCallOrFill {
+		// A tree that holds no call of another module's seam or public mock, and no fill, has nothing to judge. A root's
+		// findings its world answers are recorded where the walk of its tree would have recorded them.
+		for source in sources {
+			let root: ScopeGenerator
+			switch source {
+			case let .tree(generator):
+				root = generator
+			case let .facts(recorded):
+				recorded.findings.forEach(record)
+				seamTreeReceives.add(recorded.seamTreeReceives)
+				continue
+			}
+			guard root.treeHoldsCallOrFill else { continue }
 			// Each generator with what the calls inside every fill of its seam call hide from it, when it is such a fill, the
 			// children of its parent, which are the fills of that call, and what the calls inside the fills of public mock calls
 			// enclosing it hide from the fills of public mock calls nested in those fills (`inheritedCalledCopyDeclarations`).
@@ -4619,6 +4672,20 @@ extension DependencyTreeGenerator {
 			receivesByKey[key, default: Receives()].originRequiredProperties.formUnion(requiredProperties)
 		}
 
+		/// Adds what `other`, recorded by the walks of another root's fills, holds, after what this holds, as one walk of
+		/// both roots' fills, this one's first, would have recorded it.
+		mutating func add(_ other: SeamTreeReceives) {
+			// Each key's receives are appended in the order the other root's walks met them, so no key's order follows the
+			// dictionary's.
+			for (key, receives) in other.receivesByKey {
+				receivesByKey[key, default: Receives()].fillTreeReceivers.append(contentsOf: receives.fillTreeReceivers)
+				if let origin = receives.origin {
+					receivesByKey[key, default: Receives()].origin = receivesByKey[key]?.origin ?? origin
+				}
+				receivesByKey[key, default: Receives()].originRequiredProperties.formUnion(receives.originRequiredProperties)
+			}
+		}
+
 		/// `finding`, where it is a seam's two forms, naming the parameter's receivers and every receive of the label in the
 		/// trees of the seam's fills, with the remedy they give: each receive once, the fills in the order their places are
 		/// declared, as the seam's own tree lists them, never the order the walks met them in, which follows the fills' names.
@@ -5674,5 +5741,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				message: "\(seamName) generates its dependency tree, and `\(owner.asSource)`’s @\(Dependency.Source.instantiatedRawValue) property `\(dependency.property.asSource)` in it instantiates \(typeName), which no @\(InstantiableVisitor.macroName) declaration this module reads fulfills. SafeDI does not know which module declares \(seamName), so it cannot know what that module’s callers see, and the initializer it generates cannot take a builder for \(label). Declare an @\(InstantiableVisitor.macroName) type that fulfills \(typeName) in this module or in a module it depends on, or declare \(seamName) without `generateDependencyTree: true`. For the initializer to take a builder instead, SafeDI must know \(seamName)’s module. \(DependencyTreeGenerator.DependencyTreeGeneratorError.xcodeProjectPluginCannotNameModules) A SafeDITool run by hand names this module with `--module-name`.",
 			)
 		}
+	}
+}
+
+extension Result<ScopeGenerator.SeamRoot?, any Error> {
+	/// The facts' decline of a place, where this outcome of reading a seam's signature from its facts is one
+	/// (`DependencyTreeGenerator.PlacesNotReadFromFacts`).
+	var placesNotReadFromFacts: DependencyTreeGenerator.PlacesNotReadFromFacts? {
+		guard case let .failure(error) = self else { return nil }
+		return error as? DependencyTreeGenerator.PlacesNotReadFromFacts
 	}
 }

@@ -77,21 +77,6 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: SeamPlaceBuilderCell.walked)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksText_whenRecordsDoNotServeBuildersPlace(cell: SeamPlaceBuilderCell) async throws {
-		let modules = cell.modules
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		// A place built inside a `@Sendable` function, and a place the mocked type holds in a wrapper beside a node, keep
-		// the refusal, so the walk writes the mock.
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map { $0.everyRefusal.contains("uncoveredDependency") } == [true])
-		#expect(output.modules["Feature"]?.generatedFiles == walkOutput.modules["Feature"]?.generatedFiles)
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -134,6 +119,8 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	/// The call of `Service.mock` that sets every builder and override, each marking the value it returns; empty for a cell
 	/// that runs no probe.
 	let overriddenCall: String
+	/// The call of `Service.mock` the plain probe makes, where it is not the one every other cell's makes.
+	var plainCall: String?
 	/// What each probe returns beside the `Service` it builds, named `service`.
 	var reads = [String]()
 	/// The markers the overridden probe's values hold.
@@ -166,7 +153,7 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			] + (overriddenCall.isEmpty ? [] : [
 				"""
 				func plainProbe() -> [Any] {
-				    let service = Service.mock(otherServiceBuilder: { LiveOtherService() }, userServiceBuilder: { LiveUserService() })
+				    let service = \(plainCall ?? "Service.mock(otherServiceBuilder: { LiveOtherService() }, userServiceBuilder: { LiveUserService() })")
 				    return [\(returned)]
 				}
 
@@ -201,11 +188,41 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			markers: ["place"],
 		),
 		SeamPlaceBuilderCell(
+			testDescription: "the mocked type holds a place in an instantiator beside a node",
+			serviceDeclarations: ["@Instantiated public let gadgetBuilder: Instantiator<Gadget>", "@Instantiated public let settings: Settings"],
+			overriddenCall: "Service.mock(gadgetBuilder: { _ in marked(Gadget(), \"gadget\") }, userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }))",
+			plainCall: "Service.mock(gadgetBuilder: { _ in Gadget() }, userServiceBuilder: { LiveUserService() })",
+			reads: ["service.gadgetBuilder.instantiate()"],
+			markers: ["gadget", "place", "settings"],
+		),
+		SeamPlaceBuilderCell(
+			testDescription: "the mocked type holds a place lazily beside a node",
+			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let settings: Settings"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }))",
+			reads: ["service.userService.instance"],
+			markers: ["place", "settings"],
+		),
+		SeamPlaceBuilderCell(
+			testDescription: "a node receives by value the place the mocked type holds lazily",
+			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let reader: Reader"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(reader: { marked(Reader(userService: $0), \"reader\") }))",
+			reads: ["service.userService.instance"],
+			markers: ["place", "reader"],
+		),
+		SeamPlaceBuilderCell(
 			testDescription: "the place is beneath an instantiator",
 			serviceDeclarations: ["@Instantiated public let profileBuilder: Instantiator<Profile>"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(profileBuilder: { marked(Profile(userService: $0), \"profile\") }))",
 			reads: ["service.profileBuilder.instantiate()", "service.profileBuilder.instantiate()"],
 			markers: ["place", "profile"],
+		),
+		SeamPlaceBuilderCell(
+			testDescription: "the place is beneath a `@Sendable` instantiator",
+			serviceDeclarations: ["@Instantiated public let profileBuilder: SendableInstantiator<SendableProfile>"],
+			overriddenCall: "Service.mock(userServiceSendableBuilder: { marked(LiveUserService(), \"place\") })",
+			plainCall: "Service.mock(userServiceSendableBuilder: { LiveUserService() })",
+			reads: ["service.profileBuilder.instantiate().userService"],
+			markers: ["place"],
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the place is beside a `@Sendable` instantiator",
@@ -247,20 +264,6 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			    }
 
 			""",
-		),
-	]
-
-	/// The cells whose mock the walk still writes.
-	static let walked: [SeamPlaceBuilderCell] = [
-		SeamPlaceBuilderCell(
-			testDescription: "the place is beneath a `@Sendable` instantiator",
-			serviceDeclarations: ["@Instantiated public let profileBuilder: SendableInstantiator<SendableProfile>"],
-			overriddenCall: "",
-		),
-		SeamPlaceBuilderCell(
-			testDescription: "the mocked type holds a place lazily beside a node",
-			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let settings: Settings"],
-			overriddenCall: "",
 		),
 	]
 
@@ -322,6 +325,13 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	@Instantiable
 	public final class SendableWorker: Instantiable, @unchecked Sendable {
 	    public init() {}
+	}
+
+	/// An instantiable type no declaration SafeDI reads fulfills, which a seam therefore holds as a place.
+	public final class Gadget: Instantiable, Marked {
+	    public init() {}
+
+	    public var marker = "built"
 	}
 
 	@Instantiable

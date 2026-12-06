@@ -122,6 +122,34 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// `Step`'s body names the function every wrapper of `screenBuilder` hands apart from `__safeDI_screenBuilder_received`, the
+	/// function its own child's. The call there that closes the cycle on `Screen`'s function is wrapped through a `_received`
+	/// function of `Step`'s body, whose name a world that holds a fill does not move past what the seam binds, so the root
+	/// keeps the tree, as for a place of the member.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRootOnTree_whenWorldHoldingFillNamesCloserOfLoopMemberReceivedFunctionApart() async throws {
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Service", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Forwarded let value: Int", "@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				seamFixtureType(named: "Kid", declarations: ["@Received let service: Service"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Instantiated let kid: Kid"]),
+				seamFixtureType(named: "Session", declarations: []),
+				seamFixtureType(named: "Other", declarations: []),
+				seamFixtureType(named: "Screen", declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Other>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let hostBuilder: Instantiator<Host>", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [["builderLoopTakesCycleParameters"]])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// The fill `DefaultGadget` receives `service` only if available, which its construction is passed as the tree passes it:
 	/// the root's `service` where the root declares it before the call, and `nil` where nothing declares one.
 	@Test(arguments: [
