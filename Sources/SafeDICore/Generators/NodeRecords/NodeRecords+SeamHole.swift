@@ -171,7 +171,7 @@ extension NodeRecords {
 		var givenParent = parent
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
 			givenParent = nil
-			path.append(property)
+			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world).reversed())
 			node = parent
 			scopesAbove.append(node)
 		}
@@ -184,6 +184,27 @@ extension NodeRecords {
 			)
 		}
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
+	}
+
+	/// The properties the edge from `parent` to `declaration`, which builds `property`, adds to a site's path, as the tree's
+	/// frames add theirs (`SeamBuilderParameters.BuildSite.sitePath`): the property, after, where the edge is a fill of a hole
+	/// of the seam `parent` calls, what the path of a site inside that fill holds before the hole's property
+	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
+	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
+	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordSources) -> [Property] {
+		let scope = world.scope(of: parent)
+		let edges = world.edges(from: parent)
+		let fillOrdinal = (edges.firstIndex(of: declaration) ?? edges.startIndex) - edges.startIndex - scope.propertiesToGenerate.count
+		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole
+			case .passUp:
+				nil
+			}
+		}
+		guard filledHoles.indices.contains(fillOrdinal) else { return [property] }
+		return filledHoles[fillOrdinal].pathBeforePropertyInItsFill + [property]
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand
