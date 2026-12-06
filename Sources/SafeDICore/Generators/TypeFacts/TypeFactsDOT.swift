@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What each declaration of a world's graph draws of its own in the DOT graph, and the DOT graph unfolded from it, one
-/// line per edge of every path, as the tree of places draws it (`ScopeGenerator.generateDOT()`), byte for byte. The DOT
+/// line per edge of every path, as the tree of places draws it (`ScopeGenerator.drawnTree(of:)`), byte for byte. The DOT
 /// graph stays one line per path, and is unfolded from the declarations only when it is asked for: a path's lines are its
 /// declaration's, and a path that repeats a declaration of its route closes a cycle there and draws only what its
 /// declaration forwards.

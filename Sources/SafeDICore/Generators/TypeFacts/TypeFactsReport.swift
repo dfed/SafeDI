@@ -529,7 +529,7 @@ public struct TypeFactsReport: Sendable {
 	/// The tree's DOT graph as its places draw it and as the graph's declarations unfold it (`TypeFactsDOT`), which must be
 	/// the same bytes.
 	public struct DOT: Sendable {
-		/// `ScopeGenerator.generateDOT()`'s text of the tree.
+		/// `ScopeGenerator.drawnTree(of:)`'s text of the tree.
 		public let drawnByTree: String
 		/// The text unfolded from each declaration's column.
 		public let unfolded: String

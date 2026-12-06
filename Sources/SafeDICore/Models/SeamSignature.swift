@@ -2683,7 +2683,7 @@ public struct SeamCall: Sendable {
 	let calledBuilders: CalledBuilders
 
 	/// The places of a called seam, one per path, in the order of the seam's holes, each with its case: what the drawing
-	/// of the calling tree lists (`ScopeGenerator.generateDOT()`), which draws a place per path by Dan's ruling, and
+	/// of the calling tree lists (`ScopeGenerator.drawnTree(of:)`), which draws a place per path by Dan's ruling, and
 	/// nothing else reads. Memory: the signature's own two lists, shared with it, never a copy per call. Once a signature
 	/// stores one hole per case, the drawing lists a case's routes from the place graph in their place, and only a run
 	/// that draws the tree walks them.

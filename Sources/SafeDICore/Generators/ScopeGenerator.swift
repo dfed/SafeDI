@@ -2274,12 +2274,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return heldTaskCount
 	}
 
-	func generateDOT() async -> String {
-		Self.drawnTree(of: self)
-	}
-
 	/// The DOT lines of the tree `root` roots, one line per edge of each place, in the order of a depth-first walk of
-	/// what each place draws: `generateDOT()`'s text. Walked on an explicit stack, since a tree is as deep as the module
+	/// what each place draws, which the graph drawn from a world's facts must equal (`TypeFactsReport.DOT`). Walked on an explicit stack, since a tree is as deep as the module
 	/// has types.
 	nonisolated static func drawnTree(of root: ScopeGenerator) -> String {
 		var lines = [String]()
@@ -2371,7 +2367,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// A place of this scope's seam call with no fill of its own among the call's children, as the drawing of the tree
-	/// lists it (`generateDOT()`).
+	/// lists it (`drawnTree(of:)`).
 	private struct PlaceDrawnWithAnotherFill {
 		/// The place's property, which its edge names.
 		let property: Property

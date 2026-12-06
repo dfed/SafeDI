@@ -29,19 +29,19 @@ import Testing
 /// DOT 1. The unfolded text equals the tree's.
 /// DOT 2. Every place of one declaration draws the same edges, but for fills a call passes on, so one column stands for
 /// the declaration.
-/// DOT 3. The text drawn from the world's facts alone (`TypeFactsDOT.init(graph:)`), for a world with no fill, equals the
-/// tree's: what a run that draws writes for a root that builds no tree.
+/// DOT 3. The text drawn from the world's facts alone (`TypeFactsDOT.init(graph:)`) equals the tree's: what a run that
+/// draws writes for every root, whatever its code is made from.
 ///
-/// Findings are recorded as issues only where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes; a run that sets
-/// `SAFEDI_TYPE_FACTS_DOT_LOG` to a file appends a line per tree to it, for a sweep.
+/// A finding of DOT 3 fails the test, since it names a graph a run would draw otherwise than the tree; findings of DOT 1
+/// and DOT 2 are recorded as issues only where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes. A run that
+/// sets `SAFEDI_TYPE_FACTS_DOT_LOG` to a file appends a line per tree to it, for a sweep.
 enum TypeFactsDOTChecks {
 	static func check(_ report: TypeFactsReport) {
 		let findings = findings(of: report.dot)
 		let environment = ProcessInfo.processInfo.environment
-		if environment["SAFEDI_TYPE_FACTS_STRICT"] != nil {
-			for (check, finding) in findings {
-				Issue.record(Comment(rawValue: "Type facts DOT check \(check), root \(report.root): \(finding)"))
-			}
+		let isStrict = environment["SAFEDI_TYPE_FACTS_STRICT"] != nil
+		for (check, finding) in findings where check == 3 || isStrict {
+			Issue.record(Comment(rawValue: "Type facts DOT check \(check), root \(report.root): \(finding)"))
 		}
 		if let path = environment["SAFEDI_TYPE_FACTS_DOT_LOG"], !path.isEmpty {
 			var line = "root=\(report.root) mock=\(report.forMockGeneration) nodes=\(report.nodes.count) places=\(report.places.count) lines=\(report.dot.drawnByTree.isEmpty ? 0 : report.dot.drawnByTree.split(separator: "\n", omittingEmptySubsequences: false).count)"

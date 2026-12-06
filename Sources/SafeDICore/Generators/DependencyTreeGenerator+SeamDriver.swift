@@ -765,6 +765,7 @@ extension DependencyTreeGenerator {
 				ownSeamRoot: rootScope == nil ? nil : finalSeamRoot,
 				seamTierOmissions: seamTierOmissions,
 				unpassableCycleLabels: ownRootUnpassableCycleLabels,
+				dotGraph: ownRootDOTGraph,
 			))
 		}
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules

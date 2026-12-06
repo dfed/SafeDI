@@ -72,7 +72,7 @@ extension DependencyTreeGenerator {
 			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, nil) }
 			guard readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, nil) }
 			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
-			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
+			// only then; a root built as a tree is drawn from its world's facts where its tree is built (`rootTrees`).
 			guard drawsGraph else { return (layout, [], walk, unpassableCycleLabels, nil) }
 			return (layout, [], walk, unpassableCycleLabels, TypeFactsDOT(graph: world).unfolded)
 		case let .failure(refusal):
@@ -112,9 +112,8 @@ extension DependencyTreeGenerator {
 	/// is built. Beside it, whatever the seam's code is made from, the labels of its world that no one parameter of a
 	/// function a lazy cycle closes on can pass (`unpassableCycleLabels(of:)`), which the module reports
 	/// (`validateCycleLabelsArePassable(_:)`). The seam's holes are its own root's (`SeamHoles(of:seamType:)`), which its
-	/// signature tree settled. A run that draws the graph (`drawsGraph`) draws a seam laid out from its records from its
-	/// world's facts, as it draws any other root (`nodeRecordsLayout`), and keeps the seam's tree only where its world's
-	/// places only a tree draws yet.
+	/// signature tree settled. A run that draws the graph (`drawsGraph`) draws the seam from its world's facts, as it draws
+	/// any other root (`nodeRecordsLayout`), whatever the seam's code is made from.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
@@ -145,9 +144,8 @@ extension DependencyTreeGenerator {
 	/// The layout of a seam's own root from the world `walk` walks, which `world` builds with the root's declarations: built
 	/// there, or answered again from the world its settled signature pass read (`OwnSeamRootLayoutInPass`), and the labels
 	/// that world's facts find no one parameter can pass around a cycle, and, where the run draws the graph (`drawsGraph`), the
-	/// graph a layout's world draws, or the tree kept for a world whose places only a tree draws yet
-	/// (`TypeFactsDOT.init(graph:)`). The world is built only where it holds a cycle or is laid out; `treeReason`, where set,
-	/// keeps the seam's tree for its code.
+	/// graph the world draws (`TypeFactsDOT.init(graph:)`). The world is built only where it holds a cycle, is laid out or
+	/// is drawn; `treeReason`, where set, keeps the seam's tree for its code.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
@@ -193,8 +191,9 @@ extension DependencyTreeGenerator {
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
 		let laidOut = try outcome()
-		// A run that draws the graph draws the seam from its world's facts, walking its paths only then.
-		guard drawsGraph, case .success = laidOut else { return (laidOut, unpassableCycleLabels, nil) }
+		// A run that draws the graph draws the seam from its world's facts, walking its paths only then, whatever the seam's
+		// code is made from.
+		guard drawsGraph else { return (laidOut, unpassableCycleLabels, nil) }
 		return (laidOut, unpassableCycleLabels, TypeFactsDOT(graph: world()).unfolded)
 	}
 
