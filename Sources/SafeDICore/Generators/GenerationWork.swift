@@ -143,11 +143,10 @@ public struct GenerationWork: Sendable {
 		/// chain of n classes above one read n² calls.
 		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
-		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
-		/// for every place of it, and a walk visits a generator once, so neither counts the places that share them; entered
-		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
-		/// path.
+		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
+		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
+		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
+		/// next layer was visited once per path.
 		case collectingTypesOfATree
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
@@ -645,8 +644,7 @@ public struct GenerationWork: Sendable {
 		case readingOverridesLocalParentChain
 		/// Climbing a mock root's node's one-parent chain to the node built in a `@Sendable` function above it, to learn
 		/// whether that node is handed its configuration (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`):
-		/// each node once on a world that answers its nodes ahead of its walk, and each parent a question climbs through on
-		/// any other world.
+		/// each node once, as a whole mock world answers its nodes ahead of its walk.
 		case climbingToSendableNodeHandedItsConfiguration
 		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
 		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,

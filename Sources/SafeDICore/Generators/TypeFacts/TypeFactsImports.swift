@@ -82,22 +82,3 @@ struct TypeFactsImports: Sendable {
 	/// The modules the root's file needs imported for the types its tree builds, each with the type it is needed for.
 	let fulfillers: Set<FulfillerImports.Fulfiller>
 }
-
-/// The imports of each root the fold finds beside those the walk of its generator tree finds
-/// (`ScopeGenerator.fulfillersOfTree(buildingMock:)`), handed to `comparesWalk`, which the tests set, never the tool: the
-/// two must be equal on every test and fuzzer graph. Whichever of the two the generated file does not read (a mock root's
-/// reads the walk unless its node records lay it out, `MockRootTreeFacts`) runs only where it is set, uncounted by
-/// `GenerationWork`.
-public enum TypeFactsImportsObservation {
-	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsImportsComparison) -> Void>?
-}
-
-/// One root's imports, from the fold and from the walk.
-public struct TypeFactsImportsComparison: Sendable {
-	/// The root's type.
-	public let root: String
-	/// What the generated file imports: the fold's.
-	public let foldedFulfillers: Set<FulfillerImports.Fulfiller>
-	/// What the walk of the root's generator tree finds.
-	public let walkedFulfillers: Set<FulfillerImports.Fulfiller>
-}

@@ -247,8 +247,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierTreeNames: [FrontierRows.TreeNames?]
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
-		var overridesLocalParentChainAnswers = [Bool]()
-		var sendableNodeHandedConfigurationAnswers = [Bool]()
+		var parentChainAnswers = [NodeRecordParentChainAnswers]()
 		var builtInsideSendableFunctionAnswers = [Bool]()
 		var reachedInsideSendableFunctionAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
@@ -795,18 +794,11 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.parentsAcrossSharedGraph = newValue } }
 	}
 
-	/// Whether each declaration reads its overrides beneath a child of a `@Sendable` function that captures the local, folded
-	/// once ahead of a walk (`NodeRecordParentFacts.overridesLocalParentChainAnswers`); empty until then.
-	var overridesLocalParentChainAnswers: [Bool] {
-		get { storage.fields.overridesLocalParentChainAnswers }
-		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
-	}
-
-	/// Whether each declaration lies beneath a node built in a `@Sendable` function that is handed its configuration,
-	/// folded once ahead of a walk (`NodeRecordParentFacts.sendableNodeHandedConfigurationAnswers`); empty until then.
-	var sendableNodeHandedConfigurationAnswers: [Bool] {
-		get { storage.fields.sendableNodeHandedConfigurationAnswers }
-		set { changeFields { $0.sendableNodeHandedConfigurationAnswers = newValue } }
+	/// What each declaration's chain of parents answers, folded once ahead of a walk
+	/// (`NodeRecordParentFacts.parentChainAnswers`); empty until then.
+	var parentChainAnswers: [NodeRecordParentChainAnswers] {
+		get { storage.fields.parentChainAnswers }
+		set { changeFields { $0.parentChainAnswers = newValue } }
 	}
 
 	/// Whether some body of each declaration runs inside a `@Sendable` function (`NodeRecords.isBuiltInsideSendableFunction(_:in:)`),
