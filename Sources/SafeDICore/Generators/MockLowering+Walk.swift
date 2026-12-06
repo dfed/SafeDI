@@ -259,6 +259,10 @@ extension ScopeGenerator {
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
 			let rootNames = MockRootNames(
 				unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+				flatReceivedParameterNames: instantiable.generateMock == .public ? [:] : Dictionary(
+					signature.flatReceivedParameters.map { ($0.property.asUnwrappedProperty, $0.name) },
+					uniquingKeysWith: { first, _ in first },
+				),
 				passedUpBuilderNames: signature.passedUpBuilderNames,
 				uncoveredParameterNames: Dictionary(
 					signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
@@ -287,7 +291,7 @@ extension ScopeGenerator {
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
 			// A public mock's root is laid out from its records wherever they make every form its world holds
-			// (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`), and keeps the walk's body, with its holes' builders and its calls'
+			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
 			// fills, where they refuse it.
 			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
@@ -295,7 +299,6 @@ extension ScopeGenerator {
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				takesOnlyIfAvailableOverrides: MockLowering.takesOnlyIfAvailableOverrides(signature: signature),
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
