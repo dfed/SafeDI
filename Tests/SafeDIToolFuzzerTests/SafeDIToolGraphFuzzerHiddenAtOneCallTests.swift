@@ -171,13 +171,11 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// every refusal each mock root's world holds, by root.
 	private static func withShipSet<Result>(_ body: () async throws -> Result) async throws -> (Result, [String: [String]]) {
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let result = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-							try await body()
-						}
+		let result = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+						try await body()
 					}
 				}
 			}

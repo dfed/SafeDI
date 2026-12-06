@@ -21,8 +21,7 @@
 /// What a seam's signature reads of its tree (`SeamSignatureFacts`), folded over the declarations its root reaches in the
 /// pass's table, each read from its record's facts (`TypeFactsRecordFacts`), made once per record, so that a signature
 /// pass builds no world of the seam's root. The declarations are the world's (`TypeFactsDeclaration.edges`, the walk
-/// `TypeFactsGraph` is built from), each visited once. A test compares every field and the signature `seamRoot` reads
-/// from it with the world's (`SeamSignatureOverlayObservation.comparesWorld`).
+/// `TypeFactsGraph` is built from), each visited once.
 ///
 /// The escaping types and the builder function names are folded here; the receives, the receivers and the parameter reads
 /// are read from `SeamSignatureFolds`, made over the walk of the seam's root.
@@ -88,15 +87,4 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 
 	/// The receives, receivers and parameter reads, folded over the walk of the seam's root.
 	private let folds: SeamSignatureFolds
-}
-
-/// What a test observes of a seam's signature overlay (`SeamSignatureOverlay`): on every signature pass of every seam
-/// whose signature is read from facts, each field and the signature `seamRoot` reads, from the overlay and from the world.
-public enum SeamSignatureOverlayObservation {
-	/// Handed each comparison, in which the world's reads stand in the tree's place and the overlay's in the facts'. Only a
-	/// test sets it.
-	@TaskLocal public static var comparesWorld: TaskLocalFunction<@Sendable (SeamTreeReadsComparison) -> Void>?
-
-	/// A field the overlay's value is handed emptied, so a test sees the comparison fail. Only a test sets it.
-	@TaskLocal public static var perturbsOverlayField: SeamTreeReadsObservation.FactsField?
 }

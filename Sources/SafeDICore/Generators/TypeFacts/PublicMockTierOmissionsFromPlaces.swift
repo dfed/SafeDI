@@ -25,15 +25,10 @@
 /// passed, as the walk's scope does (`TypeFactsGraph.worldBindings`). A call made inside a fill of another call reads the
 /// fill's entry level, which binds the fields of the hole's struct, then the levels above the call that passes the fill.
 enum PublicMockTierOmissionsFromPlaces {
-	/// Every omission the graph finds of the mock tree `world` was built from, each once.
-	/// - Parameter world: The mock root's world, built with `forMockGeneration: true`.
-	static func omissions(ofTreeIn world: TypeFactsGraph) -> [ScopeGenerator.PublicMockTierOmission] {
-		omissionsAndOmittingCalls(ofTreeIn: world).omissions
-	}
-
-	/// The same, beside every call of another module's public mock in the tree that omits a parameter, in the order of
-	/// their levels, which is the tree's order: a node's own call, then the calls in the trees of the fills it passes, depth
-	/// first. Both come from one pass over the levels drafted for this mock, once.
+	/// Every omission the graph finds of the mock tree `world` was built from, each once, beside every call of another
+	/// module's public mock in the tree that omits a parameter, in the order of their levels, which is the tree's order: a
+	/// node's own call, then the calls in the trees of the fills it passes, depth first. Both come from one pass over the
+	/// levels drafted for this mock, once.
 	static func omissionsAndOmittingCalls(ofTreeIn world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {
 		let drafts = SeamPlacesDrafts(world: world, targets: .publicMockCallsOmittingParameters)
 		guard !drafts.levels.isEmpty else { return ([], []) }
