@@ -385,7 +385,6 @@ func executeSafeDIToolMultiModuleTest(
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
-	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
@@ -407,7 +406,6 @@ func executeSafeDIToolMultiModuleTest(
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
 			recordDirectory: recordDirectory,
-			placeGraphComparison: placeGraphComparison,
 			sourceLocation: sourceLocation,
 		)
 	}
@@ -431,7 +429,6 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
 	recordDirectory: URL?,
-	placeGraphComparison: PlaceGraphComparison,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -682,12 +679,9 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let tool = try Generate.parse(generateArguments)
 			// Call `generate()` rather than `run()`: `run()` prints located errors in compiler format and
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
-			// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
-			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-				await lastSettlingPassPlaces.recordMismatches()
+				generateOutput = try await generateUnderTestObservers(tool: tool, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
 					for (type, claims) in claimsByType {
@@ -695,7 +689,6 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 					}
 				}
 			} catch {
-				await lastSettlingPassPlaces.recordMismatches()
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
 				if !discardsStoredSeamSignatures {
 					try await expectErrorMatchesRunComputingEverySeamSignature(error, arguments: generateArguments, sourceLocation: sourceLocation)

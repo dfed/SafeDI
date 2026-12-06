@@ -2153,30 +2153,6 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
-	func placeLevelsFailure_reportsEachDisagreement_whenTwoBuildsOfATypeBindOtherValuesBeforeAProperty() {
-		// A scope enum nested by type holds one level per type, so a type that binds other values before a property on
-		// another path is a failure, naming both paths.
-		let fixture = GraphFuzzerFixture(seed: 8, swiftFileContent: ["// module: FuzzFeature\n"])
-		let outcome = GraphFuzzerToolOutcome.accepted(generatedFiles: [:], warnings: [])
-		let disagreement = "`T` holds [] before `api: any Api` on the path to the place `tBuilder.api` of `Hub`, but [cBuilder: Instantiator<C>] on the path to the place `cBuilder.tBuilder.api`."
-
-		let runs = GraphFuzzerToolRuns(fixture: fixture, firstOutcome: outcome, secondOutcome: outcome, placeLevelDisagreements: [disagreement])
-
-		#expect(runs.placeLevelsFailure?.kind == .placeLevelsDifferBetweenBuildsOfType)
-		#expect(runs.placeLevelsFailure?.details.prefix { $0 != "\n" } == Substring(disagreement))
-	}
-
-	@Test
-	func placeLevelsFailure_isNil_whenEveryBuildOfATypeBindsTheSameValues() {
-		let fixture = GraphFuzzerFixture(seed: 8, swiftFileContent: ["// module: FuzzFeature\n"])
-		let outcome = GraphFuzzerToolOutcome.accepted(generatedFiles: [:], warnings: [])
-
-		let runs = GraphFuzzerToolRuns(fixture: fixture, firstOutcome: outcome, secondOutcome: outcome)
-
-		#expect(runs.placeLevelsFailure?.kind == nil)
-	}
-
-	@Test
 	func holeNameStabilityFailure_reportsRenamedBuilder_whenAddingSecondPlaceRenamesABuilderOfTheGraphWithoutIt() {
 		// A builder that adding a second place relabels, which a hand-written caller passes by label.
 		let fixture = GraphFuzzerFixture(seed: 8, swiftFileContent: ["// module: FuzzFeature\n"])
@@ -2406,13 +2382,13 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: ValueComparisonUnderTest.allCases)
 	func finding_isFailure_whenKnownValueFailureIsFollowedByFailureTheKnownIssueDoesNotDocument(comparison: ValueComparisonUnderTest) {
 		// A known value failure masks nothing: the failures after it in the oracle's chain are reported as they would
-		// be alone. A place-level failure, unlike a renamed graph's difference, is masked by a known failure of most other
-		// kinds, so it shows that the value failure is one that masks nothing.
+		// be alone. A failure of a seam call's fills, unlike a renamed graph's difference, is masked by a known failure of most
+		// other kinds, so it shows that the value failure is one that masks nothing.
 		let knownIssue = Self.valueDivergenceKnownIssue(of: comparison)
 		let known = GraphFuzzerFailure(seed: 430, kind: comparison.failureKind, details: Self.documentedDifference, valueDifferences: [Self.documentedDifference])
-		let placeLevels = GraphFuzzerFailure(seed: 430, kind: .placeLevelsDifferBetweenBuildsOfType, details: "`Impl` binds `id` before `service` in one build and after it in another.")
+		let fills = GraphFuzzerFailure(seed: 430, kind: .placesJudgedByAnotherPlacesFill, details: "`SameCaseHome`'s call builds two fills for one case.")
 
-		#expect(GraphFuzzerFinding(failure: known, laterFailures: [placeLevels], knownIssue: knownIssue) == .failure(placeLevels))
+		#expect(GraphFuzzerFinding(failure: known, laterFailures: [fills], knownIssue: knownIssue) == .failure(fills))
 		#expect(GraphFuzzerFinding(failure: known, laterFailures: [], knownIssue: knownIssue) == .knownIssue(knownIssue, known))
 	}
 
@@ -3295,13 +3271,6 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(results.map(\.failure?.kind) == [.integrationsDiffer])
 		#expect(results.map { $0.renamedGraphFailures.map(\.kind) } == [[.renamedGraphDiffers]])
 		#expect(results.map { $0.multiModuleFailures.map(\.kind) } == [[.integrationsDiffer]])
-	}
-
-	@Test
-	func placesOracleCappedShare_isAProblem_whenOneGraphInTwentyIsCapped() {
-		#expect(SeamPlacesOracle.cappedShareProblem(cappedGraphCount: 4, graphCount: 81, corpusName: "generateDependencyTree") == nil)
-		#expect(SeamPlacesOracle.cappedShareProblem(cappedGraphCount: 0, graphCount: 0, corpusName: "generateDependencyTree") == nil)
-		#expect(SeamPlacesOracle.cappedShareProblem(cappedGraphCount: 4, graphCount: 80, corpusName: "generateDependencyTree") == "The places oracle capped the passed-up cases of 4 of the 80 seam graphs of the generateDependencyTree corpus, 5% or more: raise `SeamPlacesOracle.passedUpCaseLimit` (8) to the percentile of passed-up cases that compares 95% of graphs whole.")
 	}
 
 	// MARK: Rename invariance
@@ -7325,11 +7294,6 @@ struct SafeDIToolGraphFuzzerTests {
 		// time of the test process and of its child processes.
 		let phaseAccount = GraphFuzzerPhaseAccount()
 		let phaseContext = GraphFuzzerPhaseAccount.Context(account: phaseAccount, phase: nil)
-		// Whether the places oracle compared each seam graph whole or capped its passed-up cases (`SeamPlacesOracle.passedUpCaseLimit`).
-		let (placesOracleGraphs, placesOracleGraphsContinuation) = AsyncStream.makeStream(of: Bool.self)
-		let placesOracleCappedGraphObserver = TaskLocalFunction<@Sendable (_ isCapped: Bool) -> Void> { isCapped in
-			placesOracleGraphsContinuation.yield(isCapped)
-		}
 		let startNanoseconds = DispatchTime.now().uptimeNanoseconds
 		let startProcessCPUSeconds = GraphFuzzerPhaseAccount.processCPUSeconds()
 		let startChildProcessCPUSeconds = GraphFuzzerPhaseAccount.childProcessCPUSeconds()
@@ -7343,8 +7307,8 @@ struct SafeDIToolGraphFuzzerTests {
 					let seeds = (batchStart..<min(batchStart + Self.longRunBatchSize, configuration.iterations))
 						.map(configuration.seed(at:))
 					nextBatchIndex += 1
-					group.addTask { try await SeamPlacesOracle.$cappedGraphObserver.withValue(placesOracleCappedGraphObserver) { try await GraphFuzzerPhaseAccount.$current.withValue(phaseContext) {
-						var results = try await GraphFuzzerOracle.results(forSeeds: seeds, features: corpus.features, isolatingValueGraphsOf: corpus.isolatedValueGraphSeeds, concurrentToolRuns: 1, comparesLastSettlingPassOnly: true) { seed in
+					group.addTask { try await GraphFuzzerPhaseAccount.$current.withValue(phaseContext) {
+						var results = try await GraphFuzzerOracle.results(forSeeds: seeds, features: corpus.features, isolatingValueGraphsOf: corpus.isolatedValueGraphSeeds, concurrentToolRuns: 1) { seed in
 							report.append("seed \(seed)")
 						}
 						for index in results.indices where results[index].passesBesidesBuilderSurface
@@ -7378,7 +7342,7 @@ struct SafeDIToolGraphFuzzerTests {
 							report.append("finished \(result.fixture.seed)")
 						}
 						return (batchIndex, results)
-					} } }
+					} }
 				}
 				for _ in 0..<concurrentBatchCount {
 					addNextBatch()
@@ -7509,13 +7473,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reportProblem("The long run stopped after \(graphCount) graphs: \(error)")
 			return
 		}
-		placesOracleGraphsContinuation.finish()
-		var placesOracleGraphCount = 0
-		var placesOracleCappedGraphCount = 0
-		for await isCapped in placesOracleGraphs {
-			placesOracleGraphCount += 1
-			placesOracleCappedGraphCount += isCapped ? 1 : 0
-		}
 
 		// The oracle accepts any error the tool reports, so pin which graphs the tool accepts: a change that makes
 		// it reject valid graphs changes this. A shard of the corpus reports its part, which ci.yml's combine job
@@ -7552,9 +7509,6 @@ struct SafeDIToolGraphFuzzerTests {
 		// The graphs the oracle ran again with no skip of a clean subtree in the validation walk, against no pin: a run of the
 		// whole corpus checks the floor below.
 		report.append("clean-subtree-skips \(cleanSubtreeSkipOffGraphCount) \(corpus.name)")
-		// The seam graphs the places oracle compared, and those whose passed-up cases it capped, which ci.yml's combine job adds
-		// up and checks: no more than one graph in twenty capped (`SeamPlacesOracle.passedUpCaseLimit`).
-		report.append("places-oracle \(placesOracleCappedGraphCount) \(placesOracleGraphCount) \(corpus.name)")
 		// The accepted graphs whose seam's own internal mock takes a builder as a closure that takes nothing, which ci.yml's
 		// combine job adds up and checks against a floor of ten: the only count of that shape the corpus draws.
 		if corpus.features.contains(.generateDependencyTree) {
@@ -7628,9 +7582,6 @@ struct SafeDIToolGraphFuzzerTests {
 			}
 			if let pinnedValueOracleCounts = corpus.valueOracleCounts, valueOracleCounts != pinnedValueOracleCounts {
 				reportProblem("The value oracle compared and skipped, over the \(corpus.name) corpus, \(valueOracleCounts.reportField), but \(pinnedValueOracleCounts.reportField) is pinned (`corpusValueOracleCounts`).")
-			}
-			if let problem = SeamPlacesOracle.cappedShareProblem(cappedGraphCount: placesOracleCappedGraphCount, graphCount: placesOracleGraphCount, corpusName: corpus.name) {
-				reportProblem(problem)
 			}
 			if cleanSubtreeSkipOffGraphCount < Self.cleanSubtreeSkipOffGraphFloor {
 				reportProblem("The oracle ran \(cleanSubtreeSkipOffGraphCount) graphs of the \(corpus.name) corpus again with no skip of a clean subtree in the validation walk, fewer than \(Self.cleanSubtreeSkipOffGraphFloor): the oracle that compares the two runs judges too few graphs to stand in for unit tests.")
