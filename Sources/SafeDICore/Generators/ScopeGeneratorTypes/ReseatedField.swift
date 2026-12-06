@@ -84,6 +84,7 @@ enum ReseatedField: Sendable {
 		"isBuiltByFill": .copied,
 		"fillReturnsWrapperBuilder": .copied,
 		"treeHoldsCallOrFill": .copied,
+		"treeHoldsSendableFunction": .copied,
 		"containsBuildSite": .copied,
 		"placeHoldingProperties": .copied,
 		"fieldsCarriedBySites": .recomputed,

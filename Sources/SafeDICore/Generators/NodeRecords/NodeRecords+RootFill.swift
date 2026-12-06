@@ -194,6 +194,31 @@ struct FillFacts: Sendable {
 		}
 	}
 
+	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
+	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
+	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
+	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
+	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
+	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
+		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
+		// with the square of them.
+		let boundLabels = Set(boundLabels)
+		let bindsWrapper = hole.fields.contains { field in
+			let unwrapped = field.property.asUnwrappedProperty
+			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
+		}
+		guard bindsWrapper else { return false }
+		var pending = [declaration]
+		var visited: Set = [declaration]
+		while let node = pending.popLast() {
+			guard !world.edgeFacts(from: node).contains(where: \.opens.isSendable) else { return true }
+			for child in world.edges(from: node) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return false
+	}
+
 	/// These facts of the same fill where its node is `declaration`: the fill of a call another world made the facts in, met
 	/// in this world at the call of the same key (`MockWorldsCallParts`).
 	func at(_ declaration: DeclarationID) -> FillFacts {
@@ -370,7 +395,7 @@ struct FillFacts: Sendable {
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
-			// function.
+			// function, as the tree's `treeHoldsSendableFunction` finds them.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
 				opens = true
 			}

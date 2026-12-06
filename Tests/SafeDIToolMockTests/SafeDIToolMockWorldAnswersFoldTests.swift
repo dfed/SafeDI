@@ -91,9 +91,9 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	@Test
 	mutating func mock_clearsSendableCapture_whenSendableFunctionReadsOnlyIfAvailableWrapperStillBeingBuilt() async throws {
 		// The worker built in a `@Sendable` function inside `Helper`'s tree receives, only if available, the
-		// `LazilyInstantiated<Helper>` its root is building around it, which it is passed `nil`: no capture. The fold over
-		// the world sees that the wrapper is being built and finds none, and the module's fold clears the question. A label
-		// received while it is being built leaves the cycle-label question open, as the world does.
+		// `LazilyInstantiated<Helper>` its root is building around it, which it is passed `nil`: no capture, which the tree
+		// confirms by generating. The world's scan does not see that the wrapper is being built and finds one; the fold, which
+		// does, clears it. A label received while it is being built leaves the cycle-label question open, as the world does.
 		let clearances = try await clearanceByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -126,7 +126,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: false, worldFinds: false))])
+		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: true), cycleLabel: (foldClears: false, worldFinds: false))])
 	}
 
 	@Test

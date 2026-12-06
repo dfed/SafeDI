@@ -82,7 +82,7 @@ struct MockWorldsSharedColumns: Sendable {
 	/// Whether `declaration` of `world` is held in a `Sendable` wrapper, receives or instantiates one, or calls another
 	/// module's public mock with a `@Sendable` builder (`takesSendableBuilder(_:in:)`): where no declaration of a world
 	/// does, no function of its tree is `@Sendable` and none captures
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`).
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`).
 	static func holdsSendableWrapper(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		guard world.property(of: declaration)?.propertyType.isSendable != true else { return true }
 		return world.scope(of: declaration).instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
@@ -171,12 +171,11 @@ struct MockWorldJoin: Sendable {
 	}
 
 	/// Whether the world's calls that fill builders need no tree, answered as its world built whole answers it
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`) with no world built:
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`) with no world built:
 	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, whose fills only the world built whole
 	/// judges, and where a declaration, or a frontier's subtree, holds a `Sendable`
-	/// wrapper, beneath which only the world built whole judges whether a fill is built in a `@Sendable` function its edge
-	/// does not open, unless the module's fold, which reads the fills' trees, cleared the root's `Sendable` captures
-	/// (`capturesClearedByFold`). A call inside a fill is asked as any other: the answer for the call
+	/// wrapper, whose captures only the world built whole judges (`DeclarationsAnsweringReads`), unless the module's fold,
+	/// which reads the fills' trees, cleared them (`capturesClearedByFold`). A call inside a fill is asked as any other: the answer for the call
 	/// that passes its fill covers it, so one answered apart agrees, and one the module did not answer leaves the world built
 	/// whole to skip it.
 	///

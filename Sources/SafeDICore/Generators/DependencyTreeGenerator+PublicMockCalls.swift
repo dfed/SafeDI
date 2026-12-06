@@ -541,7 +541,7 @@ extension DependencyTreeGenerator {
 		// One root's world is asked here, so the fold is its alone.
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockDefaults, publicMockContext: publicMockContext)
 	}
 

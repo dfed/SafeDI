@@ -196,7 +196,7 @@ struct TierOmissionLevels {
 	}
 
 	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `declaration`: its property, or the
-	/// instance a lazy wrapper offers, as the scope that declares it binds it.
+	/// instance a lazy wrapper offers, as the scope that declares it binds it (`ScopeGenerator.VisibleDeclaration`).
 	static func provides(_ unwrappedProperty: Property, _ declaration: SeamSignature.Places.Declaration) -> Bool {
 		let property = declaration.field.property
 		let instanceProperty = declaration.isForwarded || declaration.alias != nil || declaration.isSeamParameter
