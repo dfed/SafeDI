@@ -92,8 +92,6 @@ extension DependencyTreeGenerator {
 		var memberBindingKeysByFamily = [Bool: [ValuesBindingKey: Set<BindingNode>]]()
 		/// The node of the seam's graph each call's inner scope is bound at, which names it (`innerScopeNames`).
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
-		/// Each route beside its steps by edge, while the tests observe the seam's places.
-		var routeStepObservations = [SeamRouteStepObservation]()
 
 		/// The root enum of the family `isSendable` says, if the seam declares it.
 		func rootEnum(isSendable: Bool) -> SeamSignature.ScopeEnum? {
@@ -595,8 +593,6 @@ extension DependencyTreeGenerator {
 				result.memberBindingKeysByFamily[isSendableRoute, default: [:]][ValuesBindingKey(path: bindingPrefix, caseName: step.caseName), default: []].insert(node)
 			}
 		}
-		// The tests compare each route with its steps by edge (`SeamPlaceLevels.routeSteps`).
-		let observesRouteSteps = SeamPlaceLevels.observer != nil
 		// The step of each edge, or `nil` where its case is missing, which ends every route through it.
 		var stepByEdge = [RouteEdge: SeamRouteStepAndMember?]()
 		for reached in reached {
@@ -622,20 +618,6 @@ extension DependencyTreeGenerator {
 				var steps = [SeamSignature.Hole.RouteStep]()
 				// The member call each of `steps` makes, in its order.
 				var members = [SeamSignature.Hole.RouteStep.Member?]()
-				// Every step this route computes, the last included, with its member call, its edge and the length of the path its
-				// member is bound at.
-				var computedSteps = [SeamRouteStepAndMember]()
-				var edgesOfSteps = [(edge: RouteEdge, bindingPathLength: Int)]()
-				defer {
-					if observesRouteSteps {
-						result.routeStepObservations.append(SeamRouteStepObservation(
-							seamType: seamType,
-							sitePath: reached.sitePath,
-							computed: computedSteps,
-							rebuilt: edgesOfSteps.compactMap { (stepByEdge[$0.edge] ?? nil)?.atBindingPathLength($0.bindingPathLength) },
-						))
-					}
-				}
 				for (index, reachedStep) in reached.steps.enumerated() {
 					let type = reachedStep.type
 					let property = reachedStep.property
@@ -695,11 +677,6 @@ extension DependencyTreeGenerator {
 					let step = boundStep.step
 					let member = boundStep.member
 					recordBindings(of: step, member: member, caseOfProperty: caseOfProperty, pathLength: reachedStep.pathLength, bindingPrefix: bindingPrefix, isSendableRoute: innermostSendableIndex != nil)
-					// The tests compare the step each route would compute on its own with the edge's.
-					if observesRouteSteps, let computedStep = routeStep(of: caseOfProperty, bindingPrefix: bindingPrefix, buildsInSendableFunction: buildsInSendableFunction) {
-						computedSteps.append(computedStep)
-						edgesOfSteps.append((edge, bindingPrefix?.count ?? 0))
-					}
 					if index < count - 1 {
 						steps.append(step)
 						members.append(member)
@@ -1450,20 +1427,6 @@ extension SeamSignature.ScopeEnum {
 			.simple(name: name, generics: [])
 		}
 	}
-}
-
-/// The place graph's test read, deleted when places come from facts: a route a seam's or a public mock's enums nested
-/// by type compute, beside the same route rebuilt from the step of each of its edges, with no binding path length
-/// (`SeamRouteStepAndMember.atBindingPathLength(_:)`). A step is a function of its edge and the length of the path its
-/// member is bound at, which the tests check on every route until the seam's tree reads the steps by edge.
-public struct SeamRouteStepObservation: Sendable {
-	public let seamType: TypeDescription
-	/// The properties from the seam's root to the place or the call the route leads to.
-	public let sitePath: [Property]
-	/// Each step the route computed, the place's or the call's own included, with its member call.
-	public let computed: [SeamRouteStepAndMember]
-	/// The same steps, each read from its edge's step at its binding path length.
-	public let rebuilt: [SeamRouteStepAndMember]
 }
 
 /// A step of a route with the member call it makes, which only the seam's own tree reads and no module info file stores

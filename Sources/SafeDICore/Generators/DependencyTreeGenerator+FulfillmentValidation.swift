@@ -181,6 +181,29 @@ extension DependencyTreeGenerator {
 	/// The error for each place among `places`, the places of one builder of `seam`'s – a seam, or a mock in its place – that
 	/// builds `holeType` in the `@Sendable` family where `isSendable`, that forwards another value than the first place by
 	/// location (`placesForwardingOtherValues(among:comparison:)`).
+	/// The errors of the places an internal mock's calls pass up, each family's (`ScopeGenerator.MockRootParameters.SeamMockBuilder.Family`)
+	/// compared as one builder's (`placesForwardingOtherValuesErrors(of:places:holeType:isSendable:instantiables:declaredTypeNames:)`),
+	/// in the order the families' first places come in `places`.
+	static func passedUpPlacesForwardingOtherValuesErrors(
+		of mockedType: Instantiable,
+		places: [SeamSignature.Hole],
+		instantiables: [TypeDescription: Instantiable],
+		declaredTypeNames: DeclaredTypeNames,
+	) -> [DependencyTreeGeneratorError] {
+		var placesByFamily = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: [SeamSignature.Hole]]()
+		var familiesInOrder = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family]()
+		for place in places {
+			let family = ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: place.holeType, isSendable: place.isSendable)
+			if placesByFamily[family] == nil {
+				familiesInOrder.append(family)
+			}
+			placesByFamily[family, default: []].append(place)
+		}
+		return familiesInOrder.flatMap { family in
+			placesForwardingOtherValuesErrors(of: mockedType, places: placesByFamily[family, default: []], holeType: family.holeType, isSendable: family.isSendable, instantiables: instantiables, declaredTypeNames: declaredTypeNames)
+		}
+	}
+
 	static func placesForwardingOtherValuesErrors(
 		of seam: Instantiable,
 		places: [SeamSignature.Hole],

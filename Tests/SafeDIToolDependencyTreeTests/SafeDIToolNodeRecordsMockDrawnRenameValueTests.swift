@@ -54,10 +54,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		// walk nests, are written in the mock root's body.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		filesToDelete += filesMade
@@ -89,15 +87,11 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3_502).swiftFileContent.enumerated() {
 			files["F\(index).swift"] = content
 		}
-		let walkOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		filesToDelete += filesMade
@@ -208,6 +202,98 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		#expect(refusals.refusals == ["onlyIfAvailableAnsweredApart"])
 	}
 
+	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
+	/// which receives `T3`'s builder only if available; `T5`'s and `T3`'s functions take the places the mock's cycles
+	/// entered, and each makes the other again with no level's overrides to hand, so the root stays on the tree rather
+	/// than call a function without its places (a drawn graph's shape).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsRootOnTree_whenLoopMembersTakingEnteredPlacesMakeEachOtherAgainWithNoLevel() async throws {
+		let refusals = try await rootRefusalsAndValueDifferences(of: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+				public init(t5Builder: SendableInstantiator<T5>, t1: T1, t0: T0, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>, service: Service) {
+					self.t5Builder = t5Builder
+					self.t1 = t1
+					self.t0 = t0
+					self.anyT3Builder = anyT3Builder
+					self.service = service
+				}
+				@Instantiated let t5Builder: SendableInstantiator<T5>
+				@Instantiated let t1: T1
+				@Instantiated let t0: T0
+				@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>
+				@Instantiated let service: Service
+			}
+
+			@Instantiable
+			public final class Service: Instantiable, Sendable {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class T0: Instantiable, @unchecked Sendable {
+				public init(t2: T2) { self.t2 = t2 }
+				@Instantiated let t2: T2
+			}
+
+			@Instantiable
+			public final class T1: Instantiable, @unchecked Sendable {
+				public init(anyT5Builder: ErasedInstantiator<T2, AnyT5>, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?) {
+					self.anyT5Builder = anyT5Builder
+					self.anyT3Builder = anyT3Builder
+				}
+				@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>
+				@Received(onlyIfAvailable: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?
+			}
+
+			@Instantiable
+			public final class T2: Instantiable, @unchecked Sendable {
+				public init(t3Builder: Instantiator<T3>, t5Builder: SendableInstantiator<T5>) {
+					self.t3Builder = t3Builder
+					self.t5Builder = t5Builder
+				}
+				@Instantiated let t3Builder: Instantiator<T3>
+				@Received let t5Builder: SendableInstantiator<T5>
+			}
+
+			@Instantiable
+			public final class T3: Instantiable, @unchecked Sendable {
+				public init(t1: T3?, t2Builder: SendableInstantiator<T2>, t5Builder: SendableInstantiator<T5>) {
+					self.t1 = t1
+					self.t2Builder = t2Builder
+					self.t5Builder = t5Builder
+				}
+				@Forwarded let t1: T3?
+				@Instantiated let t2Builder: SendableInstantiator<T2>
+				@Received let t5Builder: SendableInstantiator<T5>
+			}
+
+			public final class AnyT3: Sendable {
+				public init(_ value: T3) { self.value = value }
+				public let value: T3
+			}
+
+			@Instantiable
+			public final class T5: Instantiable, @unchecked Sendable {
+				public init(t2: T2, t1Builder: SendableInstantiator<T1>, service: Service) {
+					self.t2 = t2
+					self.t1Builder = t1Builder
+					self.service = service
+				}
+				@Forwarded let t2: T2
+				@Instantiated let t1Builder: SendableInstantiator<T1>
+				@Received let service: Service
+			}
+
+			public final class AnyT5: Sendable {
+				public init(_ value: T5) { self.value = value }
+				public let value: T5
+			}
+		""")
+		#expect(refusals.refusals == ["builderLoop"])
+	}
+
 	// MARK: Private
 
 	/// The refusals reported for `Root`'s mock, and the differences between its values laid out from node records and by
@@ -217,10 +303,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		filesToDelete += filesMade

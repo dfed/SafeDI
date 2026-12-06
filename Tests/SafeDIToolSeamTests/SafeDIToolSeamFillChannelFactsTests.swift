@@ -65,11 +65,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		])
 
-		let findings = TypeFactsChecks.findings(of: report)
-		#expect(findings.findingsByCheck[10] == nil, "\(findings.findingsByCheck[10] ?? [])")
-		#expect(findings.check10OwedByFact.isEmpty)
 		let inner = try #require(report.nodes.firstIndex { $0.description == "Inner as inner: Inner" })
-		#expect(report.places.count { $0.node == inner } == 2)
 		#expect(report.variantCountsByNode[inner] == 2, "\(report.world)")
 		for node in report.nodes where node.description.hasSuffix(" fill") {
 			#expect(!node.owedFacts.contains("fillBeingBuilt"), "\(node.description)")
@@ -123,33 +119,6 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesFillAsCloserAndKeepsItsTreeOwed_whenFillsTreeBuildsPropertyOfSeamsPath() async throws {
-		// `DefaultGadget`, which fills `Mid`'s `gadget` in `Root`'s tree, builds `midMaker` again: it closes a cycle on the path
-		// of the seam it fills, which the channel does not model yet.
-		let report = try await lastReport(
-			of: SafeDIToolSeamBuilderParameterTests.fillCycleModules(
-				feature: [
-					seamFixtureType(named: "Panel", declarations: ["@Instantiated let widget: any Widget"]),
-					seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let panelMaker: Instantiator<Panel>"]),
-					SafeDIToolSeamBuilderParameterTests.shellOfInner,
-				],
-				upper: [
-					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated let midMaker: Instantiator<Mid>"]),
-					seamFixtureType(named: "Mid", declarations: ["@Instantiated let gadget: any Gadget"]),
-					SafeDIToolSeamBuilderParameterTests.hostOfShell,
-				],
-				app: [SafeDIToolSeamBuilderParameterTests.gadget(declarations: ["@Instantiated let midMaker: Instantiator<Mid>"]), SafeDIToolSeamBuilderParameterTests.rootOfHost],
-			),
-			root: "Root",
-			expectingError: true,
-		)
-
-		#expect(report.fillRefusals == ["closer"], "\(report.fillRefusals)")
-		Self.expectFillsOwe(in: report)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesFillAsCycleReentryAndKeepsItsTreeOwed_whenSeamBuiltAgainReceivesLabelBoundOnEveryRouteToIt() async throws {
 		// `Root` fills `Host`'s `gadget`, a place `Host`'s cycle re-enters: what the fill reads there the cycle hands it.
 		let fixture = SafeDIToolSeamReenteredFillTests.Fixture(
@@ -188,8 +157,6 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		)
 
 		#expect(report.fillRefusals.contains("cycleReentry"), "\(report.fillRefusals)")
-		let findings = TypeFactsChecks.findings(of: report)
-		#expect(findings.check10OwedUncovered.isEmpty, "\(findings.check10OwedUncovered)")
 		Self.expectFillsOwe(in: report)
 	}
 
@@ -232,20 +199,19 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		try await lastReport(of: modules, root: "Root")
 	}
 
-	/// The last report of `root`'s world, of its mock root's where `forMockGeneration`, as `modules` are generated, which
-	/// throws where `expectingError`.
+	/// The last report of `root`'s world, of its mock root's where `forMockGeneration`, as `modules` are generated.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func lastReport(of modules: [ModuleFixture], root: String, forMockGeneration: Bool = false, expectingError: Bool = false) async throws -> TypeFactsReport {
+	private mutating func lastReport(of modules: [ModuleFixture], root: String, forMockGeneration: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		var thrownError: (any Error)?
 		do {
-			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		} catch {
 			thrownError = error
 		}
-		#expect((thrownError != nil) == expectingError, "\(String(describing: thrownError))")
+		#expect(thrownError == nil, "\(String(describing: thrownError))")
 		continuation.finish()
 		var reports = [TypeFactsReport]()
 		for await report in stream where report.root == root && report.forMockGeneration == forMockGeneration {

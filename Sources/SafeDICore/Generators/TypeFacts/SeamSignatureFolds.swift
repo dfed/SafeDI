@@ -20,9 +20,8 @@
 
 /// What the walks of a seam's signature read of its tree beside the declarations themselves
 /// (`DependencyTreeGenerator.FactsReceiversWalk`, `DependencyTreeGenerator.ParameterReads.init(facts:)`): the facts of
-/// the edges, the cycle identities, what each fill binds from its site's struct, and what each node binds. A world of the
-/// seam's root answers them from its columns (`TypeFactsGraph`), and so do the folds a signature pass makes without one
-/// (`SeamSignatureFolds`).
+/// the edges, the cycle identities, what each fill binds from its site's struct, and what each node binds, which the folds
+/// a signature pass makes answer (`SeamSignatureFolds`).
 protocol SeamTreeFoldInputs {
 	/// The declarations the seam's root reaches, the root first.
 	var graph: OrderedGraph<TypeFactsDeclaration> { get }
@@ -49,48 +48,6 @@ protocol SeamTreeFoldInputs {
 	var fillEdgesBuiltInSendableFunction: Set<Int32> { get }
 	/// The memo each fill takes of each label some route hands it one of, by the fill's edge (`TypeFactsFill.handedMemoStart`).
 	var handedMemoByLabelByFillEdge: [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]] { get }
-}
-
-extension TypeFactsGraph: SeamTreeFoldInputs {
-	func isFillEdge(_ edge: Int) -> Bool {
-		edgeFacts[edge].isFill
-	}
-
-	func functionOpened(atEdge edge: Int) -> TypeFactsFunctionOpened {
-		edgeFacts[edge].opens
-	}
-
-	func propertiesHiddenFromCaller(atEdge edge: Int) -> [Property] {
-		receives.hiddenFromCaller(atEdge: edge).map { propertyTable[Int($0)] }
-	}
-
-	func propertiesBoundFromScopeStruct(atEdge edge: Int) -> [Property] {
-		receives.boundFromScopeStruct(atEdge: edge).map { propertyTable[Int($0)] }
-	}
-
-	func boundLabels(ofNode node: Int) -> [String] {
-		worldBindings(of: node).map { labelTexts[Int($0.label)] }
-	}
-
-	var holdsHoleBeneathRoot: Bool {
-		unionFacts().holesBeneath.contains(0, inRow: 0)
-	}
-
-	var fillEdgesBuiltInSendableFunction: Set<Int32> {
-		Set(fills.lazy.filter(\.buildsInSendableFunction).map(\.edge))
-	}
-
-	var handedMemoByLabelByFillEdge: [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]] {
-		var handedMemoByLabelByFillEdge = [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
-		for fill in fills where fill.handedMemoCount > 0 {
-			var handedMemoByLabel = [String: ScopeGenerator.FillDispatcher.HandedMemo]()
-			for memo in fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)] {
-				handedMemoByLabel[labelTexts[Int(memo.label)]] = ScopeGenerator.FillDispatcher.HandedMemo(property: propertyTable[Int(memo.property)], deferral: memo.deferral)
-			}
-			handedMemoByLabelByFillEdge[Int(fill.edge)] = handedMemoByLabel
-		}
-		return handedMemoByLabelByFillEdge
-	}
 }
 
 /// What a seam's signature reads of the receives of its tree, folded over the walk of its root (`TypeFactsWalk`) as a
