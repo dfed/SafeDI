@@ -52,7 +52,6 @@ extension TypeFactsGraph {
 	/// places' structs do not carry, each label once, then the fields it binds from its struct.
 	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
 		let scope = scope(of: call)
-		var log = ConstructionLog(recording: false)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
 			holeArguments: scope.holeArguments,
@@ -66,7 +65,6 @@ extension TypeFactsGraph {
 			fillSendableWrapperReads: [:],
 			// Made once for the call's record (`callDispatchers(ofCall:)`).
 			madeDispatchers: callDispatchers(ofCall: call),
-			log: &log,
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for (fill, _, _) in callFills.fills {

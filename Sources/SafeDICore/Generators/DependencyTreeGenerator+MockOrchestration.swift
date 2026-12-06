@@ -153,7 +153,7 @@ extension DependencyTreeGenerator {
 		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// What each mock root's world finds of the values the tiers of the public mocks it calls omit
-		// (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), in a module that calls another module's public mock.
+		// (`TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world:)`), in a module that calls another module's public mock.
 		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
 		// made, whatever its code is laid out from, in the order the roots are made.

@@ -243,7 +243,7 @@ struct MockRootTreeChecks: Sendable {
 
 	/// Whether a call of another module's public mock in the tree, or inside a fill, reaches a tier that omits a parameter
 	/// (`PromotionRecordFacts.TreeHoldings.callThatNeedsTree`): only such a root's world is asked whether the tree holds a
-	/// value the tier omits (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), whether or not the root keeps its
+	/// value the tier omits (`TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world:)`), whether or not the root keeps its
 	/// tree; `true` where the scopes are not read.
 	private(set) var holdsCallOmittingParameter = true
 
@@ -302,16 +302,6 @@ struct MockRootTreeChecks: Sendable {
 		needingTree.contains(.fills) && asksWorldForFills && !isPublicMock
 	}
 
-	/// These checks, with the check of fills left out where the root's world is asked it and its fills find nothing
-	/// (`TypeFactsGraph.filledCallsFindNothing(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`).
-	func answering(fromWorld answers: MockRootWorldAnswers) -> MockRootTreeChecks {
-		var checks = self
-		if asksWorldForFillFindings, answers.findsFillFinding == false {
-			checks.needingTree.remove(.fills)
-		}
-		return checks
-	}
-
 	/// These checks, with the root's calls that fill builders left to its world (`asksWorldForFills`): no check walks the
 	/// tree for them, and no call needs it, where the world then answers that they need no tree
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`), which the root left
@@ -341,10 +331,6 @@ struct MockRootWorldAnswers: Sendable {
 	/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), none where the fold clears the question or the world holds
 	/// no such label; `nil` where the root does not ask it (`MockRootTreeChecks.asksWorldForCycleLabels`).
 	let unpassableCycleLabels: [UnpassableCycleLabel]?
-	/// Whether the tree's check of fills may find something, as the world judges its fills
-	/// (`TypeFactsGraph.filledCallsFindNothing(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`); `nil` where
-	/// the root's scopes do not ask it (`MockRootTreeChecks.asksWorldForFillFindings`).
-	let findsFillFinding: Bool?
 	/// The world, kept only where a test compares the fill findings it answers with the tree's
 	/// (`FillFindingsObservation`); `nil` otherwise.
 	let worldComparedForFillFindings: TypeFactsGraph?

@@ -291,7 +291,7 @@ extension MockLowering {
 
 		/// The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, by its property, as the type that
 		/// instantiates it binds it at the top of its function from the local `mock()` reads the parameter into
-		/// (`sendableAutoclosureLocalBindingLines(indent:)`), which node records read as a rename of that local.
+		/// (`autoclosureLocals`), which node records read as a rename of that local.
 		var uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] {
 			var bindings = [Property: MockPlaceBuilderBinding]()
 			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
@@ -366,19 +366,13 @@ extension MockLowering {
 			return (declarations, placeBuilderBindings)
 		}
 
-		/// Each `@Sendable` autoclosure parameter read into its local, as `sendableAutoclosureLocalBindingLines(indent:)`
-		/// writes it, with the local it declares.
+		/// Each `@Sendable` autoclosure parameter read into its local, as a line before any builder function, with the local
+		/// it declares: the types that instantiate its value call the local (`ScopeGenerator.SendableAutoclosureParameter`).
 		var autoclosureLocals: [(line: String, declaration: Property)] {
 			uncoveredRootParameters.filter(\.isSendableAutoclosure).map { parameter in
 				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
 				return (line: "let \(localName) = \(parameter.label)", declaration: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)))
 			}
-		}
-
-		/// The lines that read each `@Sendable` autoclosure parameter into a local before any builder function, which the
-		/// types that instantiate its value call (`ScopeGenerator.SendableAutoclosureParameter`).
-		func sendableAutoclosureLocalBindingLines(indent: String) -> [String] {
-			autoclosureLocals.map { "\(indent)\($0.line)" }
 		}
 
 		func parameterLines(indent: String, builders: [(label: String, declaration: String)] = []) -> [String] {

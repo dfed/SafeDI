@@ -19,45 +19,8 @@
 // SOFTWARE.
 
 extension ScopeGenerator {
-	/// The statements that build the nodes of `instantiable`'s mock, laid out from the node records of its world, the
-	/// root `worldRoot` builds, or `nil` where the mock's walk writes them: node records refuse the world, as they refuse
-	/// every mock root's where no test turns `NodeRecordsObservation.laysOutMockRoots` on (the mock root's facts are
-	/// owed there), the mock binds a value that is no node of it (`bindsOnlyNodesBesideNames` is false), or the engine cannot
-	/// lay the records out. A node whose configuration's type is among `sendableConfigurationTypeNames` calls each field that is
-	/// no function, which that form stores as a closure. Each node reads its override from the overrides its body's function was
-	/// handed (`NodeRecords.mockConfigurationField(named:)`), which the root's body reads of `mock()`'s own parameter. The
-	/// root is reported to the test that observes node records (`NodeRecordsObservation.observer`), which alone hands a
-	/// mock root its world. The world answers its records `rootNames`, the names the root's level binds its nodes apart
-	/// under.
-	/// A node's receive only if available reads `outerDeclarations`, the parameters of `mock()` and the overrides it binds
-	/// before its nodes, with the mocked type's own receives `rootBindings` binds again between them, where no node nearer
-	/// it declares the label, as the walk passes them. What `rootBindings` gives is returned with the statements: the
-	/// mocked type's construction reads its names.
-	///
-	/// The function awaits nothing and is kept out of the frame of the mock's walk, which every root's lowering holds.
-	/// Anything the records throw refuses the world (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose walk reports it.
-	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, worldBuiltWhole: TypeFactsGraph?, mockRootHoles: SeamHoles?, bindsOnlyNodesBesideNames: Bool, sitesOfBindingsBeforeNodes: () -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], publicMockCallParts: MockWorldsCallParts, declaresEnteredPlacesInModule: Bool) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
-		// The world the pre-pass named the root from, where it built it whole, holds what one built now would: a world's
-		// build reads no names.
-		var world: TypeFactsGraph
-		if let worldBuiltWhole {
-			world = worldBuiltWhole
-			world.mockRootNames = rootNames
-		} else {
-			world = TypeFactsGraph(root: worldRoot, forMockGeneration: true, mockRootNames: rootNames)
-			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
-		}
-		world.publicMockCallParts = publicMockCallParts
-		// The names the root binds apart are the world's: what `mock()`'s signature names apart, with each node of the root's
-		// level the level names apart, which the world's edges from the root say.
-		let levelNames = NodeRecords.mockRootLevelNames(in: world, besideNamesTaken: levelNamesTaken, renamesAbove: renamesAbove)
-		world.mockRootNames.namesApart = levelNames.namesApart
-		LevelFunctionRecordsObservation.observe(root: instantiable.concreteInstantiable.asSource, world: world, mockRootHoles: mockRootHoles)
-		return try nodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, sitesOfBindingsBeforeNodes: sitesOfBindingsBeforeNodes, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: outerDeclarations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, reportsRefusal: true, cleanWorld: nil, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles)
-	}
-
-	/// The same, laid out from `world`, the mock root's world, whose `mockRootNames` are complete, and `levelNames`, the
+	/// The statements that build the nodes of `instantiable`'s mock, laid out from the node records of `world`, the mock
+	/// root's world, whose `mockRootNames` are complete, and `levelNames`, the
 	/// names the root's level binds, from which its names apart came: a root left unbuilt names both before it is lowered
 	/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`). A refusal is reported only where `reportsRefusal` holds: such a
 	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).

@@ -678,7 +678,7 @@ public actor DependencyTreeGenerator {
 			/// What the seam's root is handed, as its generated initializer declares it in the root's body, in signature
 			/// order: each parameter as it is taken, but a deferred one as the memo bound under its label, a
 			/// `LazilyInstantiated` or `SendableLazilyInstantiated` of its unwrapped value, whose instance the tree reads
-			/// wherever it reads the label (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`). A deferred
+			/// wherever it reads the label (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`). A deferred
 			/// parameter the seam's own rename of its label reads from the autoclosure binds no memo, and is the parameter.
 			/// The seam's world answers its root's reads with them (`TypeFactsGraph.init(root:forMockGeneration:mockRootNames:rootDeclarations:)`).
 			let rootDeclarations: [Property]
