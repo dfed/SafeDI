@@ -127,7 +127,7 @@ extension NodeRecords {
 	static func mockDecoratedRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
 		unavailableProperties: Set<Property>,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],

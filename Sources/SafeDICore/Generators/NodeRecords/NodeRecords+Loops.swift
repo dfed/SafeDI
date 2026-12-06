@@ -499,7 +499,7 @@ extension NodeRecords {
 	/// where its function takes them, then the level's, where its function takes that.
 	/// A member whose function takes the places a mock's cycles entered is handed its overrides with those places, held by
 	/// the function `declaration` that rebinds it, as every other call of that function hands them.
-	private static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
+	static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
@@ -610,14 +610,12 @@ extension NodeRecords {
 				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 			}
 			if let level {
-				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .loopRebinding(reboundIn: declaration, level: level, levels: mockLoopLevels, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
 			} else if member == declaration {
 				// A member that makes only itself again hands the rebinding what its own function was handed, under the names
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
 				// function that captures its overrides takes nothing.
-				closer.passedArguments = ownFunctionArguments.map { argument in
-					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-				}
+				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .ownFunction(handed: ownFunctionArguments), bodyValues: closer.cycleArguments, in: world).passed
 			}
 			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
 		}
