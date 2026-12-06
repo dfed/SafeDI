@@ -371,6 +371,32 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
+		// Whether each node of the root's world lies beneath a node built in a `@Sendable` function that is handed its
+		// configuration is answered once per node, climbing each one-parent chain once. Asking each node again climbed its
+		// chain up to the root, so the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [100, 200, 400] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.featureChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", featuresAreConstant: false),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The chain of twenty above is compiled: the compiler's time grows exponentially with the depth of nested builder functions.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .climbingToSendableNodeHandedItsConfiguration {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

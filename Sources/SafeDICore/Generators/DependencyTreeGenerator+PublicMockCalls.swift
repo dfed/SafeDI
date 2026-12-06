@@ -563,7 +563,9 @@ extension DependencyTreeGenerator {
 	/// The findings of the public mock of `instantiable`, a root left unbuilt as `unbuilt`, and the plan its module stores
 	/// for the modules that call it, both read from the root's world with no tree, as `ownPublicMockPlan(of:mockRoot:mockDefaults:publicMockContext:)`
 	/// and `ScopeGenerator.publicMockFindings(of:context:mockDefaults:)` read them from its tree: a world that answers holds
-	/// no call (`MockTreeNamesFromWorld`), and the plan takes the builders its facts shape for its holes, `builders`
+	/// no call but one that fills every builder it takes (`MockTreeNamesFromWorld`), whose families the plan takes an
+	/// optional builder of each, as the tree's plan does (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`), and the
+	/// plan takes the builders its facts shape for its holes, `builders`
 	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), or none: generate's own run passes
 	/// the builders its root left unbuilt takes (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`), and a
 	/// plan another module computes those it reads.
@@ -594,6 +596,9 @@ extension DependencyTreeGenerator {
 			builtInstantiables: builtInstantiables,
 			treePropertyNodes: [],
 			calls: PublicMockPlanCalls(world: world),
+			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
+				(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
+			},
 			context: publicMockContext,
 		)
 		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: unbuilt.omittingPublicMockCalls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
