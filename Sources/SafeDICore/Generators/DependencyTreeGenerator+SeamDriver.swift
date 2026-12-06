@@ -645,9 +645,18 @@ extension DependencyTreeGenerator {
 			// checks captures (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
 			// The seam's root scope frozen in the seam world's table, for its records or, where its tree kept no scope, its
 			// captures.
+			// Frozen once, for its records, for its captures and for the world that answers its fills' findings where they
+			// refuse it.
+			var frozenRootScope: ConstructionScope?
 			func frozenSeamRootScope() -> ConstructionScope {
-				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
-				return ConstructionScope(table: table, record: record)
+				if let frozenRootScope {
+					return frozenRootScope
+				} else {
+					let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
+					let constructionScope = ConstructionScope(table: table, record: record)
+					frozenRootScope = constructionScope
+					return constructionScope
+				}
 			}
 			// A root laid out from its records hands the fold their functions' parameters (`functionParameters`).
 			func sendableCaptures(rootScope: ConstructionScope?, functionParameters: [[Property]]? = nil) -> [ScopeGenerator.NonSendableWrapperCapture]? {
