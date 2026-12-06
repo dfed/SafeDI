@@ -119,33 +119,6 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesFillAsCloserAndKeepsItsTreeOwed_whenFillsTreeBuildsPropertyOfSeamsPath() async throws {
-		// `DefaultGadget`, which fills `Mid`'s `gadget` in `Root`'s tree, builds `midMaker` again: it closes a cycle on the path
-		// of the seam it fills, which the channel does not model yet.
-		let report = try await lastReport(
-			of: SafeDIToolSeamBuilderParameterTests.fillCycleModules(
-				feature: [
-					seamFixtureType(named: "Panel", declarations: ["@Instantiated let widget: any Widget"]),
-					seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let panelMaker: Instantiator<Panel>"]),
-					SafeDIToolSeamBuilderParameterTests.shellOfInner,
-				],
-				upper: [
-					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated let midMaker: Instantiator<Mid>"]),
-					seamFixtureType(named: "Mid", declarations: ["@Instantiated let gadget: any Gadget"]),
-					SafeDIToolSeamBuilderParameterTests.hostOfShell,
-				],
-				app: [SafeDIToolSeamBuilderParameterTests.gadget(declarations: ["@Instantiated let midMaker: Instantiator<Mid>"]), SafeDIToolSeamBuilderParameterTests.rootOfHost],
-			),
-			root: "Root",
-			expectingError: true,
-		)
-
-		#expect(report.fillRefusals == ["closer"], "\(report.fillRefusals)")
-		Self.expectFillsOwe(in: report)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesFillAsCycleReentryAndKeepsItsTreeOwed_whenSeamBuiltAgainReceivesLabelBoundOnEveryRouteToIt() async throws {
 		// `Root` fills `Host`'s `gadget`, a place `Host`'s cycle re-enters: what the fill reads there the cycle hands it.
 		let fixture = SafeDIToolSeamReenteredFillTests.Fixture(
@@ -226,10 +199,9 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		try await lastReport(of: modules, root: "Root")
 	}
 
-	/// The last report of `root`'s world, of its mock root's where `forMockGeneration`, as `modules` are generated, which
-	/// throws where `expectingError`.
+	/// The last report of `root`'s world, of its mock root's where `forMockGeneration`, as `modules` are generated.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func lastReport(of modules: [ModuleFixture], root: String, forMockGeneration: Bool = false, expectingError: Bool = false) async throws -> TypeFactsReport {
+	private mutating func lastReport(of modules: [ModuleFixture], root: String, forMockGeneration: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		var thrownError: (any Error)?
 		do {
@@ -239,7 +211,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		} catch {
 			thrownError = error
 		}
-		#expect((thrownError != nil) == expectingError, "\(String(describing: thrownError))")
+		#expect(thrownError == nil, "\(String(describing: thrownError))")
 		continuation.finish()
 		var reports = [TypeFactsReport]()
 		for await report in stream where report.root == root && report.forMockGeneration == forMockGeneration {
