@@ -312,8 +312,9 @@ struct FilledCallRecords: Sendable {
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
-		// A call that names a function an enclosing call declares keeps the tree where the call passes a place up: node
-		// records decide each call's places alone. A level function the call reuses takes this call's structs of its levels
+		// A call that names a function an enclosing call declares and passes a place up keeps the tree where it is reached on
+		// several routes: the tree builds it once beneath each enclosing call, whose levels may differ, while records decide
+		// its levels once, from its shortest path (`FillInnerScopes.of(call:in:seamTree:enclosing:)`). A level function the call reuses takes this call's structs of its levels
 		// (`reusedTargetReads(of:)`). A call that passes a fill an enclosing call declares re-enters that call's levels, and
 		// may name any of its functions. A `@Sendable` call names only functions its enclosing calls made `@Sendable`
 		// (`EnclosingFilledCalls.sendableKeys`), as a `@Sendable` function captures only `@Sendable` ones: each its fills, its
@@ -336,7 +337,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace || callerSources.variants(of: call).count <= 1 else { throw .fillHoldsCall }
 		var namedEnclosingKeys = Set(keysNamed + levels.builtClosures.map(\.rootDispatcherKey)).filter(enclosing.declares)
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
