@@ -346,7 +346,9 @@ struct GraphFuzzerMockMirrorModel {
 		// types receive it, so a call of that function hands it on.
 		let labelsDeclaredInCycles = Set(typeNamesInCycles.flatMap { name in
 			(types[name]?.dependencies ?? []).compactMap { dependency -> String? in
-				if case .received = dependency.source { return nil }
+				if case .received = dependency.source {
+					return nil
+				}
 				return dependency.property.label
 			}
 		})
