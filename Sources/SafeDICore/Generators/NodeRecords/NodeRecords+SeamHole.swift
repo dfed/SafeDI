@@ -22,24 +22,13 @@ extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
 	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is laid out:
 	/// its place is its own node's, which no cycle-closing scope beneath the sibling refers to. A hole beside a seam
-	/// call whose parent is on a cycle the world enters at more than one member is refused (`cycle`): the tree writes the
-	/// cycle's function once for each member it is entered at, each binding the builders of its own opening, where the
-	/// records write it once. One the tree
-	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
+	/// call on a cycle is laid out too: each call of the cycle's function binds the members its edge reaches and passes
+	/// them (`SeamHoles.valuesBindings(onEdgeFrom:to:)`). One the tree reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
 	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
 	/// hole is never a member of a loop of builders: it receives nothing.
-	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources, isOnCycleEnteredAtSeveralDeclarations: (DeclarationID) -> Bool) -> NodeRecordClaim? {
+	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
-		var refusals = [NodeRecordRefusal]()
-		// Only a whole world holds a hole, so only its edges are read: a row of the mock worlds' shared graph holds none
-		// (`MockWorldsTable`).
-		let besideACall = world.parents(of: declaration).contains { parent in
-			world.wholeWorld?.edgeFacts(from: parent.parent).contains { $0.isCallEdge } == true
-		}
-		if besideACall, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
-			refusals.append(.cycle)
-		}
-		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
+		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: [])
 	}
 
 	/// The place of `declaration`, a hole: its site's code, as a seam's tree writes it (`HoleSitePlaces`), from the site and
@@ -182,8 +171,7 @@ extension NodeRecords {
 		var givenParent = parent
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
 			givenParent = nil
-			path.append(property)
-			path.append(contentsOf: pathBeforePropertyInItsFill(of: node, in: world, isCallOfFill: { _ in true }).reversed())
+			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world, isEdge: { _ in true }).reversed())
 			node = parent
 			scopesAbove.append(node)
 		}
@@ -198,27 +186,29 @@ extension NodeRecords {
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
 	}
 
-	/// What a site's path holds between the call and the property of `declaration`, where it is the root of a fill the call
-	/// passes (`SeamSignature.Hole.pathBeforePropertyInItsFill`), as the tree's fill generator's path holds it: the seam that
-	/// holds the filled hole, where the called seam passes it up, and the properties from that seam's root to the hole's
-	/// owner. Empty for any other node. A call's fill nodes are its fill edges, in the order of its fill arguments
-	/// (`TypeFactsGraph`'s graph adds a scope's fill edges after its properties', in the order of its `holeArguments`).
-	/// - Parameter isCallOfFill: Whether the call's edge at the offset given is the fill's edge. A path that reaches the
-	///   fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built in a
-	///   `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
-	static func pathBeforePropertyInItsFill(of declaration: DeclarationID, in world: some NodeRecordSources, isCallOfFill: (_ edgeOffset: Int) -> Bool) -> [Property] {
-		guard world.construction(of: declaration) == .fill,
-		      let call = world.parents(of: declaration).first?.parent,
-		      let fillOrdinal = world.edges(from: call).enumerated().filter({ world.construction(of: $0.element) == .fill }).firstIndex(where: { $0.element == declaration && isCallOfFill($0.offset) })
-		else { return [] }
-		let filledHoles = world.scope(of: call).holeArguments.compactMap { argument -> SeamSignature.Hole? in
+	/// The properties the edge from `parent` to `declaration`, which builds `property`, adds to a site's path, as the tree's
+	/// frames add theirs (`SeamBuilderParameters.BuildSite.sitePath`): the property, after, where the edge is a fill of a hole
+	/// of the seam `parent` calls, what the path of a site inside that fill holds before the hole's property
+	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
+	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
+	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
+	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
+	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordSources, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
+		let scope = world.scope(of: parent)
+		let edges = world.edges(from: parent)
+		let edgeIndex = edges.indices.first { edges[$0] == declaration && isEdge($0 - edges.startIndex) } ?? edges.startIndex
+		let fillOrdinal = edgeIndex - edges.startIndex - scope.propertiesToGenerate.count
+		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 			switch argument {
-			case let .fill(hole, _, _): hole
-			case .passUp: nil
+			case let .fill(hole, _, _):
+				hole
+			case .passUp:
+				nil
 			}
 		}
-		// The graph adds one fill edge per filled hole argument, in their order, so the ordinal names the edge's hole.
-		return filledHoles.dropFirst(fillOrdinal).first?.pathBeforePropertyInItsFill ?? []
+		guard filledHoles.indices.contains(fillOrdinal) else { return [property] }
+		return filledHoles[fillOrdinal].pathBeforePropertyInItsFill + [property]
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand

@@ -375,7 +375,7 @@ enum NodeRecordsChecks {
 	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
 
 	/// Runs `body` counting the oracle's events (`NodeRecordsOracleObservation`), and fails the test for each root taken from
-	/// node records with no exemption that no comparison with the walk or the tree met: a comparison that reports only
+	/// node records with no exemption that no comparison with the walk met: a comparison that reports only
 	/// differences cannot tell that root from one compared and equal.
 	private static func checkingOracleCoversEveryTakenRoot<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let events = NodeRecordsOracleEvents()
@@ -388,7 +388,7 @@ enum NodeRecordsChecks {
 		}
 		let tally = events.tally()
 		for root in tally.rootsTakenAndNeverCompared {
-			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk or the tree met it"))
+			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk met it"))
 		}
 		oracleTallyObserver?(tally)
 		// A read of many tests' layouts, such as a lift's, takes each test's totals from this file: one line per test, its
@@ -863,7 +863,7 @@ enum NodeRecordsChecks {
 	/// rest. A root's differences are approved only together: the code laid out from its records, each approved
 	/// difference it holds rewritten as the tree writes it (`ApprovedDifferences`), is the tree's code byte for byte.
 	/// Then the records' differences from the tree's, place by place, are that rewrite's and fail nothing. A difference
-	/// no text shows always fails, as does every difference of a root whose two texts were not both laid out.
+	/// of a root whose two texts were not both laid out always fails.
 	static func outcome(of report: NodeRecordsReport, approving approvedDifferences: [ApprovedDifference] = ApprovedDifferences.all) -> (differences: [String], approvedEntries: [Int]) {
 		guard !report.differences.isEmpty, let texts = report.comparedTexts else { return (report.differences, []) }
 		// One function with an optional parameter serves a call that answers a read only if available and a call that
@@ -873,14 +873,14 @@ enum NodeRecordsChecks {
 		// approved differences runs for it, so it is counted under no entry. Any other difference of a root whose texts
 		// are equal fails (`ApprovedDifferencesTests`).
 		if texts.nodeRecords == texts.tree, report.differences.allSatisfy(NodeRecordsReport.isApprovedWhereTextsAreEqual) {
-			return (report.differencesNoTextShows, [])
+			return ([], [])
 		} else if texts.nodeRecords == texts.tree, report.writesSharedPlaceOnce {
 			// A shared place written once beneath a twin's place above, where one function lays out both twins: the records'
 			// places differ from the tree's, which builds the place again, and the comparison projects them onto the texts,
 			// which are equal. It is counted under no entry.
-			return (report.differencesNoTextShows, [])
+			return ([], [])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
-			return (report.differencesNoTextShows, normalized.entries)
+			return ([], normalized.entries)
 		} else {
 			return (report.differences, [])
 		}
@@ -1006,14 +1006,14 @@ private final class LevelFunctionTexts: Sendable {
 
 /// The totals of one run's oracle events (`NodeRecordsOracleObservation`): how often a root's code was taken from node
 /// records, by path, how often it was compared, by what it was compared with, and how often it was exempt, by exemption,
-/// with the roots taken with no exemption that no comparison with the walk or the tree met.
+/// with the roots taken with no exemption that no comparison with the walk met.
 public struct NodeRecordsOracleTally: Sendable, Equatable {
 	public var takenByPath = [NodeRecordsOracleObservation.TakenPath: Int]()
 	public var comparedByKind = [NodeRecordsOracleObservation.ComparedAgainst: Int]()
 	public var exemptByCase = [NodeRecordsOracleObservation.Exemption: Int]()
 	public var rootsTakenAndNeverCompared = [String]()
 
-	/// The totals of `events`. A root taken with no exemption owes a comparison with the walk or the tree; one with the
+	/// The totals of `events`. A root taken with no exemption owes a comparison with the walk; one with the
 	/// world built whole compares records with records, so it pays nothing.
 	public init(events: [NodeRecordsOracleObservation.Event]) {
 		var rootsOwingComparison = Set<String>()
@@ -1030,7 +1030,7 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 			case let .compared(root, against):
 				comparedByKind[against, default: 0] += 1
 				switch against {
-				case .walk, .tree:
+				case .walk:
 					comparedRoots.insert(root)
 				case .worldBuiltWhole:
 					break

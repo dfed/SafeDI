@@ -142,8 +142,7 @@ extension NodeRecords {
 			// Every node a call reaches is built as a property: the root is called by none.
 			if let property = world.property(of: world.declaration(of: callee)) {
 				let calls = world.calls(of: frame.variant)
-				sitePath.append(contentsOf: pathBeforePropertyInItsFill(of: world.declaration(of: callee), in: world, isCallOfFill: { calls[calls.startIndex + $0] == callee }))
-				sitePath.append(property)
+				sitePath += sitePathSegment(to: world.declaration(of: callee), building: property, from: world.declaration(of: frame.variant), in: world, isEdge: { calls[calls.startIndex + $0] == callee })
 			}
 			stack.append(SeamHolePathFrame(
 				variant: callee,

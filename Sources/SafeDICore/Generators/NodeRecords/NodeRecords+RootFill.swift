@@ -545,9 +545,17 @@ struct FillFacts: Sendable {
 		var visited: Set = [node]
 		var pending = [node]
 		while let declaration = pending.popLast() {
+			let scope = world.scope(of: declaration)
 			if let mock = NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world) {
-				for (_, argument) in NodeRecords.argumentsPassedTheirOwnName(of: mock.function, given: world.scope(of: declaration).instantiable.dependencies) {
+				for (_, argument) in NodeRecords.argumentsPassedTheirOwnName(of: mock.function, given: scope.instantiable.dependencies) {
 					labels.insert(argument.innerLabel)
+				}
+			}
+			// A call of another module's public mock passes each builder it passes up under the label its leaf receives it as,
+			// which `mock()` takes (`MockRootNames.passedUpBuilderName(of:)`).
+			if let call = scope.publicMockCall {
+				for dependency in scope.instantiable.dependencies where call.passesUpBuilder(receivedAs: dependency.property) {
+					labels.insert(dependency.property.label)
 				}
 			}
 			for target in world.edges(from: declaration) where visited.insert(target).inserted {

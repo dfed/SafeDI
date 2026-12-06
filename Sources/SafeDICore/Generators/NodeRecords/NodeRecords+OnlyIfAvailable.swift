@@ -21,7 +21,7 @@
 extension NodeRecords {
 	/// The claim of `declaration` where it is a node whose type receives a property only if available or declares a rename:
 	/// of kind `receivesOnlyIfAvailable`, discharging `onlyIfAvailable` and `renameOrHole` (a hole its scope declares is a
-	/// node of its own, `seamHoleClaim(of:in:isOnCycleEnteredAtSeveralDeclarations:)`), and the refusal of the wrapper it is built in, which its record reads of
+	/// node of its own, `seamHoleClaim(of:in:)`), and the refusal of the wrapper it is built in, which its record reads of
 	/// the node (`wrapperRefusalsDischarged(of:in:)`); `nil` for any other node.
 	static func receivesOnlyIfAvailableClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { return nil }
@@ -430,8 +430,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
-						// label from its calls as a parameter, the world is refused.
-						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+						// label from its calls as a parameter, the world is refused. A callee whose tree reads no such label from
+						// above, which a place of its tree declares before any read, is passed none, so where its function is
+						// written does not matter (`takesAsParameters(_:_:in:)`).
+						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameters([$0], callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
 							throw .onlyIfAvailableAnsweredApart
 						}
 					}
@@ -444,7 +446,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 					//   bound from an optional
 					//   (`renamedLabelsAnsweredApartByVariant`, below);
 					// - a mock's world, where the call is made in a cycle member's function or calls one, or where the callee's
-					//   function takes the label as a parameter.
+					//   function takes the label as a parameter;
+					// - a mock's world with no cycle, whose type key lays each place out where the walk writes it: the statement is
+					//   bound from the label where a call sees its declaration, and to `nil` at a place whose look-up finds none
+					//   (`AliasPlaceRecord.textBoundToNil`), each checked against the walk's look-up there.
 					// Anywhere else the statement would bind `nil` where a call sees the declaration, so the world is refused.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
@@ -454,7 +459,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
 					let renamedLabelsAnsweredApart = labelsOneCallAnswers.intersection(renamedLabels)
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
-						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world)
+						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world) || !holdsCycle
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
@@ -561,15 +566,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
-						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`). No
-						// production call is pinned: only a mock root's required receives pin a label (`pinnedLabels`).
+						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
+						// world it binds the label, and the place where this call finds none binds `nil`
+						// (`AliasPlaceRecord.textBoundToNil`). No production call is pinned: only a mock root's required receives
+						// pin a label (`pinnedLabels`).
 						if !pinsOfRenameByVariant[Int(callee)].isEmpty {
 							// A call beneath a pin at only some calls binds what the other calls bind, the mock root's name apart,
 							// which the pinning variant binds to `nil` (`variantsPinningRename(of:)`), or `nil` where no call binds it.
 							renameBindingByVariant[Int(callee)] = renameBindingByVariant[Int(callee)] ?? .boundToNil
 							continue
 						}
-						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
+						if renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 						}
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)

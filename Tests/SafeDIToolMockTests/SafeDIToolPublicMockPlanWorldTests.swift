@@ -637,7 +637,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_buildsTreeForPlan_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, and `B` instantiates a closure only
 		// if available, which nothing fulfills and whose spelling no hole can build (`canBeHole`), so the tree binds it to
-		// `nil`. Whether that binding is inside a `@Sendable` function reads which path reached `B`, so the world refuses to
+		// `nil`. `B` is also on a cycle through `C` that passes no `Sendable` wrapper, so not every path to `B` is inside a
+		// `@Sendable` function. Whether that binding is inside one reads which path reached `B`, so the world refuses to
 		// name the plan's root (`MockTreeNamesFromWorld.Refusal.sendableCycle`) and the plan is computed from its tree. A hole
 		// there would not do: a public mock's world names a root beneath whose cycle a hole sits, and the holes piece declines
 		// it after (`PublicMockHolesDecline.siteBesideCycle`).
@@ -657,13 +658,24 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 				@Instantiable
 				public final class B: Instantiable {
-				    public init(aBuilder: Instantiator<A>, makeIdentifier: (() -> String)?) {
+				    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, makeIdentifier: (() -> String)?) {
 				        self.aBuilder = aBuilder
+				        self.cBuilder = cBuilder
 				        self.makeIdentifier = makeIdentifier
 				    }
 
 				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let cBuilder: Instantiator<C>
 				    @Instantiated(onlyIfAvailable: true) let makeIdentifier: (() -> String)?
+				}
+
+				@Instantiable
+				public final class C: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        self.bBuilder = bBuilder
+				    }
+
+				    @Instantiated let bBuilder: Instantiator<B>
 				}
 
 				@Instantiable(generateMock: .public)
@@ -1811,6 +1823,92 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenCallersViewBindsHoleSiteApart() async {
+		// `Mid` reads `Gizmo`'s declaration from a directory its `#SafeDIConfiguration` adds, which the modules that call
+		// `Screen`'s public mock cannot see, so `Mid` computes the plan over their view too. There `Gizmo` is a hole, and
+		// `Settings`, which `Screen` receives a builder of, receives `gizmo: Widget`, so the mock would bind the hole's site
+		// apart from its label: the facts decline the hole's builders, and the plan is computed from the tree, whose
+		// signature differs from `Mid`'s own, so `Mid` reports the declaration its callers cannot see. Only the SwiftPM plugin's target graph
+		// places a directory's declarations in no module, so the test runs under that integration alone.
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if case .publicMockPlanTree = fallback {
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}
+		}) {
+			await assertThrowsMultiModuleError(inModule: "Mid", diagnostics: { fixtures in
+				"""
+				\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Screen.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Screen`: its signature depends on `Gizmo`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Gizmo` in a file of this module, or of a module it depends on.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
+							"""
+							import SafeDI
+
+							@Instantiable
+							public final class Gizmo: Instantiable {
+							    public init() {}
+							}
+							""",
+						], isCheckoutPackage: true),
+						ModuleFixture(
+							name: "Mid",
+							packageName: "mid",
+							swiftFileContentByFilePath: [
+								"Screen.swift": """
+								import SafeDI
+								import Vendor
+
+								@Instantiable(generateMock: .public)
+								public final class Screen: Instantiable {
+								    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received public let settingsBuilder: Instantiator<Settings>
+								    @Instantiated public let gizmo: Gizmo
+								}
+								""",
+								"Settings.swift": """
+								import SafeDI
+
+								@Instantiable
+								public final class Settings: Instantiable {
+								    public init(gizmo: Widget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
+
+								    @Received public let gizmo: Widget
+								}
+
+								@Instantiable
+								public final class Widget: Instantiable {
+								    public init() {}
+								}
+								""",
+								"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
+							],
+							dependencies: ["Vendor"],
+						),
+					],
+					integration: .swiftPackagePlugin,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+
+		#expect(fallbacks == ["Screen: public mock plan tree (holes: siteBoundApart)"])
 	}
 
 	// MARK: Private
