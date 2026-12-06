@@ -864,8 +864,9 @@ struct NodeRecords: Sendable {
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: firstParent, in: world, slots: enteredSlots) : nil
 			// A level that leaves out a member of a loop its home holds hands the member's function its own level argument.
 			let firstParentsRecord = Self.mockLoopLevelValue(of: declaration, placedBy: firstParent, in: world, levels: mockLoopLevels).map { Self.mockLoopRecord(record, handingLevelValue: $0, of: declaration, levels: mockLoopLevels) } ?? record
+			// A call of another module's public mock reads its overrides in the form its first parent's configuration holds them.
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = firstParentsRecord {
-				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
+				.built(Self.callReadingOverrides(of: built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides), declaration: declaration, placedBy: firstParent, in: world))
 			} else if let firstParentsOverrides, case let .alias(alias) = record {
 				// A call written where its place is reads its configuration as a built record does.
 				.alias(alias.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
