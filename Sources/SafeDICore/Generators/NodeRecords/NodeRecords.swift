@@ -2041,7 +2041,11 @@ struct NodeRecords: Sendable {
 		/// cycle's own labels, so they build what the fill's own tree would.
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
 			let rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
-				if case let .place(placed) = entry { placed } else { nil }
+				if case let .place(placed) = entry {
+					placed
+				} else {
+					nil
+				}
 			})
 			var names = Set<String>()
 			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
