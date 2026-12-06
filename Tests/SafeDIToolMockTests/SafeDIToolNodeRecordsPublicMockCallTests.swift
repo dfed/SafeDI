@@ -424,12 +424,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksCallIsFilledByTypeWhosePlaceItTakes() async throws {
+	mutating func mock_laysOutFillsPlaceFromRecords_whenPublicMocksCallIsFilledByTypeWhosePlaceItTakes() async throws {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
-		// of `Gadget` that `Root`'s mock takes a builder of: the walk writes the call with no override of its own and hands
-		// the fill the builder of its place, which the records do not yet write, so the root keeps the walk's body.
-		let (_, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		// of `Gadget` that `Root`'s mock takes a builder of: the place is one of `Root`'s own sites, and the records write
+		// the call with no override of its own and hand the fill the builder of its place, as the walk wrote it.
+		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
+		#expect(output == Self.rootCallingScreenFillingServiceThatBuildsPlaceMock)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -9246,6 +9247,97 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	    @Instantiated let gadget: Gadget
 	}
+	"""
+
+	/// `Root`'s public mock of `rootCallingScreenFillingServiceThatBuildsPlace`.
+	private static let rootCallingScreenFillingServiceThatBuildsPlaceMock = generatedFileHeader + """
+	#if canImport(Feed)
+	import Feed
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Root {
+	    nonisolated public enum SafeDIMockScope_Gadget {
+	        nonisolated public struct screen_serviceBuilder_Values {}
+
+	        nonisolated public enum DefaultService_Scope {
+	            nonisolated public struct gadget_Values {}
+
+	            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	                public let gadget: (gadget_Values) -> __safeDI_Built
+
+	                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+	                    self.gadget = gadget
+	                }
+
+	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                    self.init(gadget: { _ in __safeDI_builder() })
+	                }
+	            }
+	        }
+
+	        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	            public let screen_serviceBuilder: (screen_serviceBuilder_Values) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+	            public init(screen_serviceBuilder: @escaping (screen_serviceBuilder_Values) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+	                self.screen_serviceBuilder = screen_serviceBuilder
+	            }
+
+	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                self.init(screen_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+	            }
+	        }
+	    }
+
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init() {}
+	    }
+
+	    public static func mock(
+	        gadgetBuilder: @escaping () -> Gadget,
+	        serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        Root.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        gadgetBuilder __safeDI_gadgetBuilder: Root.SafeDIMockScope_Gadget.__safeDI_Builder<Gadget>,
+	        serviceBuilder __safeDI_serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        let __safeDI_gadgetBuilder_screen_serviceBuilder = __safeDI_gadgetBuilder.screen_serviceBuilder(SafeDIMockScope_Gadget.screen_serviceBuilder_Values())
+	        func __safeDI_screen() -> Screen {
+	            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, __safeDI_screen_serviceBuilder: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>) -> Service {
+	                func __safeDI_service() -> DefaultService {
+	                    let gadget: Gadget = __safeDI_screen_serviceBuilder.gadget(SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values())
+	                    return DefaultService(gadget: gadget)
+	                }
+	                let service: Service = __safeDI_service()
+	                return service
+	            }
+	            func __safeDI_serviceBuilder_Screen(up: Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>>) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+	                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, __safeDI_screen_serviceBuilder: up.service(scope)) })
+	            }
+	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	            return Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(up: __safeDI_gadgetBuilder_screen_serviceBuilder))
+	        }
+	        let screen: Screen = __safeDI_screen()
+	        return Root(screen: screen)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_mock_62B1647049691391 {}
+	}
+	#endif
 	"""
 
 	/// `Feed`'s `Screen`, whose public mock takes a builder of the places of `Service`, and `Badge`, which declares a public

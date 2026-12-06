@@ -217,7 +217,7 @@ extension DependencyTreeGenerator {
 	/// the root is named (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), and only
 	/// where no other piece declines: beside one that does, it declines too (`besideDeclinedPiece`), since the root keeps
 	/// its tree, which shapes every builder. Empty where the root is named from its world.
-	static func publicMockBuilderDeclines(of _: PromotedMockRoot, world: TypeFactsGraph, holdings: PublicMockBuilderHoldings) -> [PublicMockBuilderDecline] {
+	static func publicMockBuilderDeclines(in world: TypeFactsGraph, holdings: PublicMockBuilderHoldings) -> [PublicMockBuilderDecline] {
 		var declines = [PublicMockBuilderDecline]()
 		if holdings.holdsPublicMockCall || holdings.holdsSeamCall, case let .declined(reason) = publicMockCalls(in: world) {
 			declines.append(.calls(reason))
