@@ -519,11 +519,11 @@ enum MockTreeNamesFromWorld {
 				creatingTypes: creatingTypesByProperty[property] ?? [],
 			))
 		}
-		// A public mock takes a builder for each place inside its calls' fills and each builder its calls pass up, which only
-		// its tree shapes (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`
-		// shapes its own hole sites alone), and so does one whose call fills some builders and passes the others up, whose
-		// level functions only its tree lays out, so such a root keeps its tree.
-		guard instantiable.generateMock != .public || (fillPlaces.isEmpty && passedUpBuilderFamilies.isEmpty && !reachesCallThatFillsAndPassesUpBuilders) else { return .refused(.callOrPlace) }
+		// A public mock takes a builder for each builder its calls pass up, which only its tree shapes
+		// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)` shapes its own
+		// hole sites, those inside its calls' fills included, the places `fillPlaces` names), and so does one whose call fills
+		// some builders and passes the others up, whose level functions only its tree lays out, so such a root keeps its tree.
+		guard instantiable.generateMock != .public || (passedUpBuilderFamilies.isEmpty && !reachesCallThatFillsAndPassesUpBuilders) else { return .refused(.callOrPlace) }
 		var names = ScopeGenerator.MockTreeNames(
 			rootProperties: rootChildren.built.map(\.property),
 			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
