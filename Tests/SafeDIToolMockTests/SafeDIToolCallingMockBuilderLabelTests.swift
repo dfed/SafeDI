@@ -186,17 +186,17 @@ struct SafeDIToolCallingMockBuilderLabelTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_throwsErrorFromMocksTree_whenInternalMockKeepsTreeForSeamCallAndItsMergedPlacesForwardDifferentValues() async {
-		// `Screen`'s call of the seam `Rail` keeps its internal mock's tree, whose build compares what the places `Panel` and
-		// `Deck` pass up forward.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+	mutating func generate_throwsErrorFromMocksTree_whenInternalMockBuildsItsTreeAndItsMergedPlacesForwardDifferentValues() async {
+		// Where `Screen`'s internal mock is built from its tree, the tree's build compares what the places `Panel` and `Deck`
+		// pass up forward, with the same message its records report.
+		await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) { await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Screen.swift"]):8:5: error: `serviceBuilder: ErasedInstantiator<String, any Service>` on `Deck` forwards `String`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
 			\(fixtures["App"]!["Screen.swift"]):9:5: error: `serviceBuilder: ErasedInstantiator<Bool, any Service>` on `Card` forwards `Bool`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.mismatchModules(caller: CallingMockCaller.internal.attribute, callee: Self.twinCalledTypes, order: .panelDeckCard, callsSeamWithoutMock: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+			try await executeSafeDIToolMultiModuleTest(modules: Self.mismatchModules(caller: CallingMockCaller.internal.attribute, callee: Self.twinCalledTypes, order: .panelDeckCard), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		} }
 	}
 
 	// MARK: Private
@@ -259,23 +259,14 @@ struct SafeDIToolCallingMockBuilderLabelTests: ~Copyable {
 	// MARK: Fixtures
 
 	/// `Panel`, `Deck` and `Card`, each with a place `LiveService` fills, forwarding `Int`, `String` and `Bool`; no module
-	/// declares `LiveService`. `Screen` reaches the three in `order`, its properties on lines 7, 8 and 9 of `Screen.swift`, and
-	/// `Rail`, a seam of `Core` with no mock, on line 10 when `callsSeamWithoutMock`.
-	private static func mismatchModules(caller: String, callee: String, order: MergedPlaceOrder, callsSeamWithoutMock: Bool = false) -> [ModuleFixture] {
-		let calledTypes = order.calledTypes + (callsSeamWithoutMock ? ["Rail"] : [])
-		let railFile = callsSeamWithoutMock ? ["Rail.swift": """
-		import SafeDI
-
-		@Instantiable(generateDependencyTree: true)
-		public struct Rail: Instantiable, Sendable {
-		    public init() {}
-		}
-		"""] : [:]
+	/// declares `LiveService`. `Screen` reaches the three in `order`, its properties on lines 7, 8 and 9 of `Screen.swift`.
+	private static func mismatchModules(caller: String, callee: String, order: MergedPlaceOrder) -> [ModuleFixture] {
+		let calledTypes = order.calledTypes
 		let parameters = calledTypes.map { "\($0.lowercased()): \($0)" }.joined(separator: ", ")
 		let assignments = calledTypes.map { "self.\($0.lowercased()) = \($0.lowercased())" }.joined(separator: "; ")
 		let properties = calledTypes.map { "    @Instantiated public let \($0.lowercased()): \($0)" }.joined(separator: "\n")
 		return [
-			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: railFile.merging([
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
 				"Service.swift": """
 				public protocol Service: Sendable {}
 				""",
@@ -306,7 +297,7 @@ struct SafeDIToolCallingMockBuilderLabelTests: ~Copyable {
 				    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<Bool, any Service>
 				}
 				""",
-			]) { railContent, _ in railContent }),
+			]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
 				"Screen.swift": """
 				import SafeDI
