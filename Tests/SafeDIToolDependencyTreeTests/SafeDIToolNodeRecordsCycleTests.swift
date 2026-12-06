@@ -2462,16 +2462,27 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(work == [:])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenRootAlsoBuildsReceiverOfLabelInFormNoParameterPassesBesideIt() async throws {
+		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
+		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
+		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
+		// doubled.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
+		#expect(work == [2: 78, 3: 642, 4: 4_730])
+	}
+
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
 	/// of `layerCounts`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool) async throws -> [Int: Int] {
+	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
 		var work = [Int: Int]()
 		for layerCount in layerCounts {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag)],
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, rootBuildsBystander: rootBuildsBystander)],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -2490,8 +2501,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
 	/// value by `TwinSecond`, as the growth check's `LST` row lays them out; where `modelReceivesTag`, the root declares a
-	/// `tag` that `Model` receives.
-	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool) -> String {
+	/// `tag` that `Model` receives; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
+	/// receives `tag` only if available as a `LazilyInstantiated<Tag>?`.
+	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, rootBuildsBystander: Bool = false) -> String {
 		var source = """
 		@Instantiable public final class Tag: Instantiable {
 		    public init() {}
@@ -2518,7 +2530,16 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				source += screen(attribute: "@Instantiable", named: "Layer\(layer)Screen\(position)", properties: properties)
 			}
 		}
-		let rootProperties = (0..<2).map { ("next\($0)", "Layer0Screen\($0)") } + (modelReceivesTag ? [("tag", "Tag")] : [])
+		if rootBuildsBystander {
+			source += """
+			@Instantiable public final class Bystander: Instantiable {
+			    @Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?
+			    public init(tag: LazilyInstantiated<Tag>?) { self.tag = tag }
+			}
+
+			"""
+		}
+		let rootProperties = (0..<2).map { ("next\($0)", "Layer0Screen\($0)") } + (modelReceivesTag ? [("tag", "Tag")] : []) + (rootBuildsBystander ? [("bystander", "Bystander")] : [])
 		return source + screen(attribute: "@Instantiable(isRoot: true)", named: "Root", properties: rootProperties)
 	}
 
