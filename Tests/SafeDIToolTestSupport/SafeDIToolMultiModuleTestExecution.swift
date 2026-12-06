@@ -384,6 +384,7 @@ func executeSafeDIToolMultiModuleTest(
 	writesModuleProjections: Bool = false,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
@@ -405,6 +406,7 @@ func executeSafeDIToolMultiModuleTest(
 			writesModuleProjections: writesModuleProjections,
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			recordDirectory: recordDirectory,
 			sourceLocation: sourceLocation,
 		)
@@ -428,6 +430,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	writesModuleProjections: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool,
 	recordDirectory: URL?,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {

@@ -235,9 +235,8 @@ extension NodeRecords {
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
 		// local the `@Sendable` function captures. A node built in a `@Sendable` function of its own reads its override
-		// from a local each body that builds it binds just before it, of that body's overrides; a deliberate gap leaves
-		// refused a node two of whose parents built in `@Sendable` functions are of one type, whose one function could not
-		// bind each its own local (`mockSendableRefusals(of:in:filledCalls:)`).
+		// from a local each body that builds it binds just before it, of that body's overrides, two parents of one type
+		// included, whose one function binds it of the overrides it is handed (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard let slots else {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil) || differsFromFirstParentsPlace else { return place }
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
@@ -362,7 +361,7 @@ extension NodeRecords {
 	/// function built beneath one that takes the places is then handed a field of a configuration handed with them
 	/// (`mockOverridesStayOutsideSendableFunctions(of:in:)`). That field is of the `Sendable` form too: a type whose
 	/// configuration takes that form is built inside a `@Sendable` function somewhere in a mock's tree, and so is every
-	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
+	/// type it configures beneath it there (`TypeFactsSendableConfigurations`), so only the
 	/// types handed the places are listed.
 	///
 	/// Where only some groups of the functions that take the places build a value an actor is sent, only those groups take
