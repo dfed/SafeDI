@@ -20,8 +20,8 @@
 
 import Foundation
 import SafeDICore
-@testable import SafeDIToolLibrary
 import Testing
+@testable import SafeDIToolLibrary
 
 /// The oracle of the skipped confirming pass: every seam the tool settles after its first signature pass is computed
 /// once more by the pass the tool skips (`SeamSignatureObservation.confirmsSkippedPasses`), and the two signatures must
