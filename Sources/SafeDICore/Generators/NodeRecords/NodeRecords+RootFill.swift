@@ -830,9 +830,12 @@ struct FillCallerSources {
 	/// Whether a label the fill `facts` are of reads from above it, a caller read or one it sees where `call`, reached as
 	/// `variant`, declares it (`visibleDeclarations(facts:call:variant:)`), climbs past a declaration on a cycle before a
 	/// declaration answers it: the function a lazy cycle closes on there can take the label as a parameter
-	/// (`CycleParameter`), which is then the tree's nearest declaration, and which these sources do not read.
+	/// (`CycleParameter`), which is then the tree's nearest declaration. A label the fill sees there reads that parameter
+	/// where `cycleParameter(of:takenBy:)` finds it (`nearestDeclaration(of:above:)`); a caller read, whose sources do not
+	/// read it, keeps the tree.
 	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		let labels = Set(facts.callerReads.map(\.label)).union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
+		let callerReadLabels = Set(facts.callerReads.map(\.label))
+		let labels = callerReadLabels.union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
 		return labels.contains { label in
 			guard callsOwnDeclaration(of: label, call: call) == nil else { return false }
 			var variant = variant
@@ -841,7 +844,7 @@ struct FillCallerSources {
 				guard !world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }),
 				      !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label })
 				else { return false }
-				guard !world.isOnCycle(binder) else { return cycleParameter(of: label, takenBy: binder) == nil }
+				guard !world.isOnCycle(binder) else { return callerReadLabels.contains(label) || cycleParameter(of: label, takenBy: binder) == nil }
 				variant = caller
 			}
 			return false
@@ -986,10 +989,6 @@ struct FillCallerSources {
 		// is declared inside.
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
-			// A read passed through a function a lazy cycle closes on that takes its label reads the function's parameter.
-			if world.isOnCycle(world.declaration(of: caller)), let parameter = cycleParameter(of: label, takenBy: world.declaration(of: caller)) {
-				return parameter
-			}
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			callee = caller
 		}
@@ -1013,9 +1012,7 @@ struct FillCallerSources {
 				if world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }) {
 					return buildsDeclaration(of: label, after: world.declaration(of: variant), in: binder)
 				}
-				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }),
-				      !world.isOnCycle(binder) || cycleParameter(of: label, takenBy: binder) == nil
-				else { return false }
+				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }) else { return false }
 				variant = caller
 			}
 			return !isDeclaredAroundMockBody(providing: parameter)
@@ -1025,7 +1022,6 @@ struct FillCallerSources {
 		var route: DeclarationID?
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return !isDeclaredAroundMockBody(providing: parameter) }
-			guard !world.isOnCycle(world.declaration(of: caller)) || cycleParameter(of: label, takenBy: world.declaration(of: caller)) == nil else { return false }
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			route = world.declaration(of: callee)
 			callee = caller
