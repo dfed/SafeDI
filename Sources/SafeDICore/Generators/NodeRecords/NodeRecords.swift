@@ -102,8 +102,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
 	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
-	/// `@Sendable` function the records do not lay out (`VariantSharedAcrossFamilies`): only places the root builds
-	/// itself, one of them `@Sendable`, whose function takes no cycle parameter, outside a seam's tree.
+	/// `@Sendable` function `VariantSharedAcrossFamilies` does not lay out, in a world that makes a loop's members again,
+	/// which the per-type plan of its cycles does not lay out either.
 	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
@@ -1215,14 +1215,27 @@ struct NodeRecords: Sendable {
 			stack[parent].variantsClosedOn.formUnion(closedOn)
 			stack[parent].cycleVariantsBuiltFoldedIn.append(top.variant)
 		}
-		// The names each body gives the functions it declares and refers to, as today's tree names them.
-		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
-		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
 		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one
 		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`). A mock's world keeps its
 		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
 		// own variants by index, and refuses a world whose families today's tree writes apart below (`cycleMemberBuiltTwoWays`).
-		let sharedAcrossFamilies = try holdsCycle && !isBuiltTwoWays && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
+		var sharedAcrossFamilies: VariantSharedAcrossFamilies?
+		if holdsCycle, !isBuiltTwoWays, !world.isMockWorld {
+			do throws(NodeRecordRefusal) {
+				sharedAcrossFamilies = try VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world)
+			} catch {
+				// A variant shared across families in another shape is laid out from the per-type plan of the world's cycles,
+				// as a world built two ways is: every call of a member, at a place or closing a cycle, calls its variant's one
+				// function, `@Sendable` once any call builds it inside one, which a plain caller calls too (approved difference
+				// 24). A world that makes a loop's members again keeps its tree: the plan's function of a member would read
+				// the mates of the place the walk meets first, where today's tree hands each place its own (base corpus seed 281).
+				guard !(0..<Int32(world.variantCount)).contains(where: { !world.madeAgainProperties(of: $0).isEmpty }) else { throw error }
+				isBuiltTwoWays = true
+			}
+		}
+		// The names each body gives the functions it declares and refers to, as today's tree names them.
+		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
+		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
 		// The per-type plan writes one function per variant whichever property builds it, so a call that closes a cycle on a
 		// type re-entered as another property closes on the enclosing function of the type, where the tree can keep the path
 		// key's body and write a function for the inner property: the same values, in one function fewer.
