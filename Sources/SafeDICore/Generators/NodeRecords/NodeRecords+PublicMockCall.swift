@@ -277,10 +277,16 @@ extension NodeRecords {
 	/// built, a lazy or optional form, or no declaration at all (where a mock binds its own
 	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
 	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
-	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
-	/// declaration (`passesBuilder`): a place built inside the builder can read the label only if available where a value of
-	/// the called scope hides it, which the records do not tell apart. Calls that disagree are among these, since every call
-	/// that does not hand a declaration refuses.
+	/// which every call that no declaration above answers passes `nil`, and for a call into the variant that the answers say
+	/// sees no declaration (`AnswerSource.Kind.none`, such as a sibling the caller builds after the call), which the body
+	/// passes `nil`, as the walk does. A call is passed `nil` this way only where no call into the variant hands it a
+	/// declaration, since the variant's one body serves every call
+	/// (mock_laysOutCallPassingNil_whenSiblingTheCallReceivesOnlyIfAvailableIsBuiltAfterIt). A public mock root that takes
+	/// a value's `LazilyInstantiated` as a parameter (`PublicMockRootNames.instancesReadThroughWrapperParameters`) hands the
+	/// call its instance, as the walk does
+	/// (mock_laysOutCallReadingInstance_whenPublicMockTakesWrapperOfValueCallReceivesOnlyIfAvailable). A call that passes a
+	/// builder is answered only by a declaration (`passesBuilder`): a place built inside the builder can read the label only
+	/// if available where a value of the called scope hides it, which the records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -300,6 +306,10 @@ extension NodeRecords {
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
 		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex, isInsideSendableFunction: isBuiltInSendableFunction)]
 		var followed = Set(pending)
+		// Whether some call into the variants followed passes `nil`, and whether some call hands a declaration: a variant's
+		// one body cannot serve both.
+		var passesNil = false
+		var handsDeclaration = false
 		while let next = pending.popLast() {
 			let callee = next.variant
 			var isCalled = false
@@ -317,8 +327,10 @@ extension NodeRecords {
 						}
 					case .bound:
 						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
+						handsDeclaration = true
 					case .none:
-						guard isPassedNil else { throw .onlyIfAvailable }
+						guard !passesBuilder else { throw .onlyIfAvailable }
+						passesNil = true
 					}
 					isCalled = true
 				}
@@ -338,8 +350,15 @@ extension NodeRecords {
 					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+					|| world.rootLevelNames.publicMock?.instancesReadThroughWrapperParameters.contains(dependency.property.asUnwrappedProperty) == true
 			)) else { throw .onlyIfAvailable }
+			// The root's body hands the call a value, its override or parameter, unless it passes the label `nil` (a label no
+			// call reads but inside a `@Sendable` function, or a call built in one).
+			if !isCalled, !isPassedNil, !(!passesBuilder && world.isMockWorld && next.isInsideSendableFunction) {
+				handsDeclaration = true
+			}
 		}
+		guard isPassedNil || !(passesNil && handsDeclaration) else { throw .onlyIfAvailable }
 		return .binding(label: dependency.property.label)
 	}
 
