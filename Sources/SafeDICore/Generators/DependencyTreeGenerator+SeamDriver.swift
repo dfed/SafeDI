@@ -644,6 +644,10 @@ extension DependencyTreeGenerator {
 			// function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
+					// A layout a pass made reports the seam's own root's facts as one made here would, where a test observes them.
+					if TypeFactsReportObservation.observer != nil {
+						TypeFactsReportObservation.observe(root: frozenSeamRootScope(), forMockGeneration: false)
+					}
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
 				let constructionScope = frozenSeamRootScope()
