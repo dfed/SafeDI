@@ -207,7 +207,9 @@ struct SeamCallRoutes: Sendable {
 		// Reads stand for the node only where a route with a read reaches it along every path from the root. One read stands
 		// for every path where each path passes the same struct and the call's case is nested in no other's. Otherwise the
 		// node is placed once for each path, which reads its own path's struct: two paths that pass two structs pass two
-		// members, and the payloads a scope on a nested call's route binds are named by its path.
+		// members, and the payloads a scope on a nested call's route binds are named by its path. A path through a fill a
+		// call passes by name, which an enclosing call already declares, is not counted: the tree builds the fill once, in
+		// that call's function (`TypeFactsWorld.isReenteredFill(from:edgeIndex:)`).
 		let pathCounts = Self.pathCounts(in: world)
 		var readsByCall = [Call: PassedUp]()
 		var readsByCallPath = [CallPath: PassedUp]()
@@ -367,7 +369,7 @@ struct SeamCallRoutes: Sendable {
 	/// meets as it builds that declaration. A closing call places nothing (`holesPlacedOnSeveralPaths`): it calls the
 	/// function of the place above it, whose text every level of the cycle shares, and the tree hands each level's call the
 	/// same struct. Every declaration's parents along the other edges are counted before it.
-	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> [Int] {
+	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts & TypeFactsWorld) -> [Int] {
 		// The edges that close a cycle, by parent and position among its edges, from a walk in edge order from the root.
 		var closesCycle = Set<EdgePosition>()
 		var isOnPath = [Bool](repeating: false, count: world.declarationCount)
@@ -396,14 +398,14 @@ struct SeamCallRoutes: Sendable {
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		var parentsLeft = [Int](repeating: 0, count: world.declarationCount)
 		for declaration in 0..<Int32(world.declarationCount) {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				parentsLeft[Int(child)] += 1
 			}
 		}
 		counts[Int(world.rootDeclaration)] = 1
 		var ready = [world.rootDeclaration]
 		while let declaration = ready.popLast() {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				let (sum, overflows) = counts[Int(child)].addingReportingOverflow(counts[Int(declaration)])
 				counts[Int(child)] = overflows ? Int.max : sum
 				parentsLeft[Int(child)] -= 1
