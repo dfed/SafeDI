@@ -264,7 +264,7 @@ enum SourceRuleCheck {
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 8, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 7, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 4, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),

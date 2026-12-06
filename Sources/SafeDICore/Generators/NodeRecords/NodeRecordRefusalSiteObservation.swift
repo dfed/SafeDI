@@ -36,8 +36,9 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	case callBindsBuilderBeforeNodes = "B3"
 	/// A root whose `mock()` binds an adapter of a builder a call passes up.
 	case passedUpBuilderAdapter = "B4"
-	/// A root that binds before its nodes another count of values than its records bind there: the mocked type's receive
-	/// of a builder a call passes up, bound again under its label.
+	/// A root that binds before its nodes another count of values than its records bind there
+	/// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`). The mocked type's receive of a builder a
+	/// call passes up, bound again under its label, both bind (`MockLowering.passedUpBuilderReceivesBoundAgain(of:signature:bodyIndent:)`).
 	case bindingsBeforeNodesDifferFromRecords = "B5"
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).

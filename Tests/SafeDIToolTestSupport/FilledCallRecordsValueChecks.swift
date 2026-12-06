@@ -23,9 +23,8 @@ import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
-/// The check of a seam's own root laid out from node records where its tree holds a filled call
-/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): an approved difference such a root holds is judged on its
-/// text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
+/// The check of a seam's own root laid out from node records where its tree holds a filled call: an approved difference
+/// such a root holds is judged on its text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum FilledCallRecordsValueChecks {
 	/// Generates `modules` once from their trees and once laying out every root node records accept, the records of filled
@@ -45,11 +44,9 @@ enum FilledCallRecordsValueChecks {
 		}
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let recordsOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 				}
 			}
 		}
