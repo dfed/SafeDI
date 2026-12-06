@@ -423,14 +423,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenBuilderCallPassesUpIsBoundAgain() async throws {
+	mutating func mock_laysOutRootAsTheWalkWritesIt_whenBuilderCallPassesUpIsBoundAgain() async throws {
 		// `Root`'s mock calls `Screen`'s, fills its place of `Service` with `LiveService`, and passes up its place of
 		// `ServiceSendable`, whose builder the call binds again under its label after the mock's guard, as it binds `Mark` again for
-		// `MarkReader`: the records spelled the builder's value before that binding was named, so the walk writes the root.
-		let (_, reports, _, _) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+		// `MarkReader`: the records hand the called mock the builder's struct made of that binding, as the walk does.
+		let (_, reports, comparisonCount, wholeTextDifferences) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
 			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
 		}
-		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root publicMockCallFills false"])
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
+		#expect(comparisonCount > 0)
+		#expect(wholeTextDifferences.flatMap(\.self) == [])
 	}
 
 	@Test
