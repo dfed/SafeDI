@@ -2468,9 +2468,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
-		// doubled.
+		// doubled. Each function's body is walked once, not once per pass of the solve.
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 78, 3: 642, 4: 4_730])
+		#expect(work == [2: 46, 3: 346, 4: 2_490])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
