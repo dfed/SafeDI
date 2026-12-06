@@ -100,7 +100,7 @@ extension NodeRecords {
 		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`).
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
 			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world))
+				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world))
 			}
 			if !sites.isEmpty {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
