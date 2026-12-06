@@ -6567,6 +6567,27 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func partition_refersToModuleDeclaringActor_whenFileInstantiatesTheActor() {
+		// `T1` instantiates `Store`, an `actor`, which no other file names: `T1`'s module depends on `Store`'s.
+		let fixture = GraphFuzzerFixture(seed: 12, swiftFileContent: [
+			Self.typeSource(named: "S12_T1", properties: ["@Instantiated let store: S12_Store"]),
+			"""
+			@Instantiable
+			public actor S12_Store: Instantiable {
+			\tpublic init() {}
+			}
+			""",
+		])
+
+		let partition = GraphFuzzerPartition.partition(of: fixture, moduleCount: 2)
+
+		#expect(partition.modules == [
+			GraphFuzzerPartition.Module(name: "Alpha", fileIndices: [1], referencedModuleNames: [], dependencies: []),
+			GraphFuzzerPartition.Module(name: "Beta", fileIndices: [0], referencedModuleNames: ["Alpha"], dependencies: ["Alpha"]),
+		])
+	}
+
+	@Test
 	func partition_movesHelperTypesIntoTheirOwnFile_whenRootFileDeclaresThem() {
 		// The generator declares `Value` and `Unbuildable<n>` in `Root0`'s file. `T1` names `Value`, so left there, `T1`
 		// and `Root0` would refer to each other and share a module; moved, the helper file lands first and the root's
