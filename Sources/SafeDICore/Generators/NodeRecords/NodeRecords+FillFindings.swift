@@ -144,7 +144,9 @@ enum FillFindingFacts {
 			let memoReadLabels = Set(fill.readLabels).intersection(fill.memoBoundLabels).subtracting(fill.sendableMemoBoundLabels)
 			guard !memoReadLabels.isEmpty else { return false }
 			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).values.contains { forms in
-				forms.contains { $0.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
+				forms.contains { form in
+					form.property.propertyType == .sendableLazilyInstantiated && !form.property.typeDescription.isOptional && forms.contains { $0.property == form.property.asLazilyInstantiatedInstanceProperty }
+				}
 			}
 		}
 	}

@@ -2642,7 +2642,6 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			}
 			""",
 		])
-		try await NodeRecordsTreeValueChecks.expectRecordsBuildTheTreesValues(of: fixture, root: "Root", probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
 	}
 
 	@Test

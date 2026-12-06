@@ -54,10 +54,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		// walk nests, are written in the mock root's body.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		filesToDelete += filesMade
@@ -72,6 +70,42 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
 			probes: ["Screen0.mock()", "Screen2.mock()", "Entry0.mock()", "Entry1.mock()"].map { DifferentialValueProbe($0) },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRootFromNodeRecords_whenLaterCallerOfDrawnCyclePlaceDeclaresLabelTheFirstCallSeesStillBeingBuilt() async throws {
+		// Base seed 3502 draws `S3502_T1`, whose mock first enters the cycle of its `T2` place while `anyT0Builder` is still
+		// being built, and enters it again beneath a place that declares it: the place's one function takes `anyT0Builder`,
+		// which the first call passes `nil` and the later call its own declaration, as the walk passes each.
+		var files = [String: String]()
+		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3_502).swiftFileContent.enumerated() {
+			files["F\(index).swift"] = content
+		}
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		filesToDelete += filesMade
+		var rootReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "S3502_T1" {
+			rootReports.append(report)
+		}
+		#expect(rootReports.map(\.refusal) == [nil])
+		let generatedFiles = try #require(output.generatedFiles)
+		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
+			probes: [DifferentialValueProbe("S3502_T1.mock()")],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.
@@ -177,10 +211,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		filesToDelete += filesMade

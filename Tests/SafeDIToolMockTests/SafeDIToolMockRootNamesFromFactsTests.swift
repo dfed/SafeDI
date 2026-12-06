@@ -367,58 +367,56 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-						try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-							fallbackContinuation.yield("\(root): \(fallback.description)")
-						}) {
-							try await executeSafeDIToolTest(
-								swiftFileContent: [
-									"""
-									@Instantiable(generateMock: .public)
-									public final class Screen: Instantiable {
-									    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo, gadget: Gadget) {
-									        fatalError("SafeDI doesn't inspect the initializer body")
-									    }
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+						fallbackContinuation.yield("\(root): \(fallback.description)")
+					}) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: [
+								"""
+								@Instantiable(generateMock: .public)
+								public final class Screen: Instantiable {
+								    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo, gadget: Gadget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
 
-									    @Received let settingsBuilder: Instantiator<Settings>
-									    @Instantiated let gizmo: Gizmo
-									    @Instantiated let gadget: Gadget
-									}
+								    @Received let settingsBuilder: Instantiator<Settings>
+								    @Instantiated let gizmo: Gizmo
+								    @Instantiated let gadget: Gadget
+								}
 
-									public final class Gizmo: Instantiable {}
+								public final class Gizmo: Instantiable {}
 
-									public final class Gadget: Instantiable {}
+								public final class Gadget: Instantiable {}
 
-									public final class Widget: Instantiable {}
-									""",
-									"""
-									@Instantiable
-									public final class Settings: Instantiable {
-									    public init(widget: Widget) {
-									        fatalError("SafeDI doesn't inspect the initializer body")
-									    }
+								public final class Widget: Instantiable {}
+								""",
+								"""
+								@Instantiable
+								public final class Settings: Instantiable {
+								    public init(widget: Widget) {
+								        fatalError("SafeDI doesn't inspect the initializer body")
+								    }
 
-									    @Received(fulfilledByDependencyNamed: "gizmo", ofType: Widget.self) let widget: Widget
-									}
-									""",
-									"""
-									@Instantiable(generateMock: true)
-									public struct Panel: Instantiable {
-									    public init(gadget: Gadget) {
-									        self.gadget = gadget
-									    }
+								    @Received(fulfilledByDependencyNamed: "gizmo", ofType: Widget.self) let widget: Widget
+								}
+								""",
+								"""
+								@Instantiable(generateMock: true)
+								public struct Panel: Instantiable {
+								    public init(gadget: Gadget) {
+								        self.gadget = gadget
+								    }
 
-									    @Instantiated let gadget: Gadget
-									}
-									""",
-								],
-								buildSwiftOutputDirectory: true,
-								filesToDelete: &filesToDelete,
-								activeCompilationConditions: ["DEBUG"],
-							)
-						}
+								    @Instantiated let gadget: Gadget
+								}
+								""",
+							],
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &filesToDelete,
+							activeCompilationConditions: ["DEBUG"],
+						)
 					}
 				}
 			}
@@ -1527,11 +1525,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				}
 			}
 		}
@@ -1819,17 +1815,15 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		var folds = [Int]()
 		for length in [4, 6, 8] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(
-							swiftFileContent: [],
-							swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
-							buildSwiftOutputDirectory: true,
-							filesToDelete: &filesToDelete,
-							skipCompileVerification: true,
-						)
-					}
+			_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [],
+						swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						skipCompileVerification: true,
+					)
 				}
 			}
 			continuation.finish()
@@ -1944,79 +1938,77 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable(generateMock: true)
-							public struct AlphaScreen: Instantiable {
-							    public init(panel: Panel) {
-							        self.panel = panel
-							    }
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public struct AlphaScreen: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
 
-							    @Instantiated let panel: Panel
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public struct BetaScreen: Instantiable {
-							    public init(panel: Panel) {
-							        self.panel = panel
-							    }
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct BetaScreen: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
 
-							    @Instantiated let panel: Panel
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Panel: Instantiable {
-							    public init(section: Section) {
-							        self.section = section
-							    }
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(section: Section) {
+						        self.section = section
+						    }
 
-							    @Instantiated let section: Section
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Section: Instantiable {
-							    public init(holder: Holder) {
-							        self.holder = holder
-							    }
+						    @Instantiated let section: Section
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Section: Instantiable {
+						    public init(holder: Holder) {
+						        self.holder = holder
+						    }
 
-							    @Instantiated let holder: Holder
-							}
-							""",
-							"""
-							@Instantiable
-							public final class Holder: Instantiable {
-							    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
-							        fatalError("SafeDI doesn't inspect the initializer body")
-							    }
+						    @Instantiated let holder: Holder
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Holder: Instantiable {
+						    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+						        fatalError("SafeDI doesn't inspect the initializer body")
+						    }
 
-							    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
-							}
-							""",
-							"""
-							public final class AnyChild {
-							    public init(_ child: Child) {}
-							}
+						    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+						}
+						""",
+						"""
+						public final class AnyChild {
+						    public init(_ child: Child) {}
+						}
 
-							@Instantiable
-							public final class Child: Instantiable {
-							    public init(name: String) {
-							        fatalError("SafeDI doesn't inspect the initializer body")
-							    }
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init(name: String) {
+						        fatalError("SafeDI doesn't inspect the initializer body")
+						    }
 
-							    @Forwarded let name: String
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
-				}
+						    @Forwarded let name: String
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
 			}
 		}
 	}
@@ -2954,11 +2946,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		_ body: (inout [URL]) async throws -> some Sendable,
 	) async throws -> MockRootNamesFromFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesToDelete)
 			}
 		}
 		continuation.finish()

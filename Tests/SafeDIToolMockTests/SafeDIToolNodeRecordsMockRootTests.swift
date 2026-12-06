@@ -2252,6 +2252,83 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableAutoclosureFieldOfLocalItsSendableBuildersFunctionCaptures_whenSendableBuilderBuildsTypeTakingSendableAutoclosureDefault() async throws {
+		// `Root` builds `Leaf` in a `@Sendable` builder, whose function captures the local `Root` reads `Leaf`'s `Sendable`
+		// configuration into: the `@Sendable` autoclosure reads `tag` of that local, as the walk writes it.
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(leafBuilder: SendableInstantiator<Leaf>) {
+					        self.leafBuilder = leafBuilder
+					    }
+
+					    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable, Sendable {
+					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.tag = tag
+					    }
+
+					    let tag: @Sendable () -> String
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leafBuilder: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leafBuilder: leafBuilder
+		            )
+		        }
+
+		        var leafBuilder: Leaf.SafeDIMockConfiguration { __safeDI_storage.leafBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leafBuilder: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.leafBuilder = leafBuilder
+		            }
+
+		            let leafBuilder: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
+		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+		            if let safeDIBuilder = __safeDI_leafBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_leafBuilder__overrides.tag()) } else { Leaf(tag: __safeDI_leafBuilder__overrides.tag()) }
+		        }
+		        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+		        return Root(leafBuilder: leafBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSendableAutoclosureFieldToWrappersFunctionReadOfPlacesEntered_whenTypeTakingSendableAutoclosureDefaultBuildsItselfAgain() async throws {
 		// `Root` and `Panel` both build `Leaf`, which builds itself again through `leafBuilder`, whose function looks its
 		// configuration up among the places the cycle enters: each call hands it `tag` read of the configuration those places
@@ -3254,40 +3331,38 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(arguments: [true, false])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsOverrideOfUnfulfilledPropertyBeforeItsNodes_whenChildInstantiatesOnlyIfAvailablePropertyNothingFulfills(leavesTreeUnbuilt: Bool) async throws {
+	mutating func mock_bindsOverrideOfUnfulfilledPropertyBeforeItsNodes_whenChildInstantiatesOnlyIfAvailablePropertyNothingFulfills() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreeUnbuilt) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [
-						"""
-						@Instantiable(generateMock: true)
-						public struct Root: Instantiable {
-						    public init(child: Child) {
-						        self.child = child
-						    }
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(child: Child) {
+					        self.child = child
+					    }
 
-						    @Instantiated let child: Child
-						}
-						""",
-						"""
-						public protocol Missing {}
+					    @Instantiated let child: Child
+					}
+					""",
+					"""
+					public protocol Missing {}
 
-						@Instantiable
-						public struct Child: Instantiable {
-						    public init(missing: Missing?) {
-						        self.missing = missing
-						    }
+					@Instantiable
+					public struct Child: Instantiable {
+					    public init(missing: Missing?) {
+					        self.missing = missing
+					    }
 
-						    @Instantiated(onlyIfAvailable: true) let missing: Missing?
-						}
-						""",
-					],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
-			}
+					    @Instantiated(onlyIfAvailable: true) let missing: Missing?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
 		// `mock()` binds the override of `missing`, which nothing fulfills, before its nodes, and `Child`'s function reads
 		// the binding. This differs from the walk on purpose, with the same value: the walk binds the override inside
@@ -3344,54 +3419,52 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(arguments: [true, false])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsOverridesOfUnfulfilledPropertiesApartBeforeTheirNodes_whenTwoChildrenInstantiateOnlyIfAvailablePropertiesOfOneLabelThatNothingFulfills(leavesTreeUnbuilt: Bool) async throws {
+	mutating func mock_bindsOverridesOfUnfulfilledPropertiesApartBeforeTheirNodes_whenTwoChildrenInstantiateOnlyIfAvailablePropertiesOfOneLabelThatNothingFulfills() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreeUnbuilt) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [
-						"""
-						@Instantiable(generateMock: true)
-						public struct Root: Instantiable {
-						    public init(child: Child, other: OtherChild) {
-						        self.child = child
-						        self.other = other
-						    }
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(child: Child, other: OtherChild) {
+					        self.child = child
+					        self.other = other
+					    }
 
-						    @Instantiated let child: Child
-						    @Instantiated let other: OtherChild
-						}
-						""",
-						"""
-						public protocol Missing {}
+					    @Instantiated let child: Child
+					    @Instantiated let other: OtherChild
+					}
+					""",
+					"""
+					public protocol Missing {}
 
-						@Instantiable
-						public struct Child: Instantiable {
-						    public init(missing: Missing?) {
-						        self.missing = missing
-						    }
+					@Instantiable
+					public struct Child: Instantiable {
+					    public init(missing: Missing?) {
+					        self.missing = missing
+					    }
 
-						    @Instantiated(onlyIfAvailable: true) let missing: Missing?
-						}
-						""",
-						"""
-						public protocol Absent {}
+					    @Instantiated(onlyIfAvailable: true) let missing: Missing?
+					}
+					""",
+					"""
+					public protocol Absent {}
 
-						@Instantiable
-						public struct OtherChild: Instantiable {
-						    public init(missing: Absent?) {
-						        self.missing = missing
-						    }
+					@Instantiable
+					public struct OtherChild: Instantiable {
+					    public init(missing: Absent?) {
+					        self.missing = missing
+					    }
 
-						    @Instantiated(onlyIfAvailable: true) let missing: Absent?
-						}
-						""",
-					],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
-			}
+					    @Instantiated(onlyIfAvailable: true) let missing: Absent?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
 		// `mock()` binds each override of `missing`, which nothing fulfills, before its nodes, named apart by its type, and
 		// each child's function reads its own binding. This differs from the walk on purpose, with the same values: the walk
@@ -4635,58 +4708,56 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		await assertThrowsError(containing: "Generated mocks build `MyService`") {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable(generateMock: true)
-							public struct Parent: Instantiable {
-							    public init(service: ServiceProtocol, concreteService: MyService) {
-							        self.service = service
-							        self.concreteService = concreteService
-							    }
-							    @Instantiated let service: ServiceProtocol
-							    @Instantiated let concreteService: MyService
-							}
-							""",
-							"""
-							public protocol ServiceProtocol {}
-							""",
-							"""
-							@Instantiable
-							public struct Database: Instantiable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Logger: Instantiable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
-							public struct MyService: ServiceProtocol, Instantiable {
-							    public init(database: Database, logger: Logger) {
-							        self.database = database
-							        self.logger = logger
-							    }
-							    @Instantiated let database: Database
-							    @Instantiated let logger: Logger
-							}
-							""",
-							"""
-							@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
-							extension MyService {
-							    public static func mock(database: Database = Database()) -> ServiceProtocol { MyService(database: database, logger: Logger()) }
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesMade,
-					)
-				}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public struct Parent: Instantiable {
+						    public init(service: ServiceProtocol, concreteService: MyService) {
+						        self.service = service
+						        self.concreteService = concreteService
+						    }
+						    @Instantiated let service: ServiceProtocol
+						    @Instantiated let concreteService: MyService
+						}
+						""",
+						"""
+						public protocol ServiceProtocol {}
+						""",
+						"""
+						@Instantiable
+						public struct Database: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Logger: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+						public struct MyService: ServiceProtocol, Instantiable {
+						    public init(database: Database, logger: Logger) {
+						        self.database = database
+						        self.logger = logger
+						    }
+						    @Instantiated let database: Database
+						    @Instantiated let logger: Logger
+						}
+						""",
+						"""
+						@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+						extension MyService {
+						    public static func mock(database: Database = Database()) -> ServiceProtocol { MyService(database: database, logger: Logger()) }
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesMade,
+				)
 			}
 		}
 		filesToDelete += filesMade
@@ -4764,10 +4835,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		await assertThrowsError(containing: "Generated mocks build `MyService`") {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-				}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 			}
 		}
 		filesToDelete += filesMade
@@ -5218,10 +5287,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

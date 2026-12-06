@@ -214,11 +214,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4751,11 +4749,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4770,12 +4766,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
 		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -4807,11 +4801,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4836,11 +4828,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -5020,12 +5010,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -5285,11 +5273,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		// Homes are written only where worlds are shared, so both runs write none, and the comparison is of sharing alone.
 		let sharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesMade)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await body(&filesMade)
 				}
 			}
 		}
@@ -5311,10 +5297,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.cleanWorldsLoweredCount <= report.worlds.count { $0.builtWholeReason == nil })
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 		let unsharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-					try await body(&filesMade)
-				}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+				try await body(&filesMade)
 			}
 		}
 		let sharedFiles = try #require(sharedOutput.generatedFilesByName)
@@ -5452,11 +5436,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -5577,12 +5559,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-						}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 					}
 				}
 			}

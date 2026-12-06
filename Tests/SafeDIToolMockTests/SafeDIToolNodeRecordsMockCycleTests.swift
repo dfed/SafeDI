@@ -551,92 +551,103 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesPlaceSharedByCallsThatAnswerReceiveApart_whenOneCallSeesOnlyIfAvailableLabelAndAnotherDoesNot() async throws {
+	mutating func mock_buildsTheWalksValues_whenPlaceSharedByCallsThatAnswerReceiveApartSeesOnlyIfAvailableLabelInOneCallOnly() async throws {
 		// `A`, on a cycle with `B`, receives `x` only if available. `F1` builds its `x` after `aBuilder`, whose `X` receives
 		// it, so `F1`'s `A` is handed `nil`; `F2` builds `x` first, so its `A` is handed `F2`'s `X`. The records walk `A`'s
-		// place once and share it with `F2`'s call, whose one function takes the places entered and no `x`: it would hand
-		// `F2`'s `A` `nil`. The world keeps the walk, which takes `x` as a parameter.
+		// place once and share it with `F2`'s call: the place's one function takes `x`, which `F1`'s call passes `nil` and
+		// `F2`'s call its own `x`, as the walk passes each.
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.placeSharedByCallsThatAnswerReceiveApartFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public final class Root: Instantiable {
-					    public init(f1: F1, f2: F2) {
-					        self.f1 = f1
-					        self.f2 = f2
-					    }
-
-					    @Instantiated let f1: F1
-					    @Instantiated let f2: F2
-					}
-					""",
-					"""
-					@Instantiable
-					public final class F1: Instantiable {
-					    public init(x: X, aBuilder: Instantiator<A>) {
-					        self.x = x
-					        self.aBuilder = aBuilder
-					    }
-
-					    @Instantiated let x: X
-					    @Instantiated let aBuilder: Instantiator<A>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class F2: Instantiable {
-					    public init(aBuilder: Instantiator<A>, x: X) {
-					        self.aBuilder = aBuilder
-					        self.x = x
-					    }
-
-					    @Instantiated let aBuilder: Instantiator<A>
-					    @Instantiated let x: X
-					}
-					""",
-					"""
-					@Instantiable
-					public final class A: Instantiable {
-					    public init(x: X?, bBuilder: Instantiator<B>) {
-					        self.x = x
-					        self.bBuilder = bBuilder
-					    }
-
-					    @Received(onlyIfAvailable: true) let x: X?
-					    @Instantiated let bBuilder: Instantiator<B>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class B: Instantiable {
-					    public init(x: X, aBuilder: Instantiator<A>) {
-					        self.x = x
-					        self.aBuilder = aBuilder
-					    }
-
-					    @Instantiated let x: X
-					    @Instantiated let aBuilder: Instantiator<A>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class X: Instantiable {
-					    public init(aBuilder: Instantiator<A>?) {
-					        self.aBuilder = aBuilder
-					    }
-
-					    @Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.placeSharedByCallsThatAnswerReceiveApartFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.placeSharedByCallsThatAnswerReceiveApartFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.placeSharedByCallsThatAnswerReceiveApartFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "first builder's A is handed nil", expression: "Root.mock().f1.aBuilder.instantiate().x == nil"),
+				DifferentialValueProbe(name: "second builder's A is handed its x", expression: "{ let f2 = Root.mock().f2; return f2.aBuilder.instantiate().x === f2.x }()"),
+				DifferentialValueProbe(name: "A built again beneath B is handed B's x", expression: "{ let b = Root.mock().f2.aBuilder.instantiate().bBuilder.instantiate(); return b.aBuilder.instantiate().x === b.x }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
+
+	private static let placeSharedByCallsThatAnswerReceiveApartFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(f1: F1, f2: F2) {
+		        self.f1 = f1
+		        self.f2 = f2
+		    }
+
+		    @Instantiated let f1: F1
+		    @Instantiated let f2: F2
+		}
+		""",
+		"F1.swift": """
+		@Instantiable
+		public final class F1: Instantiable {
+		    public init(x: X, aBuilder: Instantiator<A>) {
+		        self.x = x
+		        self.aBuilder = aBuilder
+		    }
+
+		    @Instantiated let x: X
+		    @Instantiated let aBuilder: Instantiator<A>
+		}
+		""",
+		"F2.swift": """
+		@Instantiable
+		public final class F2: Instantiable {
+		    public init(aBuilder: Instantiator<A>, x: X) {
+		        self.aBuilder = aBuilder
+		        self.x = x
+		    }
+
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let x: X
+		}
+		""",
+		"A.swift": """
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(x: X?, bBuilder: Instantiator<B>) {
+		        self.x = x
+		        self.bBuilder = bBuilder
+		    }
+
+		    @Received(onlyIfAvailable: true) let x: X?
+		    @Instantiated let bBuilder: Instantiator<B>
+		}
+		""",
+		"B.swift": """
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(x: X, aBuilder: Instantiator<A>) {
+		        self.x = x
+		        self.aBuilder = aBuilder
+		    }
+
+		    @Instantiated let x: X
+		    @Instantiated let aBuilder: Instantiator<A>
+		}
+		""",
+		"X.swift": """
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(aBuilder: Instantiator<A>?) {
+		        self.aBuilder = aBuilder
+		    }
+
+		    @Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?
+		}
+		""",
+	]
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3778,10 +3789,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
