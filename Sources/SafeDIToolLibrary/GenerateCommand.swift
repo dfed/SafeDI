@@ -984,9 +984,8 @@ public struct Generate: AsyncParsableCommand {
 					generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 					namesNodeRecordRefusals: treeForcersOutput != nil,
 				)
-				// A child of a task group rather than an `async let`: an `async let` whose scope the trees' error left while its
-				// task ran aborted in the concurrency runtime (`swift_task_dealloc`) under load. The group cancels and awaits the
-				// mocks' task when the trees throw.
+				// A child of a task group, which the group cancels and awaits when the trees throw, so that no mock task outlives
+				// the trees' error.
 				let (results, mocksGeneration) = try await withThrowingTaskGroup(
 					of: DependencyTreeGenerator.GenerationResults.self,
 					returning: (DependencyTreeGenerator.GenerationResults, DependencyTreeGenerator.GenerationResults?).self,
