@@ -66,3 +66,4 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 - The layout engine computes a partition twice.
 - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
 - The walk that reports a rejected graph visits paths.
+- Nested cycles with mocks: where each level of a mocked world is a cycle built inside the level above, each mock root walks its world's mock configurations and folds its Sendable names over the whole world (`GenerationWork.Step.walkingMockConfigurations`, `layingOutMockWorldsSendableNamesPerPath`), so with every type mocked the work grows faster than the code written, and with only the outer root mocked it grows by a factor per level. Every release so far does so; 2.4.7 is 20 to 40 times faster than 2.4.6 on that shape. One shared walk of the module's worlds, which each mock root reads, removes it (2.4.8).
