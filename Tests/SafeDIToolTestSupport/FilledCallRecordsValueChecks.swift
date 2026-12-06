@@ -23,13 +23,12 @@ import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
-/// The check of a seam's own root laid out from node records where its tree holds a filled call
-/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): an approved difference such a root holds is judged on its
-/// text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
+/// The check of a seam's own root laid out from node records where its tree holds a filled call: an approved difference
+/// such a root holds is judged on its text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum FilledCallRecordsValueChecks {
-	/// Generates `modules` once from their trees and once laying out every root node records accept, the records of filled
-	/// calls in seams' own trees included; expects `root` to be laid out from its records with the approved differences
+	/// Generates `modules` once from their trees (seams' own roots too, `NodeRecordsObservation.laysOutSeamWorldRoots` off)
+	/// and once laying out every root node records accept, the records of filled calls in seams' own trees included; expects `root` to be laid out from its records with the approved differences
 	/// `approvedEntries` and no other; and expects the code of the two runs to build the same values, in the same order,
 	/// for `probes`. Each run's code is compiled, as every multi-module test's is.
 	static func expectRecordsBuildTreesValues(
@@ -41,17 +40,15 @@ enum FilledCallRecordsValueChecks {
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		let treeOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-			try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(false) {
+			try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let recordsOutput = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 				}
 			}
 		}
