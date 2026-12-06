@@ -2310,6 +2310,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [false, true])
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockPassesBuilderUp(isCallShared: Bool) async throws {
+		// Nothing `App` declares fulfills `Service`, so `Root`'s call passes `Screen`'s builder of it up, and `Root`'s mock
+		// takes that builder. A builder passed up is no fill the check of fills judges: the root asks its world for its
+		// fills, which hold none, and is left unbuilt.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+		""")
+	}
+
 	/// Expects `Root`'s outcome where the module `App` declares `appDeclarations` and calls the public mock of `Feed`'s
 	/// `Screen`, whose builder of `Service` its `DefaultService` fills, and that the module's mocks are the ones it
 	/// generates with every tree built.

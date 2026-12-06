@@ -274,7 +274,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
-			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .seamCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
+			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, NodeRecords.callsSeam(declaration, in: world), calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
 				records
 			} else {
 				nil
@@ -679,7 +679,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// before any read, is nothing its calls pass.
 	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
-			!labels.contains(world.text(ofLabel: world.read(read).label)) || world.read(read).channel == .mock || outcome == .parameter
+			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
 		}
 	}
 
@@ -691,7 +691,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
 	/// (`TypeFactsOutcome.parameter`) at each read of it.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel != .mock && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
