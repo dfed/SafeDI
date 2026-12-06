@@ -24,6 +24,18 @@ import SafeDICore
 // written as `BinaryCodableModels.swift` writes the declarations: every field it stores, in the order its initializer
 // takes them.
 
+extension StoredSeamSignature {
+	/// The bytes a module info file writes of this signature, each value it repeats written once
+	/// (``BinaryWriter/writeSharingSignatureValues(_:)``): two signatures are alike where these are, and a test compares
+	/// them in work that follows the signature's distinct values, not its spelled-out form, whose repeats are written out
+	/// in full at every place.
+	public var moduleInfoBytes: [UInt8] {
+		var writer = BinaryWriter()
+		writer.writeSharingSignatureValues { $0.write(self) }
+		return writer.encoded
+	}
+}
+
 extension StoredSeamSignature: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
@@ -45,17 +57,6 @@ extension StoredSeamSignature: BinarySchemaMember {
 	func write(to writer: inout BinaryWriter) {
 		writer.write(seamType)
 		writer.write(signature)
-	}
-}
-
-extension StoredSeamSignature {
-	/// The bytes a module info file writes of the signature, each string written where it is written
-	/// (`BinaryWriter.writingStringsInline()`): two signatures written as the same bytes are the same signature. Public for
-	/// a test's oracle, which compares two signatures of one seam whose JSON can take gigabytes.
-	public var writtenForComparison: [UInt8] {
-		var writer = BinaryWriter.writingStringsInline()
-		writer.write(self)
-		return writer.bytes
 	}
 }
 

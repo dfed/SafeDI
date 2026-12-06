@@ -676,6 +676,12 @@ struct TypeFactsGraph: Sendable {
 		return world
 	}
 
+	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
+	/// re-enter (`TypeFactsDrawnFills`).
+	var drawnFills: TypeFactsDrawnFills {
+		storage.fields.drawnFills
+	}
+
 	/// Whether each node is a clean declaration, whose reads the module folds once for every world
 	/// (`TypeFactsCleanDeclarations`): never in a graph without a root.
 	var isCleanNode: [Bool] {
@@ -2698,12 +2704,6 @@ struct TypeFactsGraph: Sendable {
 	/// The fills of every call, in edge order.
 	var fills: [TypeFactsFill] {
 		storage.fields.fills
-	}
-
-	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
-	/// re-enter (`TypeFactsDrawnFills`).
-	var drawnFills: TypeFactsDrawnFills {
-		storage.fields.drawnFills
 	}
 
 	/// Every fill's path, each fill's in a run.
