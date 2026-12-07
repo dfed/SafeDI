@@ -1191,7 +1191,10 @@ private struct Rendering {
 	/// of the configuration handed to a function that is itself one of these; and a dropped field reaches the function,
 	/// directly or through such a function. A call that enters the nearest place of its type (`nearestOfType: true`)
 	/// counts only where every function taking that type's configuration is one, since the nearest place's configuration
-	/// was handed to one of them. In the other outcome no field reaches its node, and so no configuration.
+	/// was handed to one of them. A call that enters a place with its own field left out
+	/// (`enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`) hands a new configuration but also takes the nearest
+	/// place's configuration of its type, so a dropped field reaches it where it reaches every other function taking that
+	/// type's configuration. In the other outcome no field reaches its node, and so no configuration.
 	/// A function declared twice with different configurations, called any other way, or referred to uncalled is not one.
 	/// The builder functions of `file` that take their node's configuration as `safeDIOverrides`, a dropped field's type,
 	/// beside no places entered, and that are only ever called, each call handing them that dropped field of the
@@ -1288,6 +1291,7 @@ private struct Rendering {
 		}
 		var handsDroppedField = Set<String>()
 		var configurationsEnteredAtNearestPlace = [String: String]()
+		var configurationsEnteredWithOwnFieldLeftOut = [String: String]()
 		// The functions whose handed configuration each candidate is handed a field of.
 		var handedFieldsOfFunctions = [String: Set<String>]()
 		for call in collector.calls {
@@ -1309,6 +1313,11 @@ private struct Rendering {
 				// which a call of a function taking a configuration of that type handed: one of these only when every
 				// such function is one.
 				configurationsEnteredAtNearestPlace[name] = configuration
+			} else if Self.entersWithOwnFieldLeftOut(handed) {
+				// A call that enters a place with its own field left out hands a new configuration, as the other outcome
+				// hands where its configuration holds no field, and takes the nearest place's configuration of its type
+				// where there is one: a dropped field reaches it as it reaches a call that enters the nearest place.
+				configurationsEnteredWithOwnFieldLeftOut[name] = configuration
 			}
 			if let field = droppedFieldOfHandedConfiguration(readBy: handedConfiguration.expression) ?? leftOutEntryOfDroppedField(handed)?.field, field.type == configuration {
 				handsDroppedField.insert(name)
@@ -1347,7 +1356,7 @@ private struct Rendering {
 			// A call that enters the nearest place of its type with a new configuration takes the configuration of the
 			// nearest place of that type, which a dropped field reaches where every other function taking a configuration
 			// of that type is reached.
-			for (name, configuration) in configurationsEnteredAtNearestPlace where candidates.contains(name) && !reached.contains(name) && (handedFieldsOfFunctions[name] ?? []).isEmpty {
+			for (name, configuration) in configurationsEnteredAtNearestPlace.merging(configurationsEnteredWithOwnFieldLeftOut, uniquingKeysWith: { first, _ in first }) where candidates.contains(name) && !reached.contains(name) && (handedFieldsOfFunctions[name] ?? []).isEmpty {
 				let othersTakingConfiguration = collector.configurationsByFunction.filter { $0.key != name && $0.value.contains(configuration) }.keys
 				guard !othersTakingConfiguration.isEmpty, othersTakingConfiguration.allSatisfy(reached.contains) else { continue }
 				reached.insert(name)

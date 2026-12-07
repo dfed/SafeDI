@@ -65,7 +65,6 @@ In `Sources/SafeDICore/Generators/Emission/`:
 - a builder function's statements, and whether it writes `return`: `BuilderBody`;
 - a root's initializer: `RootInitializer`;
 - the conditions of a fill's inlining that read no text: `FillInlining`;
-- a loop member's box and `_received` names: `LoopMemberNames`;
 - the plan these spell into: `GeneratedCode`, `BuilderFunctionGraph`, `Statement`, `BuilderNode`, and `BuilderKey`, whose `place` is the walk's index.
 
 A mock's builder functions keep their own `return` rule, and the two mock rows above keep their text tests, until the mock body is planned: the mock body is rewritten then, and its configuration structs before it.
