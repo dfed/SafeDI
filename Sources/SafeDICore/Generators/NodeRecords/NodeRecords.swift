@@ -64,9 +64,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
 	case fillFinding
-	/// A seam's call inside a fill of the node's call, made where the calling tree holds holes, whose levels decide which of
-	/// the enclosing call's dispatchers it reuses.
-	case fillSeamCallReadsCallingTreesLevels
 	/// A seam's call inside a fill of the node's call reads a value of the fill's case, which the fill then takes by itself: the
 	/// fill's facts do not hold that read yet.
 	case fillCallReadsCasePayload
@@ -924,8 +921,8 @@ struct NodeRecords: Sendable {
 			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
 				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
-			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`).
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
+			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:slots:)`).
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots)
 			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.isBuiltBeneathFill(declaration, in: world)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
@@ -2619,6 +2616,12 @@ struct NodeRecords: Sendable {
 				for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) {
 					let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
 					guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				}
+				// A call that closes a cycle on such a variant from a body no `_received` function wraps it in would hand the function
+				// the mates its own call sees, where the tree re-enters the member's function, which makes them again on every lap.
+				for case let .closer(closingOn: callee, building: declaration) in entries[Int(parent)] where receivedFunctionRebindingsByBody[parent]?[declaration] == nil {
+					let labels = Set(world.madeAgainProperties(of: callee).map(\.label))
+					guard labels.isEmpty || !twoWaysParameters(of: callee).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
 			}
 		}
