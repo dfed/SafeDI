@@ -448,6 +448,10 @@ extension UnbuiltMockRoot {
 			receivesPassedNil: receivesPassedNil,
 		)
 		names.labelsPassedNilByPublicMockCalls = instantiable.generateMock == .public ? [] : signature.labelsPassedNilByPublicMockCalls
+		names.publicMockReceivedParameterNames = instantiable.generateMock == .public ? Dictionary(
+			signature.flatReceivedParameters.map { ($0.property.asUnwrappedProperty, $0.name) },
+			uniquingKeysWith: { first, _ in first },
+		) : [:]
 		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 		let level = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes)
 		names.namesApart = level.names.namesApart
