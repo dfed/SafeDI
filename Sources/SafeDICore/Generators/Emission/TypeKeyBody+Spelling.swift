@@ -847,8 +847,10 @@ extension TypeKeyLayout {
 						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
 						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
 						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
-						// what the receive reads.
+						// what the receive reads; and a layout whose root is passed arguments (`rootPassedArgumentNames`), as every
+						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it.
 						guard !hidesDeclarationsAboveLaterOnes,
+						      rootPassedArgumentNames.isEmpty,
 						      read.property.typeDescription.isOptional,
 						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
