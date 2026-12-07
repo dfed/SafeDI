@@ -1132,7 +1132,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			            }
 			            return H(aBuilder: aBuilder)
 			        }
-			        func __safeDI_aBuilder(x: X) -> A {
+			        func __safeDI_aBuilder(x: X?) -> A {
 			            let y: X? = x // Declared as A.y
 			            return A(y: y)
 			        }
@@ -1143,13 +1143,9 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			            return Mid(x: x, h: h)
 			        }
 			        let mid: Mid = __safeDI_mid()
-			        func __safeDI_aBuilder_(x: X?) -> A {
-			            let y: X? = x // Declared as A.y
-			            return A(y: y)
-			        }
 			        func __safeDI_otherBuilder(x: X?) -> Other {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: x)
+			                __safeDI_aBuilder(x: x)
 			            }
 			            return Other(x: x, aBuilder: aBuilder)
 			        }
