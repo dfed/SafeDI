@@ -129,7 +129,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// the root keeps the walk's body.
 	case publicMockForm
 	/// A place of another module's public mock that an internal mock's world builds inline, whose builder the world does not
-	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one reached on two routes that differ in the public mock above it or in
+	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one of a hole
+	/// type `mock()` takes a builder of reached on two routes (or beneath one so reached) that differ in the public mock above it or in
 	/// whether a `@Sendable` function builds it (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`).
 	case inlinePlaceBuilderUnanswered
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
@@ -2357,37 +2358,13 @@ struct NodeRecords: Sendable {
 			try body(of: world.rootVariant)
 		}
 		// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
-		// builds it inside one, as today's tree writes one body of it and folds `@Sendable` over that body's calls
-		// (`VariantBodies.isSendable(_:)`). Today's tree writes a cycle twice only where two builders
-		// of a member's type, neither beneath the other, are built in different families: a call beneath each closes the
-		// cycle on the nearest builder of the type above it, so each family's bodies call their own builder's function,
-		// where the plan's shared variant closes on one (`twoWaysFamiliesSplitApart()`). Such a world keeps its tree. A mock's
-		// walk serves every family from one place of a member, so a mock world lays the member out as one function.
-		// A member's family is its `@Sendable` mark over this world's own calls; a world whose mark is joined over every mock
-		// world (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
+		// builds it inside one, also where today's tree writes the cycle once per family (two builders of a member's type,
+		// neither beneath the other, built in different families): each family's calls reach the one function, which builds
+		// the values today's tree builds. A member's family is its `@Sendable` mark over this world's own calls; a world whose
+		// mark is joined over every mock world (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
 		func ownSendableMark(of variant: VariantID) throws(NodeRecordRefusal) -> Bool {
 			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			return mark
-		}
-		// A world laid out by index because a cycle is opened in both families (`VariantSharedAcrossFamilies.Layout`) is one
-		// function per member by design, whichever families today's tree writes apart.
-		if sharedAcrossFamilies == nil, !laysOutFamiliesByIndex, !cycleVariants.isEmpty, !world.isMockWorld {
-			// A `@Sendable` member whose plain callers are built as properties its `@Sendable` callers are too is laid out
-			// as one function, today's two bodies of it calling alike (approved difference 24). Otherwise the world keeps
-			// its tree only where today's tree writes its families apart.
-			var callerLabelsByVariant = [[Bool: Set<String>]](repeating: [:], count: world.variantCount)
-			for caller in 0..<Int32(world.variantCount) {
-				let label = world.property(of: world.declaration(of: VariantID(caller)))?.label ?? ""
-				for callee in world.calls(of: VariantID(caller)) where cycleVariantIndex[Int(callee)] != nil {
-					callerLabelsByVariant[Int(callee)][try ownSendableMark(of: VariantID(caller)), default: []].insert(label)
-				}
-			}
-			var callersDiffer = false
-			for variant in cycleVariants where !callersDiffer {
-				guard try ownSendableMark(of: variant), let plainLabels = callerLabelsByVariant[Int(variant)][false], let sendableLabels = callerLabelsByVariant[Int(variant)][true] else { continue }
-				callersDiffer = !plainLabels.isSubset(of: sendableLabels)
-			}
-			guard !callersDiffer || !Self.twoWaysFamiliesSplitApart(cycleVariants: cycleVariants, entries: entries, in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 		}
 		// The labels a loop of builders makes again at the top of a member's function, which today's tree binds afresh there
 		// (`TypeFactsWorld.madeAgain(of:)`). A function of the per-type plan that takes such a label as a parameter is passed
@@ -2490,74 +2467,6 @@ struct NodeRecords: Sendable {
 	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
 	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
-
-	/// Whether today's tree writes a world's cycle once per family where the plan holds one function of each member: two
-	/// builders of a cycle member's type, neither placed beneath the other, are built in different families. Each place's
-	/// families are those its parents hand it, or `@Sendable` where its own call opens a `@Sendable` function or a call that
-	/// closes a cycle on it makes it one (`TypeFactsWorld.isMadeSendableByClosingCall(_:)`), from the root's plain body
-	/// down every place, each place visited again only when it gains a family.
-	private static func twoWaysFamiliesSplitApart(cycleVariants: [VariantID], entries: [[BodyEntry]], in world: some NodeRecordWholeWorld) -> Bool {
-		let plain: UInt8 = 1
-		let sendable: UInt8 = 2
-		var families = [UInt8](repeating: 0, count: world.variantCount)
-		families[Int(world.rootVariant)] = plain
-		var placesToVisit = [world.rootVariant]
-		while let parent = placesToVisit.popLast() {
-			for case let .place(child) in entries[Int(parent)] {
-				let handed = buildsInSendableFunction(world.declaration(of: child), in: world) || world.isMadeSendableByClosingCall(child) ? sendable : families[Int(parent)]
-				guard families[Int(child)] | handed != families[Int(child)] else { continue }
-				families[Int(child)] |= handed
-				placesToVisit.append(child)
-			}
-		}
-		let memberTypes = Set(cycleVariants.map { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable })
-		func memberType(of variant: VariantID) -> TypeDescription {
-			world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable
-		}
-		var buildersByType = [TypeDescription: [VariantID]]()
-		for index in 0..<Int32(world.variantCount) where families[Int(index)] != 0 && builds(VariantID(index), asBuilderIn: world) && memberTypes.contains(memberType(of: VariantID(index))) {
-			buildersByType[memberType(of: VariantID(index)), default: []].append(VariantID(index))
-		}
-		// Builders of one type are almost always of one family, which no walk need confirm. Otherwise each builder's places
-		// are walked once, for the builders of its type beneath it.
-		for builders in buildersByType.values where Set(builders.map { families[Int($0)] }).count > 1 {
-			// Each variant is listed once among its type's builders (`buildersByType` takes each index once), so each takes
-			// its own position.
-			var builderIndex = [VariantID: Int]()
-			for (index, builder) in builders.enumerated() {
-				builderIndex[builder] = index
-			}
-			var reached = [[Bool]](repeating: [Bool](repeating: false, count: builders.count), count: builders.count)
-			for (index, builder) in builders.enumerated() {
-				var visited: Set = [builder]
-				var placesToVisit = [builder]
-				while let place = placesToVisit.popLast() {
-					for case let .place(child) in entries[Int(place)] where visited.insert(child).inserted {
-						if let childIndex = builderIndex[child] {
-							reached[index][childIndex] = true
-						}
-						placesToVisit.append(child)
-					}
-				}
-			}
-			for first in builders.indices {
-				for second in builders.indices where second > first && families[Int(builders[first])] != families[Int(builders[second])] && !reached[first][second] && !reached[second][first] {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	/// Whether `variant`'s declaration is a builder, whose function a call beneath it closes a cycle on.
-	private static func builds(_ variant: VariantID, asBuilderIn world: some NodeRecordVariantFacts) -> Bool {
-		switch world.kind(of: world.declaration(of: variant)) {
-		case .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
-			true
-		case .constant, .alias, .hole:
-			false
-		}
-	}
 
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds
 	/// a place of its own.
@@ -3012,7 +2921,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, loopRebindings: Array(children.dropLast(builtChildren.count)))
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, loopRebindings: Array(children.dropLast(builtChildren.count)))
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
