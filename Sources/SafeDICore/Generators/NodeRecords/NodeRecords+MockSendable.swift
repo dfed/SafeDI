@@ -427,13 +427,12 @@ extension NodeRecords {
 		// to the local itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
 		// A call of another module's public mock spelled where its place is (`InPlaceCall`) reads its override as its call's
 		// record does.
-		let builtRecord: BuiltPlaceRecord? = switch record {
-		case let .built(built):
-			built
-		case let .alias(alias):
-			alias.call?.record
-		case .closer:
-			nil
+		var builtRecord: BuiltPlaceRecord?
+		if case let .built(built) = record {
+			builtRecord = built
+		}
+		if case let .alias(alias) = record {
+			builtRecord = alias.call?.record
 		}
 		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
