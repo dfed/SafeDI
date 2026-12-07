@@ -75,11 +75,21 @@ struct FilledCallRecords: Sendable {
 	let spelledClosureArguments: [String]
 
 	/// The keys of the call's fills and dispatchers whose function is `@Sendable`, as the call declares them: those its
-	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls.
+	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
+	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
+	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
+	/// Where a `@Sendable` fill of the call binds a memo deferred as not `@Sendable`, a call inside it that re-enters the call
+	/// would capture that memo (graph fuzzer seed 272), so the call's other places stay plain and such a call keeps the tree.
 	var sendableKeys: Set<String> {
-		decisions.sendableKeys
+		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
+		let sendableFillBindsNonSendableMemo = fills.contains { fill in
+			fill.signature.isSendable && fill.facts.memberParameters.contains { $0.bindsMemo && $0.deferral == .deferred(isSendable: false) }
+		}
+		guard !sendableFillBindsNonSendableMemo else { return keys }
+		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
+		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
@@ -202,7 +212,7 @@ struct FilledCallRecords: Sendable {
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, names: names)
-		// In a seam's own tree, what the calls inside the call's fills refer to of its fills and dispatchers from a `@Sendable`
+		// In every world, what the calls inside the call's fills refer to of its fills and dispatchers from a `@Sendable`
 		// function, which makes each `@Sendable`, as the tree's `sendableFills(of:referencedFromSendableFunctions:)` does
 		// (a plain function a `@Sendable` one captures is made `@Sendable` for it, along a chain of fills). Only the call's
 		// attributes read it: which fills a case holds in place is decided as before. A call inside a fill checks what it names
@@ -212,14 +222,21 @@ struct FilledCallRecords: Sendable {
 		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
 		// tree's levels read, nothing is refused.
 		let referencesFromSendableFunctions: FillReferences
-		if seamTree != nil, allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
-			let references = try FillReferences.of(
-				call: call,
-				fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
-				dispatchers: levels.dispatchers.map(\.dispatcher),
-				in: world,
-				memo: &fillReferences,
-			)
+		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
+			let references: FillReferences
+			do {
+				references = try FillReferences.of(
+					call: call,
+					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
+					dispatchers: levels.dispatchers.map(\.dispatcher),
+					in: world,
+					memo: &fillReferences,
+				)
+			} catch where seamTree == nil {
+				// A root's world lays the call out as before, without these references, where a call inside reads what they
+				// cannot follow: a call inside that names a function then keeps the tree (`.fillHoldsCall` below).
+				references = FillReferences()
+			}
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
 		} else {
 			referencesFromSendableFunctions = FillReferences()
