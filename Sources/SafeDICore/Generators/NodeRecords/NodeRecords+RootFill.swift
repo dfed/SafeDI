@@ -397,7 +397,8 @@ struct FillFacts: Sendable {
 	/// nothing. A seam call inside the node reads the label in its variant's form (`FillCallerSources.nearestDeclaration(of:above:)`),
 	/// so a fill taking the value would hand that call the wrapper's instance it does not have (graph fuzzer seed 1209). The
 	/// form is the wrapper wherever any fill takes it, whatever order the fills come in. A node laid out as a variant per
-	/// case reads each case's own form, and keeps it. `nil` where the node's fills take two wrappers of such a label, or the
+	/// case reads each case's own form, and keeps it, as does a node that holds no seam call, whose body reads each label
+	/// from its function's own parameter, and an optional wrapper, which an only-if-available read takes. `nil` where the node's fills take two wrappers of such a label, or the
 	/// call is built inside a `@Sendable` function, which node records refuse.
 	private static func takingOneFormOnEachNode(_ callFills: ScopeGeneratorUnderConstruction.CallFills, fillNodeByKey: [String: DeclarationID], call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills? {
 		var indicesByNode = [DeclarationID: [Int]]()
@@ -409,16 +410,18 @@ struct FillFacts: Sendable {
 		for (node, indices) in indicesByNode where indices.count > 1 {
 			var wrapperFieldsByLabel = [String: [SeamSignature.Hole.Field]]()
 			for index in indices {
-				for field in callFills.fills[index].fill.fields where field.deferral == .none && field.property.propertyType.isLazilyInstantiated {
+				for field in callFills.fills[index].fill.fields where field.deferral == .none && field.property.propertyType.isLazilyInstantiated && !field.property.typeDescription.isOptional {
 					wrapperFieldsByLabel[field.property.label, default: []].append(field)
 				}
 			}
 			for (label, wrapperFields) in wrapperFieldsByLabel {
 				let instances = Set(wrapperFields.compactMap(\.property.asLazilyInstantiatedInstanceProperty))
-				let valuePositions = indices.compactMap { index in
-					callFills.fills[index].fill.fields.firstIndex { $0.property.label == label && $0.deferral == .none && instances.contains($0.property) }.map { (index: index, position: $0) }
+				let valuePositions = indices.compactMap { index -> (index: Int, position: Int)? in
+					// A fill that takes the wrapper beside the value keeps both forms.
+					guard !callFills.fills[index].fill.fields.contains(where: { $0.property.label == label && $0.property.propertyType.isLazilyInstantiated }) else { return nil }
+					return callFills.fills[index].fill.fields.firstIndex { $0.property.label == label && $0.deferral == .none && instances.contains($0.property) }.map { (index: index, position: $0) }
 				}
-				guard !valuePositions.isEmpty, isLaidOutOnce(node, by: call, in: world) else { continue }
+				guard !valuePositions.isEmpty, FilledCallRecords.holdsSeamCall(beneath: node, in: world), isLaidOutOnce(node, by: call, in: world) else { continue }
 				// The wrapper's own field, of whichever fill declares it first by type: every fill of the node declares the
 				// label's wrapper in one type, so which one is read does not follow the fills' order.
 				guard Set(wrapperFields.map(\.property)).count == 1,

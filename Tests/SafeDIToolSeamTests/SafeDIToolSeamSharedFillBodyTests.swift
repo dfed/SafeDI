@@ -752,74 +752,11 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEachCaseOfSharedFillBodyTheWrapper_whenOneCaseHoldsLabelAsWrapperAndAnotherAsValue() async throws {
-		// `Desk` holds `token` as its `LazilyInstantiated` and `Shelf` by value; the fills of `Model`'s and `Bench`'s `api` are
-		// laid out once, as one body whose `Panel` call reads the wrapper's instance, so `Shelf`'s dispatcher wraps its value
-		// (graph fuzzer seed 1209).
-		let output = try await executeSafeDIToolMultiModuleTest(modules: WrapperAndValueFixture(seamLabels: ["desk", "model", "bench", "shelf"]).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
-		#if canImport(Feature)
-		import Feature
-		#endif
-
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_apiBuilder_F0_Model_Scope_api(token: LazilyInstantiated<Token>) -> any Api {
-		            return __safeDI_fillBody_01D0312F5CD2BC3E(token: token)
-		        }
-		        func __safeDI_fillBody_01D0312F5CD2BC3E(token: LazilyInstantiated<Token>) -> any Api {
-		            func __safeDI_api() -> LiveApi {
-		                func __safeDI_panel() -> Panel {
-		                    _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		                        .init(gadget: {
-		                            let gadget: any Gadget = LiveGadget(token: token.instance)
-		                            return gadget
-		                        })
-		                    }
-		                    return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
-		                }
-		                let panel: Panel = __safeDI_panel()
-		                return LiveApi(token: token.instance, panel: panel)
-		            }
-		            let api: any Api = __safeDI_api()
-		            return api
-		        }
-		        func __safeDI_apiBuilder_F0_Bench_Scope_api(token: LazilyInstantiated<Token>) -> any Api {
-		            return __safeDI_fillBody_01D0312F5CD2BC3E(token: token)
-		        }
-		        func __safeDI_apiBuilder_F0_Desk_Scope() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
-		            .init(model: { values_token in __safeDI_apiBuilder_F0_Model_Scope(token: values_token) })
-		        }
-		        func __safeDI_apiBuilder_F0_Model_Scope(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
-		            .init(api: { __safeDI_apiBuilder_F0_Model_Scope_api(token: token) })
-		        }
-		        func __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
-		            .init(api: { __safeDI_apiBuilder_F0_Bench_Scope_api(token: token) })
-		        }
-		        func __safeDI_apiBuilder_F0_Shelf_Scope() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
-		            .init(bench: { values_token in __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>({ [handed = values_token] in handed })) })
-		        }
-		        let token = Token()
-		        func __safeDI_f0() -> F0 {
-		            _ = F0.__safeDI_F0_BE3FD8D7B4B94860.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_F0() -> F0.__safeDI_ApiCarrier<any Api> {
-		                .init(desk: __safeDI_apiBuilder_F0_Desk_Scope(), model: { values_desk in __safeDI_apiBuilder_F0_Model_Scope(token: LazilyInstantiated<Token>({ token })) }, bench: { values_desk, values_model in __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>({ token })) }, shelf: { values_desk, values_model, values_bench in __safeDI_apiBuilder_F0_Shelf_Scope() })
-		            }
-		            return F0(__safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-		        }
-		        let f0: F0 = __safeDI_f0()
-		        self.init(token: token, f0: f0)
-		    }
-		}
-		"""])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachCaseOfSharedFillBodyTheWrapper_whenCaseHoldingValueComesFirst() async throws {
-		// The form is the wrapper whichever case comes first: with `shelf` declared before `desk`, `Bench`'s fill is still
-		// handed a wrapper of `Shelf`'s value.
+		// `Desk` holds `token` as its `LazilyInstantiated` and `Shelf` by value; the fills of `Model`'s and `Bench`'s `api` are
+		// laid out once, as one body whose `Panel` call reads the wrapper's instance. The form is the wrapper whichever case
+		// comes first: with `shelf` declared before `desk`, `Bench`'s fill is still handed a wrapper of `Shelf`'s value
+		// (graph fuzzer seed 1209; `SafeDIToolSeamCallerArgumentFormTests` has the other order).
 		let output = try await executeSafeDIToolMultiModuleTest(modules: WrapperAndValueFixture(seamLabels: ["shelf", "bench", "model", "desk"]).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
