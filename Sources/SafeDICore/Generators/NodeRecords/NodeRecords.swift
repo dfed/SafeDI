@@ -1817,7 +1817,7 @@ struct NodeRecords: Sendable {
 			var madeAgain = zip(world.madeAgain(of: closer.callee), world.madeAgainProperties(of: closer.callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 			// A mate of the closer's loop in the body that the closed-on function takes as a cycle parameter is made again
 			// first too, as the tree's `_received` function wraps each cycle argument that is a member of the same loop.
-			for member in Set(world.edgeFacts(from: world.declaration(of: closer.parent)).filter { $0.loop >= 0 }.map(\.child)).sorted() where world.isMockWorld && member != closer.declaration && !madeAgain.contains(where: { $0.member == member }) {
+			for member in Set(world.edgeFacts(from: world.declaration(of: closer.parent)).filter { $0.loop >= 0 }.map(\.child)).sorted() where member != closer.declaration && !madeAgain.contains(where: { $0.member == member }) {
 				guard let property = world.property(of: member), labels.contains(property.label) else { continue }
 				madeAgain.append((member: member, rebound: property))
 			}
@@ -2036,7 +2036,7 @@ struct NodeRecords: Sendable {
 					// that function's name (`rebindingCalls(of:)`), is that function's returned call: the function makes again first
 					// the mates whose labels the closed-on function takes (`closersWrappedThroughReceivedFunctions`). A call no mate
 					// makes again by name keeps its closure.
-					if world.isMockWorld, case let .closer(call) = closer,
+					if case let .closer(call) = closer,
 					   let rebindings = receivedFunctionRebindingsByBody[variant]?[builtDeclaration],
 					   let name = receivedFunctionNames[variant]?[builtDeclaration],
 					   entries[Int(variant)].contains(where: { Self.isPlace($0, ofMateMakingAgain: builtDeclaration, makesMatesAgain: makesMatesAgain, in: world) })

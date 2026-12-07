@@ -2262,9 +2262,11 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        func __safeDI_stepBuilder() -> Step {
 			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
-			            let screenBuilder = Instantiator<Screen> {
-			                __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			            func __safeDI_screenBuilder_received() -> Screen {
+			                let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			                return __safeDI_screenBuilder(otherBuilder: otherBuilder)
 			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
 			            return Step(otherBuilder: otherBuilder, screenBuilder: screenBuilder)
 			        }
 			        let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
@@ -2291,6 +2293,56 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder(otherBuilder: Instantiator<Other>) -> Screen {
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            return Screen(otherBuilder: otherBuilder, stepBuilder: stepBuilder)
+			        }
+			        func __safeDI_stepBuilder() -> Step {
+			            func __safeDI_screenBuilder_received() -> Screen {
+			                let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			                return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			            return Step(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			        }
+			        func __safeDI_otherBuilder() -> Other {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return Other(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			            return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			        self.init(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	/// The loop of `generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember`, whose closer on
+	/// `Screen` beneath `Step` makes `Other` again through `Screen`'s `_received` function rather than passing `nil` for
+	/// it, as 2.4.5's code does: the root laid out from its records builds 2.4.5's values.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_builds245Values_whenNestedCloserIsWrappedThroughReceivedFunctionAndMateIsDeclaredAfterMember() async throws {
+		let fixtureFiles = ["Root.swift": [
+			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
+			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Step", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+		].joined(separator: "\n") + "\n"]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		// 2.4.5 writes `Step`'s function inside `Screen`'s, and `Other`'s inside each level that builds it.
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_screenBuilder(otherBuilder: Instantiator<Other>) -> Screen {
@@ -2323,8 +2375,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        self.init(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
 			    }
 			}
-			""",
-		])
+			"""]) { $1 }),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
