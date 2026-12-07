@@ -82,10 +82,9 @@ final class ScopeRecord: Sendable {
 	}
 
 	/// What a fill's tree is built with, interned when the call's record is made: the ID of the hole's property, which the
-	/// fill builds, and the stack of the seam path the fill is built beneath (`SeamSignature.Hole.fillPropertyStack`).
+	/// fill builds.
 	struct FillContext: Sendable {
 		let propertyID: PropertyID
-		let contextStack: ContextStack
 	}
 
 	/// The ID of `instantiable`'s concrete type in the table's interner.
@@ -877,7 +876,6 @@ struct FrozenScopeMap {
 	private func fillContextInterned(of hole: SeamSignature.Hole) -> ScopeRecord.FillContext {
 		ScopeRecord.FillContext(
 			propertyID: internerSpace.intern(hole.property),
-			contextStack: ContextStack(fillPropertyStack: hole.fillPropertyStack, concreteTypeStack: hole.fillConcreteTypeStack, interningIn: internerSpace),
 		)
 	}
 }

@@ -38,9 +38,6 @@ indirect enum ArgumentSource: Hashable, Sendable {
 	/// struct the caller passes up (`ScopeGenerator.publicMockBuilderStructValuesByLabel`), held as spelled until seam
 	/// and public mock calls are planned.
 	case builderArgument(String)
-	/// A value the enclosing code already spelled, passed as it is: what a seam call or a public mock's call passes for one
-	/// of the seam's holes (`holeArgumentValuesByLabel`), held as spelled until seam and public mock calls are planned.
-	case spelledArgument(String)
 
 	var spelled: String {
 		switch self {
@@ -56,8 +53,7 @@ indirect enum ArgumentSource: Hashable, Sendable {
 			"\(wrapperType.asSource)({ \(value.spelled) })"
 		case let .optionalWrapper(value, wrapperType):
 			"\(value.spelled).map { value in \(wrapperType.asSource)({ value }) }"
-		case let .builderArgument(value),
-		     let .spelledArgument(value):
+		case let .builderArgument(value):
 			value
 		}
 	}
@@ -120,28 +116,6 @@ extension Initializer {
 				dependency: $0.dependency,
 			)
 		}
-	}
-
-	/// The argument list of a generated call of this hand-written mock that a fill makes: each argument one of `dependencies`
-	/// is passed to, as `createInitializerArgumentList` spells it, and each argument without a default value that none of
-	/// them is passed to, passed the value of its own name, in declaration order. Such an argument takes a dependency only
-	/// an `#if` clause the build does not select declares, in a build that compiles no generated mock, since
-	/// `DependencyTreeGenerator.validateHandWrittenMocksTakeOnlyFulfilledParameters` reports it in every other build: the
-	/// call is never compiled, as the same call outside a fill is not.
-	func createHandWrittenMockArgumentList(
-		given dependencies: [Dependency],
-		unavailableProperties: Set<Property>?,
-		lazilyInstantiatedInstanceProperties: Set<Property>,
-	) -> String {
-		var parts = [String]()
-		for argument in arguments {
-			if let dependency = dependencies.first(where: argument.isFulfilled(by:)) {
-				parts.append(Self.argument(argument, passing: dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties).spelled)
-			} else if !argument.hasDefaultValue {
-				parts.append(CallArgument(label: argument.label, source: .binding(label: argument.innerLabel)).spelled)
-			}
-		}
-		return parts.joined(separator: ", ")
 	}
 
 	/// `argument` of a generated call, passed `dependency`: `nil` where it is unavailable, the instance of a received

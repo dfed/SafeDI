@@ -3068,7 +3068,7 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		/// The identity a cycle repeats `node` by, `nil` for a leaf: its property and concrete type by class, as
-		/// `ContextStack` compares, so two spellings of one property (`any P` and `P`) close on each other.
+		/// cycle validation compares, so two spellings of one property (`any P` and `P`) close on each other.
 		init?(classOf node: TypeFactsDeclaration) {
 			guard node.key.leaf == .none else { return nil }
 			let interner = node.scope.interner
@@ -3116,7 +3116,7 @@ struct TypeFactsGraph: Sendable {
 	/// (`DependencyTreeGenerator.internerSpace`), which never renumbers, so a raw `PropertyID` names one property in either,
 	/// as the identity above already reads it.
 	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
-		// A cycle repeats a declaration by class, as `ContextStack` compares, so two spellings of one property (`any P` and
+		// A cycle repeats a declaration by class, as cycle validation compares, so two spellings of one property (`any P` and
 		// `P`) close on each other. Twins stay keyed by the exact spelling: two spellings of one declaration are no twins,
 		// and a mock root that holds both is still laid out from its records.
 		var cycleIdentities = TypeFactsInterner<CycleIdentity>()

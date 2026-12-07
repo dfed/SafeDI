@@ -78,8 +78,7 @@ extension NodeRecords {
 	}
 
 	/// The name of the parameter of `mock()` each dependency `declaration`'s type instantiates that its scope does not build
-	/// is read by, by the dependency's property, where it is named apart from its label, as the walk passes it
-	/// (`MockLowering.argumentValues(of:given:lazilyInstantiatedInstanceProperties:unavailableProperties:bindingNamesPassedByName:uncoveredParameterNames:)`).
+	/// is read by, by the dependency's property, where it is named apart from its label.
 	static func uncoveredArgumentNames(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Property: String] {
 		var names = [Property: String]()
 		for dependency in world.scope(of: declaration).instantiatedDependenciesNotGenerated {
