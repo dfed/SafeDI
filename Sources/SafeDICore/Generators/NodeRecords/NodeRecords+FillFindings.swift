@@ -103,18 +103,16 @@ enum FillFindingFacts {
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
-		if let refuses = routes?.refusesBeneathCall[answeredCall] {
-			return refuses
-		}
-		let refuses: Bool
-		if case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) {
-			GenerationWork.record(work, by: .answeringFilledCalls)
-			refuses = !findings.isEmpty
-		} else {
-			refuses = true
-		}
+		let refuses = routes?.refusesBeneathCall[answeredCall] ?? refusesAnswering(beneath: answeredCall, callerModule: callerModule, in: world, routes: &routes)
 		routes?.refusesBeneathCall[answeredCall] = refuses
 		return refuses
+	}
+
+	/// Whether the fill findings answered beneath `call` find something, or the answer is declined.
+	private static func refusesAnswering(beneath call: DeclarationID, callerModule: ModuleIdentity, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
+		GenerationWork.record(work, by: .answeringFilledCalls)
+		return !findings.isEmpty
 	}
 
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator

@@ -1048,16 +1048,19 @@ struct FillCallerSources {
 				pending.append(parent)
 			}
 		}
-		var factsOfCallsHoldingCalls = [DeclarationID: [FillFacts]]()
+		var callsHoldingCalls = [DeclarationID]()
+		var isCallHoldingCalls = [Bool](repeating: false, count: world.declarationCount)
 		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
-			for call in world.parents(of: fill).map(\.parent) where factsOfCallsHoldingCalls[call] == nil {
-				// A call whose fills node records refuse binds nothing a climb reads (`fillFacts(of:)`).
-				switch FillFacts.of(call: call, in: world) {
-				case let .facts(facts):
-					factsOfCallsHoldingCalls[call] = facts
-				case .refused:
-					factsOfCallsHoldingCalls[call] = []
-				}
+			for call in world.parents(of: fill).map(\.parent) where !isCallHoldingCalls[Int(call)] {
+				isCallHoldingCalls[Int(call)] = true
+				callsHoldingCalls.append(call)
+			}
+		}
+		var factsOfCallsHoldingCalls = [DeclarationID: [FillFacts]]()
+		// A call whose fills node records refuse has no facts here, and binds nothing a climb reads (`fillFacts(of:)`).
+		for call in callsHoldingCalls {
+			if case let .facts(facts) = FillFacts.of(call: call, in: world) {
+				factsOfCallsHoldingCalls[call] = facts
 			}
 		}
 		self.factsOfCallsHoldingCalls = factsOfCallsHoldingCalls
