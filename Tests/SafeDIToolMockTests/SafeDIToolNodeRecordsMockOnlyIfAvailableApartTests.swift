@@ -56,6 +56,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
 		Self.instantiatedBuilderBesideAliasReadingOverride,
 		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
+		Self.uncoveredValueOnCycleBackToMockedType,
+		Self.uncoveredLazyValueOnCycleBackToMockedType,
+		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -708,6 +711,203 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			    @Forwarded let hub: Hub?
 			    @Instantiated let pageBuilder: Instantiator<Page>
 			    @Received let lazyShelf: LazilyInstantiated<Shelf>
+			}
+			""",
+		],
+	)
+
+	/// The mocked type receives `token` only if available, under its override, beside the parameter
+	/// `mock()` takes, named apart, for `Detail`, which builds it and opens a cycle back to the mocked type: the mocked type built on
+	/// the root reads the override, and built on the cycle reads `Detail`’s value, so its one function takes the name.
+	private static let uncoveredValueOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
+		name: "uncoveredValueOnCycleBackToMockedType",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(token_Token: Token())",
+		laterProbes: [
+			"Screen.mock(token_Token: Token()).detailBuilder.instantiate()",
+			"Screen.mock(token_Token: Token()).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate()",
+		],
+		files: [
+			"Token.swift": """
+			public final class Token {
+			    public init() {}
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, token: Token?) {
+			        self.detailBuilder = detailBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(listBuilder: Instantiator<List>, token: Token) {
+			        self.listBuilder = listBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let listBuilder: Instantiator<List>
+			    @Instantiated let token: Token
+			}
+			""",
+			"List.swift": """
+			@Instantiable
+			public final class List: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		],
+	)
+
+	/// The mocked type builds `token` lazily, which `mock()` takes, and opens a cycle back to itself through `Detail`,
+	/// which receives it only if available, while a promoted `Helper` receives it through the other wrapper kind: `Detail`
+	/// built from the root reads the root’s wrapper, and built on the cycle the wrapper the mocked type built again binds.
+	private static let uncoveredLazyValueOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
+		name: "uncoveredLazyValueOnCycleBackToMockedType",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(token_LazilyInstantiated__Token: Token())",
+		laterProbes: [
+			"Screen.mock(token_LazilyInstantiated__Token: Token()).detailBuilder.instantiate()",
+			"Screen.mock(token_LazilyInstantiated__Token: Token()).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
+		],
+		files: [
+			"Token.swift": """
+			public final class Token: Sendable {
+			    public init() {}
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, token: LazilyInstantiated<Token>, helper: Helper) {
+			        self.detailBuilder = detailBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let token: LazilyInstantiated<Token>
+			    @Received let helper: Helper
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received let token: SendableLazilyInstantiated<Token>
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(listBuilder: Instantiator<List>, token: Token?) {
+			        self.listBuilder = listBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let listBuilder: Instantiator<List>
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"List.swift": """
+			@Instantiable
+			public final class List: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		],
+	)
+
+	/// `Screen`, beneath the mocked type, builds `token` lazily, which `mock()` takes under its label beside the instance
+	/// it takes for the promoted `Helper`’s other wrapper kind, named apart, and opens a cycle back to the mocked type
+	/// through `Detail`, which receives `token` only if available: every `Detail` reads the instance of its own `Screen`’s
+	/// wrapper, never the name apart.
+	private static let uncoveredLazyValueOfChildOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
+		name: "uncoveredLazyValueOfChildOnCycleBackToMockedType",
+		mockRoot: "Host",
+		mockCall: "Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() })",
+		laterProbes: [
+			"Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() }).screenBuilder.instantiate().detailBuilder.instantiate()",
+			"Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() }).screenBuilder.instantiate().detailBuilder.instantiate().listBuilder.instantiate().hostBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
+		],
+		files: [
+			"Token.swift": """
+			public final class Token: Sendable {
+			    public init() {}
+			}
+			""",
+			"Host.swift": """
+			@Instantiable(generateMock: true)
+			public final class Host: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, token: LazilyInstantiated<Token>, helper: Helper) {
+			        self.detailBuilder = detailBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let token: LazilyInstantiated<Token>
+			    @Received let helper: Helper
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received let token: SendableLazilyInstantiated<Token>
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(listBuilder: Instantiator<List>, token: Token?) {
+			        self.listBuilder = listBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let listBuilder: Instantiator<List>
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"List.swift": """
+			@Instantiable
+			public final class List: Instantiable {
+			    public init(hostBuilder: Instantiator<Host>) {
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let hostBuilder: Instantiator<Host>
 			}
 			""",
 		],

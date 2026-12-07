@@ -1496,10 +1496,12 @@ struct NodeRecords: Sendable {
 			// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
 			// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
 			// the caller's nearest declaration, as the walk's nested functions read it, so the autoclosure is evaluated where
-			// and as often as the walk evaluates it.
+			// and as often as the walk evaluates it. So does one that binds a receive again from a name apart that two of its
+			// calls would see apart but for a node that binds it again (`MockNamesReadApart.labelsSeenApartByCalls`): each call
+			// passes the name its own body sees, the root's binding or the node's.
 			if world.isMockWorld {
 				let namesApartByLabel = Dictionary(mockNamesReadApart.receivesBoundAgain[Int(variant)].compactMap { receive in
-					receive.nameApart.flatMap { world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) == nil ? nil : (receive.property.label, $0) }
+					receive.nameApart.flatMap { world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) == nil && !mockNamesReadApart.labelsSeenApartByCalls.contains(receive.property.label) ? nil : (receive.property.label, $0) }
 				}, uniquingKeysWith: { first, _ in first })
 				parameters = parameters.map { parameter in
 					guard let nameApart = namesApartByLabel[parameter.property.label] else { return parameter }
