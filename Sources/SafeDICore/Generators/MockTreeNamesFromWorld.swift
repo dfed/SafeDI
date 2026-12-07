@@ -201,7 +201,9 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// What the trees of the fills `call` passes declare (`FillTreeNames`), or `nil` where a fill's tree holds what the
-	/// world's names do not answer: a call, or a fill of one. The fills' trees are walked as the tree generates them, depth first, each type's children in the order
+	/// world's names do not answer: a seam call. A call of another module's public mock inside a fill's tree is a leaf of
+	/// it, which declares its label and its type's dependencies' labels, and whose own fills' trees are walked as the
+	/// call's fills' are. The fills' trees are walked as the tree generates them, depth first, each type's children in the order
 	/// its declaration lists them, each declaration once inside and once outside a `@Sendable` function at most. `world` is a
 	/// world built whole: a top graph ends a fill's tree at each frontier.
 	static func fillTreeNames(of call: DeclarationID, in world: TypeFactsGraph, visits: inout FillTreeVisits, declarationVisits: inout Int) -> FillTreeNames? {
@@ -225,9 +227,19 @@ enum MockTreeNamesFromWorld {
 		while let (declaration, isFill, isInsideSendableFunction) = pending.popLast() {
 			guard visits.visit(declaration, isInsideSendableFunction: isInsideSendableFunction) else { continue }
 			declarationVisits += 1
-			guard isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return nil }
+			let isPublicMockCall = !isFill && world.construction(of: declaration) == .publicMockCall
+			guard isFill ? world.construction(of: declaration) == .fill : (isPublicMockCall || !isCall(world.construction(of: declaration))) else { return nil }
 			if let property = world.property(of: declaration) {
 				names.labels.insert(property.label)
+			}
+			if isPublicMockCall {
+				for dependency in world.scope(of: declaration).instantiable.dependencies {
+					names.labels.insert(dependency.property.label)
+				}
+				for edge in world.edgeFacts(from: declaration).reversed() where edge.isFill {
+					pending.append((edge.child, true, isInsideSendableFunction || edge.opens.isSendable))
+				}
+				continue
 			}
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
