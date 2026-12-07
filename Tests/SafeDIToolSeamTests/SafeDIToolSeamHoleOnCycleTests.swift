@@ -350,6 +350,42 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamIsCalledInBuilderNestedInCycleFunctionThatTakesNoParameterOfItsReceivedLabel() async throws {
+		// `Home`'s own tree takes `tag` as a `LazilyInstantiated`. `Outer` and `Inner` build each other, and nothing between
+		// them declares `tag` again, so `Outer`'s function takes no parameter of it. `Outer` builds `Screen` through an
+		// instantiator, and `Screen` calls `Hub`, which receives `tag`: the fill reads the wrapper above the cycle, whose
+		// instance it reads as it would beside the cycle.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Received public let tag: Tag", "@Instantiated public let api: any Api"]),
+			],
+			fulfiller: Self.liveApi(["@Received public let tag: Tag"]),
+			root: [
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated public let hub: Hub"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let home: Home"]),
+			].joined(separator: "\n\n"),
+			probe: DifferentialValueProbe(
+				name: "which tag the api of each Screen's Hub holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let outer = root.home.outerBuilder.instantiate()
+				    let outerAgain = outer.innerBuilder.instantiate().outerBuilder.instantiate()
+				    func tag(of hub: Hub) -> Tag { (hub.api as! LiveApi).tag }
+				    return ["\\(tag(of: outer.screenBuilder.instantiate().hub) === root.tag)", "\\(tag(of: outerAgain.screenBuilder.instantiate().hub) === root.tag)"]
+				}()
+				""",
+			),
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfNestedCycleBetween() async {
 		// `C` builds `B` again, so `B`'s function takes `count`, which `X` passes it first and `C` from then on. `B` receives
 		// `count` from `X`, inside the function `B`'s `aBuilder` closes on, so that function takes no `count` and the scope

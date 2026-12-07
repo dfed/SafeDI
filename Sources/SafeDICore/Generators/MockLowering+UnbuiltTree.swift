@@ -727,7 +727,7 @@ extension ScopeGenerator {
 		world.mockRootNames = names.names
 		world.publicMockCallParts = context.publicMockCallParts
 		// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
-		// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
+		// call passes up, which `mock()` binds and no record reads (as 2.4.6's tree walk did), so a
 		// root with both binds other than nodes.
 		var callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
 			world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
