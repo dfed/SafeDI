@@ -143,16 +143,12 @@ struct FilledCallRecords: Sendable {
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
 		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
-		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
-		// keeps the tree, whose nearest declarations hold the function's parameters.
-		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
+		// A caller's value a fill reads as the instance of a `LazilyInstantiated` through a function a lazy cycle closes on, which
+		// takes the value by value as a parameter, keeps the tree.
+		guard !allFacts.contains(where: { callerSources.readsLazyInstanceThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
-		// A call in a seam's own tree, built in a `@Sendable` function, that is a node both inside the tree of a fill a call of its
-		// own seam fills and outside it reads the `@Sendable` struct of the level of one of the two places, which the fill's one
-		// function, laid out once, takes from neither: the tree is kept.
-		guard innerScopes.levelsOfCallingTree == nil || !world.isBuiltInsideSendableFunction(call) || !isReachedInsideAndOutsideFillOfItsOwnSeam(call, in: world) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -456,31 +452,6 @@ struct FilledCallRecords: Sendable {
 			.subtracting(facts.callerReads.map(\.label))
 	}
 
-	/// Whether `call`, a seam call beneath a fill that a call of the same seam fills, also has a parent outside that fill's tree.
-	private static func isReachedInsideAndOutsideFillOfItsOwnSeam(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let seamType = world.scope(of: call).instantiable.concreteInstantiable
-		let callParents = Set(world.parents(of: call).map(\.parent))
-		var pending = Array(callParents)
-		var visited = callParents
-		while let declaration = pending.popLast() {
-			let parents = Set(world.parents(of: declaration).map(\.parent))
-			if world.construction(of: declaration) == .fill, parents.contains(where: { world.scope(of: $0).seamCall != nil && world.scope(of: $0).instantiable.concreteInstantiable == seamType }) {
-				var tree: Set = [declaration]
-				var treePending = [declaration]
-				while let node = treePending.popLast() {
-					for target in world.edges(from: node) where tree.insert(target).inserted {
-						treePending.append(target)
-					}
-				}
-				guard callParents.isSubset(of: tree) else { return true }
-			}
-			for parent in parents where visited.insert(parent).inserted {
-				pending.append(parent)
-			}
-		}
-		return false
-	}
-
 	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
 	/// labels the fill's tree reads from above it: the fill, one function, reads the outer declaration where the call
 	/// inside sees its own, so the tree, which reads the field the call inside hands it, is kept. Each declaration beneath
@@ -581,35 +552,6 @@ struct FilledCallRecords: Sendable {
 			labelsReadOrDeclared: Set(facts.labelsReadOrDeclared),
 			returnsBoundValue: facts.returnsBoundValue,
 		)
-	}
-
-	/// Each function of the call node records spell without the fills' bodies, by the name the call gives it, as lines with no
-	/// indentation: each fill's function up to its tree, and each dispatcher whose cases hold no fill in place.
-	/// - Parameter typesDeclaredEscaping: The types a node's tree declares `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
-	func spelledFunctions(typesDeclaredEscaping: (DeclarationID) -> Set<TypeDescription>) -> [String: [String]] {
-		var spelled = [String: [String]]()
-		for fill in fills {
-			spelled[fill.functionName] = fill.signature.spelledSignature(functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, indent: "", typesDeclaredEscaping: typesDeclaredEscaping(fill.facts.declaration))
-		}
-		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
-		for fill in fills {
-			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
-		}
-		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
-		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
-		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
-			guard let name = dispatcherNames[dispatcher.key] else { continue }
-			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
-				of: dispatcher,
-				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
-				indent: "",
-				inlinedFills: [:],
-				parametersByKey: parametersByKey,
-				typesDeclaredEscaping: typesDeclaredEscaping(call),
-				fillsTakingPayloadFields: fillsTakingPayloadFields,
-			))
-		}
-		return spelled
 	}
 }
 
@@ -727,7 +669,7 @@ struct FilledCallRecordsMemo {
 			let records = enclosing(of: variant, in: world).flatMap { enclosing in
 				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes)
 			}
-			recordsByVariant[variant] = records
+			store(records, of: variant)
 			return records
 		}
 	}
@@ -754,13 +696,13 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// The variants of the seam calls whose fills enclose `variant` on its route, outermost first: each variant of the route,
-	/// up its first callers (`callerByVariant(in:)`), that is a seam call, a fill's node that calls a seam among them
+	/// up its first callers (`FillCallerSources.caller(of:)`), that is a seam call, a fill's node that calls a seam among them
 	/// (`NodeRecords.callsSeam(_:in:)`), and calls the next variant as one of its fills.
 	private mutating func enclosingCalls(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID] {
-		let callerByVariant = callerByVariant(in: world)
+		let callerSources = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
 		var calls = [VariantID]()
 		var child = variant
-		while let caller = callerByVariant[Int(child)] {
+		while let caller = callerSources.caller(of: child) {
 			if NodeRecords.callsSeam(world.declaration(of: caller), in: world), world.construction(of: world.declaration(of: child)) == .fill {
 				calls.append(caller)
 			}
@@ -776,40 +718,14 @@ struct FilledCallRecordsMemo {
 	/// fill's call are not made.
 	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
 		let declaration = world.declaration(of: variant)
-		guard world.construction(of: declaration) == .fill,
-		      let call = callerByVariant(in: world)[Int(variant)],
+		guard holdsFillCallingInnerScopesWithForwardedValue,
+		      world.construction(of: declaration) == .fill,
+		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
 		      case let .success(records) = recordsByVariant[call],
 		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property.label)
-	}
-
-	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
-	/// `nil` for the root and a variant no walk reaches: so the callers lead up from every variant to the root, on a cycle
-	/// too. Found for every variant in one pass, the first time it is asked.
-	private mutating func callerByVariant(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantCount) -> [VariantID?] {
-		if let callerByVariant {
-			return callerByVariant
-		} else {
-			GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
-			var callers = [VariantID?](repeating: nil, count: world.variantCount)
-			var isReached = [Bool](repeating: false, count: world.variantCount)
-			isReached[Int(world.rootVariant)] = true
-			var pending = [world.rootVariant]
-			var cursor = 0
-			while cursor < pending.count {
-				let caller = pending[cursor]
-				cursor += 1
-				for callee in world.calls(of: caller) where !isReached[Int(callee)] {
-					isReached[Int(callee)] = true
-					callers[Int(callee)] = caller
-					pending.append(callee)
-				}
-			}
-			callerByVariant = callers
-			return callers
-		}
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -895,7 +811,7 @@ struct FilledCallRecordsMemo {
 				[]
 			}
 			for (deferredCall, records) in zip(run, recordsOfRun) {
-				memo.recordsByVariant[deferredCall.variant] = records
+				memo.store(records, of: deferredCall.variant)
 			}
 		}
 		return memo
@@ -991,8 +907,19 @@ struct FilledCallRecordsMemo {
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
-	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
-	private var callerByVariant: [VariantID?]?
+	/// Whether the records of any filled call hold a fill that calls its inner seams' functions with the value its
+	/// instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`): only then are the variants' callers found,
+	/// which a world whose fills forward nothing never needs.
+	private var holdsFillCallingInnerScopesWithForwardedValue = false
+
+	/// Keeps `records`, the records of a filled call reached as `variant`.
+	private mutating func store(_ records: Result<FilledCallRecords, NodeRecordRefusal>, of variant: VariantID) {
+		recordsByVariant[variant] = records
+		if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
+			holdsFillCallingInnerScopesWithForwardedValue = true
+		}
+	}
+
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }
 

@@ -40,6 +40,19 @@ extension TypeKeyLayout {
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
+		if hidesDeclarationsAboveLaterOnes {
+			// In a mock's layout, a call of a view every read of whose label inside it reads `nil` passes the label `nil`, as
+			// the records answer it (`resolution(of:atPlace:edge:)`), though a declaration of another form sits above the
+			// call: the mocked type's own receive of the label hides the mock root's binding of it, which a sibling's call
+			// that receives the label elsewhere still reads.
+			for body in bodies.indices {
+				for case let (index, .built(child)) in bodies[body].statements.enumerated() {
+					for (label, value) in escapingReads[child] where value == PathValue.none {
+						labelsPassedNilByCall[[body, index], default: []].insert(label)
+					}
+				}
+			}
+		}
 		requiredReads = Array(repeating: [], count: bodies.count)
 		return settle(dependents: dependents, recompute: { layout, body in
 			let required = layout.requiredReadsOfBody(body)

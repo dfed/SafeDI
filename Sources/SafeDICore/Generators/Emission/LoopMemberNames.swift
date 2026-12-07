@@ -28,13 +28,4 @@ struct LoopMemberNames {
 	init(reserving reservedNames: Set<String>) {
 		allocator = GeneratedNameAllocator(reserving: reservedNames)
 	}
-
-	/// The names of what a member whose builder function is named `functionName` declares: the box of its loop's payloads
-	/// where `bindsLoopsBox`, which only the first member of a boxed loop does, then its `_received` function where it
-	/// `takesCycleParameters`.
-	mutating func claim(forMemberBuiltBy functionName: String, bindsLoopsBox: Bool, takesCycleParameters: Bool) -> (loopLevelsName: String?, receivedFunctionName: String?) {
-		let loopLevelsName = bindsLoopsBox ? allocator.claim(ReservedName.loopLevelsName(of: functionName)) : nil
-		let receivedFunctionName = takesCycleParameters ? allocator.claim(ReservedName.receivedBuilderFunctionName(of: functionName)) : nil
-		return (loopLevelsName, receivedFunctionName)
-	}
 }

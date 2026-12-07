@@ -172,8 +172,8 @@ struct MockWorldJoin: Sendable {
 
 	/// Whether the world's calls that fill builders need no tree, answered as its world built whole answers it
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`) with no world built:
-	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, whose fills only the world built whole
-	/// judges, and where a declaration, or a frontier's subtree, holds a `Sendable`
+	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, or the world reaches such a call on more
+	/// than one route, which no one answer of its key covers: only the world built whole judges its fills; and where a declaration, or a frontier's subtree, holds a `Sendable`
 	/// wrapper, beneath which only the world built whole judges whether a fill is built in a `@Sendable` function its edge
 	/// does not open, unless the module's fold, which reads the fills' trees, cleared the root's `Sendable` captures
 	/// (`capturesClearedByFold`). A call inside a fill is asked as any other: the answer for the call
@@ -206,8 +206,7 @@ struct MockWorldJoin: Sendable {
 		guard !holdsSendableWrapper || capturesClearedByFold else { return nil }
 		let routeCounts = FillFacts.routeCounts(in: topGraph)
 		for call in callsPassingFills {
-			guard routeCounts[Int(call)] <= 1 else { return false }
-			guard let key = callParts.key(ofCallOf: topGraph.scope(of: call)), let findsNothing = answeredByCall[key] else { return nil }
+			guard routeCounts[Int(call)] <= 1, let key = callParts.key(ofCallOf: topGraph.scope(of: call)), let findsNothing = answeredByCall[key] else { return nil }
 			guard findsNothing else { return false }
 		}
 		return true
