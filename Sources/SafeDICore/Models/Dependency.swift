@@ -440,5 +440,3 @@ extension Dependency {
 		source.isInstantiated && property.typeDescription.isOptional
 	}
 }
-
-extension Dependency {}
