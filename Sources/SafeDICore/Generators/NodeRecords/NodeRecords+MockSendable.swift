@@ -425,7 +425,16 @@ extension NodeRecords {
 	static func mockOverridesBindingPlace(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, hasConfigurationByDeclaration: [Bool]?) -> BuiltPlaceRecord? {
 		// A function that takes the places entered is handed its configuration with them, which a body that takes none binds
 		// to the local itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
-		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
+		// A call of another module's public mock spelled where its place is (`InPlaceCall`) reads its override as its call's
+		// record does.
+		var builtRecord: BuiltPlaceRecord?
+		if case let .built(built) = record {
+			builtRecord = built
+		}
+		if case let .alias(alias) = record {
+			builtRecord = alias.call?.record
+		}
+		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
@@ -472,7 +481,14 @@ extension NodeRecords {
 	/// construction a field of its configuration (`mockConfigurationFieldArguments(of:in:)`). A node whose children are
 	/// all renames has none, so the local its override is bound to is named as a closure's.
 	static func isConfigured(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		buildsMockChildWithOverride(declaration, in: world) || !mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
+		// A call of another module's public mock is configured where it takes the called mock's own overrides, and reads an
+		// override closure otherwise (`publicMockCallOverrideType`): the nodes its fills build read no override. One a
+		// `@Sendable` function builds reads its configuration through an override closure, as its field's type says.
+		if world.construction(of: declaration) == .publicMockCall, let call = world.scope(of: declaration).publicMockCall {
+			call.takesOverrides && !isBuiltInSendableFunction(declaration, in: world)
+		} else {
+			buildsMockChildWithOverride(declaration, in: world) || !mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
+		}
 	}
 
 	/// The type of the configuration of a node of `instantiable`'s type.
