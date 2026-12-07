@@ -206,7 +206,24 @@ extension NodeRecords {
 			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
 		return (construction == .initializer || construction == .handWrittenMock)
-			&& (world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world))
+			&& (world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world) || buildsPlacesRecordsMake(node, in: world))
+	}
+
+	/// Whether the records build the places of `node`, a type of the fill's tree that declares a public mock and builds
+	/// children: each is bound from the builder `mock()` takes for it, which the record reads in the place's own function
+	/// (`readingInlinePlaceBuilder(_:of:in:)`), so the fill's body holds every value its places read. A place built in a
+	/// `@Sendable` function of its own, or beneath one, keeps the walk: its override is read into a local before the
+	/// function, which a fill's body, handed no overrides, cannot bind.
+	private static func buildsPlacesRecordsMake(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		var pending = [node]
+		var seen: Set<DeclarationID> = [node]
+		while let declaration = pending.popLast() {
+			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node else { return false }
+			for child in world.edges(from: declaration) where seen.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return true
 	}
 
 	/// Whether `node` builds no child and instantiates no place.
