@@ -367,7 +367,7 @@ final class CallingFunction: Sendable {
 
 	/// Whether the function is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`): it
 	/// takes what its binding hands it as parameters (`bindingArguments`), or reads nothing of the body its statement is
-	/// in, each value its rebindings and its returned call read being `nil` or a mate an earlier rebinding makes again.
+	/// in, each value its rebindings and its returned call read being a mate an earlier rebinding makes again.
 	/// Declared there, the function is found by every function that calls it by name: a mate's function the type key
 	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
 	var isDeclaredWhereEveryFunctionIs: Bool {
@@ -380,15 +380,11 @@ final class CallingFunction: Sendable {
 		return returnedCall.cycleArguments.allSatisfy { Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }
 	}
 
+	/// Whether `read` is of a mate an earlier rebinding makes again. A read of anything else, `nil` too, keeps the function
+	/// where its statement is, as every such function was declared before.
 	private static func readsNothingOfTheBody(_ read: PlaceRead, reboundLabels: Set<String>) -> Bool {
-		switch read.source {
-		case .nil:
-			true
-		case let .binding(label):
-			reboundLabels.contains(label)
-		case .builderArgument, .forwardedSpread, .lazyInstance, .optionalWrapper, .spelledArgument, .wrapper:
-			false
-		}
+		guard case let .binding(label) = read.source else { return false }
+		return reboundLabels.contains(label)
 	}
 
 	/// The parameters the function takes of `bindingArguments`.
