@@ -698,15 +698,21 @@ enum WorldCaptureFold {
 								continue
 							}
 							guard !isClosingCall else { continue }
+							// In a mock, an instantiator's function rebinds the instantiator at its top, so the callee's tree reads that
+							// binding, inside the function, never the caller's declaration across it, as 2.4.6's mocks do. Production
+							// reports that receive as a capture of the caller's declaration, as 2.4.5 did
+							// (`run_throwsSendableCaptureError_whenTypeReceivingItsOwnBuilderIsBuiltAgainInsideSendableBuilderOfItsTree`).
+							let calleeRebindsLabel = isMockWorld && bound.declaring == declaration && world.property(of: calleeDeclaration).map { $0.label == label && $0.propertyType.isAnyInstantiator } == true
+							let labelBuilder = calleeRebindsLabel ? nil : edgeBuilder
 							items.append(.state(State(variant: callee, context: Context(
 								label: label,
 								declaring: bound.declaring,
 								field: nil,
-								builder: edgeBuilder,
+								builder: labelBuilder,
 								outermost: outermost,
 								isPassedNilOnlyIfAvailable: bound.isPassedNilOnlyIfAvailable,
 								isInsideFill: calleeIsInsideFill,
-								builderOutsideFills: calleeIsInsideFill ? nil : edgeBuilder,
+								builderOutsideFills: calleeIsInsideFill ? nil : labelBuilder,
 								requiredReadsAbove: calleeReadsAbove[label] ?? [],
 							), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}

@@ -2022,7 +2022,7 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        theme: @autoclosure @escaping @Sendable () -> Child.Theme? = nil,
 			        _ safeDIBuilder: (@Sendable (Child.Theme) -> Child)? = nil
@@ -2040,7 +2040,7 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            theme: @escaping @Sendable () -> Child.Theme?,
 			            safeDIBuilder: (@Sendable (Child.Theme) -> Child)?
