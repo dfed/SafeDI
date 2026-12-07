@@ -107,6 +107,13 @@ extension NodeRecords {
 				let home = mockLoopHome(amongLevels: levels, in: world)
 				guard !component.contains(where: { mockConfigurationLeavesOut($0, builtBy: home, in: world) && !mockConfigurationLeavesOut($0, builtBy: parent.parent, in: world) })
 				else { return false }
+				// A level of another type than the home's hands a value of the home's type made of the fields of its own overrides
+				// for the members the home's value holds (`mockLoopLevelValue(ofHome:component:placedBy:in:)`), so it must build
+				// each of them: a level that receives one, as a mock root's received builder, which the root builds, is received
+				// beneath it, has no field of it to read.
+				guard mockLoopLevelType(of: parent.parent, in: world) == mockLoopLevelType(of: home, in: world)
+					|| !mockLoopLevelLacksFieldOfHomeValue(parent.parent, home: home, component: component, in: world)
+				else { return false }
 			}
 		}
 		// A loop of `@Sendable` members and members that are not would hand one struct to functions of both kinds. A level
@@ -128,6 +135,19 @@ extension NodeRecords {
 		})
 		else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
+	}
+
+	/// Whether `level`, a level of a loop whose members are `component` and whose home level is `home`, builds no member
+	/// under the label of a field the value of the home's type holds (`mockLoopLevelValue(ofHome:component:placedBy:in:)`),
+	/// which its overrides therefore have no field of.
+	private static func mockLoopLevelLacksFieldOfHomeValue(_ level: DeclarationID, home: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordMockLoopFacts) -> Bool {
+		let labels = Set(world.edges(from: level).compactMap { world.property(of: $0)?.label })
+		return world.edges(from: home).contains { field in
+			component.contains(field)
+				&& mockLoopOverridesType(of: field, in: world) != nil
+				&& !mockConfigurationLeavesOut(field, builtBy: home, in: world)
+				&& world.property(of: field).map { !labels.contains($0.label) } ?? false
+		}
 	}
 
 	/// The members of loops of builders in a mock root's world that `member` makes again or is made again by, each in turn,
