@@ -751,7 +751,6 @@ extension DependencyTreeGenerator {
 		/// Another module's seams, which read the declarations alone: exempt, since that module's own run validated
 		/// them, and bounded by the passes a component may take.
 		case foreignModule
-
 	}
 
 	/// A receive in a seam's tree, as `seamRoot(of:rootScope:generator:)` sees it: the property the tree receives
