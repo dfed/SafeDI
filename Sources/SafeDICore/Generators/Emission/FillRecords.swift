@@ -69,7 +69,7 @@ struct DispatcherRecord: Sendable {
 /// The function of a fill: the place it fills, built in its body, and how the function takes and binds the case's values.
 /// The fill's place is a built place among the call's children whose record holds this signature. The record spells a
 /// fill that binds its fields itself (`spelledSignature`) and one that calls a shared body (`sharedBodyFunction`), whose
-/// fields are its body's arguments, through the tree's own rule.
+/// fields are its body's arguments.
 struct FillSignature: Sendable {
 	/// How the fill takes the values of its case (`lanes/node-records-fills/fill-body-record.md`).
 	enum Form: Sendable {

@@ -248,7 +248,7 @@ extension DependencyTreeGenerator {
 	/// orders the Scope path's promoted children: that walk visits the root's tree, then the tree of the record built for
 	/// each required property its walks meet, in the order met, and last the tree of each fill they meet, skipping a record
 	/// a walk already visited. Each walk's properties and fills are the list the rows folded of the record it starts from
-	/// (`PromotionRows.receivesInTreeOrder(of:)`): a record a walk would skip was visited by an earlier walk, with every
+	/// (`PromotionRows.treeOrder(of:)`): a record a walk would skip was visited by an earlier walk, with every
 	/// record it reaches, so what its list repeats was met before and changes no order. So the order reads the lists of
 	/// the root and of the records it builds, never their trees.
 	private static func inOrderTheMockTreeFirstReceives(
@@ -273,9 +273,10 @@ extension DependencyTreeGenerator {
 		defer { GenerationWork.record(readCount, by: .orderingPromotedChildren) }
 		func walk(_ record: ScopeRecord) {
 			guard orderedIndices.count < promoted.count, walkedRecords.insert(ObjectIdentifier(record)).inserted else { return }
-			let receives = rows.receivesInTreeOrder(of: record)
-			let fills = rows.fillsInTreeOrder(of: record)
-			readCount += receives.count + fills.count
+			let order = rows.treeOrder(of: record)
+			let receives = order.receives
+			let fills = order.fills
+			readCount += receives.count + fills.count + order.walked
 			for receivedProperty in receives {
 				receivedProperties.append(receivedProperty)
 				if let index = promotedChildIndexByReceivedProperty[receivedProperty.asUnwrappedProperty], orderedIndexSet.insert(index).inserted {

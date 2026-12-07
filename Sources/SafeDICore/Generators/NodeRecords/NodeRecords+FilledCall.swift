@@ -151,10 +151,6 @@ struct FilledCallRecords: Sendable {
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
-		// A call in a seam's own tree, built in a `@Sendable` function, that is a node both inside the tree of a fill a call of its
-		// own seam fills and outside it reads the `@Sendable` struct of the level of one of the two places, which the fill's one
-		// function, laid out once, takes from neither: the tree is kept.
-		guard innerScopes.levelsOfCallingTree == nil || !world.isBuiltInsideSendableFunction(call) || !isReachedInsideAndOutsideFillOfItsOwnSeam(call, in: world) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -460,31 +456,6 @@ struct FilledCallRecords: Sendable {
 			.subtracting(facts.callerReads.map(\.label))
 	}
 
-	/// Whether `call`, a seam call beneath a fill that a call of the same seam fills, also has a parent outside that fill's tree.
-	private static func isReachedInsideAndOutsideFillOfItsOwnSeam(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let seamType = world.scope(of: call).instantiable.concreteInstantiable
-		let callParents = Set(world.parents(of: call).map(\.parent))
-		var pending = Array(callParents)
-		var visited = callParents
-		while let declaration = pending.popLast() {
-			let parents = Set(world.parents(of: declaration).map(\.parent))
-			if world.construction(of: declaration) == .fill, parents.contains(where: { world.scope(of: $0).seamCall != nil && world.scope(of: $0).instantiable.concreteInstantiable == seamType }) {
-				var tree: Set = [declaration]
-				var treePending = [declaration]
-				while let node = treePending.popLast() {
-					for target in world.edges(from: node) where tree.insert(target).inserted {
-						treePending.append(target)
-					}
-				}
-				guard callParents.isSubset(of: tree) else { return true }
-			}
-			for parent in parents where visited.insert(parent).inserted {
-				pending.append(parent)
-			}
-		}
-		return false
-	}
-
 	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
 	/// labels the fill's tree reads from above it: the fill, one function, reads the outer declaration where the call
 	/// inside sees its own, so the tree, which reads the field the call inside hands it, is kept. Each declaration beneath
@@ -586,35 +557,6 @@ struct FilledCallRecords: Sendable {
 			returnsBoundValue: facts.returnsBoundValue,
 		)
 	}
-
-	/// Each function of the call node records spell without the fills' bodies, by the name the call gives it, as lines with no
-	/// indentation: each fill's function up to its tree, and each dispatcher whose cases hold no fill in place.
-	/// - Parameter typesDeclaredEscaping: The types a node's tree declares `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
-	func spelledFunctions(typesDeclaredEscaping: (DeclarationID) -> Set<TypeDescription>) -> [String: [String]] {
-		var spelled = [String: [String]]()
-		for fill in fills {
-			spelled[fill.functionName] = fill.signature.spelledSignature(functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, indent: "", typesDeclaredEscaping: typesDeclaredEscaping(fill.facts.declaration))
-		}
-		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
-		for fill in fills {
-			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
-		}
-		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
-		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
-		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
-			guard let name = dispatcherNames[dispatcher.key] else { continue }
-			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
-				of: dispatcher,
-				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
-				indent: "",
-				inlinedFills: [:],
-				parametersByKey: parametersByKey,
-				typesDeclaredEscaping: typesDeclaredEscaping(call),
-				fillsTakingPayloadFields: fillsTakingPayloadFields,
-			))
-		}
-		return spelled
-	}
 }
 
 extension FillSignature.Form {
@@ -705,7 +647,7 @@ struct FilledCallRecordsMemo {
 	/// - Parameter seamTree: What the world's root, where it is a seam, is handed (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`);
 	///   `nil` for any other root.
 	///   - publicMockRootHoles: The holes of the world's root, where it is a public mock whose tree holds places
-	///     (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:)`); `nil` for any other root.
+	///     (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:)`); `nil` for any other root.
 	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, publicMockRootHoles: SeamHoles? = nil) {
 		self.seamTree = seamTree
 		self.publicMockRootHoles = publicMockRootHoles

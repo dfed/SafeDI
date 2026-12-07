@@ -396,12 +396,6 @@ extension SeamSignature {
 			/// (`SeamSignature.holes`, `SeamSignature.caseIndexByHole`).
 			public let holes: [Hole]
 			public let caseIndexByHole: [Int]
-
-			/// The first place, in builder order, of the case at `caseIndex`, which names the case's places; `nil` where no
-			/// place is of that case.
-			public func hole(ofCaseAt caseIndex: Int) -> Hole? {
-				zip(caseIndexByHole, holes).first { $0.0 == caseIndex }?.1
-			}
 		}
 
 		/// The places of one owner level in one family.

@@ -137,16 +137,140 @@ extension NodeRecords {
 	/// The member calls of builder structs the seam's tree makes at the top of `declaration`'s builder function, a
 	/// `@Sendable` one on a route to a hole's place (`SeamHoles.memberCallsInsideFunction(at:)`), each a place of its own,
 	/// the first statements of the function's body, as the tree writes them (`ScopeGenerator.memberCallPlaces`); empty off
-	/// every such route.
+	/// every such route. A node more than one parent builds, whose member calls read a struct some of its places do not
+	/// have in scope, reads the struct each parent's body binds before its one shared place instead
+	/// (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`), and `readsLevelsWrittenByEachParent` says so.
+	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where such a node's member calls hand their case values, which differ
+	///   from level to level.
 	static func memberCallPlaces(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-	) -> [GeneratedCode] {
-		guard seamHoles.makesMemberCallsInsideFunctions else { return [] }
+	) throws(NodeRecordRefusal) -> (places: [GeneratedCode], readsLevelsWrittenByEachParent: Bool) {
+		guard seamHoles.makesMemberCallsInsideFunctions else { return ([], false) }
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
-		return memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+		let bindings = seamHoles.memberCallsInsideFunction(at: path)
+		let parentCount = Set(world.parents(of: declaration).map(\.parent)).count
+		guard parentCount > 1, !bindings.isEmpty, !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
+			return (memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties), false)
+		}
+		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
+		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
+		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }
+		let namesBoundHere = Set(bindings.map(\.bindingName))
+		let places = bindings.map { binding in
+			let parentName = namesBoundHere.contains(binding.memberCall.parentName) ? binding.memberCall.parentName : levelName(readBy: binding.bindingName)
+			// The struct of the case's values is spelled `.init()`, since each parent's level declares its own.
+			let line = "let \(binding.bindingName) = \(parentName).\(binding.memberCall.caseName)(.init())"
+			let record = AliasPlaceRecord(
+				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
+				fulfillingProperty: nil,
+				text: line,
+				reads: [PlaceRead(argumentLabel: parentName, label: parentName, property: Property(label: parentName, typeDescription: .simple(name: parentName)), source: .binding(label: parentName))],
+			)
+			return GeneratedCode.indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
+		}
+		return (places, true)
+	}
+
+	/// The places `parent`'s body writes before the one shared place of `declaration`, a node whose member calls read the
+	/// structs each parent binds (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`): for each struct they read,
+	/// the struct of the same level that a route through `parent` reads, the first such route, by the world's order of
+	/// `parent`'s parents, whose structs are bound in the function of a node every path from the root to `parent` passes
+	/// through, so each place of `parent` has it in scope.
+	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where no route through `parent` reads such structs.
+	static func memberLevelPlacesOnEdge(
+		to declaration: DeclarationID,
+		from parent: DeclarationID,
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) throws(NodeRecordRefusal) -> [GeneratedCode] {
+		let (path, _) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
+		let bindings = seamHoles.memberCallsInsideFunction(at: path)
+		let namesBoundHere = Set(bindings.map(\.bindingName))
+		var grandparents = [DeclarationID]()
+		for grandparent in world.parents(of: parent).map(\.parent) where !grandparents.contains(grandparent) {
+			grandparents.append(grandparent)
+		}
+		for grandparent in grandparents.isEmpty ? [nil] : grandparents.map(Optional.some) {
+			let routeSegments = segments(above: declaration, through: [parent] + (grandparent.map { [$0] } ?? []), in: world)
+			let routeBindings = seamHoles.memberCallsInsideFunction(at: routeSegments.reversed().flatMap(\.segment))
+			guard routeBindings.map(\.bindingName) == bindings.map(\.bindingName),
+			      readsStructsBoundAboveEveryPlace(of: parent, bindings: routeBindings, path: routeSegments, in: world, seamHoles: seamHoles)
+			else { continue }
+			return routeBindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }.map { binding in
+				let levelName = levelName(readBy: binding.bindingName)
+				let parentName = binding.memberCall.parentName
+				let line = "let \(levelName) = \(parentName)"
+				let record = AliasPlaceRecord(
+					property: Property(label: levelName, typeDescription: .simple(name: levelName)),
+					fulfillingProperty: nil,
+					text: line,
+					reads: [PlaceRead(argumentLabel: parentName, label: parentName, property: Property(label: parentName, typeDescription: .simple(name: parentName)), source: .binding(label: parentName))],
+				)
+				return GeneratedCode.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
+			}
+		}
+		throw .fillHoldsCall
+	}
+
+	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
+	/// place of the node that makes it (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`).
+	private static func levelName(readBy bindingName: String) -> String {
+		"\(bindingName)_level"
+	}
+
+	/// Whether every struct `bindings`, member calls at the top of a node's function on the path `path` (`segments`), read
+	/// that they do not bind themselves is a seam's builder or bound in the function of a node every path from the root to
+	/// `node` passes through.
+	private static func readsStructsBoundAboveEveryPlace(of node: DeclarationID, bindings: [SeamHoles.ValuesBinding], path: [(node: DeclarationID, segment: [Property])], in world: some NodeRecordSources, seamHoles: SeamHoles) -> Bool {
+		let namesBoundHere = Set(bindings.map(\.bindingName))
+		return bindings.map(\.memberCall.parentName).filter { !namesBoundHere.contains($0) }.allSatisfy { name in
+			nodeBinding(name, along: path, seamHoles: seamHoles).map { isPassedThroughByEveryPath(to: node, node: $0, in: world) } ?? seamHoles.namesBoundForBuilders.contains(name)
+		}
+	}
+
+	/// Each node above `declaration` on the path to it through `givenParents`, then through each node's first parent, with
+	/// the segment of the path that ends at it (`sitePathSegment(to:building:from:in:isEdge:)`): `declaration`'s first, the
+	/// root's child's last.
+	private static func segments(above declaration: DeclarationID, through givenParents: [DeclarationID], in world: some NodeRecordSources) -> [(node: DeclarationID, segment: [Property])] {
+		var segments = [(node: DeclarationID, segment: [Property])]()
+		var node = declaration
+		var remainingParents = givenParents[...]
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = remainingParents.popFirst() ?? world.parents(of: node).first?.parent {
+			segments.append((node, sitePathSegment(to: node, building: property, from: parent, in: world, isEdge: { _ in true })))
+			node = parent
+		}
+		return segments
+	}
+
+	/// The node above the last of `path` (`segments(above:through:in:)`) whose function binds `name`, a struct a member call
+	/// reads, or `nil` where none does.
+	private static func nodeBinding(_ name: String, along path: [(node: DeclarationID, segment: [Property])], seamHoles: SeamHoles) -> DeclarationID? {
+		var sitePath = [Property]()
+		for (pathNode, segment) in path.dropFirst().reversed() {
+			for property in segment {
+				sitePath.append(property)
+				guard !seamHoles.memberCallsInsideFunction(at: sitePath).contains(where: { $0.bindingName == name }), !seamHoles.valuesBindings(at: sitePath).contains(where: { $0.bindingName == name }) else { return pathNode }
+			}
+		}
+		return nil
+	}
+
+	/// Whether every path from the root of `world` to `declaration` passes through `node`.
+	private static func isPassedThroughByEveryPath(to declaration: DeclarationID, node: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard node != world.rootDeclaration else { return true }
+		var visited: Set = [world.rootDeclaration, node]
+		var pending = [world.rootDeclaration]
+		while let visitedNode = pending.popLast() {
+			guard visitedNode != declaration else { return false }
+			for target in world.edges(from: visitedNode) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return true
 	}
 
 	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
@@ -258,80 +382,7 @@ struct HeldInstanceProperties {
 	}
 }
 
-extension NodeRecords {
-	/// The label of each hole of `world` that its root reaches along more than one route of calls, but those in
-	/// `placedPerPath`, sorted: empty wherever node records accept the world, which places a hole on several paths once for
-	/// each path (`placesOfHolesOnSeveralPaths`). A hole's leaf
-	/// reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could stand for routes
-	/// whose places hand its fill different forms; a single route, or a place for each, is what lets the hole's records
-	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).
-	/// - Parameter isPlaced: Whether the records place a variant. Only a placed variant's calls are routes: a variant the
-	///   records fold into another, closing a cycle on that one's function where the tree builds the type again (a call
-	///   in two ways that cycle facts fold), has no place of its own, and its calls are the function's.
-	static func holesReachedOnSeveralRoutes(in world: some NodeRecordWholeWorld, placedPerPath: Set<DeclarationID>, isPlaced: (VariantID) -> Bool) -> [String] {
-		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
-		// variant above it is called once. A call into a variant the walk from the root is inside closes a cycle on it: it
-		// calls the function of that variant's place, whose text every level of the cycle shares, so it is no other route.
-		let root = world.rootVariant(0)
-		var callCounts = [Int](repeating: 0, count: world.variantCount)
-		var callers = [VariantID](repeating: -1, count: world.variantCount)
-		var isInside = [Bool](repeating: false, count: world.variantCount)
-		var isVisited = [Bool](repeating: false, count: world.variantCount)
-		// A member of a loop of builders made again calls the one function its parent's body declares for it, so a variant a
-		// call already reaches is reached on no other route by being made again.
-		var isCalled = [Bool](repeating: false, count: world.variantCount)
-		for caller in 0..<VariantID(world.variantCount) {
-			for callee in world.calls(of: caller) {
-				isCalled[Int(callee)] = true
-			}
-		}
-		func count(callsOf caller: VariantID) {
-			guard caller == root || isPlaced(caller) else { return }
-			for callee in world.calls(of: caller) where !isInside[Int(callee)] {
-				callCounts[Int(callee)] += 1
-				callers[Int(callee)] = caller
-			}
-			for callee in world.madeAgainCalls(of: caller) where !isCalled[Int(callee)] {
-				callCounts[Int(callee)] += 1
-				callers[Int(callee)] = caller
-			}
-		}
-		// The walk from the root, each variant entered once, with the next of its calls to follow.
-		var stack = [(variant: root, next: 0)]
-		isInside[Int(root)] = true
-		isVisited[Int(root)] = true
-		count(callsOf: root)
-		while let top = stack.last {
-			let calls = world.calls(of: top.variant)
-			guard top.next < calls.count else {
-				isInside[Int(top.variant)] = false
-				stack.removeLast()
-				continue
-			}
-			stack[stack.count - 1].next += 1
-			let callee = calls[calls.startIndex + top.next]
-			guard !isVisited[Int(callee)] else { continue }
-			isVisited[Int(callee)] = true
-			isInside[Int(callee)] = true
-			count(callsOf: callee)
-			stack.append((callee, 0))
-		}
-		// The calls of a variant the walk does not reach count too.
-		for caller in 0..<VariantID(world.variantCount) where !isVisited[Int(caller)] {
-			count(callsOf: caller)
-		}
-		return (0..<VariantID(world.variantCount)).filter { variant in
-			guard world.kind(of: world.declaration(of: variant)) == .hole, !placedPerPath.contains(world.declaration(of: variant)) else { return false }
-			// At most one step a variant: a cycle of variants each called once is reached from no root. A variant no placed
-			// variant calls is on no route: a call that closes a cycle builds no place of it, and nothing writes its hole.
-			var node = variant
-			for _ in 0..<world.variantCount where node != root && node >= 0 && callCounts[Int(node)] == 1 {
-				node = callers[Int(node)]
-			}
-			return node != root && callCounts[Int(node)] != 0
-		}.compactMap { world.property(of: world.declaration(of: $0))?.label }.sorted()
-	}
-}
+extension NodeRecords {}
 
 /// How a seam's own tree binds the payloads of the members of its loops of builders (`ScopeGenerator`'s
 /// `valuesBindingPlacesByLoop`): every member's before the loop's first member, since any member's function can call
