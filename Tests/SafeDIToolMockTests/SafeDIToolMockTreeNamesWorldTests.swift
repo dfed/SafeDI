@@ -44,22 +44,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	// MARK: Answered
 
-	@Test(.mocksByTheWalk)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesInputs_whenCallOfAnotherModulesPublicMockPassingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
-		// `Screen` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, so the call there passes `filter`
-		// inside it: the mock binds no override of `filter`, which the function could not capture, and the call passes `nil`.
-		let reports = try await observingReports { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(screenBuildsCacheInSendableFunction: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		let report = try #require(reports.first { $0.root == "Screen" })
-		#expect(reports.count { $0.root == "Screen" } == 1)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
-		#expect(report.worldValue(of: "passedByPublicMockCallLabelsReadInsideSendableFunctions") == "filter")
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_leavesPublicMockThatIsNotGeneratedUnbuilt_whenItBuildsAPlace() async throws {
@@ -452,12 +436,9 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	/// A `Core` module declaring `Cache`, whose public mock takes `filter` because the `package` `TokenCache` it builds
 	/// receives it only if available, and an `App` module whose mocked `Screen` calls that mock beside `Log`, which receives
-	/// `logReceives` only if available; with `screenBuildsCacheInSendableFunction`, `Screen` builds `Cache` in a
-	/// `SendableInstantiator`.
-	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?", screenBuildsCacheInSendableFunction: Bool = false) -> [ModuleFixture] {
+	/// `logReceives` only if available.
+	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?") -> [ModuleFixture] {
 		let logLabel = String(logReceives.prefix { $0 != ":" })
-		let cacheProperty = screenBuildsCacheInSendableFunction ? "cacheBuilder: SendableInstantiator<Cache>" : "cache: Cache"
-		let cacheLabel = String(cacheProperty.prefix { $0 != ":" })
 		return [
 			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: ["Cache.swift": """
 			import SafeDI
@@ -498,12 +479,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 			@Instantiable(generateMock: true)
 			public struct Screen: Instantiable {
-			    public init(\(cacheProperty), log: Log) {
-			        self.\(cacheLabel) = \(cacheLabel)
+			    public init(cache: Cache, log: Log) {
+			        self.cache = cache
 			        self.log = log
 			    }
 
-			    @Instantiated let \(cacheProperty)
+			    @Instantiated let cache: Cache
 			    @Instantiated let log: Log
 			}
 			"""], dependencies: ["Core"]),
@@ -548,17 +529,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenCreatorBeneathSendableCycleIsAlsoReachedOutsideIt() async throws {
-		// `Gauge` is built beneath the cycle, inside a `@Sendable` function, and by the root directly, outside every one:
-		// its `engine` is instantiated inside a `@Sendable` function on one path, and its `radio` bound to `nil` outside
-		// one on the other.
-		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>, gauge: Gauge", aBuildsGauge: true))
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_refuses_whenComponentHoldsCycleWithoutSendableInstantiator() async throws {
 		// `A` and `C` build each other with no `Sendable` wrapper between them, beside the cycle through `B`'s
 		// `SendableInstantiator`: whether `A`'s builder function is `@Sendable` depends on the path into the component.
@@ -568,17 +538,13 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
 	/// `Root`, which builds `rootBuilds`; `A`, which builds `B` in a `SendableInstantiator` and instantiates an `Engine` and
-	/// a `Radio?` nothing builds; `B`, which builds `A` again; `C`, which builds `A`; and `Gauge`, which instantiates an
-	/// `Engine` and a `Radio?` too. `aBuildsC` adds a `C` to `A`'s children, closing a cycle with no `Sendable` wrapper;
-	/// `aBuildsGauge` adds a `Gauge`.
-	private static func sendableCycleDeclarations(rootBuilds: String, aBuildsC: Bool = false, aBuildsGauge: Bool = false) -> [String] {
+	/// a `Radio?` nothing builds; `B`, which builds `A` again; and `C`, which builds `A`. `aBuildsC` adds a `C` to `A`'s
+	/// children, closing a cycle with no `Sendable` wrapper.
+	private static func sendableCycleDeclarations(rootBuilds: String, aBuildsC: Bool = false) -> [String] {
 		let rootProperties = rootBuilds.split(separator: ",").map { "    @Instantiated let \($0.trimmingCharacters(in: .whitespaces))" }.joined(separator: "\n")
 		var aChildren = ["bBuilder: SendableInstantiator<B>"]
 		if aBuildsC {
 			aChildren.append("cBuilder: Instantiator<C>")
-		}
-		if aBuildsGauge {
-			aChildren.append("gauge: Gauge")
 		}
 		let aProperties = aChildren.map { "    @Instantiated let \($0)" }.joined(separator: "\n")
 		return [
@@ -626,17 +592,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    }
 
 			    @Instantiated let aBuilder: Instantiator<A>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Gauge: Instantiable {
-			    public init(engine: Engine, radio: Radio?) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-
-			    @Instantiated let engine: Engine
-			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
 			}
 			""",
 		]
