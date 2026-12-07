@@ -30,7 +30,7 @@ extension TypeFactsGraph {
 	/// between and the caller are in one strongly connected component of the world. So a world none of whose declarations
 	/// on a cycle receives from above, in forms one parameter cannot pass, a label its component declares holds no such
 	/// label, and the tree's walk can find nothing. The world holds every form the declaration's subtree receives, but not
-	/// which of them the function's body receives or requires, so the forms are judged as `CycleParameter.parameters`
+	/// which of them the function's body receives or requires, so the forms are judged as `CycleParameter.property(passing:requiredForms:)`
 	/// judges them under every such choice (`passesEveryReceive(of:)`): fewer forms, or other forms required, can leave a
 	/// label unpassable that all of them would pass. Its answer may be `true` where the tree holds none.
 	///

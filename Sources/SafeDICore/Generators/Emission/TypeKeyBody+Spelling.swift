@@ -422,9 +422,13 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
-			// A rename only if available whose fulfilling label the class's look-up finds no declaration of is bound to `nil`.
-			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty, typeLookUp(fulfillingProperty.label, inClass: owner, before: index) == .none {
-				return textBoundToNil
+			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
+			// provides no form the rename reads, is bound to `nil`.
+			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
+				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+				if Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty) {
+					return textBoundToNil
+				}
 			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
@@ -497,6 +501,10 @@ extension TypeKeyLayout {
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
+				// A struct a member call at the top of the function binds is the nearest declaration of its name there.
+				if case let .alias(binding)? = code.placeRecord {
+					reboundTypes[binding.property.label] = binding.property.typeDescription
+				}
 				// A root function the statement holds that the root declares at its top, such as a fill's shared body two calls
 				// call, is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
 				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.names(in: [code]))
@@ -847,8 +855,10 @@ extension TypeKeyLayout {
 						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
 						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
 						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
-						// what the receive reads.
+						// what the receive reads; and a layout whose root is passed arguments (`rootPassedArgumentNames`), as every
+						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it.
 						guard !hidesDeclarationsAboveLaterOnes,
+						      rootPassedArgumentNames.isEmpty,
 						      read.property.typeDescription.isOptional,
 						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
