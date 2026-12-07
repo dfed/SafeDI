@@ -21,28 +21,8 @@
 /// Stage D1, lane D: what a module's public mocks share, lowered from the public construction records of their roots'
 /// lowerings as `generateMockCode` generates it from the emitter's nodes: one module-level configuration per configured
 /// type, `__safeDI_<Module>_<Type>_MockConfiguration`, followed by the extension of the type that holds its construction
-/// functions; each public mock's `SafeDIOverrides`; and the call of a construction function, which lane C's walk spells.
+/// functions; and each public mock's `SafeDIOverrides`.
 extension MockLowering {
-	/// The call of `record`'s construction function, handed `arguments`, one per argument of the construction, and the
-	/// builder `builderRead` reads, or `nil`, wrapped in `erasedTo` where the node erases what it builds.
-	static func publicConstructionCall(
-		of record: PublicConstructionRecord,
-		arguments: [String],
-		builderRead: String?,
-		erasedTo: TypeDescription?,
-	) -> String {
-		var labeledArguments = zip(record.arguments, arguments).map { argument, value in
-			"\(argument.innerLabel.spelledAsArgumentLabel): \(value)"
-		}
-		labeledArguments.append("\(ReservedName.configurationBuilderPropertyName): \(builderRead ?? "nil")")
-		let call = "\(record.concreteType.asSource).\(record.functionName)(\(labeledArguments.joined(separator: ", ")))"
-		return if let erasedTo {
-			"\(erasedTo.asSource)(\(call))"
-		} else {
-			call
-		}
-	}
-
 	/// The value of the provider of `type`'s default of `label`, which evaluates the default where the type's declaration
 	/// resolves it.
 	static func publicProviderRead(of type: TypeDescription, label: String) -> String {
