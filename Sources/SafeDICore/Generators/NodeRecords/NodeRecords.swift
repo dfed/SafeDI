@@ -803,6 +803,10 @@ struct NodeRecords: Sendable {
 		// function, read a struct some of their places do not have in scope: each parent's body binds the struct of its own
 		// route before the variant's one shared place (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`).
 		var memberLevelsWrittenByEachParent = Set<VariantID>()
+		// In a seam's tree, the seam calls cycles reach on more paths than the world counts, whose builders read a member of
+		// the struct their parent's edge hands them: each parent's body binds it before the call's one shared place
+		// (`passedUpPlacesOnEdge(to:from:in:routes:)`).
+		var passedUpWrittenByEachParent = Set<VariantID>()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
@@ -845,6 +849,9 @@ struct NodeRecords: Sendable {
 				}
 			} else {
 				memberCallPlaces = []
+			}
+			if path == nil, kinds[Int(declaration)] == .seamCall, seamCallRoutes.isReadByEachParent(declaration) {
+				passedUpWrittenByEachParent.insert(variant)
 			}
 			// A clean world's frontier takes its row's record, which holds the row's own children by reference.
 			var (record, escaping) = try frontierRows?.record(of: variant) ?? recordMaker.record(
@@ -2278,6 +2285,11 @@ struct NodeRecords: Sendable {
 					}
 					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
 						for place in try Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
+					}
+					if passedUpWrittenByEachParent.contains(callee), placesOnPath[callee] == nil {
+						for place in Self.passedUpPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, routes: seamCallRoutes) {
 							children.append(.indented(place, by: indentation))
 						}
 					}
