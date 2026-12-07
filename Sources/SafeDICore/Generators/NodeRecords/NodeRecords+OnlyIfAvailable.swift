@@ -357,8 +357,20 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// (`FilledCallRecords.Fill.outerDeclarations`). What it captures is the caller's declaration, which the call
 				// sees as the caller's scope holds it: one built after the call, or being built, gives a read nothing, and the
 				// tree passes it `nil`.
-				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
+				// The fills of one call that build one node are each a call of their own, by the fill argument its edge carries
+				// (`FillCallerSources.caseKey(ofFillEdge:of:in:)`): each answers the node's reads with its own declarations, and
+				// where two fills answer a read differently the merge below answers them apart, as it does any two calls.
+				let fillsOfCallee = (filledCallRecords?.fills ?? []).filter { $0.facts.declaration == world.declaration(of: callee) }
+				let edgeFill: FilledCallRecords.Fill? = world.fillIndices(ofEdgesIn: (edges.startIndex + edgeIndex)..<(edges.startIndex + edgeIndex + 1)).first.flatMap { fillIndex in
+					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
+					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
+				}
+				// What the fill takes around it and does not capture is a parameter of its function, which each fill's call passes
+				// from what its caller sees, so two fills of one node that see other declarations of it answer it each for itself.
+				var labelsTheFillTakes = Set<String>()
+				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
+					labelsTheFillTakes = Set(fill.outerDeclarations.map(\.label)).subtracting(capturedLabels)
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
 						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
@@ -383,16 +395,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				let labelsReadBeneath = labelsReadByDeclaration[Int(world.declaration(of: callee))]
 				calleeContext = calleeContext.filter { labelsReadBeneath.contains($0.key) }
 				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
-				// The fills one node builds share its one construction, so a field some of them bind and another does not answers
-				// none of them there.
-				var labelsBoundByEveryFill: Set<String>?
-				var labelsBoundBySomeFill = Set<String>()
-				for fill in filledCallRecords?.fills ?? [] where fill.facts.declaration == world.declaration(of: callee) {
+				for fill in fillsOfCallee where fill.variant == callee || !fillsOfCallee.contains(where: { $0.variant == callee }) {
 					calleeLabelsDeclaredOutOfReach.formUnion(fill.facts.labelsDeclaredOutOfReachAtPlaces)
-					labelsBoundByEveryFill = labelsBoundByEveryFill.map { $0.intersection(fill.facts.boundLabels) } ?? Set(fill.facts.boundLabels)
-					labelsBoundBySomeFill.formUnion(fill.facts.boundLabels)
 				}
-				calleeLabelsDeclaredOutOfReach.formUnion(labelsBoundBySomeFill.subtracting(labelsBoundByEveryFill ?? []))
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
 					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
@@ -481,9 +486,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
-						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call.
+						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
+						// the parameter only hidden by a scope still being built answers the label `nil`, as the tree passes it, so the
+						// function takes the label from its calls.
 						renamedLabelsAnsweredApart.allSatisfy { label in
-							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
+							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) })
 						}
 					}
 					// In a production world, a rename only if available whose label one call answers with a declaration and another sees still being
@@ -498,10 +505,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 					// In a production world, a variant whose function takes a label as a parameter is passed, by each call, the
 					// declaration that call sees, and one whose function reads nothing of the label from above it is handed none, so
-					// two calls that see other declarations of such a label answer it each for itself.
+					// two calls that see other declarations of such a label answer it each for itself. So does a fill's call of a label
+					// the fill takes around it (`labelsTheFillTakes`).
 					let labelsEachCallPasses = world.isMockWorld
 						? Set<String>()
-						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world)) })
+						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) || labelsTheFillTakes.contains($0)) })
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }

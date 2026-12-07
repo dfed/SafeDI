@@ -245,6 +245,7 @@ struct FillFacts: Sendable {
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
+		let callersNearestDeclarations = scope.publicMockCall.map { callerDeclarations(of: call, handing: $0, in: world) } ?? NearestDeclarations()
 		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>], sendableWrapperReads: [String: [String: Property]] = [:]) -> ScopeGeneratorUnderConstruction.CallFills {
 			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
@@ -254,7 +255,7 @@ struct FillFacts: Sendable {
 				enclosingFillNames: .init(Set(enclosing.names)),
 				enclosingCarriedInnerScopes: enclosing.carriedInnerScopesByKey,
 				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
-				childNearestDeclarations: NearestDeclarations(),
+				childNearestDeclarations: callersNearestDeclarations,
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
 				madeDispatchers: madeDispatchers,
@@ -377,6 +378,49 @@ struct FillFacts: Sendable {
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue))
 		}
 		return .facts(allFacts)
+	}
+
+	/// The caller's nearest declarations of the values `publicMockCall`, the call of another module's public mock at `call`,
+	/// hands the called mock from the caller's scope, each the property a scope above the call instantiates, is forwarded or
+	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
+	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
+	/// value of the caller's own from that declaration, which its function captures. A label whose routes to the call meet
+	/// different declarations, or that reaches the mock root, which binds what its tree receives apart from its label, has
+	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
+	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
+	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
+		var declarations = NearestDeclarations()
+		for parameter in publicMockCall.passedParameters where parameter.builder == nil && parameter.dependency.source.isReceived {
+			let label = parameter.dependency.property.label
+			var declared = Set<Property>()
+			var answered = true
+			var pending = world.parents(of: call).map(\.parent)
+			var visited = Set(pending)
+			// A scope that receives the label, or declares nothing of it, sees its parents' declaration.
+			func climb(from binder: DeclarationID) {
+				let parents = world.parents(of: binder).map(\.parent)
+				answered = !parents.isEmpty
+				for parent in parents where visited.insert(parent).inserted {
+					pending.append(parent)
+				}
+			}
+			while answered, let binder = pending.popLast() {
+				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
+					climb(from: binder)
+					continue
+				}
+				switch dependency.source {
+				case .instantiated, .forwarded, .aliased:
+					// An alias binds its label to the value it is fulfilled by, as `let service: Service = liveService`.
+					declared.insert(dependency.property)
+				case .received:
+					climb(from: binder)
+				}
+			}
+			guard answered, declared.count == 1, let property = declared.first else { continue }
+			declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+		}
+		return declarations
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
@@ -1408,64 +1452,6 @@ struct FillCallerSources {
 		return !parameter.propertyType.isLazilyInstantiated && declared.propertyType.isLazilyInstantiated
 			? .lazyInstance(label: parameter.label, throughOptional: false)
 			: .binding(label: parameter.label)
-	}
-}
-
-/// What a test compares of one root's filled seam calls: the facts node records make of each fill from the world, and the
-/// facts the tree builds the same fills with, each by the fill's key as its projection (`FillFacts.projection`).
-public struct FillFactsObservation: Sendable {
-	public let root: String
-	/// The projections of the fills node records make facts of, by key.
-	public let fromRecords: [String: String]
-	/// The projections of the tree's fills of the root's seam calls, by key.
-	public let tree: [String: String]
-	/// The reason node records leave each filled call they leave to the tree (`NodeRecordRefusal`), sorted.
-	public let refusals: [String]
-
-	/// Called with each production root's filled calls, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFactsObservation) -> Void>?
-
-	/// Hands the observer, where one is set, the facts of `world`'s filled calls beside `treeProjections`, the tree's
-	/// (`ScopeGenerator.fillFactsProjections()`).
-	static func observe(root: String, world: TypeFactsGraph, treeProjections: [String: String]) {
-		guard let observer else { return }
-		var fromRecords = [String: String]()
-		var refusals = [NodeRecordRefusal]()
-		let callerSources = FillCallerSources(world: world)
-		var filledCalls = FilledCallRecordsMemo()
-		for declaration in 0..<Int32(world.declarationCount) where NodeRecords.callsSeam(declaration, in: world) {
-			let scope = world.scope(of: declaration)
-			guard scope.holeArguments.contains(where: {
-				if case .fill = $0 {
-					true
-				} else {
-					false
-				}
-			}) else { continue }
-			// A call inside a fill of a call records leave to the tree is the tree's too, as its root is.
-			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world) }
-			let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
-			let enclosingOfCall: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let refusal = ownAndEnclosingRefusals.first {
-				.failure(refusal)
-			} else {
-				filledCalls.enclosing(of: variant, in: world)
-			}
-			switch enclosingOfCall {
-			case let .failure(refusal):
-				refusals.append(refusal)
-			case let .success(enclosing):
-				switch FillFacts.of(call: declaration, in: world, enclosing: enclosing) {
-				case let .facts(allFacts):
-					for facts in allFacts {
-						let sources = callerSources.of(facts: facts, call: declaration, variant: variant)
-						fromRecords[facts.key] = facts.projection + "; sources: " + zip(facts.callerReads, sources).map { "\($0.label) \($1.spelled)" }.joined(separator: ", ")
-					}
-				case let .refused(refusal):
-					refusals.append(refusal)
-				}
-			}
-		}
-		observer(FillFactsObservation(root: root, fromRecords: fromRecords, tree: treeProjections, refusals: refusals.map(\.rawValue).sorted()))
 	}
 }
 
