@@ -99,9 +99,6 @@ struct PromotionRecordFacts: Sendable {
 		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
 		/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
 		var callPassingOnlyIfAvailable = false
-		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
-		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
-		var callReadsCallersOwnValue = false
 
 		init(sendableWrapper: Bool = false) {
 			self.sendableWrapper = sendableWrapper
@@ -129,13 +126,6 @@ struct PromotionRecordFacts: Sendable {
 				callThatNeedsTree = !publicMockCall.omittedParameters.isEmpty
 				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 				callUnderOtherMockCondition = !publicMockCall.mockConditionsAgree
-				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
-					switch argument {
-					case let .fill(hole, _, _): hole
-					case .passUp: nil
-					}
-				}
-				callReadsCallersOwnValue = !places.isEmpty && LevelFunctionRecordsObservation.readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: record.fillReceivedProperties, places: places)
 			}
 		}
 
@@ -152,7 +142,6 @@ struct PromotionRecordFacts: Sendable {
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
 			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
-			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
 
 		/// Records that a call of `calledType` passes up a place of `holeType`.
