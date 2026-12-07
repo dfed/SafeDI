@@ -85,7 +85,9 @@ enum FillFindingFacts {
 	/// for the root's module, a build that compiles the generated mocks: a call it finds nothing beneath, of the kinds it
 	/// answers, is laid out. A call it declines, finds something beneath, or that reads a lazy wrapper beside a memo its
 	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
-	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
+	/// and so does a call inside a fill, whose findings the enclosing fills' keys change, in a world that holds no cycle and
+	/// no re-entered fill; in one that holds either, the outermost call's answer judges it, as the paragraph below says
+	/// (a seam re-entered through another seam's fill). Asked only where the guess fires,
 	/// so a world whose calls it does not fire on pays for no answer.
 	///
 	/// A world where a call inside a fill re-enters a fill of a call enclosing it (`OrderedGraph.isReenteredFill`) is
@@ -98,7 +100,7 @@ enum FillFindingFacts {
 		let guessFires = mayBeReported(facts, in: world)
 		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(facts, in: world) else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
-		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world) else { return true }
+		guard !(guessFires && isInsideFill && !world.holdsReenteredFill && world.cycleFacts == nil), !mayReadWrapperBesideMemo(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
