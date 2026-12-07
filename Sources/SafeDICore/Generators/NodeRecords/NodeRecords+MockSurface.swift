@@ -100,7 +100,9 @@ extension NodeRecords {
 			return true
 		}
 		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record else { return false }
-		return !call.takesOverrides && record.alternatives.isEmpty
+		// The value `mock()` takes for a call its root promotes is tried first (`publicMockPromotedAlternative(named:of:)`), and
+		// configures nothing: only an override closure is a member of the configuration.
+		return !call.takesOverrides && !record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName }
 	}
 
 	/// Whether `declaration` is a call, made in a public mock root's world, of another module's public mock that takes no
