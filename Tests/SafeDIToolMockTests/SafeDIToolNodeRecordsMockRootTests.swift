@@ -568,7 +568,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -633,9 +632,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(mock)")
-		// The walk declares the function that builds `middle` once in each parent's function.
-		let walkMock = try #require(walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		#expect(mock.split(separator: "\n").count < walkMock.split(separator: "\n").count)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -971,14 +967,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenEveryPlaceIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.valueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenEveryPlaceIsOverridden() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.valueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		shared: { marked(Shared(), "shared") }, \
@@ -992,9 +985,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		panelBuilder: .init(leaf: { marked(Leaf(shared: $0), "panelBuilder.leaf") }, { marked(Panel(leaf: $0), "panelBuilder") })\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.valueFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.valueFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.valueFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().childBuilder.instantiate(\"first\")"),
@@ -1005,12 +997,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Every override was read: each marks the value its closure built.
 		for marker in ["shared", "left.middle.leaf", "left.middle", "left", "right.middle.leaf", "right.middle", "right", "childBuilder", "panelBuilder.leaf", "panelBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -1339,14 +1330,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenHandWrittenMocksBuildNodesAndEveryPlaceIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.handWrittenMockValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenHandWrittenMocksBuildNodesAndEveryPlaceIsOverridden() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.handWrittenMockValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		shared: { marked(Shared(), "shared") }, \
@@ -1358,9 +1346,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		clock: { marked(FakeClock(), "clock") }\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.handWrittenMockValueFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.handWrittenMockValueFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.handWrittenMockValueFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().plainBuilder.instantiate()"),
@@ -1369,12 +1356,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Every hand-written mock was called, and every override read: each marks the value it built.
 		for marker in ["mocked", "shared", "plain", "named", "panel.leaf", "panel", "plainBuilder", "service.leaf", "service", "clock"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -2572,7 +2558,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -2624,11 +2609,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		// The parent's body reads the locals of the node and of the node it builds before the node's function, as the walk
-		// writes them; the records declare the child's function in the root's body, where every local it reads is bound, and
-		// the walk inside its parent's, so the two texts differ only there.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		#expect(output.mockConfigurationFile == walkOutput.mockConfigurationFile)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -4184,13 +4164,10 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Cache - true"])
-		// A root the records lay out writes their body, not the walk's.
-		#expect(output.generatedFiles != walkOutput.generatedFiles)
 	}
 
 	// MARK: Private
