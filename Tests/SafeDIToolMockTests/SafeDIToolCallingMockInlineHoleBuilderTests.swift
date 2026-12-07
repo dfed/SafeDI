@@ -244,9 +244,9 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeBesideItIsBuiltBothInsideAndOutsideThePublicMock() async throws {
-		// `Root` builds `Shared` itself and `G` builds it again inline, so `Shared`'s `leaf` is reached beneath `G` and beneath
-		// no public mock: the world does not say which builder that declaration's places read, and the root keeps its tree,
-		// whose place `service` still reads the builder.
+		// `Root` builds `Shared` itself and `G` builds it again inline, so `Shared` and its `leaf` are reached beneath `G` and
+		// beneath no public mock, but `mock()` takes no builder of either's type, so neither route reads one, and `G`'s place
+		// `service` still reads the builder.
 		let modules = Self.sharedBesideInlineModules()
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		try await expectValues(of: output, modules: modules, pairs: [

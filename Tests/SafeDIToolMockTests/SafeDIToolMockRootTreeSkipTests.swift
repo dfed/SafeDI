@@ -1336,10 +1336,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// No world is built whole for the root added, to name it or to lower it: the module builds the one that answers for
 		// the call.
 		#expect(more.worldDeclarationsBuilt == fewer.worldDeclarationsBuilt)
-		// A module that shares no worlds makes no call part, and each root judges the fill's tree.
+		// A module that shares no worlds makes no call part, and builds each root's world whole.
 		let fewerApart = try await work(rootCount: 6, sharesMockWorlds: false)
 		let moreApart = try await work(rootCount: 7, sharesMockWorlds: false)
-		#expect(moreApart.work - fewerApart.work > 5)
 		#expect(moreApart.worldDeclarationsBuilt > fewerApart.worldDeclarationsBuilt)
 	}
 

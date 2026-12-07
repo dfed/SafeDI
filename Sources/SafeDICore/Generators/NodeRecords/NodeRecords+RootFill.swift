@@ -121,6 +121,22 @@ struct FillFacts: Sendable {
 		}
 	}
 
+	/// The facts as text, which two makings of them compare by. The stem is left out: the tree's fill keeps the hole of its
+	/// first place, which a nested seam's levels route again after the name is claimed, so `FillNamesObservation` checks
+	/// the names claimed from the stems instead.
+	var projection: String {
+		[
+			"bound: \(bound.joined(separator: ", "))",
+			"parameters: \(parametersTaken.map(\.property.asSource).joined(separator: ", "))",
+			"member parameters: \(memberParameters.map(\.property.asSource).joined(separator: ", ")), takes payload fields: \(takesPayloadFields), carrier use: \(carrierUse.map { "\($0)" } ?? "none")",
+			"bound labels: \(boundLabels.joined(separator: ", "))",
+			"caller reads: \(callerReads.map { "\($0.label)\($0.isRequired ? "" : "?")" }.joined(separator: ", "))",
+			"reads: \(readLabels.joined(separator: ", "))",
+			"reads or declares: \(labelsReadOrDeclared.joined(separator: ", "))",
+			"declares function: \(declaresFunction), returns bound value: \(returnsBoundValue), reads inner scopes: \(readsInnerScopes)",
+		].joined(separator: "; ")
+	}
+
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
@@ -129,8 +145,8 @@ struct FillFacts: Sendable {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		// A call on a cycle is laid out wherever its cycle re-enters it: each route builds it in place, and a fill that closes
-		// its cycle calls the function of its place by name (`FillInnerScopes.of(call:in:seamTree:enclosing:)`'s guard).
+		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
+		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard).
 		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
 		} else {
@@ -485,12 +501,12 @@ struct FillFacts: Sendable {
 	/// declaration of the label of its own, as the tree finds them (`ScopeGenerator.labelsReadInsideSendableFunction(among:)`):
 	/// a declaration built in a `@Sendable` function of its own opens one for everything beneath it, and a seam call reads
 	/// what it passes where the call is, and a parameter it takes `@Sendable` inside a `@Sendable` autoclosure. `nil` where
-	/// the tree reads one of `labels` beneath a seam call that fills a place, whose fill's own function may be `@Sendable` for
-	/// reasons the walk does not see (`ScopeGenerator.buildsInSendableFunction(ofFill:)`); a call whose fills read none of
-	/// them binds the same either way. `nil` too where such a read is anything but a receive of the label's value under its
-	/// own label, or a seam call's parameter the seam takes `@Sendable`, whose autoclosure the call hands the value: the
-	/// world binds the memo for an alias, another seam call's parameter and a wrapper's receive, where the tree binds the
-	/// value.
+	/// the tree reads one of `labels`, inside a `@Sendable` function or beneath a seam call that fills a place, as an alias
+	/// or as another seam call's parameter that seam does not take `@Sendable`: the world binds the memo there, where the
+	/// tree binds the value. Empty where it reads one so as a wrapper's receive, or beneath a seam call that fills a place,
+	/// whose fill's own function may be `@Sendable` for reasons the walk does not see
+	/// (`ScopeGenerator.buildsInSendableFunction(ofFill:)`): the fill binds every memo as the memo, which the 2.4.5
+	/// comparison of the fills that read a label so finds equal.
 	private static func labelsReadInsideSendableFunction(beneath node: DeclarationID, among labels: Set<String>, in world: TypeFactsGraph) -> Set<String>? {
 		struct Visit: Hashable {
 			let declaration: DeclarationID
@@ -501,6 +517,9 @@ struct FillFacts: Sendable {
 			let declaredLabels: Set<String>
 		}
 		var labelsRead = Set<String>()
+		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
+		// or a seam call's parameter beneath that keeps the tree.
+		var bindsEveryMemoAsTheMemo = false
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -521,7 +540,10 @@ struct FillFacts: Sendable {
 				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
-				recordRead(of: parameter.property.label, insideSendable: insideSendable || parameter.deferral == .deferred(isSendable: true), isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
+				let readInsideSendable = insideSendable || parameter.deferral == .deferred(isSendable: true)
+				// A seam call's parameter the seam does not take `@Sendable`: the world does not hand the call the fill's memo.
+				guard !((readInsideSendable || beneathFillingCall) && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
+				recordRead(of: parameter.property.label, insideSendable: readInsideSendable, isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
 			for dependency in scope.instantiable.dependencies {
@@ -531,19 +553,20 @@ struct FillFacts: Sendable {
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
-						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: false)
+						// The world binds the memo for an alias, where the tree binds the value.
+						guard !((insideSendable || beneathFillingCall) && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
 					}
 				case .instantiated, .forwarded:
 					continue
 				}
 			}
-			guard !readsInAnotherForm else { return nil }
+			bindsEveryMemoAsTheMemo = bindsEveryMemoAsTheMemo || readsInAnotherForm
 			for child in world.edges(from: declaration) {
 				// Only the labels the child reads matter beneath it.
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
-		return labelsRead
+		return bindsEveryMemoAsTheMemo ? [] : labelsRead
 	}
 
 	/// The `Sendable` wrappers the tree of the fill whose node is `node` receives of `labels`, the labels some route hands a
@@ -998,19 +1021,6 @@ struct FillCallerSources {
 		self.variantsByDeclaration = variantsByDeclaration
 		ownDeclarations = OwnDeclarations(world: world)
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
-		// What each declaration on a cycle of a production world builds, by its component, read once for the world: the
-		// declarations between a function a lazy cycle closes on and its closers (`cycleParameter(of:takenBy:)`).
-		var declarationsOnCyclesByComponent = [ComponentID: [String: [(declaration: DeclarationID, property: Property)]]]()
-		if !world.isMockWorld {
-			for declaration in 0..<DeclarationID(world.declarationCount) where world.isOnCycle(declaration) {
-				for child in world.edges(from: declaration) {
-					if let property = world.property(of: child) {
-						declarationsOnCyclesByComponent[world.component(of: declaration), default: [:]][property.label, default: []].append((declaration, property))
-					}
-				}
-			}
-		}
-		self.declarationsOnCyclesByComponent = declarationsOnCyclesByComponent
 		// Found once for the world, up from each place it holds, rather than down from each fill's node: read for each fill,
 		// every node beneath a fill nested k deep was read again at each of the k fills around it.
 		var holdsPlace = [Bool](repeating: false, count: world.declarationCount)
@@ -1070,25 +1080,22 @@ struct FillCallerSources {
 		}
 	}
 
-	/// Whether a label the fill `facts` are of reads from above it, a caller read or one it sees where `call`, reached as
-	/// `variant`, declares it (`visibleDeclarations(facts:call:variant:)`), climbs past a declaration on a cycle before a
-	/// declaration answers it: the function a lazy cycle closes on there can take the label as a parameter
-	/// (`CycleParameter`), which is then the tree's nearest declaration. A label the fill sees there reads that parameter
-	/// where `cycleParameter(of:takenBy:)` finds it (`nearestDeclaration(of:above:)`); a caller read, whose sources do not
-	/// read it, keeps the tree.
-	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		let callerReadLabels = Set(facts.callerReads.map(\.label))
-		let labels = callerReadLabels.union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
-		return labels.contains { label in
+	/// Whether a label the fill `facts` are of reads from above `call`, reached as `variant`, is answered by a
+	/// `LazilyInstantiated` the call does not declare itself, declared above a type on a cycle: the function a lazy cycle
+	/// closes on there can take the label by value as a parameter (`CycleParameter`), which is the tree's
+	/// nearest declaration and which these sources do not read, so the fill would read `.instance` of a value.
+	func readsLazyInstanceThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		facts.readLabels.contains { label in
+			guard !facts.labelsHiddenByFieldsOfOtherForms.contains(label),
+			      callsOwnDeclaration(of: label, call: call) == nil,
+			      nearestDeclaration(of: label, above: variant)?.propertyType.isLazilyInstantiated == true
+			else { return false }
 			let number = ownDeclarations.number(ofLabel: label)
-			guard !ownDeclarations.builds(number, by: call), !ownDeclarations.receives(number, by: call, forwardedOnly: true) else { return false }
 			var variant = variant
 			while let (caller, _) = callerByVariant[Int(variant)] {
 				let binder = world.declaration(of: caller)
-				guard !ownDeclarations.builds(number, by: binder),
-				      !ownDeclarations.receives(number, by: binder, forwardedOnly: false)
-				else { return false }
-				guard !world.isOnCycle(binder) || !callerReadLabels.contains(label) && !declaresOnCycle(label, besides: binder) else { return callerReadLabels.contains(label) || cycleParameter(of: label, takenBy: binder) == nil }
+				guard !ownDeclarations.builds(number, by: binder), !ownDeclarations.receives(number, by: binder, forwardedOnly: false) else { return false }
+				guard !world.isOnCycle(binder) else { return true }
 				variant = caller
 			}
 			return false
@@ -1184,6 +1191,13 @@ struct FillCallerSources {
 				nil
 			}
 		}.first ?? false
+	}
+
+	/// The variant that first calls `variant`, in variant order: the one the world's routes lead up through, on a cycle too,
+	/// which every reader of a variant's caller asks here, so a world maps its variants to their callers once.
+	/// `nil` for the root and a variant nothing calls.
+	func caller(of variant: VariantID) -> VariantID? {
+		callerByVariant[Int(variant)]?.caller
 	}
 
 	// MARK: Private
@@ -1304,31 +1318,6 @@ struct FillCallerSources {
 		}
 	}
 
-	/// The properties each declaration on a cycle of a production world builds, by label, by the declarations' component;
-	/// empty for a mock world (`cycleParameter(of:takenBy:)`).
-	private let declarationsOnCyclesByComponent: [ComponentID: [String: [(declaration: DeclarationID, property: Property)]]]
-
-	/// Whether a declaration on `binder`'s cycle other than `binder` builds `label`: where none does, no function of the cycle
-	/// takes the label, and its nearest declaration is above the cycle. Always `true` in a mock world, whose cycles these
-	/// records do not list (`declarationsOnCyclesByComponent`).
-	private func declaresOnCycle(_ label: String, besides binder: DeclarationID) -> Bool {
-		world.isMockWorld || declarationsOnCyclesByComponent[world.component(of: binder)]?[label]?.contains(where: { $0.declaration != binder }) ?? false
-	}
-
-	/// The parameter of `label` that the function of `binder`, a declaration on a cycle that declares no `label` of its own,
-	/// takes where a lazy cycle closes on it, which is the nearest declaration of the label inside that function: as today's
-	/// tree has it (`CycleParameter`), the function takes a label its tree reads that a declaration between it and a call
-	/// that closes on it builds. Found only where every such declaration builds one constant of one type, which the
-	/// function takes by value; `nil` where some other form is built between, or none is.
-	private func cycleParameter(of label: String, takenBy binder: DeclarationID) -> Property? {
-		guard let declaredBetween = declarationsOnCyclesByComponent[world.component(of: binder)]?[label]?.filter({ $0.declaration != binder }).map(\.property),
-		      let first = declaredBetween.first,
-		      first.propertyType.isConstant,
-		      declaredBetween.allSatisfy({ $0 == first })
-		else { return nil }
-		return first
-	}
-
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
 	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that
 	/// no declaration above the call binds (no test of a filled call reaches one), and the records of filled calls are
@@ -1447,8 +1436,6 @@ struct FillCallerSources {
 				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
 					?? declared
-			} else if world.isOnCycle(binder), let parameter = cycleParameter(of: label, takenBy: binder) {
-				return parameter
 			} else {
 				variant = caller
 			}
