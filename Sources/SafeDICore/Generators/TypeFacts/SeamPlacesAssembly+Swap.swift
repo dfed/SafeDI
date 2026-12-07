@@ -93,20 +93,6 @@ struct SeamAssembledPlaces {
 		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
 	}
 
-	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
-	/// `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call or its case was not assembled.
-	func passedUpCaseIndex(presentedByCallAt callRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool, calledCase: SeamSignature.Places.CalledCase) -> Int? {
-		guard let callLevel = ownerLevel(ofRoute: callRoute) else { return nil }
-		return passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: callLevel, isSendable: isBuiltInSendableFunction, calledCase: calledCase)]
-	}
-
-	/// The own case of the place `siteRoute` reaches, built in the family `isBuiltInSendableFunction` names, or `nil` where
-	/// the drafts place no such site or its case was not assembled.
-	func ownCaseIndex(ofSiteReachedBy siteRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool) -> Int? {
-		guard let ownerLevel = ownerLevel(ofRoute: siteRoute) else { return nil }
-		return ownCaseByKey[SeamPlacesCaseAssembly.OwnKey(declaration: drafts.world.declaration(of: ownerLevel.variant), edge: ownerLevel.edge, isSendable: isBuiltInSendableFunction)]
-	}
-
 	/// The level of the scope `route` reaches the last step from, a route down the seam's tree from its root: the variant
 	/// the route's scopes reach from the seam's root, each step an edge its body builds or a fill its call passes, and the
 	/// last step's edge there. `nil` for a route that leaves the drafts' edges, or that names a fill by a key two fills of

@@ -223,38 +223,11 @@ struct SeamPlacesBuilder {
 		)
 	}
 
-	/// Adds the level `draft`, whose declaration list's projection is `listProjection`, beneath `parent`, and the edge from
-	/// `parent` where it is new, and returns the level's index. The places in its declarations' trees are added apart, by
-	/// `addPlacesInTree`.
-	mutating func addLevel(_ draft: LevelDraft, listProjection: ListProjection, parent: Int?) -> Int {
-		let listIndex = listIndexByProjection[listProjection] ?? addList(draft, projection: listProjection)
-		let index = variantIndex(of: draft, inList: listIndex)
-		if let parent {
-			addEdge(to: index, from: parent, declaredSegment: draft.declaredSegment)
-		}
-		return index
-	}
-
 	/// Adds the edge from `parent` to the level at `index` where it is new.
 	private mutating func addEdge(to index: Int, from parent: Int, declaredSegment: [SeamSignature.Hole.DeclaredProperty]) {
 		guard edges.insert(EdgeKey(level: index, parent: parent)).inserted else { return }
 		variants[index].parents.append(parent)
 		variants[index].declaredSegmentByParent.append(declaredSegment)
-	}
-
-	/// Adds the levels of the path to a call that closes a cycle, root first, the last the level that makes the call, whose
-	/// `closesOn` says what it closes on. Called after every place's and call's levels are added, so that every level before
-	/// keeps its index. A level a path to a place or call added already is that level, which gains the edge from its parent
-	/// here where it is new.
-	mutating func addClosingCall(levels: [LevelDraft]) {
-		var parent: Int?
-		for draft in levels {
-			let index = variantIndex(of: draft, inList: declarationListIndex(of: draft))
-			if let parent {
-				addEdge(to: index, from: parent, declaredSegment: draft.declaredSegment)
-			}
-			parent = index
-		}
 	}
 
 	/// Adds the sites of the places the tree of the declaration at `declarationIndex` of the level at `level` holds on one

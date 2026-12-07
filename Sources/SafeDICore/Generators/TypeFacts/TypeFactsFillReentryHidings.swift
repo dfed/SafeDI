@@ -495,54 +495,6 @@ extension TypeFactsGraph {
 		return .hidings(hiddenByFillKey)
 	}
 
-	/// Every call of the world that passes fills with the keys of the fills of the calls enclosing it, each pair once, in
-	/// the order a walk from the root first meets it: the calls whose fills the tree's check judges.
-	func reentryCalls() -> [(call: DeclarationID, enclosingKeys: Set<String>)] {
-		struct Visit: Hashable {
-			let declaration: DeclarationID
-			let enclosingKeys: Set<String>
-		}
-		var calls = [(call: DeclarationID, enclosingKeys: Set<String>)]()
-		var visited = Set<Visit>()
-		var visits = [Visit(declaration: rootDeclaration, enclosingKeys: [])]
-		while let visit = visits.popLast() {
-			guard visit.declaration >= 0, visited.insert(visit).inserted else { continue }
-			let fillEdges = reentryFillEdges(of: visit.declaration)
-			if fillEdges.contains(where: { !visit.enclosingKeys.contains($0.key) }) {
-				calls.append((visit.declaration, visit.enclosingKeys))
-			}
-			var children = [Visit]()
-			for child in edges(from: visit.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none {
-				children.append(Visit(declaration: child, enclosingKeys: visit.enclosingKeys))
-			}
-			let keysInsideCall = visit.enclosingKeys.union(fillEdges.map(\.key))
-			for fillEdge in fillEdges where !visit.enclosingKeys.contains(fillEdge.key) {
-				children.append(Visit(declaration: fillEdge.target, enclosingKeys: keysInsideCall))
-			}
-			visits.append(contentsOf: children.reversed())
-		}
-		return calls
-	}
-
-	/// The printed projection of what every call of the world hides from its own fills, each call's once, sorted: what a
-	/// test compares with the tree's (`DependencyTreeGenerator.projectedFillReentryHidings(inTreeRootedAt:)`).
-	var projectedFillReentryHidings: [String] {
-		var blocks = Set<String>()
-		for (call, enclosingKeys) in reentryCalls() {
-			let ownKeys = reentryFillEdges(of: call).map(\.key).filter { !enclosingKeys.contains($0) }
-			let header = "call \(property(of: call)?.asSource ?? "root") of \(scope(of: call).instantiable.concreteInstantiable.asSource)"
-			var work = 0
-			switch fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, work: &work) {
-			case let .hidings(hidings):
-				if let block = DependencyTreeGenerator.projection(of: hidings, ownKeys: ownKeys, header: header) {
-					blocks.insert(block)
-				}
-			case .closesCycle:
-				blocks.insert("\(header)\n  closes a cycle")
-			}
-		}
-		return blocks.sorted()
-	}
 }
 
 extension DependencyTreeGenerator {

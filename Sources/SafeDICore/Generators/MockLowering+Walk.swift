@@ -26,21 +26,6 @@ import SwiftSyntax
 /// recurses through `async` functions, whose frames the task allocates, so a tree as deep as the module has types neither
 /// overflows a thread's stack nor releases a chain of nested nodes.
 extension ScopeGenerator {
-	/// `code` with the plain form of the entered places' types, which the module declares once for every root, declared in
-	/// `mock()` again where they stood before, just before the value with none entered, so the whole-text comparison with
-	/// the walk reads the text the approved differences rewrite (entry 20). Made only where a test observes node records,
-	/// once per mock root.
-	static func codeDeclaringEnteredPlacesInMock(_ code: String, use: MockEnteredPlacesUse?) -> String {
-		guard let use else { return code }
-		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, slotCount: use.slotCount)
-		guard let enteredLine = declaration.last, let range = code.range(of: "\n\(TypeKeyBody.rootStatementIndentation)\(enteredLine)\n") else { return code }
-		var withDeclaration = String(code[..<range.lowerBound])
-		for line in declaration.dropLast() {
-			withDeclaration.append("\n\(TypeKeyBody.rootStatementIndentation)\(line)")
-		}
-		withDeclaration.append(contentsOf: code[range.lowerBound...])
-		return withDeclaration
-	}
 
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
@@ -280,46 +265,12 @@ extension MockLowering {
 			renamedFunctionName ?? MockLowering.builderFunctionName(boundAs: bindingName)
 		}
 
-		/// The statement that binds a constant node with no children, whose override `overrideRead` reads.
-		func constantBindingLine(overrideRead nodePath: String?, indent: String) -> String {
-			// Only the `if` expression that reads an override needs the property's type, which its two branches share.
-			// A child the mock promotes for an optional receive, such as a value a called public mock
-			// builds when passed `nil`, is bound as the value it builds.
-			let annotation = isFulfilledByAnotherType && !isErased && nodePath != nil ? ": \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)" : ""
-			return "\(indent)let \(bindingName)\(annotation) = \(passingPromotedValue(orBuilding: readingInlinePlaceBuilder(constructionReading(override: nodePath, builderCall: "\(ReservedName.configurationBuilderPropertyName)(\(builderArguments))"), override: nodePath)))"
-		}
-
-		/// `construction`, read after the value the public mock's caller passed for the node where it promotes the node.
-		func passingPromotedValue(orBuilding construction: String) -> String {
-			promotedParameterName.map { ScopeGenerator.passing($0, orBuilding: construction) } ?? construction
-		}
-
-		/// The node's construction, preceded by a read of its override at `overridePath` that `builderCall` calls, or alone
-		/// where it reads no override.
-		private func constructionReading(override overridePath: String?, builderCall: String) -> String {
-			guard let overridePath else { return construction }
-			let builder = ReservedName.configurationBuilderPropertyName
-			return "if let \(builder) = \(overridePath) { \(builderCall) } else { \(construction) }"
-		}
-
 		/// `construction`, a constant's, read after the builder `mock()` takes where the node is a place of another module's
 		/// public mock built inline and no override at `overridePath` is set (`HoleBuilder.inlinePlaceValue`). A wrapper reads
 		/// the builder where it is made (`promotedBindingLines`).
 		private func readingInlinePlaceBuilder(_ construction: String, override overridePath: String?) -> String {
 			guard let inlinePlace, !isWrapped else { return construction }
 			return inlinePlace.builder.inlinePlaceValue(construction: construction, overrideExpression: overridePath)
-		}
-
-		/// The first line of the node's builder function, whose children's statements follow it.
-		func builderFunctionDeclarationLine(indent: String) -> String {
-			let builtType = property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource
-			let parameters = forwardedProperties.map { "\($0.label): \($0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
-			let decorator = ScopeGenerator.localFunctionPrefix(isSendable: buildsInSendableFunction)
-			var parameterList = parameters.joined(separator: ", ")
-			if !cycleParameters.isEmpty {
-				parameterList += (parameterList.isEmpty ? "" : ", ") + cycleParameters.initializerFunctionParametersSource(amongTypesDeclaredEscaping: typesDeclaredEscaping)
-			}
-			return "\(indent)\(decorator)func \(functionName)(\(parameterList)) -> \(builtType) {"
 		}
 
 		/// The statements that begin the node's builder function, before its children's: each receive named apart bound
@@ -331,35 +282,6 @@ extension MockLowering {
 				+ sendableAutoclosureBindings.map { "\(bodyIndent)\($0.binding)" }
 		}
 
-		/// The lines that end the node's builder function, after its children's statements, and bind the node, whose
-		/// overrides are at `nodePath`.
-		func builderFunctionEndLines(overrideRead overridePath: String?, indent: String) -> [String] {
-			let builder = ReservedName.configurationBuilderPropertyName
-			let bodyIndent = "\(indent)\(ScopeGenerator.standardIndent)"
-			// A constant's builder function always returns its construction (`BuilderBody`).
-			let returnPrefix = hasChildren || !receiverBindings.isEmpty || !sendableAutoclosureBindings.isEmpty || !isWrapped ? "return " : ""
-			// A configuration's builder returns the concrete type, which an erased node wraps as its construction does.
-			let builderCall = isErased && hasConfiguration ? "\(erasedTypeSource)(\(builder)(\(builderArguments)))" : "\(builder)(\(builderArguments))"
-			var lines = ["\(bodyIndent)\(returnPrefix)\(readingInlinePlaceBuilder(constructionReading(override: overridePath, builderCall: builderCall), override: overridePath))"]
-			lines.append("\(indent)}")
-			lines.append(contentsOf: promotedBindingLines(indent: indent))
-			return lines
-		}
-
-		/// The statements that bind the node from its builder function, after the value the public mock's caller passed for it
-		/// where it promotes the node.
-		func promotedBindingLines(indent: String) -> [String] {
-			guard let promotedParameterName else {
-				if let inlinePlace, isWrapped {
-					return inlinePlace.wrapperBindingLines(of: property.typeDescription, named: bindingName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
-				}
-				return MockLowering.bindingLines(of: property, boundAs: bindingName, callingFunctionNamed: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
-			}
-			guard property.propertyType.isConstant else {
-				return [MockLowering.promotedWrapperBindingLine(of: property.typeDescription, named: bindingName, passing: promotedParameterName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)]
-			}
-			return ["\(indent)let \(bindingName): \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource) = \(ScopeGenerator.passing(promotedParameterName, orBuilding: "\(functionName)(\(cycleParameterArguments.joined(separator: ", ")))"))"]
-		}
 	}
 
 	/// `lines` joined by newlines, in storage sized once for all of them: a mock's code can run to megabytes, which
@@ -718,17 +640,6 @@ extension MockLowering {
 }
 
 extension MockLowering {
-	/// `bindingNamesPassedByName` with the name of each wrapper in `lazilyInstantiatedNames` a received dependency among
-	/// `dependencies` reads, which the node is passed by name (`ScopeGenerator.dependencyArgument`).
-	static func passingWrappersByName(_ lazilyInstantiatedNames: [String: [TypeDescription: String]], to dependencies: [Dependency], besides bindingNamesPassedByName: [String: String]) -> [String: String] {
-		guard !lazilyInstantiatedNames.isEmpty else { return bindingNamesPassedByName }
-		var bindingNamesPassedByName = bindingNamesPassedByName
-		for dependency in dependencies where dependency.source.isReceived {
-			guard let name = lazilyInstantiatedNames[dependency.property.label]?[dependency.property.typeDescription] else { continue }
-			bindingNamesPassedByName[dependency.property.label] = name
-		}
-		return bindingNamesPassedByName
-	}
 }
 
 /// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a

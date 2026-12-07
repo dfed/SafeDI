@@ -19,13 +19,4 @@
 // SOFTWARE.
 
 extension ScopeGenerator.FillCallerReads {
-	/// The caller's own values a fill reads from its mock root's binding, each to be bound under its label from the name the
-	/// root binds it under (`rootBindingNames`, by label and type), before the fill's body: in label order, which may decide
-	/// the order of these bindings since each binds an equivalent value of its own label. A label the root binds under no
-	/// name is left out.
-	func mockRootRebindings(rootBindingNames: [String: [TypeDescription: String]]) -> [(label: String, rootBindingName: String)] {
-		mockRootBindingByLabel.keys.sorted().compactMap { label in
-			mockRootBindingByLabel[label].flatMap { rootBindingNames[label]?[$0.typeDescription] }.map { (label, $0) }
-		}
-	}
 }

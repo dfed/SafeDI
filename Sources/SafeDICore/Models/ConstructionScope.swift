@@ -143,13 +143,6 @@ struct ConstructionScope: Sendable {
 			declarationReference: String,
 		)
 
-		/// The property the scope lists the child under.
-		var listedProperty: Property {
-			switch self {
-			case let .instantiated(property, _, _, _), let .hole(property, _), let .aliased(property, _, _, _, _):
-				property
-			}
-		}
 	}
 
 	var propertiesToGenerate: [PropertyToGenerate] {

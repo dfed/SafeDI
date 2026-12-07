@@ -827,11 +827,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// The first two of `carrierProperties` that are among `requiredProperties`, in their order: the first of them other
-		/// than any one property is the first carrier other than it (`firstCarrier(otherThan:among:)`). For the place graph.
-		func firstTwoCarriers(among requiredProperties: Set<Property>) -> [Property] {
-			requiredProperties.compactMap { firstCarrierByProperty[$0] }.sorted { $0.position < $1.position }.prefix(2).map(\.carrier)
-		}
 	}
 
 	/// A type's dependencies, looked up by property: what a scan of them in declaration order for the first of a property

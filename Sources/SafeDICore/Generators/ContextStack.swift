@@ -66,16 +66,6 @@ struct ContextStack: Sendable {
 		innermost?.count ?? 0
 	}
 
-	/// The properties of the entries, innermost first.
-	var propertiesInnermostFirst: [Property] {
-		entriesInnermostFirst.map(\.property)
-	}
-
-	/// The concrete types of the entries, innermost first.
-	var concreteTypesInnermostFirst: [TypeDescription] {
-		entriesInnermostFirst.map(\.concreteType)
-	}
-
 	/// Puts `property`, built for `concreteType` by the scope at `depth`, on the stack, and, inside it, its instance where
 	/// it is lazily instantiated.
 	mutating func push(
@@ -108,15 +98,6 @@ struct ContextStack: Sendable {
 				isInstanceOfEntryOutside: true,
 			))
 		}
-	}
-
-	/// This stack, with no scope closing a cycle on an entry it holds now: a scope built beneath it that repeats one of
-	/// them is built as it is where nothing above it builds that declaration, and closes only on what is pushed from here
-	/// on. Every other read of the stack answers alike.
-	var closingNoCycleOnItsEntries: ContextStack {
-		var stack = self
-		stack.outermostEntryCountClosingNoCycle = count
-		return stack
 	}
 
 	/// The entry a scope that builds the property `propertyID` names for the concrete type `concreteTypeID` names repeats,
@@ -161,16 +142,6 @@ struct ContextStack: Sendable {
 			return (found.entry, found.count - 1)
 		}
 		return (outer.entry, outer.count - 1)
-	}
-
-	private var entriesInnermostFirst: [Entry] {
-		var entries = [Entry]()
-		var node = innermost
-		while let current = node {
-			entries.append(current.entry)
-			node = current.outer
-		}
-		return entries
 	}
 
 	private mutating func pushEntry(_ entry: Entry) {

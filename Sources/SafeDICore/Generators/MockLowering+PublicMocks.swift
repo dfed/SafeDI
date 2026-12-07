@@ -264,20 +264,4 @@ extension ScopeGenerator {}
 extension MockLowering {}
 
 extension MockLowering.ConstantNode {
-	/// The lines that end a public mock's configured node's builder function, which returns a call of its type's
-	/// construction function handed the builder its override at `overridePath` reads, and bind the node.
-	func publicBuilderFunctionEndLines(children: [MockLowering.TreeNode], overrideRead overridePath: String?, indent: String) -> [String] {
-		let record = MockLowering.PublicConstructionRecord(of: self, children: children)
-		let bodyIndent = "\(indent)\(ScopeGenerator.standardIndent)"
-		// An instantiator's builder function writes `return` only before statements of its own, as `builderFunctionEndLines`
-		// says, its defaults' reads included.
-		let returnPrefix = hasChildren || !receiverBindings.isEmpty || !sendableAutoclosureBindings.isEmpty || !isWrapped ? "return " : ""
-		// The type the property instantiates, as the internal mock's `erasedTypeSource` spells it.
-		let erasedTo: TypeDescription? = isErased ? property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil
-		let call = MockLowering.publicConstructionCall(of: record, arguments: arguments.map(\.value), builderRead: overridePath, erasedTo: erasedTo)
-		var lines = ["\(bodyIndent)\(returnPrefix)\(call)"]
-		lines.append("\(indent)}")
-		lines.append(contentsOf: promotedBindingLines(indent: indent))
-		return lines
-	}
 }

@@ -341,10 +341,6 @@ struct MockRootTreeChecks: Sendable {
 		return checks
 	}
 
-	/// Whether `check` needs the root's generator tree.
-	func needsTree(_ check: MockRootTreeCheck) -> Bool {
-		needingTree.contains(check)
-	}
 }
 
 /// What a mock root's world answers of the checks of its tree, where its scopes ask it (`MockRootTreeChecks`) or a test
