@@ -35,7 +35,7 @@ extension MockLowering {
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
 	/// `nil` where the world does not say which builder a place reads: a declaration of a hole type `mock()` takes a builder
 	/// of, reached on two routes (or beneath one so reached) that differ in the public mock above it or in whether a
-	/// `@Sendable` function builds it, a place on a cycle, a `Sendable` wrapper, or a wrapper whose type takes more than the one value it forwards, where the root is refused
+	/// `@Sendable` function builds it, a place on a cycle, or a wrapper whose type takes more than the one value it forwards, where the root is refused
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
@@ -127,19 +127,19 @@ extension MockLowering {
 	/// Whether a place of `kind` reads the builder where its value is built, in its own function's construction
 	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
 	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
-	/// the wrapper made of the builder itself would. Not yet a `Sendable` wrapper, whose records of a `@Sendable` function
-	/// reading the builder are not laid out.
+	/// the wrapper made of the builder itself would; a `Sendable` wrapper's function is `@Sendable`, and so is the builder
+	/// it reads, of the `@Sendable` family.
 	private static func readsInlinePlaceBuilderInItsFunction(_ kind: TypeFactsKind) -> Bool {
 		switch kind {
 		case .constant,
 		     .instantiator,
 		     .erasedInstantiator,
-		     .lazy:
-			true
-		case .sendableInstantiator,
+		     .lazy,
+		     .sendableInstantiator,
 		     .sendableErasedInstantiator,
-		     .sendableLazy,
-		     .alias,
+		     .sendableLazy:
+			true
+		case .alias,
 		     .hole:
 			false
 		}
