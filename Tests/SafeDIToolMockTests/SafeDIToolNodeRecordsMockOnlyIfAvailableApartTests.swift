@@ -54,6 +54,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.requiredReceiveAbovePins,
 		Self.renameOfRenameBuiltBesideAndBeneathItsFulfillingRename,
 		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
+		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -561,6 +562,103 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiable
 			public final class Service: Instantiable {
 			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// The mock root’s own call of a member of a builder loop comes after the root binds the label the member receives only
+	/// if available, while the variant’s first call, beneath a lazy instance the root binds before that label, passes `nil`:
+	/// the root’s call passes the root’s binding, as the walk does.
+	private static let rootCallAfterRootBindsLabelFirstCallPassedNil: OnlyIfAvailableApartShape = .init(
+		name: "rootCallAfterRootBindsLabelFirstCallPassedNil",
+		mockRoot: "Panel",
+		laterProbes: ["Panel.mock().pageBuilder.instantiate()", "Panel.mock().pageBuilder.instantiate().shelf.pageBuilder.instantiate()"],
+		files: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(lazyShelf: LazilyInstantiated<Shelf>, hub: Hub, pageBuilder: Instantiator<Page>, host: Host) {
+			        self.lazyShelf = lazyShelf
+			        self.hub = hub
+			        self.pageBuilder = pageBuilder
+			        self.host = host
+			    }
+
+			    @Instantiated let lazyShelf: LazilyInstantiated<Shelf>
+			    @Instantiated let hub: Hub
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let host: Host
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(cardBuilder: Instantiator<Card>, lazyShelf: LazilyInstantiated<Shelf>?) {
+			        self.cardBuilder = cardBuilder
+			        self.lazyShelf = lazyShelf
+			    }
+
+			    @Instantiated let cardBuilder: Instantiator<Card>
+			    @Received(onlyIfAvailable: true) let lazyShelf: LazilyInstantiated<Shelf>?
+			}
+			""",
+			"Host.swift": """
+			@Instantiable
+			public final class Host: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, hub: Hub) {
+			        self.pageBuilder = pageBuilder
+			        self.hub = hub
+			    }
+
+			    @Received let pageBuilder: Instantiator<Page>
+			    @Received let hub: Hub
+			}
+			""",
+			"Page.swift": """
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(shelf: Shelf, hub: Hub?) {
+			        self.shelf = shelf
+			        self.hub = hub
+			    }
+
+			    @Instantiated let shelf: Shelf
+			    @Received(onlyIfAvailable: true) let hub: Hub?
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			}
+			""",
+			"Card.swift": """
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(hub: Hub?, pageBuilder: Instantiator<Page>, lazyShelf: LazilyInstantiated<Shelf>) {
+			        self.hub = hub
+			        self.pageBuilder = pageBuilder
+			        self.lazyShelf = lazyShelf
+			    }
+
+			    @Forwarded let hub: Hub?
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Received let lazyShelf: LazilyInstantiated<Shelf>
 			}
 			""",
 		],
