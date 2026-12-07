@@ -149,6 +149,10 @@ struct FilledCallRecords: Sendable {
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
+		// A call in a seam's own tree, built in a `@Sendable` function beneath a call of its own seam inside that call's fill,
+		// reads the `@Sendable` struct of the level wherever the fill is entered, which the fill's one function, entered from
+		// both calls, takes from neither: the tree is kept.
+		guard innerScopes.levelsOfCallingTree == nil || !world.isBuiltInsideSendableFunction(call) || !isBeneathCallOfItsOwnSeam(call, in: world) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -450,6 +454,20 @@ struct FilledCallRecords: Sendable {
 			.subtracting(facts.boundLabels)
 			.subtracting(facts.memberParameters.map(\.property.label))
 			.subtracting(facts.callerReads.map(\.label))
+	}
+
+	/// Whether a node above `call`, a seam call, along some path from the root calls the same seam.
+	private static func isBeneathCallOfItsOwnSeam(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let seamType = world.scope(of: call).instantiable.concreteInstantiable
+		var pending = world.parents(of: call).map(\.parent)
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard world.scope(of: declaration).seamCall == nil || world.scope(of: declaration).instantiable.concreteInstantiable != seamType else { return true }
+			for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
+				pending.append(parent.parent)
+			}
+		}
+		return false
 	}
 
 	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
