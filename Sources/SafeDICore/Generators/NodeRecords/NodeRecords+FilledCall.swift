@@ -149,6 +149,10 @@ struct FilledCallRecords: Sendable {
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
+		// A call in a seam's own tree, built in a `@Sendable` function, that is a node both inside the tree of a fill a call of its
+		// own seam fills and outside it reads the `@Sendable` struct of the level of one of the two places, which the fill's one
+		// function, laid out once, takes from neither: the tree is kept.
+		guard innerScopes.levelsOfCallingTree == nil || !world.isBuiltInsideSendableFunction(call) || !isReachedInsideAndOutsideFillOfItsOwnSeam(call, in: world) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -450,6 +454,31 @@ struct FilledCallRecords: Sendable {
 			.subtracting(facts.boundLabels)
 			.subtracting(facts.memberParameters.map(\.property.label))
 			.subtracting(facts.callerReads.map(\.label))
+	}
+
+	/// Whether `call`, a seam call beneath a fill that a call of the same seam fills, also has a parent outside that fill's tree.
+	private static func isReachedInsideAndOutsideFillOfItsOwnSeam(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let seamType = world.scope(of: call).instantiable.concreteInstantiable
+		let callParents = Set(world.parents(of: call).map(\.parent))
+		var pending = Array(callParents)
+		var visited = callParents
+		while let declaration = pending.popLast() {
+			let parents = Set(world.parents(of: declaration).map(\.parent))
+			if world.construction(of: declaration) == .fill, parents.contains(where: { world.scope(of: $0).seamCall != nil && world.scope(of: $0).instantiable.concreteInstantiable == seamType }) {
+				var tree: Set = [declaration]
+				var treePending = [declaration]
+				while let node = treePending.popLast() {
+					for target in world.edges(from: node) where tree.insert(target).inserted {
+						treePending.append(target)
+					}
+				}
+				guard callParents.isSubset(of: tree) else { return true }
+			}
+			for parent in parents where visited.insert(parent).inserted {
+				pending.append(parent)
+			}
+		}
+		return false
 	}
 
 	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
