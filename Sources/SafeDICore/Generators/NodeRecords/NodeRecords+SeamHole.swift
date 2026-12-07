@@ -447,3 +447,63 @@ extension NodeRecords {
 		return payloads
 	}
 }
+
+extension NodeRecords {
+	/// A payload a function of a seam's builder loop makes through a closure it takes, where the payload is made from one
+	/// that only some calls of the function bind: the function of `C` in a loop of `T` and `C` with a hole beneath `T`,
+	/// which the root calls having bound `C`'s payload, and `T` calls having bound none, makes `T`'s payload for its call of
+	/// `T` from `C`'s where the root calls it, and hands on `T`'s own where `T` calls it, as today's tree, whose `C` beneath
+	/// `T` closes on the `T` above it. Both are values of the one scope type of `T`'s level, so the function takes one
+	/// closure from what it holds to that type, and each call makes the closure from what it holds: from the payload its
+	/// edge binds, or from the payload it holds itself. A call that holds neither takes the closure from its own callers
+	/// (`edgeBindingParametersByVariant`'s fold).
+	struct SeamPayloadMaker {
+		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
+		let binding: SeamHoles.ValuesBinding
+		/// The closure the function takes.
+		let parameter: TypeFactsParameter
+
+		/// The maker of `binding`'s payload; `nil` where the binding reads a struct the function binds besides the payload
+		/// it is made from, which the closure does not take.
+		init?(binding: SeamHoles.ValuesBinding) {
+			guard binding.formsRunAfter == nil, !binding.isLetChild, binding.carrierUse?.structBindingName == nil else { return nil }
+			self.binding = binding
+			parameter = TypeFactsParameter(
+				property: Property(
+					label: ReservedName.seamPayloadMakerName(of: binding.bindingName),
+					typeDescription: .closure(arguments: binding.fields.map(\.property.typeDescription), isAsync: false, doesThrow: false, returnType: binding.boundType),
+				),
+				readsInstanceOfWrapper: false,
+			)
+		}
+
+		/// The name of the closure.
+		var name: String {
+			parameter.property.label
+		}
+
+		/// The name of the payload the payload is made from, which only some calls bind.
+		var madeFromName: String {
+			binding.memberCall.parentName
+		}
+
+		/// The place in the function's body that binds the payload: the closure called with the values the body holds.
+		func bindingPlace(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> GeneratedCode {
+			let line = "let \(binding.bindingName) = \(name)(\(SeamHoles.valuesArguments(of: binding.fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, labeled: false)))"
+			let reads = [PlaceRead(argumentLabel: name, label: name, property: parameter.property, source: .binding(label: name))]
+				+ binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties).filter { $0.label != madeFromName }
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: Property(label: binding.bindingName, typeDescription: binding.boundType), fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The place in a calling body that binds the closure before the call: making the payload from the payload the call
+		/// binds where `makesFromBinding`, and otherwise handing on the payload the body holds.
+		func closurePlace(makesFromBinding: Bool) -> GeneratedCode {
+			let read = makesFromBinding ? madeFromName : binding.bindingName
+			let parameters = binding.fields.map { makesFromBinding ? $0.property.asSource : "_: \($0.property.typeDescription.asSource)" }
+			let made = makesFromBinding ? binding.expression(readingInstancesOf: []) : binding.bindingName
+			let line = "let \(name): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in \(made) }"
+			let reads = [PlaceRead(argumentLabel: read, label: read, property: Property(label: read, typeDescription: .simple(name: read)), source: .binding(label: read))]
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
+		}
+	}
+}
