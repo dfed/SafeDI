@@ -4271,7 +4271,6 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
 			            return __safeDI_bBuilder(qBuilder: qBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			        func __safeDI_qBuilder() -> Q {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			            return Q(bBuilder: bBuilder)
@@ -4279,6 +4278,7 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			        func __safeDI_qBuilder_received() -> Q {
 			            __safeDI_qBuilder()
 			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
 			        let aBuilder = Instantiator<A> {
 			            __safeDI_innerABuilder(qBuilder: qBuilder)
