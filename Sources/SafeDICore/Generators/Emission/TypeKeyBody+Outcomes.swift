@@ -158,22 +158,28 @@ extension TypeKeyLayout {
 		}
 		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
 			for label in reads[membersByClass[owner][0]] {
-				var declarations = [TypeDeclaration]()
+				var values = [PathValue]()
 				for member in membersByClass[owner] {
 					// A view's places can resolve a label to other declarations outside it, alike in kind and type, each of
 					// which its call passes.
 					// A place that declares only its function makes no call of it: only its closers pass it anything.
 					for edge in bodies[member].edges where bodies[member].record?.declaresOnlyItsFunction != true {
-						declarations.append(typeDeclaration(for: resolution(of: label, atPlace: member, edge: edge)))
+						values.append(resolution(of: label, atPlace: member, edge: edge))
 					}
 					for closer in closersByTarget[member] ?? [] {
-						declarations.append(typeDeclaration(for: closerValue(of: label, closing: closer, onPlace: member)))
+						values.append(closerValue(of: label, closing: closer, onPlace: member))
 					}
 				}
+				let declarations = values.map(typeDeclaration(for:))
+				// A label a member's function takes as a cycle parameter, whose calls pass declarations that differ on the path
+				// but are one to the type key (an outer and an inner place of one class each declaring it), is passed: a capture
+				// would read one of them at every call.
+				let callsPassApartCycleParameter = values.contains(where: { $0 != values[0] }) && membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) })
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
+				          !callsPassApartCycleParameter,
 				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
@@ -349,13 +355,14 @@ extension TypeKeyLayout {
 								types.append(nil)
 								continue
 							}
-							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
-							if case .read = declaration, type(of: declaration, label: label) == nil {
+							let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+							let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
+							if case .read = declaration, type(of: declaration, label: name) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
 								// left out until it is known, so it never makes this parameter optional.
 								isComplete = false
 							} else {
-								types.append(type(of: declaration, label: label))
+								types.append(type(of: declaration, label: name))
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
@@ -388,7 +395,7 @@ extension TypeKeyLayout {
 						typesCycleParameter = true
 					} else if callSitesByClass[owner].allSatisfy({ site in
 						labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true
-							|| typeLookUp(label, inClass: site.owner, before: site.index) == .none
+							|| typeLookUp(nameRead(label, byCallInClass: site.owner, at: site.index), inClass: site.owner, before: site.index) == .none
 					}) {
 						outcomes[owner][label] = ReadOutcome.none
 						typesCycleParameter = true

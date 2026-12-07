@@ -31,7 +31,7 @@ actor ScopeGenerator: Sendable {
 
 	/// The names a scope of `instantiable` declares `@escaping` itself, without its children's: those its initializers'
 	/// parameters declare so, those its aliases name in place of one, and those of the seam or public mock it calls. A call
-	/// place of the per-type plan declares the union of these over every scope its tree reaches (`CallPlaceShadow`).
+	/// place of the per-type plan declares the union of these over every scope its tree reaches.
 	nonisolated static func typesDeclaredEscaping(
 		ownedBy instantiable: Instantiable,
 		publicMockCall: PublicMockCall?,
@@ -83,108 +83,12 @@ actor ScopeGenerator: Sendable {
 		return caseFields
 	}
 
-	/// What one fill binds for every place of `cases`, the cases of one case nested by type (a case of a graph per owner
-	/// level and family, each answered by its own graph's query: a case of the called seam's own places in the called seam's
-	/// graph, and a place the call passes up in the graph of the seam whose tree holds it, `Query.holdingCase(of:)`), whose
-	/// emitting place is `hole`, by the rule `caseFields(of:)` states, read over every route to those cases instead of over
-	/// their places: a label's fields are the distinct field answers of its routes (`SeamSignature.Places.Query.answers(ofLabel:at:)`),
-	/// each case's representative route's first, and a label some route answers with no level's field is read from the
-	/// caller's scope there. A seam that passes a place up binds nothing the place's fill can read (what it binds on its
-	/// paths to the call is `boundByPassingUpSeam`, which `validateFills` reports), so the holding seam's answers are all a
-	/// passed-up place's fill reads. The labels are in the order `hole` carries them, then in the order the graphs first
-	/// reach the others, as `caseFields(of:)` takes the first place's first.
-	static func caseFields(ofResolvedCases cases: [SeamSignature.Places.Query.ResolvedCase], hole: SeamSignature.Hole) -> CaseFields {
-		var caseFields = CaseFields()
-		let payloadLabels = Set((hole.enumPlace?.values ?? []).map(\.property.label))
-		var labels = hole.fields.map(\.property.label)
-		var seenLabels = Set(labels)
-		for resolved in cases {
-			for label in resolved.query.labels(reaching: resolved.caseIndex) where seenLabels.insert(label).inserted {
-				labels.append(label)
-			}
-		}
-		// An answer's indices are its own graph's, so two graphs' answers are told apart by the graph that answers them; the
-		// graph's identity orders nothing.
-		struct GraphAnswer: Hashable {
-			let graph: ObjectIdentifier
-			let answer: SeamSignature.Places.Answer
-		}
-		for label in labels {
-			var held = [SeamSignature.Hole.Field]()
-			var answerCount = 0
-			var seenAnswers = Set<GraphAnswer>()
-			for resolved in cases {
-				for answer in resolved.query.answers(ofLabel: label, at: resolved.caseIndex) where seenAnswers.insert(GraphAnswer(graph: ObjectIdentifier(resolved.query), answer: answer)).inserted {
-					answerCount += 1
-					guard case let .field(level, declaration) = answer else { continue }
-					held.append(resolved.query.places.declaration(level: level, declaration: declaration).field)
-				}
-			}
-			guard let firstField = held.first else { continue }
-			guard !payloadLabels.contains(label) else {
-				caseFields.fields.append(firstField)
-				continue
-			}
-			let heldByLevels = held.filter { !$0.isDeferredParameter }
-			guard let firstHeld = heldByLevels.first else {
-				caseFields.fields.append(firstField)
-				continue
-			}
-			caseFields.fields.append(heldByLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld)
-			if heldByLevels.count < answerCount || cases.contains(where: { innerRoutesLack(label, atCasesAt: [$0.caseIndex], in: $0.query) }) {
-				caseFields.callerReadLabels.insert(label)
-			}
-		}
-		return caseFields
-	}
-
-	/// Whether a route to one of the cases at `caseIndices` reads `label` past a fill on it, in the called seam's tree, where
-	/// some route of the filled case holds it and another does not: on that other route inline reads the declaration
-	/// enclosing the call. A route reads past the fill where its nearest declaration is the fill's own level, which holds
-	/// what the called seam hands the fill, or where no level of its own holds the label.
-	private static func innerRoutesLack(_ label: String, atCasesAt caseIndices: [Int], in query: SeamSignature.Places.Query) -> Bool {
-		caseIndices.contains { caseIndex in
-			let ownAnswers = query.answers(ofLabel: label, at: caseIndex)
-			let readsPastEveryFill = ownAnswers.contains { !isHeldByLevel($0, in: query) }
-			return query.filledCases(onRoutesTo: caseIndex).contains { fillLevel, filledCase in
-				guard readsPastEveryFill || ownAnswers.contains(where: { answer in
-					guard case let .field(level, _) = answer else { return false }
-					return level == fillLevel
-				}) else { return false }
-				let innerAnswers = filledCase.query.answers(ofLabel: label, at: filledCase.caseIndex)
-				return innerAnswers.contains { isHeldByLevel($0, in: filledCase.query) } && innerAnswers.contains { !isHeldByLevel($0, in: filledCase.query) }
-			}
-		}
-	}
-
-	/// Whether `answer` is a field of a level of `query`'s graph not bound from a deferred parameter.
-	private static func isHeldByLevel(_ answer: SeamSignature.Places.Answer, in query: SeamSignature.Places.Query) -> Bool {
-		guard case let .field(level, declaration) = answer else { return false }
-		return !query.places.declaration(level: level, declaration: declaration).field.isDeferredParameter
-	}
-
 	/// The fields of `places`, the places of one case nested by type, whose label some of them carry in forms that differ in
 	/// more than optionality, from levels: one fill cannot take them as one parameter. Each label's forms in the order of
 	/// their declarations' locations, so the one a diagnostic is reported at never depends on a type's name.
 	static func irreconcilableFields(of places: [SeamSignature.Hole]) -> [String: [SeamSignature.Hole.Field]] {
 		guard let firstPlace = places.first else { return [:] }
 		return irreconcilableFields(among: places.flatMap(\.fields), payloadOf: firstPlace)
-	}
-
-	/// `irreconcilableFields(of:)` read over every route to `cases`, the cases of one case nested by type whose emitting place
-	/// is `hole`, each in the graph of the seam whose tree holds it (`CalledBuilders.holdingCase(ofSite:in:)`): the field
-	/// answers of each label's routes (`SeamSignature.Places.Query.answers(ofLabel:at:)`) in place of the fields of its places.
-	static func irreconcilableFields(ofResolvedCases cases: [SeamSignature.Places.Query.ResolvedCase], hole: SeamSignature.Hole) -> [String: [SeamSignature.Hole.Field]] {
-		var fields = [SeamSignature.Hole.Field]()
-		for resolved in cases {
-			for label in resolved.query.labels(reaching: resolved.caseIndex) {
-				for answer in resolved.query.answers(ofLabel: label, at: resolved.caseIndex) {
-					guard case let .field(level, declaration) = answer else { continue }
-					fields.append(resolved.query.places.declaration(level: level, declaration: declaration).field)
-				}
-			}
-		}
-		return irreconcilableFields(among: fields, payloadOf: hole)
 	}
 
 	/// The fields among `fields` whose label they carry in forms that differ in more than optionality, from levels, beside the
@@ -457,13 +361,6 @@ actor ScopeGenerator: Sendable {
 		return declaredProperties
 	}
 
-	/// The extension a root of the dependency tree declares around `statements`, the body the type key laid out; nothing
-	/// for a root without dependencies.
-	@inline(never)
-	static func rootCode(of instantiable: Instantiable, writing statements: [GeneratedCode]) throws -> GeneratedCode {
-		try rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
-	}
-
 	/// The same for the mock of `instantiable`, whose parameters with the defaults it is handed `parameters` classifies.
 	static func fulfillersOfMockOutsideTree(
 		of instantiable: Instantiable,
@@ -590,15 +487,6 @@ actor ScopeGenerator: Sendable {
 		return fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: providedForms.contains)
 	}
 
-	/// The arguments a builder function of a type whose `@Forwarded` properties are `forwardedProperties`, in their order,
-	/// is passed from `forwardedValue`: the value itself for one property, and its elements by label for several.
-	private static func forwardedArguments(of forwardedProperties: [Property], spreading forwardedValue: String) -> [String] {
-		let isOnly = forwardedProperties.count == 1
-		return forwardedProperties.map {
-			CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: forwardedValue)).spelled
-		}
-	}
-
 	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
 	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
 	/// `isErased` is set, and read through `inlinePlaceBuilder` where it is set
@@ -650,10 +538,6 @@ actor ScopeGenerator: Sendable {
 		}
 	}
 
-	private static func functionName(toBuild property: Property) -> String {
-		functionName(toBuildPropertyNamed: property.label)
-	}
-
 	/// The name of the builder function for a property bound as `name`, which in a mock is the
 	/// property's sibling-disambiguated label.
 	static func functionName(toBuildPropertyNamed name: String) -> String {
@@ -691,18 +575,6 @@ actor ScopeGenerator: Sendable {
 	@inline(never)
 	static func rootInitializer(of instantiable: Instantiable) throws -> RootInitializer? {
 		try RootInitializer(of: instantiable, argumentList: instantiable.generateArgumentList())
-	}
-
-	/// The extension `rootInitializer` declares, writing `childCode`, the code of the root's children.
-	@inline(never)
-	private static func rootCode(of rootInitializer: RootInitializer, writing childCode: consuming [GeneratedCode]) -> GeneratedCode {
-		// The type key lays the body out again from the path key's plan, or keeps the path key's body where it cannot.
-		// A root the type key leaves on the path layout still declares its root functions once, at its top.
-		let hoisting = RootFunctionHoisting.hoisting(childCode, indentation: TypeKeyBody.rootStatementIndentation)
-		guard let statements = TypeKeyBody.statements(ofRootBody: childCode, hoisting: hoisting) else {
-			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: hoisting.hoistedStatements.map(Statement.verbatim)))
-		}
-		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 
 	static func lazilyInstantiatedInstantiation(
@@ -2585,13 +2457,6 @@ extension SeamSignature.Hole.Field {
 }
 
 extension SeamCall {
-	/// The line before a call of the seam's generated initializer that names the seam's guard enum, so that a call generated
-	/// from another signature fails to compile there rather than pass `nil` where the initializer expects a value, with a
-	/// comment saying what to do then.
-	func guardLine(for concreteType: TypeDescription) -> String {
-		callGuard(for: concreteType).spelled
-	}
-
 	/// The guard line's record, of a call of `concreteType`.
 	func callGuard(for concreteType: TypeDescription) -> CallGuard {
 		CallGuard(calledType: concreteType, guardTypeName: guardTypeName, comment: comment)

@@ -27,8 +27,8 @@
 /// A place's answer follows from what it is built as, the two bits of context it is built in (inside a `Sendable` scope,
 /// inside an actor's argument), and its subtree as the tree builds it, which differs between places only where a scope of
 /// the subtree closes a cycle on a declaration above it. The tree closes a cycle where a place repeats a declaration on its
-/// path by its cycle key, the property as cycle validation sees it and the concrete type, each by its class
-/// (`ContextStack.entryClosedOn`). So the keys form a graph of their own, the image of the declarations' graph, and a
+/// path by its cycle key, the property as cycle validation sees it and the concrete type, each by its class.
+/// So the keys form a graph of their own, the image of the declarations' graph, and a
 /// declaration whose key is in another component than its parent's is a place whose subtree closes on nothing above it: every
 /// path to a key above it and back would put the two keys in one component. Such a declaration is folded once per context.
 /// A declaration whose key is in its parent's component is laid out per path, as the tree builds it, up to the closers on

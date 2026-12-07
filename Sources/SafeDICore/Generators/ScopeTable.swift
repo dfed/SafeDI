@@ -82,10 +82,9 @@ final class ScopeRecord: Sendable {
 	}
 
 	/// What a fill's tree is built with, interned when the call's record is made: the ID of the hole's property, which the
-	/// fill builds, and the stack of the seam path the fill is built beneath (`SeamSignature.Hole.fillPropertyStack`).
+	/// fill builds.
 	struct FillContext: Sendable {
 		let propertyID: PropertyID
-		let contextStack: ContextStack
 	}
 
 	/// The ID of `instantiable`'s concrete type in the table's interner.
@@ -97,10 +96,6 @@ final class ScopeRecord: Sendable {
 	let builtInlineSeamComment: String?
 	/// See `Scope.isUnavailableDependency`.
 	let isUnavailableDependency: Bool
-	/// See `Scope.isCallPlace`.
-	let isCallPlace: Bool
-	/// See `Scope.callPlaceRequiredAliasFulfillingProperties`.
-	let callPlaceRequiredAliasFulfillingProperties: Set<Property>
 	/// See `Scope.seamCall`.
 	let seamCall: SeamCall?
 	/// See `Scope.publicMockCall`.
@@ -118,7 +113,7 @@ final class ScopeRecord: Sendable {
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
 	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
 	/// What the one fill of each case nested by type that the call fills binds, by the case's key
-	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`).
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
@@ -188,7 +183,7 @@ final class ScopeRecord: Sendable {
 	}
 
 	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:)`
-	/// makes it from the mock root's `Scope`: a mock root calls no other tree, stands for no call place and is built, so
+	/// makes it from the mock root's `Scope`: a mock root calls no other tree and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
 	/// here from `instantiable` and `propertiesToGenerate`, as `Scope` computes it.
 	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID]) {
@@ -196,8 +191,6 @@ final class ScopeRecord: Sendable {
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = nil
 		isUnavailableDependency = false
-		isCallPlace = false
-		callPlaceRequiredAliasFulfillingProperties = []
 		seamCall = nil
 		publicMockCall = nil
 		self.propertiesToGenerate = propertiesToGenerate
@@ -263,8 +256,6 @@ final class ScopeRecord: Sendable {
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
 		isUnavailableDependency = scope.isUnavailableDependency
-		isCallPlace = scope.isCallPlace
-		callPlaceRequiredAliasFulfillingProperties = scope.callPlaceRequiredAliasFulfillingProperties
 		seamCall = scope.seamCall
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
@@ -289,9 +280,8 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
-		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
@@ -710,18 +700,6 @@ struct FrozenScopeMap {
 		return reached
 	}
 
-	/// This map with `scopes` and every scope they reach frozen in it, in the order given: every tree frozen from the map
-	/// it returns names each of them by one record, so a construction memo shared by those trees reuses their places.
-	func freezing(scopes: [Scope]) -> FrozenScopeMap {
-		var frozenScopeMap = self
-		for scope in scopes {
-			_ = frozenScopeMap.id(of: scope)
-		}
-		frozenScopeMap.freezePendingScopes()
-		frozenScopeMap.publishInterner()
-		return frozenScopeMap
-	}
-
 	/// The record of each of `scopes`, a signature pass's seam roots, which are in no map, frozen together against the table
 	/// once for the pass, in the order given, and the table their children are found in: this one, with a record appended for
 	/// each root and each scope a root refers to that the map did not hold. What the roots' records respell is interned with
@@ -897,7 +875,6 @@ struct FrozenScopeMap {
 	private func fillContextInterned(of hole: SeamSignature.Hole) -> ScopeRecord.FillContext {
 		ScopeRecord.FillContext(
 			propertyID: internerSpace.intern(hole.property),
-			contextStack: ContextStack(fillPropertyStack: hole.fillPropertyStack, concreteTypeStack: hole.fillConcreteTypeStack, interningIn: internerSpace),
 		)
 	}
 }

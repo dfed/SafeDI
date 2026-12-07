@@ -146,41 +146,14 @@ struct FillFacts: Sendable {
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
 		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
-		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard).
-		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard). A fill holding a call that
+		// re-enters an enclosing call's levels is laid out whatever the nodes between are, lazily built or other wrappers
+		// included: the call inside names the enclosing call's functions as `EnclosingFilledCalls` hands them.
+		if fillNodeCallsPublicMock(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
 		}
-	}
-
-	/// Whether the tree beneath a fill `call` passes holds a seam call that re-enters the levels of an enclosing call
-	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
-	/// records make: some node from the fill down is a lazily built or other wrapper, whose reads the tree decides across the
-	/// calls. Such a fill's facts are the tree's, which records do not make yet. Every hole argument of the calls is of the
-	/// plain shape: a place a call passes up, whose struct is read where the tree builds the call once (`SeamCallRoutes`),
-	/// while a call reached on several routes that names an enclosing call's functions keeps its refusal
-	/// (`FilledCallRecords`), and a place's fill whatever the fields it is handed, deferred, memo-binding, `@Sendable` or
-	/// wrappers, which records hand it as the place's own fill facts say. A `@Sendable` function or wrapper on the way is of
-	/// the plain shape: the enclosing call makes `@Sendable` each function of its own that a call inside its fills names
-	/// from a `@Sendable` function (`FillReferences`), which the call inside checks (`EnclosingFilledCalls.sendableKeys`).
-	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
-		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
-		var visited = Set(pending)
-		var holdsReenteringCall = false
-		var isPlainShape = true
-		while let declaration = pending.popLast() {
-			if let propertyType = world.property(of: declaration)?.propertyType, !propertyType.isConstant, !propertyType.isAnyInstantiator {
-				isPlainShape = false
-			}
-			if world.scope(of: declaration).seamCall != nil {
-				holdsReenteringCall = holdsReenteringCall || FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
-			}
-			for target in world.edges(from: declaration) where visited.insert(target).inserted {
-				pending.append(target)
-			}
-		}
-		return holdsReenteringCall && !isPlainShape
 	}
 
 	/// Whether a fill `call` passes is itself a call of a public mock: the fill's node is then a filled call whose builders
@@ -430,7 +403,8 @@ struct FillFacts: Sendable {
 	/// form is the wrapper wherever any fill takes it, whatever order the fills come in. A node laid out as a variant per
 	/// case reads each case's own form, and keeps it, as does a node that holds no seam call, whose body reads each label
 	/// from its function's own parameter, and an optional wrapper, which an only-if-available read takes. `nil` where the node's fills take two wrappers of such a label, or the
-	/// call is built inside a `@Sendable` function, which node records refuse.
+	/// call is built inside a `@Sendable` function and the wrapper is a plain `LazilyInstantiated`, which that function
+	/// cannot capture: node records refuse both. A `SendableLazilyInstantiated` wrapper is captured there as any value is.
 	private static func takingOneFormOnEachNode(_ callFills: ScopeGeneratorUnderConstruction.CallFills, fillNodeByKey: [String: DeclarationID], call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills? {
 		var indicesByNode = [DeclarationID: [Int]]()
 		for index in callFills.fills.indices where callFills.fills[index].fill.emitsCode {
@@ -457,7 +431,7 @@ struct FillFacts: Sendable {
 				// label's wrapper in one type, so which one is read does not follow the fills' order.
 				guard Set(wrapperFields.map(\.property)).count == 1,
 				      let wrapperField = wrapperFields.min(by: { $0.declaringType.asSource < $1.declaringType.asSource }),
-				      !world.isBuiltInsideSendableFunction(call)
+				      wrapperField.property.propertyType == .sendableLazilyInstantiated || !world.isBuiltInsideSendableFunction(call)
 				else { return nil }
 				for (index, position) in valuePositions {
 					callFills.fills[index].fill.fields[position] = wrapperField
@@ -520,6 +494,9 @@ struct FillFacts: Sendable {
 		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
 		// or a seam call's parameter beneath that keeps the tree.
 		var bindsEveryMemoAsTheMemo = false
+		// Whether a rename, or a seam call's parameter the seam does not take `@Sendable`, reads one of `labels` inside a
+		// `@Sendable` function, where it reads the value the fill binds of it.
+		var valueReadInsideSendable = false
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -536,14 +513,19 @@ struct FillFacts: Sendable {
 			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool) {
 				guard insideSendable || beneathFillingCall, labels.contains(label), !declaredLabels.contains(label) else { return }
 				labelsRead.insert(label)
-				// Beneath a call that fills a place, the walk cannot tell whether the read is inside a `@Sendable` function.
-				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall
+				// Beneath a call that fills a place, the walk cannot tell whether a read outside every `@Sendable` function it
+				// sees is inside one.
+				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall && !insideSendable
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
-				let readInsideSendable = insideSendable || parameter.deferral == .deferred(isSendable: true)
-				// A seam call's parameter the seam does not take `@Sendable`: the world does not hand the call the fill's memo.
-				guard !((readInsideSendable || beneathFillingCall) && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
-				recordRead(of: parameter.property.label, insideSendable: readInsideSendable, isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
+				// A deferred parameter read inside a `@Sendable` function, or its own `@Sendable` autoclosure: the call reads the
+				// value, which the fill binds by value, as the tree's does; the call reads that binding
+				// (`FillCallerSources.fillBinding(ofLabel:fill:)`).
+				let readsValue = parameter.deferral == .deferred(isSendable: true) || insideSendable && parameter.deferral == .deferred(isSendable: false)
+				// A parameter taken as spelled, read inside a `@Sendable` function: the world does not hand the call the fill’s memo there.
+				guard !(insideSendable && !readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
+				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue)
+				valueReadInsideSendable = valueReadInsideSendable || insideSendable && readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
 			for dependency in scope.instantiable.dependencies {
@@ -553,8 +535,12 @@ struct FillFacts: Sendable {
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
-						// The world binds the memo for an alias, where the tree binds the value.
-						guard !((insideSendable || beneathFillingCall) && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Beneath a call that fills a place, the world binds the memo for an alias, where the tree binds the value.
+						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
+						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
+						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
+						valueReadInsideSendable = valueReadInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -566,6 +552,8 @@ struct FillFacts: Sendable {
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
+		// A fill that binds every memo as the memo would have such a read capture it.
+		guard !(bindsEveryMemoAsTheMemo && valueReadInsideSendable) else { return nil }
 		return bindsEveryMemoAsTheMemo ? [] : labelsRead
 	}
 
@@ -795,6 +783,14 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels of `fill`'s deferred parameters' fields its tree reads (`readLabels`) beneath whose declaration a call inside
+	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
+	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world)
+		})
+	}
+
 	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
@@ -831,7 +827,11 @@ struct FillFacts: Sendable {
 			}
 		}
 		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
-		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: labelsBoundByValue)
+		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
+		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
+		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
+		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, node: node, call: call, in: world)
+		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: deferredLabelsBoundFromStruct, deferredLabelsBoundByValue: labelsBoundByValue)
 		// What the fill's tree receives from above it of the labels of the fields it binds, in the forms it reads them.
 		let formsReceived = Set(receivedForms(beneath: node, ofLabels: Set(boundFill.fields.map(\.property.label)), in: world))
 		// A memo's field whose label the tree reads only as a wrapper the field does not give, the caller's, is no read of the
@@ -904,34 +904,13 @@ struct FillFacts: Sendable {
 			readsInnerScopes: treeReads.readsInnerScopes,
 			innerScopeParameters: callerReads.innerScopeParameters,
 		)
-		let calledBuilders = world.scope(of: call).calledBuilders
-		let holdingCases = calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.holdingCases(ofSites: fill.caseHoles.map(\.site), in: $0.placesQuery) }
-		let irreconcilableFields = if let holdingCases {
-			ScopeGenerator.irreconcilableFields(ofResolvedCases: holdingCases, hole: fill.hole)
-		} else {
-			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
-		}
+		let irreconcilableFields = ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
 		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
-		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
+		let labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
-		for resolved in holdingCases ?? [] {
-			for label in readLabels where !labelsDeclaredOutOfReach.contains(label) {
-				let isOutOfReach = resolved.query.answers(ofLabel: label, at: resolved.caseIndex).contains { answer in
-					switch answer {
-					case .uncarried, .boundOutsideSendableFunction:
-						true
-					case .field, .callersOwn:
-						false
-					}
-				}
-				if isOutOfReach {
-					labelsDeclaredOutOfReach.insert(label)
-				}
-			}
-		}
 		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
 		facts.sendableMemoBoundLabels = Set(boundFill.fields.filter { $0.bindsMemo && $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		facts.readsCallersFormOfHandedLabel = readsCallersFormOfHandedLabel(formsReceived, handedFields: boundFill.fields.filter { boundFill.boundLabels.contains($0.property.label) } + facts.memberParameters)
@@ -1396,6 +1375,40 @@ struct FillCallerSources {
 	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
 	/// none, its call's facts are refused, or it takes no parameter of the label.
 	private func fillParameter(ofLabel label: String, fill variant: VariantID) -> Property? {
+		fillFacts(of: variant)?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
+	/// The declaration of `label` that the fill whose node is reached as `variant` binds before its tree from what it is
+	/// handed, a field of its case or a value it takes, as its function declares it (`Field.takenDeclaration`: a deferred
+	/// parameter's memo, where the fill binds the memo), or `nil` where `variant` is no fill's node or the fill binds no
+	/// field of the label. A seam call inside a fill nested in it reads that binding, which the nested fill's function
+	/// captures, as the tree's call does.
+	private func fillBinding(ofLabel label: String, fill variant: VariantID) -> Property? {
+		guard let facts = fillFacts(of: variant), facts.bound.contains(label) || facts.parametersTaken.contains(where: { $0.property.label == label }) else { return nil }
+		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
+	}
+
+	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value: a memo its
+	/// tree reads inside a `@Sendable` function, which the fill binds as the value, as the tree does
+	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`). A rename beneath reads that value, never an instance.
+	func fillBindsValue(ofLabel label: String, above variant: VariantID) -> Bool {
+		let number = ownDeclarations.number(ofLabel: label)
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			let binder = world.declaration(of: caller)
+			guard ownDeclarations.built(number, by: binder) == nil else { return false }
+			if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil
+			}
+			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return false }
+			variant = caller
+		}
+		return false
+	}
+
+	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
+	/// are refused.
+	private func fillFacts(of variant: VariantID) -> FillFacts? {
 		let fill = world.declaration(of: variant)
 		guard world.construction(of: fill) == .fill,
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
@@ -1405,8 +1418,7 @@ struct FillCallerSources {
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
-		let facts = allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
-		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+		return allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
 	}
 
 	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
@@ -1436,6 +1448,8 @@ struct FillCallerSources {
 			let binder = world.declaration(of: caller)
 			if let declared = ownDeclarations.built(number, by: binder) {
 				return declared
+			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound
 			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
 				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)

@@ -39,7 +39,7 @@ extension DependencyTreeGenerator {
 	/// carried by a parameter of that form, so an unpassable label is received in two forms or more. The forms a place of
 	/// today's tree receives are among those its scope's tree receives (`collectReceivedProperties`), the least sets over
 	/// the scopes' graph, which every tree a path unfolds from it satisfies. Counting forms, rather than judging them as
-	/// `CycleParameter.parameters` does, keeps the answer right where a place receives fewer forms than its scope: more
+	/// `CycleParameter.property(passing:requiredForms:)` does, keeps the answer right where a place receives fewer forms than its scope: more
 	/// forms can make a label passable (a required `LazilyInstantiated<X>` beside `X?` and `LazilyInstantiated<X>?`).
 	static func mayHaveUnpassableCycleLabel(inTreeOf root: Scope, cache: inout ReceivedPropertiesCache) -> Bool {
 		var scopeByIdentifier = [ObjectIdentifier(root): root]

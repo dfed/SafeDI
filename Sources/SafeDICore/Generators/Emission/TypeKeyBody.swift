@@ -70,9 +70,11 @@ enum TypeKeyBody {
 		variants: [CycleVariantRecord] = [],
 		functionsDeclaredOutside: Set<String> = [],
 		functionNamesCallsReferTo: Set<String> = [],
+		reenteredCalls: [String: AliasPlaceRecord] = [:],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
+		layout.reenteredCalls = reenteredCalls
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames).union(functionsDeclaredOutside)
@@ -400,6 +402,11 @@ struct TypeKeyLayout {
 	/// own whose tree closes on a place above it calls that place's function, declared around it, as its records closed on
 	/// it.
 	var functionsDeclaredOutside = Set<String>()
+	/// The seam calls a fill's body laid out on its own re-enters, by the name of the call's function: where the fill's tree
+	/// builds the call it fills again, its records close on the call above, whose function the fill cannot see, and the
+	/// body declares the call again in its place, as the tree does, naming the call's dispatchers, which the fill's
+	/// function sees, rather than declaring its fills again.
+	var reenteredCalls = [String: AliasPlaceRecord]()
 	/// The functions declared around or before the body that a call in it may refer to by name: the root functions the
 	/// plan's places call, and the fills and level functions of a call whose fill the body is. A function the layout
 	/// declares under one's name is named apart by the type it builds, as the tree named a builder function apart from a
@@ -427,8 +434,13 @@ struct TypeKeyLayout {
 	var domainsByNode = [PlanNode: Domain]()
 	/// The shape number of each plan node a view's key has read (`shapeNumber(of:)`).
 	var shapeNumbersByNode = [PlanNode: Int]()
-	/// The number each shape of a plan node was given, in the order the walk first met them.
-	var numbersByShape = [NodeShape: Int]()
+	/// The plan nodes given a number of a shape of their own, by what their records hold that every comparison of shapes
+	/// reads first (`ShapeBucket`), each with its number and its shape once a node of its bucket was compared with it: a
+	/// node alone in its bucket is never compared, so its shape, which holds its body's code, is never made
+	/// (`shapeNumber(of:)`).
+	var numberedNodesByBucket = [ShapeBucket: [NumberedNode]]()
+	/// How many shape numbers the walk has given, in the order it first met the shapes.
+	var shapeCount = 0
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.

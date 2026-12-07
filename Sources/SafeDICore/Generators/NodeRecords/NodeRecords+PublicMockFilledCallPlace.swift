@@ -191,10 +191,11 @@ extension NodeRecords {
 				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
 			}
 		}
-		// The call names the mock's guard after its fills. A call inside a fill's tree that declares nothing of its own, whose
-		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as the walk builds such a
-		// call: the enclosing call's guard names the same mock.
-		let reentersEnclosingFunctionsOnly = statements.isEmpty && isInsideFillTree
+		// The call names the mock's guard after its fills. A call inside a fill's tree that declares no fill of its own, whose
+		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as 2.4.5 writes such a
+		// call, even where it declares a level function of its own around a re-entry: the enclosing call's guard is named first.
+		let declaresFillOfItsOwn = records.fills.contains { fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }
+		let reentersEnclosingFunctionsOnly = !declaresFillOfItsOwn && isInsideFillTree
 		record.callFields = CallFields(leadingStatement: reentersEnclosingFunctionsOnly ? nil : CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
 		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and
 		// what its fills read of it, which a fill reads where routes to its case nested by type hold different labels
