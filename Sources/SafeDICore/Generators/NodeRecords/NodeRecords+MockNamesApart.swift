@@ -77,6 +77,11 @@ extension NodeRecords {
 		/// call is beneath a required receive of the mock root's own type that pins them, and another call of the variant
 		/// is not (`OnlyIfAvailableAnswers.rootCallsPinningReceives(of:)`).
 		var namesPassedNilByRootCall: [VariantID: Set<String>] = [:]
+		/// The labels each variant reads whose names apart two calls of it, or of a variant above it, see apart
+		/// (`labelsReadSeenApart(from:hiddenBy:in:)`): the variant's one function serves every call, so its function takes
+		/// each as a parameter that each call passes from its own view, or the world is refused once the cycle functions'
+		/// parameters are known.
+		var labelsReadSeenApart: [VariantID: Set<String>] = [:]
 
 		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
 		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
@@ -318,7 +323,7 @@ extension NodeRecords {
 			}
 			// The first call's names stand for every call's. A declaration that hides a name apart from one call mostly
 			// answers the read otherwise, which makes another variant with a record of its own; where it does not, the
-			// labels the calls see apart are kept, and a world whose variants read them is refused (`refuseReads(ofLabelsSeenApart:in:)`).
+			// labels the calls see apart are kept, and a variant that reads one takes it as a parameter of its function, or the world is refused (`labelsReadSeenApart(from:hiddenBy:in:)`).
 			for callee in calls {
 				if let calleeNames = visibleNames[Int(callee)] {
 					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.namesApart, and: functionNames.namesApart))
@@ -330,7 +335,7 @@ extension NodeRecords {
 				}
 			}
 		}
-		try refuseReads(ofLabelsSeenApart: labelsSeenApartByVariant, hiddenBy: labelsHiddenByVariant, in: world)
+		namesRead.labelsReadSeenApart = labelsReadSeenApart(from: labelsSeenApartByVariant, hiddenBy: labelsHiddenByVariant, in: world)
 		return namesRead
 	}
 
@@ -470,13 +475,12 @@ extension NodeRecords {
 		return labels
 	}
 
-	/// Refuses the world where a variant receives or renames a label whose names apart two calls of it, or of a variant
-	/// above it, see apart (`labelsSeenApartByVariant`): the variant's one function reads one of them for every call. A
-	/// variant whose own declarations hide a label (`labelsHiddenByVariant`) hands it to none of the variants it calls, as
-	/// the walk stops a name apart there. A rename variant reads the label of its fulfilling property: two variants of one
-	/// declaration, each called once, can call one rename variant.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where such a variant receives or renames such a label.
-	private static func refuseReads(ofLabelsSeenApart labelsSeenApartByVariant: [Set<String>], hiddenBy labelsHiddenByVariant: [Set<String>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
+	/// The labels each variant receives or renames whose names apart two calls of it, or of a variant above it, see apart
+	/// (`labelsSeenApartByVariant`): the variant's one function reads one of them for every call unless it takes the label
+	/// as a parameter. A variant whose own declarations hide a label (`labelsHiddenByVariant`) hands it to none of the
+	/// variants it calls, as the walk stops a name apart there. A rename variant reads the label of its fulfilling property:
+	/// two variants of one declaration, each called once, can call one rename variant.
+	private static func labelsReadSeenApart(from labelsSeenApartByVariant: [Set<String>], hiddenBy labelsHiddenByVariant: [Set<String>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [VariantID: Set<String>] {
 		var labelsSeenApartByVariant = labelsSeenApartByVariant
 		// Each callee's one function serves each call of its caller, so it sees what its caller's calls see apart, less
 		// what its caller's own declarations hide.
@@ -488,6 +492,7 @@ extension NodeRecords {
 				variantsToVisit.append(callee)
 			}
 		}
+		var labelsReadSeenApart = [VariantID: Set<String>]()
 		for (variant, labels) in labelsSeenApartByVariant.enumerated() where !labels.isEmpty {
 			let declaration = world.declaration(of: VariantID(variant))
 			let labelsRead: [String] = switch world.kind(of: declaration) {
@@ -505,8 +510,25 @@ extension NodeRecords {
 					}
 				}
 			}
-			guard labels.isDisjoint(with: labelsRead) else { throw .onlyIfAvailableAnsweredApart }
+			let labelsReadApart = labels.intersection(labelsRead)
+			if !labelsReadApart.isEmpty {
+				labelsReadSeenApart[VariantID(variant)] = labelsReadApart
+			}
 		}
+		return labelsReadSeenApart
+	}
+
+	/// The bindings under their labels, at the top of `declaration`'s function, of the dependencies its type instantiates
+	/// that `mock()` takes under a name apart (`uncoveredArgumentNames(of:in:)`), for each label among `labels`, which
+	/// a variant whose calls see the label apart reads (`MockNamesReadApart.labelsReadSeenApart`): that variant's function
+	/// takes the label as a parameter, and a call made in `declaration`'s body passes it the nearest declaration of the
+	/// label, `declaration`'s own, which the binding names, sorted by label.
+	static func uncoveredDependenciesBoundUnderTheirLabels(of declaration: DeclarationID, among labels: Set<String>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [GeneratedCode] {
+		guard !labels.isEmpty else { return [] }
+		return uncoveredArgumentNames(of: declaration, in: world)
+			.filter { labels.contains($0.key.label) }
+			.sorted { $0.key.label < $1.key.label }
+			.map { MockReceiveBoundAgain(property: $0.key, nameApart: Property(label: $0.value, typeDescription: $0.key.typeDescription)).place }
 	}
 
 	/// The property the rename `declaration` reads, as its scope declares it.

@@ -1444,6 +1444,24 @@ struct NodeRecords: Sendable {
 			cycleParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
+		// A mock's variant that reads a label two of its calls see apart reads it from each call's view only where its function
+		// takes the label as a parameter, which each call passes from its own body. A receive of the label it binds again
+		// from the mock root's name apart reads that name at every call, which is each call's view only where no
+		// declaration of the label that `mock()` takes under another name provides it (`uncoveredArgumentNames(of:in:)`).
+		// A world where either fails is refused.
+		if !mockNamesReadApart.labelsReadSeenApart.isEmpty {
+			let uncoveredNames = (0..<Int32(world.declarationCount)).flatMap { Self.uncoveredArgumentNames(of: $0, in: world) }
+			for (variant, labels) in mockNamesReadApart.labelsReadSeenApart {
+				guard !isBuiltTwoWays,
+				      labels.isSubset(of: cycleParameters(of: variant).map(\.property.label)),
+				      !mockNamesReadApart.receivesBoundAgain[Int(variant)].contains(where: { receive in
+				      	labels.contains(receive.property.label) && uncoveredNames.contains { dependency, name in
+				      		dependency.label == receive.property.label && name != receive.nameApart?.label && ScopeGenerator.provides(dependency, aFormReadBy: receive.property.asUnwrappedProperty)
+				      	}
+				      })
+				else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
+			}
+		}
 		// Today's tree takes as a parameter each label its function's tree receives that a place between the function and a
 		// call that closes on it declares. The records join each the facts take no parameter for
 		// (`joiningLabelsNoCallAnswers(to:of:in:)`); a world where one is still not taken keeps its tree. A mock's world on a
@@ -2834,7 +2852,7 @@ extension NodeRecords {
 				throw NodeRecordRefusal.builderLoop
 			}
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
-				memberCallPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
+				memberCallPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.uncoveredDependenciesBoundUnderTheirLabels(of: declaration, among: Set(mockNamesReadApart.labelsReadSeenApart.values.joined()), in: world) + NodeRecords.loopRebindings(
 					of: variant,
 					functionName: functionName,
 					cycleParameters: cycleParameters,
