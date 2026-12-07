@@ -272,60 +272,6 @@ struct SeamPlacesBuilder {
 		return caseIndex
 	}
 
-	/// The graph, each declaration's places in its tree mapped to their cases, a site of no case left out, and each case
-	/// named by the route in `namingRouteByCase`.
-	func places(namingRouteByCase: [Int: [Int]]) -> SeamSignature.Places {
-		let declarationLists = lists.map { list in
-			list.declarations.map { draft in
-				guard let buildability = draft.declaration.buildability else { return draft.declaration }
-				return draft.declaration.withBuildability(SeamSignature.Places.Buildability(
-					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
-					placesInTree: draft.placesInTree.compactMap { caseIndexBySite[$0] }.uniqued(),
-				))
-			}
-		}
-		let levels = variants.map { variant in
-			SeamSignature.Places.Level(
-				key: variant.draft.key,
-				declarationList: variant.declarationList,
-				nextPosition: variant.draft.nextPosition,
-				nextLoop: variant.draft.nextLoop,
-				opensSendableFunction: variant.draft.opensSendableFunction,
-				fillBaseStack: variant.draft.fillBaseStack,
-				fillOwnerType: variant.draft.fillOwnerType,
-				pathSegment: variant.draft.pathSegment,
-				pathTypes: variant.draft.pathTypes,
-				parents: variant.parents,
-				declaredSegmentByParent: variant.declaredSegmentByParent,
-				closesOn: variant.draft.closesOn,
-			)
-		}
-		// A case leads to an earlier one or to itself, so the first case of each is known once those before it are.
-		var firstCaseByCase = [Int]()
-		for (caseIndex, earlier) in earlierCasePresentingSamePlaces.enumerated() {
-			firstCaseByCase.append(earlier == caseIndex ? caseIndex : firstCaseByCase[earlier])
-		}
-		return SeamSignature.Places(
-			levels: levels,
-			cases: cases.enumerated().map { caseIndex, draft in
-				SeamSignature.Places.Case(
-					ownerLevel: draft.ownerLevel,
-					isBuiltInSendableFunction: draft.isBuiltInSendableFunction,
-					siteOpensSendableFunction: draft.siteOpensSendableFunction,
-					passedUp: draft.passedUp,
-					firstCasePresentingSamePlaces: firstCaseByCase[caseIndex] == caseIndex ? nil : firstCaseByCase[caseIndex],
-					isPassedOnSendable: draft.isPassedOnSendable,
-					calledCopyDeclarations: draft.calledCopyDeclarations.elements,
-					reenteringCallDeclarations: draft.reenteringCallDeclarations.elements,
-					reenteringPlaceFields: draft.reenteringPlaceFields.elements,
-					namingRoute: namingRouteByCase[caseIndex] ?? [],
-					narrowestAccess: draft.narrowestAccess,
-				)
-			},
-			declarationLists: declarationLists,
-		)
-	}
-
 	/// The index of the variant `draft` is of: every fact of the level but the sites of the places in a declaration's tree,
 	/// which differ by path and become one case, and the edge it was reached by.
 	private mutating func variantIndex(of draft: LevelDraft) -> Int {

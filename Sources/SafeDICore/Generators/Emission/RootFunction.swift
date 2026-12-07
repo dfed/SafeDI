@@ -233,10 +233,6 @@ public enum RootFunctionHoisting {
 		/// for one (`TypeKeyLayout.keptRootFunctionNames`).
 		var callsWriteKeptFunctions = false
 
-		/// The body preceded by the root functions it declares once.
-		var hoistedStatements: [GeneratedCode] {
-			declarations + body
-		}
 	}
 
 	/// The root functions `body`, a root's body laid out from node records, reaches: those the root declares once at its top,

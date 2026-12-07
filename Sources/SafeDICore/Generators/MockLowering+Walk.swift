@@ -195,14 +195,6 @@ extension MockLowering {
 		/// inline, with the read of its override outside its builder function.
 		var inlinePlace: InlinePlace?
 
-		/// The node, configured in a configuration of its own where `children` hold a node that builds its type or its
-		/// construction takes a default-valued parameter.
-		func configured(byChildren children: [TreeNode]) -> ConstantNode {
-			var node = self
-			node.hasConfiguration = children.contains(where: \.isPropertyNode) || !defaultFields.isEmpty
-			return node
-		}
-
 		/// The member of the enclosing overrides that configures the node: its configuration, or an optional builder closure.
 		var overridesField: OverridesField {
 			// A node built in or as a `@Sendable` builder function takes a `@Sendable` override, which
@@ -272,14 +264,6 @@ extension MockLowering {
 			return inlinePlace.builder.inlinePlaceValue(construction: construction, overrideExpression: overridePath)
 		}
 
-		/// The statements that begin the node's builder function, before its children's: each receive named apart bound
-		/// again under its label.
-		func receiverBindingLines(indent: String) -> [String] {
-			let bodyIndent = "\(indent)\(ScopeGenerator.standardIndent)"
-			return receiverBindings.map { "\(bodyIndent)let \($0.property.label): \($0.property.typeDescription.asSource) = \($0.name)" }
-				// Then the value of each `@Sendable` autoclosure parameter it instantiates.
-				+ sendableAutoclosureBindings.map { "\(bodyIndent)\($0.binding)" }
-		}
 	}
 
 	/// `lines` joined by newlines, in storage sized once for all of them: a mock's code can run to megabytes, which
@@ -392,45 +376,12 @@ extension MockLowering {
 		/// alias of a declaration.
 		let declarationReference: String?
 
-		/// The statement that binds the alias, which refers to its declaration as the production tree's does.
-		func bindingLines(indent: String) -> String {
-			let boundProperty = Property(label: bindingName, typeDescription: property.typeDescription)
-			return GeneratedCodeText.indentingNonEmptyLines(
-				of: ScopeGenerator.referencingDeclaration(
-					of: isBoundToNil
-						? "let \(boundProperty.asSource) = nil"
-						: ScopeGenerator.aliasDeclaration(
-							of: boundProperty,
-							fulfilledBy: fulfillingName,
-							ofType: fulfillingProperty.typeDescription,
-							erasedToConcreteExistential: isErased,
-							fulfillingValueMayBeOptional: isOnlyIfAvailable,
-						),
-					by: declarationReference,
-				),
-				by: indent,
-			)
-		}
 	}
 
 	/// The key a node of `property`, built as `instantiable`, repeats a node around it by: the property and the concrete
 	/// type, so a node reads no override of its own where both repeat an ancestor's.
 	static func cycleNodeKey(of property: Property, builtAs instantiable: Instantiable) -> String {
 		"\(property.typeDescription.asInstantiatedType.asSource) fulfilled by \(instantiable.concreteInstantiable.asSource)"
-	}
-
-	/// The statements that bind `property` from the builder function `functionName`, which takes `forwardedProperties`: a
-	/// constant called, or an instantiator handed the function.
-	static func bindingLines(of property: Property, boundAs bindingName: String, callingFunctionNamed functionName: String, forwardedProperties: [Property], cycleParameterArguments: [String] = [], indent: String) -> [String] {
-		// The binding of each wrapper kind (`MockLowering+Wrappers.swift`).
-		if property.propertyType.isConstant {
-			// A promoted child is bound as the value it builds, as `constantBindingLine` binds it.
-			["\(indent)let \(bindingName): \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource) = \(functionName)(\(cycleParameterArguments.joined(separator: ", ")))"]
-		} else {
-			// A mock binds a node it promotes for an optional receive to a value that is not optional, so a wrapper is
-			// spelled unwrapped where it is made.
-			wrapperBindingLines(of: property.typeDescription, named: bindingName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
-		}
 	}
 
 	/// The statement that binds a wrapper a public mock promotes, `typeDescription`, as `bindingName`: the caller's own,

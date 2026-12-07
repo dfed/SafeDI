@@ -1042,16 +1042,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		})
 	}
 
-	/// The depth a read of the stack or of the cycle parameter contexts is logged at, given `answerDepth`, the depth of the
-	/// scope that put the answer there, or `nil` for a miss. Outside a fill, a miss and the path of a seam whose hole is filled
-	/// (-1) are the tree's. Inside a fill, the stack holds only the fill's path (`SeamSignature.Hole.fillPropertyStack`) and
-	/// what the fill's own scopes push, and the contexts only what they set: the fill path comes from the hole the call fills,
-	/// a function of the call's scope, which its construction memo key names, so a miss or a fill path entry is answered at the
-	/// call's depth, inside any entry of the call's place, and is never asked of the context of another place the call is
-	/// reused at, whose stack the fill does not read.
-	private static func depth(ofAnswerAt answerDepth: Int?, insideFillOfCallAt fillCallDepth: Int?) -> Int {
-		max(answerDepth ?? -1, fillCallDepth ?? -1)
-	}
 }
 
 extension Instantiable {
@@ -1649,17 +1639,6 @@ struct SeamHoles: Sendable {
 		routeMembersByPath[sitePath] ?? []
 	}
 
-	/// The hole of this seam that takes the builder for `hole`'s site, which a call its tree makes presents: a site of
-	/// its own tree, which a call of the seam itself or of a seam that passes the site back presents, or a site it passes
-	/// up. `nil` when the signature holds none: a tree built to compute the signature, which generates nothing.
-	func hole(taking hole: SeamSignature.Hole) -> SeamSignature.Hole? {
-		if hole.scopeSeamType == seamType {
-			sitesByPath[hole.sitePath]
-		} else {
-			passedUpHolesBySite[hole.site]
-		}
-	}
-
 	/// The builder of this seam that takes an inner seam's enum `innerKey` from the call at the end of `sitePath`, and the
 	/// case that carries it. `nil` when the signature holds none: a tree built to compute the signature, which generates
 	/// nothing.
@@ -1934,14 +1913,6 @@ struct NearestDeclarations: Sendable {
 		return sharing
 	}
 
-	/// These declarations, as the scope at `depth` in the tree starts to change them: each change it makes is recorded as
-	/// made at its depth, and the changes made before are kept at the depth that made them.
-	func changed(atDepth depth: Int) -> Self {
-		var changing = sharingDeclarations()
-		changing.changedDepth = depth
-		return changing
-	}
-
 	/// The declarations a scope changed, which hide those of their labels in the layers it is enclosed by. A chain of
 	/// layers can be as long as a tree is deep, which can be as deep as the module has types, so each layer releases
 	/// the one it is enclosed by after the release that freed it returns, rather than within it.
@@ -1980,23 +1951,6 @@ struct NearestDeclarations: Sendable {
 	/// The properties of the children a mock root promotes, where `judgesPlacesPinnedFromAbove` (see
 	/// `MockReceivesPassedNil.promotedProperties`).
 	private var mockRootPromotedProperties = Set<Property>()
-
-	/// The nearest declarations of `labels` alone, as declarations a tree is given: what a body keyed by the answers to
-	/// those labels is built beneath, whatever else its path declares.
-	func keeping(labels: [String]) -> NearestDeclarations {
-		var kept = NearestDeclarations()
-		for label in labels {
-			if let nearestDeclaration = self[label] {
-				kept.set(nearestDeclaration, for: label)
-			}
-		}
-		// A mock root's declarations pass `nil` to the receives its bindings say production passes `nil`, wherever they
-		// are kept. A production root's declarations hold none of the three, so nothing kept of them moves.
-		kept.holdsReceivesPassedNil = holdsReceivesPassedNil
-		kept.judgesPlacesPinnedFromAbove = judgesPlacesPinnedFromAbove
-		kept.mockRootPromotedProperties = mockRootPromotedProperties
-		return kept
-	}
 
 	/// Makes `nearestDeclaration` the nearest declaration of `label`.
 	private mutating func set(_ nearestDeclaration: NearestDeclaration, for label: String) {

@@ -191,13 +191,6 @@ extension SeamSignature.Places {
 
 		// MARK: Cycle re-entry
 
-		/// For `label`, what a cycle that re-enters a scope on a route to the case at `caseIndex` hands the type built again,
-		/// every distinct one over the routes: the outermost re-entered level between the place and the nearest declaration of
-		/// the label. `nil` stands for a route on which none does.
-		public func cycleReentryDeclarations(ofLabel label: String, at caseIndex: Int) -> [SeamSignature.Hole.CycleReentryDeclaration?] {
-			cycleReentryElements(ofLabel: label, at: caseIndex).map { cycleReentryDeclaration(of: $0) }
-		}
-
 		/// What `cycleReentryDeclarations(ofLabel:at:)` lists, as the fold finds it, each once.
 		private func cycleReentryElements(ofLabel label: String, at caseIndex: Int) -> [ReentryElement] {
 			let placeCase = places.cases[caseIndex]
@@ -254,40 +247,6 @@ extension SeamSignature.Places {
 		}
 
 		// MARK: Declarations hidden by fields
-
-		/// The declarations a fill's field bound from a parameter of the filled seam hides from the places of the case at
-		/// `caseIndex`, for `label`, where that field is the nearest declaration of the label and a field there: the nearest
-		/// declaration of another property above it, every distinct one over the routes.
-		public func declarationsHiddenByFields(ofLabel label: String, at caseIndex: Int) -> [SeamSignature.Hole.DeclarationHiddenByField] {
-			let placeCase = places.cases[caseIndex]
-			guard let start = startState(of: placeCase), !placeCase.siteOpensSendableFunction else { return [] }
-			let hidden = hiddenFold.value(
-				of: AnswerKey(level: placeCase.ownerLevel, label: label, state: start, crossed: false),
-				direct: { [unowned self] key in
-					if let index = lastDeclarationIndexByLabel[key.level][key.label] {
-						guard isValid(key.level, key.state) else { return [] }
-						let declaration = places.declaration(level: key.level, declaration: index)
-						guard declaration.isBoundBeforeNextProperty, let hiding = declaration.fillFieldHiding else { return [] }
-						return reached(before: index, at: key.level, state: key.state).compactMap { reached in
-							guard case let .declaration(level, hiddenIndex) = reached else { return nil }
-							let hiddenDeclaration = places.declaration(level: level, declaration: hiddenIndex)
-							guard hiddenDeclaration.field.property != declaration.field.property else { return nil }
-							return HiddenElement(fieldLevel: key.level, fieldIndex: index, hiddenLevel: level, hiddenIndex: hiddenIndex, hiding: hiding.calledSeam)
-						}
-					}
-					// A level with no parents has no children in the fold, whose union of them is empty.
-					return nil
-				},
-				children: { [unowned self] key in
-					// Past a `@Sendable` function, the fill's field is no field of the place.
-					guard !places.levels[key.level].opensSendableFunction.isPresent else { return [] }
-					return transitions(from: key.level, state: key.state).map { parent, state in
-						(AnswerKey(level: parent, label: key.label, state: state, crossed: false), { $0 })
-					}
-				},
-			)
-			return hidden.map(declarationHiddenByField(of:))
-		}
 
 		/// The declaration `element`'s field hides, as a place reads it.
 		private func declarationHiddenByField(of element: HiddenElement) -> SeamSignature.Hole.DeclarationHiddenByField {
@@ -837,14 +796,6 @@ extension SeamSignature.Places {
 			public let caseIndex: Int
 		}
 
-		/// The case of the called seam's graph that the case at `caseIndex` stands for, or `nil` for a case of the seam's own
-		/// places, or where the run holds no graph of the called seam. One query per called seam serves every case that refers
-		/// into it, so its memos are shared between them.
-		public func calledCase(of caseIndex: Int) -> ResolvedCase? {
-			guard let reference = places.cases[caseIndex].passedUp else { return nil }
-			return resolved(reference)
-		}
-
 		/// The fills on the routes to the case at `caseIndex`, each with the case of the called seam's graph it fills a place of,
 		/// in the order a walk up the routes from the case's owner first meets each fill. A place inside a fill reads, past the
 		/// fill's tree, what the called seam's tree declares on its routes to that case, and past those what the scopes that
@@ -1029,27 +980,6 @@ extension SeamSignature.Places {
 			public var types: [SeamSignature.Hole.PathType] {
 				calls.flatMap { $0.presentingCase.query.typesToOwner(along: $0.route) }
 			}
-		}
-
-		/// The least route to the case at `caseIndex` in its family, by the source locations of the properties the code
-		/// declares along it, root first (`leastRoute(from:level:next:isEnd:)`). `nil` only for a case no place reaches.
-		public func leastRoute(to caseIndex: Int) -> Route? {
-			let placeCase = places.cases[caseIndex]
-			guard let start = startState(of: placeCase) else { return nil }
-			struct Node: Hashable {
-				let level: Int
-				let state: RouteState
-			}
-			return leastRoute(
-				from: Node(level: placeCase.ownerLevel, state: start),
-				level: \.level,
-				next: { [unowned self] node in
-					transitions(from: node.level, state: node.state).map { (Node(level: $0.parent, state: $0.state), true) }
-				},
-				isEnd: { [unowned self] node in
-					places.levels[node.level].parents.isEmpty && isValid(node.level, node.state)
-				},
-			)
 		}
 
 		/// The seams that present the places of one case, from this seam down to the seam that holds them.

@@ -151,17 +151,5 @@ extension MockLowering {
 		/// The read of the place's override where its wrapper is bound, outside its builder function.
 		let overrideRead: String?
 
-		/// The statements that bind a place held in a wrapper, `typeDescription`, as `bindingName`: the wrapper made of the
-		/// builder where no override is set, or else around the builder function `functionName`, as `wrapperBindingLines`
-		/// makes it (`ScopeGenerator.generateInstantiatorBinding`).
-		func wrapperBindingLines(of typeDescription: TypeDescription, named bindingName: String, handing functionName: String, forwardedProperties: [Property], cycleParameterArguments: [String], indent: String) -> [String] {
-			let unwrappedType = typeDescription.unwrapped
-			let binding = unwrappedType.isConstructedByAnnotation ? "\(bindingName): \(unwrappedType.asSource)" : bindingName
-			let bindingPrefix = "\(indent)let \(binding) = "
-			let wrapperLines = MockLowering.wrapperBindingLines(of: typeDescription, named: bindingName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
-			let construction = String(MockLowering.joinedLines(wrapperLines).dropFirst(bindingPrefix.count))
-			let value = builder.inlinePlaceValue(construction: construction, overrideExpression: overrideRead, wrappingBuilderIn: unwrappedType.spelledForConstruction)
-			return GeneratedCodeText.lines(of: "\(bindingPrefix)\(value)")
-		}
 	}
 }

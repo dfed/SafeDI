@@ -100,24 +100,6 @@ struct ContextStack: Sendable {
 		}
 	}
 
-	/// The entry a scope that builds the property `propertyID` names for the concrete type `concreteTypeID` names repeats,
-	/// when it closes a cycle, with its index: the innermost entry of the same property as cycle validation sees it, built
-	/// for the same concrete type, and, where that entry is a lazily instantiated declaration's instance, the declaration,
-	/// which the same scope put on the stack just outside it. Never one of the outermost entries no scope closes on
-	/// (`closingNoCycleOnItsEntries`).
-	func entryClosedOn(byPropertyID propertyID: PropertyID, concreteTypeID: TypeID, interner: ConstructionInterner) -> (entry: Entry, index: Int)? {
-		let validatedPropertyClass = interner.classID(of: interner.asValidatedForDependencyCycles(propertyID))
-		let concreteTypeClass = interner.classID(of: concreteTypeID)
-		guard count > Self.entriesWalkedWithoutIndex else {
-			return Self.entryClosedOn(walkingFrom: innermost, validatedPropertyClass: validatedPropertyClass, concreteTypeClass: concreteTypeClass, outermostEntryCountClosingNoCycle: outermostEntryCountClosingNoCycle)
-		}
-		// The innermost entry of the key, or none: an entry no scope closes on hides no entry inside it, which would be
-		// the innermost.
-		let key = ClosedOnIndex.key(validatedPropertyClass: validatedPropertyClass, concreteTypeClass: concreteTypeClass)
-		guard let closedOn = closedOnIndex?.closedOn(byKey: key), closedOn.foundEntryCount > outermostEntryCountClosingNoCycle else { return nil }
-		return (closedOn.entry, closedOn.index)
-	}
-
 	/// How deep a stack `entryClosedOn` walks rather than looks up: a stack this deep or shallower keeps no index, so a
 	/// push onto it costs one node, and a run whose stacks are shallow pays nothing for the index. The push that makes a
 	/// stack deeper indexes every entry it holds, once, and each push onto that stack after it one entry. A lookup walks
@@ -257,24 +239,6 @@ struct ClosedOnIndex: Sendable {
 		hash = (hash ^ (hash >> 30)) &* 0xBF58476D1CE4E5B9
 		hash = (hash ^ (hash >> 27)) &* 0x94D049BB133111EB
 		return hash ^ (hash >> 31)
-	}
-
-	/// What was last set for `key`, or `nil`.
-	func closedOn(byKey key: UInt64) -> ClosedOn? {
-		Self.closedOn(byKey: key, in: root, at: 0)
-	}
-
-	/// What was last set for `key` in the trie `node` roots at the level `shift` reads. Recurses once per level, at most
-	/// 13 deep, whatever the stack's depth.
-	private static func closedOn(byKey key: UInt64, in node: TrieNode, at shift: UInt64) -> ClosedOn? {
-		let bit = bit(of: key, at: shift)
-		guard node.bitmap & bit != 0 else { return nil }
-		switch node.slots[node.position(of: bit)] {
-		case let .leaf(leafKey, closedOn):
-			return leafKey == key ? closedOn : nil
-		case let .branch(child):
-			return closedOn(byKey: key, in: child, at: shift + bitsPerLevel)
-		}
 	}
 
 	/// This map with `key` set to `closedOn`.

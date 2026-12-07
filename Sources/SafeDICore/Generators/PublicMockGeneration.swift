@@ -848,13 +848,6 @@ extension ScopeGenerator {
 		return context.access(ofTypes: [type], admittedModules: admittedModules)
 	}
 
-	/// The modules that declare a receiver of each label in the tree of `nodes` (`MockTreeNames.propertyNodes`): a type
-	/// whose declaration receives a dependency of that label, required or only if available. A type with no entry is
-	/// proven by the mentions of the mocked type's module and of these modules.
-	static func receiverModules(in nodes: [MockTreeNames.PropertyNode], context: PublicMockContext) -> [String: Set<String?>] {
-		receiverModules(ofTypesBuiltFrom: nodes.map(\.instantiable), context: context)
-	}
-
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
 	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
 	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
@@ -1235,21 +1228,6 @@ extension ScopeGenerator {
 		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
 	}
 
-	/// The declarations in the tree of `nodes` (`MockTreeNames.propertyNodes`) that receive or instantiate a dependency, by
-	/// its label, in tree order: the mocked type's own first.
-	static func receivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [String: [(declaringType: TypeDescription, dependency: Dependency)]] {
-		Dictionary(grouping: treeReceivers(in: nodes, mockedType: mockedType)) { $0.dependency.property.label }
-	}
-
-	/// Each dependency a declaration in the tree of `nodes` (`MockTreeNames.propertyNodes`, each before its children)
-	/// declares, with that declaration, in tree order: the mocked type's own first. A tree has a node per path, each of
-	/// which lists its type's dependencies again, so each declaration is kept once, where the tree first reaches it, as a
-	/// seam's receivers are (`DependencyTreeGenerator.receivers(in:of:instantiables:)`): a diagnostic names it once, and
-	/// the list never follows the number of paths.
-	static func treeReceivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
-		treeReceivers(ofTypesBuiltFrom: nodes.map(\.instantiable), mockedType: mockedType)
-	}
-
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
 	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
 	static func treeReceivers(ofTypesBuiltFrom instantiables: [Instantiable], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
@@ -1564,11 +1542,6 @@ extension PublicMockCall {
 		let builder: SeamSignature.Builder?
 	}
 
-	/// The line before the call that names the mock's guard enum, so that a call generated from another signature
-	/// than the mock's fails to compile there, with a comment saying what to do then.
-	func guardLine(for concreteType: TypeDescription) -> String {
-		"_ = \(concreteType.asSource).\(guardTypeName).self\(comment.lineEnd(for: concreteType))"
-	}
 }
 
 extension ScopeGenerator.PublicMockTierOmission {

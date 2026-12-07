@@ -93,42 +93,6 @@ struct SeamAssembledPlaces {
 		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
 	}
 
-	/// The level of the scope `route` reaches the last step from, a route down the seam's tree from its root: the variant
-	/// the route's scopes reach from the seam's root, each step an edge its body builds or a fill its call passes, and the
-	/// last step's edge there. `nil` for a route that leaves the drafts' edges, or that names a fill by a key two fills of
-	/// one call share.
-	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
-		var variant = drafts.world.rootVariant(0)
-		var owner: SeamPlacesLevelID?
-		for step in route {
-			guard let (level, callee) = level(of: step, from: variant) else { return nil }
-			owner = level
-			variant = callee
-		}
-		return owner
-	}
-
-	/// The level of the edge `step` takes from the scope at `variant`, and the variant the edge's scope is at: one O(1) step
-	/// of a cursor down the seam's tree. `nil` for a step that leaves the drafts' edges, or that names a fill by a key two
-	/// fills of one call share.
-	func level(of step: SeamPlacesRouteStep, from variant: VariantID) -> (level: SeamPlacesLevelID, callee: VariantID)? {
-		let declaration = drafts.world.declaration(of: variant)
-		let targets = drafts.world.edges(from: declaration)
-		let matching = targets.indices.filter { edge in
-			let target = drafts.world.graph.nodes[Int(targets[edge])]
-			switch step {
-			case let .property(property):
-				return !target.key.isFill && target.property == property
-			case let .fill(key):
-				return target.key.isFill && fillKeyByEdge[Int32(drafts.world.graph.edgeOffset(of: Int(declaration)) + edge - targets.startIndex)] == key
-			}
-		}
-		guard matching.count == 1, let edge = matching.first else { return nil }
-		let edgeIndex = edge - targets.startIndex
-		let callees = drafts.world.calls(of: variant)
-		return (SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)), callees[callees.startIndex + edgeIndex])
-	}
-
 	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
 	/// the declarations the calls on their paths copy in, and what re-enters them.
 	struct CasePresentation {
@@ -148,26 +112,6 @@ struct SeamAssembledPlaces {
 		}
 	}
 
-	/// The graph with each case's presentation, by case index, in place of the empty lists the facts give.
-	func places(presentedWith presentationByCase: [Int: CasePresentation]) -> SeamSignature.Places {
-		let cases = places.cases.enumerated().map { index, placeCase in
-			let presentation = presentationByCase[index] ?? CasePresentation()
-			return SeamSignature.Places.Case(
-				ownerLevel: placeCase.ownerLevel,
-				isBuiltInSendableFunction: placeCase.isBuiltInSendableFunction,
-				siteOpensSendableFunction: placeCase.siteOpensSendableFunction,
-				passedUp: placeCase.passedUp,
-				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
-				isPassedOnSendable: placeCase.isPassedOnSendable,
-				calledCopyDeclarations: presentation.calledCopyDeclarations.elements,
-				reenteringCallDeclarations: presentation.reenteringCallDeclarations.elements,
-				reenteringPlaceFields: presentation.reenteringPlaceFields.elements,
-				namingRoute: placeCase.namingRoute,
-				narrowestAccess: placeCase.narrowestAccess,
-			)
-		}
-		return SeamSignature.Places(levels: places.levels, cases: cases, declarationLists: places.declarationLists)
-	}
 }
 
 extension SeamPlacesDrafts {

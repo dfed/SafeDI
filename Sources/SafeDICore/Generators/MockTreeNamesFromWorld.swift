@@ -1413,16 +1413,6 @@ public enum MockTreeNamesObservation {
 		return projections.map { MockTreeNamesReport.Field(field: $0.field, tree: $0.tree, world: $0.world) }
 	}
 
-	/// What the mock root of `instantiable`, whose `mock()` takes `signature` and whose level's nodes are `rootLevelNodes` in
-	/// build order, binds, by the one rule the walk and node records' acceptance read
-	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`,
-	/// `MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): a root the world answers makes no call, so
-	/// its calls bind nothing.
-	static func rootLevel(of instantiable: Instantiable, signature: MockLowering.RootSignature, rootLevelNodes: [MockLowering.LevelNode]) -> (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool) {
-		let names = MockLowering.rootLevelNames(of: rootLevelNodes, besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature), renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature))
-		return (names, MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true))
-	}
-
 	/// Every field of what the root's level binds in the tree, `tree`, beside the same field read from the world, `world`
 	/// (`rootLevel(of:signature:rootLevelNodes:)`), each projected to text.
 	static func fields(of tree: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool), besideThoseOf world: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool)) -> [MockTreeNamesReport.Field] {
@@ -1458,28 +1448,6 @@ public enum MockTreeNamesObservation {
 			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
 			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
 			MockTreeNamesReport.Field(field: "publicMockOptionalBuilders", tree: optionalBuilders(tree.parameters), world: optionalBuilders(world.parameters)),
-		]
-	}
-
-	/// What the public mock of `instantiable` reads of the declarations its tree builds its types from, from the tree's
-	/// nodes, `tree`, beside the same read from the world's, `world`, each projected to text: the modules of each label's
-	/// receivers, which its plan admits (`ScopeGenerator.receiverModules(ofTypesBuiltFrom:context:)`), and its receivers in
-	/// tree order, which its findings name (`ScopeGenerator.treeReceivers(ofTypesBuiltFrom:mockedType:)`).
-	static func fields(ofPublicMock instantiable: Instantiable, treeBuiltFrom tree: [Instantiable], worldBuiltFrom world: [Instantiable], context: PublicMockContext) -> [MockTreeNamesReport.Field] {
-		func receiverModules(_ instantiables: [Instantiable]) -> String {
-			ScopeGenerator.receiverModules(ofTypesBuiltFrom: instantiables, context: context)
-				.map { label, modules in "\(label): \(modules.map { $0 ?? "none" }.sorted().joined(separator: ", "))" }
-				.sorted()
-				.joined(separator: "; ")
-		}
-		func receivers(_ instantiables: [Instantiable]) -> String {
-			ScopeGenerator.treeReceivers(ofTypesBuiltFrom: instantiables, mockedType: instantiable)
-				.map { "\($0.declaringType.asSource) \($0.dependency.property.asSource)" }
-				.joined(separator: "; ")
-		}
-		return [
-			MockTreeNamesReport.Field(field: "publicMockReceiverModules", tree: receiverModules(tree), world: receiverModules(world)),
-			MockTreeNamesReport.Field(field: "publicMockTreeReceivers", tree: receivers(tree), world: receivers(world)),
 		]
 	}
 

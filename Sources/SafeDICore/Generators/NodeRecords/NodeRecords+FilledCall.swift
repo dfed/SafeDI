@@ -583,34 +583,6 @@ struct FilledCallRecords: Sendable {
 		)
 	}
 
-	/// Each function of the call node records spell without the fills' bodies, by the name the call gives it, as lines with no
-	/// indentation: each fill's function up to its tree, and each dispatcher whose cases hold no fill in place.
-	/// - Parameter typesDeclaredEscaping: The types a node's tree declares `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
-	func spelledFunctions(typesDeclaredEscaping: (DeclarationID) -> Set<TypeDescription>) -> [String: [String]] {
-		var spelled = [String: [String]]()
-		for fill in fills {
-			spelled[fill.functionName] = fill.signature.spelledSignature(functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, indent: "", typesDeclaredEscaping: typesDeclaredEscaping(fill.facts.declaration))
-		}
-		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
-		for fill in fills {
-			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
-		}
-		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
-		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
-		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
-			guard let name = dispatcherNames[dispatcher.key] else { continue }
-			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
-				of: dispatcher,
-				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
-				indent: "",
-				inlinedFills: [:],
-				parametersByKey: parametersByKey,
-				typesDeclaredEscaping: typesDeclaredEscaping(call),
-				fillsTakingPayloadFields: fillsTakingPayloadFields,
-			))
-		}
-		return spelled
-	}
 }
 
 extension FillSignature.Form {
