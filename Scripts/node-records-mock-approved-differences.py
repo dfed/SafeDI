@@ -3971,7 +3971,7 @@ AWAITING_CELLS = {
     ],
     # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
     # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
-    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_readsEveryOverride_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
            # the form for a caller whose call sees no sibling declaring the receive, beside a call that sees one
            'SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
@@ -3982,7 +3982,7 @@ AWAITING_CELLS = {
     '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z); the
     # cell is on claude/mock-kinds-integration-facts-wip at e8b8f7cc0 (one function read from two parents)
-    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents',
+    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_readsEachParentsOverride_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents',
            # the function whose captures became parameters, under a @Sendable parent (lead, 11-28 22:16Z)
            'SafeDIToolNodeRecordsMockSendableTests/mock_buildsTheWalksValues_whenFunctionThatSendableParentDeclaresTakesItsCapturesAsParameters'],
     # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair

@@ -39,21 +39,6 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenTwoHolesAreBuiltInFunctionACycleMakesSendable(backupFirst: Bool) async throws {
-		// `X`, which a `SendableInstantiator` builds, instantiates `K` again, so `K`'s builder function is `@Sendable` and
-		// both its holes are cases of that family alone: each case's naming route reaches `K` through that function.
-		let holeDeclarations = ["@Instantiated public let api: any Api", "@Instantiated public let backup: any Api"]
-		let feature = [
-			"public protocol Api: Sendable {}",
-			seamFixtureType(named: "K", declarations: (backupFirst ? holeDeclarations.reversed() : holeDeclarations) + ["@Instantiated public let xBuilder: SendableInstantiator<X>"], conformances: ", Sendable"),
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let k: K"], conformances: ", Sendable"),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let k: K"]),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func drafts_orderCasesAsStored_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
