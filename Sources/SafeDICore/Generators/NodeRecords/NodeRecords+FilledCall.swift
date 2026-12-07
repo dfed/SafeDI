@@ -385,7 +385,25 @@ struct FilledCallRecords: Sendable {
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
 		}
-		guard namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isBeneathFunctionACycleMakesSendable(call, in: world) else { throw .fillHoldsCall }
+		// Where the call is spelled outside every `@Sendable` function, only its own `@Sendable` functions capture what they
+		// name: the enclosing keys its `@Sendable` dispatchers and fills reach along the dispatchers' cases, and each fill it
+		// passes a `@Sendable` builder by name. A plain function of its names a plain enclosing function (graph fuzzer seed 794).
+		let isSpelledInsideSendableFunction = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world)
+		var keysReachedFromSendableFunctions = Set(dispatchers.filter(\.isSendable).map(\.key) + fills.filter(\.signature.isSendable).map(\.facts.key))
+		if !isSpelledInsideSendableFunction {
+			let targetKeysByKey = Dictionary(levels.dispatchers.map { ($0.key, $0.dispatcher.cases.compactMap(\.target?.key)) }, uniquingKeysWith: { first, _ in first })
+			var pendingKeys = Array(keysReachedFromSendableFunctions)
+			while let key = pendingKeys.popLast() {
+				for target in targetKeysByKey[key] ?? [] where keysReachedFromSendableFunctions.insert(target).inserted {
+					pendingKeys.append(target)
+				}
+			}
+			for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where hole.isSendable {
+				keysReachedFromSendableFunctions.insert(ScopeGenerator.fillKey(of: hole))
+			}
+		}
+		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
+		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
