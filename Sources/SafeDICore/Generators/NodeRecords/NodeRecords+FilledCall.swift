@@ -348,7 +348,7 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let callIsSendable = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -415,6 +415,23 @@ struct FilledCallRecords: Sendable {
 
 	/// The read of the struct `call`, a call in the tree of the seam `seamTree` describes, passes `builder` up in, from
 	/// `routes`, made here the first time a call asks: `nil` for a call of a tree that is no seam's, which passes nothing up.
+	/// Whether `call` is built in a builder function a cycle makes `@Sendable`, or beneath one: a cycle member whose function a
+	/// cycle closed from inside a `@Sendable` function refers to (`TypeFactsGraph.buildsInSendableFunction`), which
+	/// `TypeFactsGraph.isBuiltInsideSendableFunction(_:)` does not hand on to what the member builds. Such a call names only
+	/// functions its enclosing calls made `@Sendable`, as any call inside a `@Sendable` function does. Each declaration
+	/// above `call` is read once.
+	private static func isBeneathFunctionACycleMakesSendable(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = [call]
+		var visited: Set = [call]
+		while let declaration = pending.popLast() {
+			guard !world.isOnCycle(declaration) || !world.buildsInSendableFunction[Int(declaration)] else { return true }
+			for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
+				pending.append(parent.parent)
+			}
+		}
+		return false
+	}
+
 	private static func passedUp(by call: DeclarationID, to builder: SeamSignature.Builder, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, routes: inout SeamCallRoutes?) -> SeamCallRoutes.PassedUp? {
 		guard let seamTree else { return nil }
 		let madeRoutes = routes ?? SeamCallRoutes(world: world, seamTree: seamTree)
