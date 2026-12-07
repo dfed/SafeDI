@@ -441,5 +441,4 @@ extension Dependency {
 	}
 }
 
-extension Dependency {
-}
+extension Dependency {}
