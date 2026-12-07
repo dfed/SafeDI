@@ -199,35 +199,6 @@ extension MockLowering {
 		"\(property.typeDescription.asInstantiatedType.asSource) fulfilled by \(instantiable.concreteInstantiable.asSource)"
 	}
 
-	/// The statement that binds a wrapper a public mock promotes, `typeDescription`, as `bindingName`: the caller's own,
-	/// passed as `promotedParameterName`, where it passed one, and otherwise made around the builder function `functionName`,
-	/// which takes `forwardedProperties`.
-	static func promotedWrapperBindingLine(
-		of typeDescription: TypeDescription,
-		named bindingName: String,
-		passing promotedParameterName: String,
-		handing functionName: String,
-		forwardedProperties: [Property],
-		cycleParameterArguments: [String] = [],
-		indent: String,
-	) -> String {
-		let unwrappedType = typeDescription.unwrapped
-		let binding = unwrappedType.isConstructedByAnnotation ? "\(bindingName): \(unwrappedType.asSource)" : bindingName
-		let wrapperType = unwrappedType.spelledForConstruction
-		let arguments = forwardedProperties.map {
-			forwardedProperties.count > 1
-				? "\($0.label.spelledAsArgumentLabel): $0.\($0.label)"
-				: "\($0.label.spelledAsArgumentLabel): $0"
-		} + cycleParameterArguments
-		let construction = if arguments.isEmpty {
-			"\(wrapperType)(\(functionName))"
-		} else {
-			"\(wrapperType) {\n\(indent)\(ScopeGenerator.standardIndent)\(functionName)(\(arguments.joined(separator: ", ")))\n\(indent)}"
-		}
-		return "\(indent)let \(binding) = \(ScopeGenerator.passing(promotedParameterName, orBuilding: construction))"
-	}
-
-	/// The name of the builder function of a node bound as `bindingName`.
 	/// The arguments the mocked type's construction `initializer` is handed for `dependencies`: each dependency's label, or
 	/// the name the mock root's level binds it apart under, by its label and type (`renames`).
 	// A dependency among `instancesReadByValue` is passed its wrapper's instance.
@@ -280,10 +251,6 @@ extension MockLowering {
 	/// The local `mock()` reads its `@Sendable` autoclosure parameter named `name` into, before any builder function.
 	static func sendableAutoclosureLocalName(of name: String) -> String {
 		"\(ReservedName.builderFunctionNamePrefix)\(name)".spelledAsJoinedIdentifier
-	}
-
-	static func builderFunctionName(boundAs bindingName: String) -> String {
-		"\(ReservedName.builderFunctionNamePrefix)\(bindingName)".spelledAsJoinedIdentifier
 	}
 
 	/// Routes the receives of `properties`, dependencies a type instantiates that the mock cannot build, to the parameters of
