@@ -143,8 +143,9 @@ extension NodeRecords {
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
-	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
-	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build their
+	/// where they do: a call of any wrapper, erased or not, whose function declares the fills and takes what the call is
+	/// forwarded, written where its place is in each body that builds it (inside its own `@Sendable` function where a
+	/// `Sendable` wrapper holds it, which reads its override of a local as any node built so does), whose fills each build their
 	/// type as the walk does, erased to the place's type and returning the value they bind or the wrapper's builder
 	/// (`FilledCallRecords.Fill.functionCode`), with its hand-written mock where the walk builds it so, with a tree the
 	/// records make (`buildsTreeRecordsMake(_:in:filledCalls:)`), and read from above them only what they bind, take, or
@@ -156,10 +157,7 @@ extension NodeRecords {
 	/// records both pass it `nil`, since that property is still being built. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
-		guard NodeRecordsObservation.recordsMockFilledCalls,
-		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
-		      !world.isErased(declaration)
-		else { return .publicMockCallFills }
+		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
 		// Each route the call is reached on has records of its own (`publicMockRecords(of:variant:in:)`): the claim covers the
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
@@ -462,7 +460,9 @@ extension NodeRecords {
 		let isSendable = isBuiltInSendableFunction(declaration, in: world)
 		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
 		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
-		// it reads its member of it as a call with no function does, and is handed nothing.
+		// it reads its member of it as a call with no function does, and is handed nothing. A call built in a `@Sendable`
+		// function of its own, spelled in place or not, reads the local its parent's body binds its override to before that
+		// function, as any node built so does (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 		let readsOverridesAsFunction = hasFunction && !isSpelledInPlace
 		// The call's override: the called mock's own overrides, or the override closure that builds the called type, which
 		// a call spelled in place that cannot hand it a function over each fill has none of.
@@ -478,7 +478,7 @@ extension NodeRecords {
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
 		} else {
-			mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots)
+			mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction || isSendable, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots)
 		}
 		return PublicMockCallInputs(
 			scope: scope,
