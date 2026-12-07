@@ -228,7 +228,9 @@ extension NodeRecords {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		// The root reads the override of a child it names apart that another parent builds too under the name apart; the
 		// node's record, which the other parent shares, reads its label (`bindsUnderLabelBesideNameApart(_:in:)`).
-		if parent == world.rootDeclaration, case let .built(unresolved)? = record, bindsUnderLabelBesideNameApart(declaration, in: world), let property = world.property(of: declaration), let nameApart = world.rootLevelNames.nameApart(of: property) {
+		// A child whose function takes the places entered is handed the field under the name apart as its place entered.
+		let rootLabelApart = parent == world.rootDeclaration && bindsUnderLabelBesideNameApart(declaration, in: world) ? world.property(of: declaration).flatMap { world.rootLevelNames.nameApart(of: $0) } : nil
+		if parent == world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false), case let .built(unresolved)? = record, bindsUnderLabelBesideNameApart(declaration, in: world), let property = world.property(of: declaration), let nameApart = world.rootLevelNames.nameApart(of: property) {
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == property.label ? .member(nameApart, of: overrides) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
@@ -282,7 +284,7 @@ extension NodeRecords {
 			// construction keeps.
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else if takesMockEnteredPlaces(declaration, in: slots) {
-			let label = built.property.label
+			let label = rootLabelApart ?? built.property.label
 			let handed = mockCallArguments(to: declaration, labeled: label, from: .body(of: parent, slots: slots), bodyValues: built.callCycleArguments, in: world).passed
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
