@@ -306,6 +306,48 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamIsCalledInBuilderNestedInFunctionThatTakesItsReceivedValueByValue(throughPanel: Bool) async throws {
+		// `Home`'s own tree takes `tag` as a `LazilyInstantiated`. `Outer` and `Inner` build each other and `Redeclarer`,
+		// between them, declares `tag` again, so `Outer`'s function takes `tag` by value. `Outer` builds `Screen` through an
+		// instantiator, and `Screen`, itself or through `Panel`'s instantiator, calls `Hub`, which receives `tag`: the builders
+		// between take what `Outer`'s function was passed, the value, never the wrapper above it.
+		let hubOwner = throughPanel ? "Panel" : "Screen"
+		let hubOfOuter = throughPanel ? "outer.screenBuilder.instantiate().panelBuilder.instantiate().hub" : "outer.screenBuilder.instantiate().hub"
+		let hubOfOuterAgain = hubOfOuter.replacingOccurrences(of: "outer.", with: "outerAgain.")
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Received public let tag: Tag", "@Instantiated public let api: any Api"]),
+			],
+			fulfiller: Self.liveApi(["@Received public let tag: Tag"]),
+			root: ([
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated public let redeclarerBuilder: Instantiator<Redeclarer>", "@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Redeclarer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let tag: Tag"]),
+				seamFixtureType(named: "Screen", declarations: [throughPanel ? "@Instantiated public let panelBuilder: Instantiator<Panel>" : "@Instantiated public let hub: Hub"]),
+			] + (throughPanel ? [seamFixtureType(named: "Panel", declarations: ["@Instantiated public let hub: Hub"])] : []) + [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let home: Home"]),
+			]).joined(separator: "\n\n"),
+			probe: DifferentialValueProbe(
+				name: "which tag the api of each \(hubOwner)'s Hub holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let outer = root.home.outerBuilder.instantiate()
+				    let redeclarer = outer.innerBuilder.instantiate().redeclarerBuilder.instantiate()
+				    let outerAgain = redeclarer.innerBuilder.instantiate().outerBuilder.instantiate()
+				    func tag(of hub: Hub) -> Tag { (hub.api as! LiveApi).tag }
+				    return ["\\(tag(of: \(hubOfOuter)) === root.tag)", "\\(tag(of: \(hubOfOuterAgain)) === redeclarer.tag)", "\\(tag(of: \(hubOfOuterAgain)) === root.tag)"]
+				}()
+				""",
+			),
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfNestedCycleBetween() async {

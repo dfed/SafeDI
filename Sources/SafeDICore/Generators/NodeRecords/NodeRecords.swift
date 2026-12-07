@@ -1867,7 +1867,7 @@ struct NodeRecords: Sendable {
 		}
 		// Each body's names for its `_received` functions and a boxed loop's box, claimed with underscores appended while a
 		// name is taken, member by member in the order the body builds them, from every name in scope where they are declared
-		// or read, as the tree's allocator does (`LoopMemberNames`, `ScopeGenerator.namesReceivedFunctionsAvoid`): the names
+		// or read: the names
 		// the seam binds, the builder functions the body's places declare, the enclosing functions a call beneath them closes
 		// a cycle on, and the builder functions each loop member's places declare, with their `_received` names.
 		var namesByBody = [VariantID: GeneratedNameAllocator]()
