@@ -23,8 +23,9 @@ extension DependencyTreeGenerator {
 	/// `LazilyInstantiated` declared outside it, none of which is `Sendable`: reports `captures`, each root's folded from its
 	/// world (`WorldCaptureFold`), as one error.
 	///
-	/// Each root reports a capture once per receive, wrapper and capturing function, with the first chain in declaration
-	/// order, since its paths grow with every cycle. A receiver that several roots reach is reported once for each root,
+	/// Each root reports each receive once, with the shortest chain its fold meets and the first in declaration order among
+	/// the shortest, whichever wrappers and capturing functions its other chains go through, since its paths grow with
+	/// every cycle. A receiver that several roots reach is reported once for each root,
 	/// as an unfulfillable dependency is, rather than once with the chain of whichever root sorts first: which root a
 	/// diagnostic names must not depend on the order of names.
 	func validateSendableBuildersCaptureNoNonSendableWrapper(capturing captures: [ScopeGenerator.NonSendableWrapperCapture]) throws(DependencyTreeGeneratorError) {
