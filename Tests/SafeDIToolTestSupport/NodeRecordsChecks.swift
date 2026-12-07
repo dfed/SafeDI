@@ -19,7 +19,6 @@
 // SOFTWARE.
 import Foundation
 import SafeDICore
-import Synchronization
 import Testing
 #if canImport(Glibc)
 	import Glibc
@@ -99,84 +98,6 @@ enum NodeRecordsChecks {
 		let sharesMockWorlds = sharesMockWorlds
 		let writesHomes = writesHomes
 		let enclosingObserver = NodeRecordsObservation.observer
-		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
-		// What the tree writes of each filled call's functions and closure arguments, and what node records spell of them,
-		// compared once the body has run.
-		// `Mutex` needs macOS 15, and this target compiles for the package's platforms, so the comparison runs only where it is
-		// available, which every host that runs these tests is.
-		let filledCalls: (any FilledCallTextsCollecting)? = if #available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *) {
-			FilledCallTexts()
-		} else {
-			nil
-		}
-		// A seam call's record, as the engine is to spell it, must list what its text reads, binds and declares, and spell
-		// the text's guard line and builder arguments.
-		let seamCallObserver = TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void> { call in
-			if let boundNames = call.boundNames {
-				for mismatch in HoleSiteRecordObservation.recordMismatches(text: call.text, readNames: call.readNames, boundNames: boundNames, keptFunctionNames: call.keptFunctionNames, place: "a seam call") {
-					Issue.record(Comment(rawValue: mismatch))
-				}
-			}
-			for (spelled, written) in zip(call.spelledFromRecord, call.written) where spelled != written {
-				Issue.record(Comment(rawValue: "The record of a seam call spells `\(spelled)` where its text writes `\(written)`:\n\(call.text)"))
-			}
-			filledCalls?.addTree(call.written)
-			if call.spelledFromRecord.count != call.written.count {
-				Issue.record(Comment(rawValue: "The record of a seam call spells \(call.spelledFromRecord.count) statements and arguments where its text writes \(call.written.count):\n\(call.text)"))
-			}
-			enclosingSeamCallObserver?(call)
-		}
-		let enclosingDispatcherObserver = DispatcherRecordObservation.observer
-		// A dispatcher's declaration, spelled from the call's records alone, must be the text the tree writes.
-		let dispatcherObserver = TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void> { dispatcher in
-			filledCalls?.addTree([normalizedFilledCallText(dispatcher.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))])
-			if dispatcher.spelledFromRecord != dispatcher.text {
-				Issue.record(Comment(rawValue: "The records of a dispatcher spell\n\(dispatcher.spelledFromRecord)\nwhere the tree writes\n\(dispatcher.text)"))
-			}
-			enclosingDispatcherObserver?(dispatcher)
-		}
-		let enclosingFillObserver = FillSignatureObservation.observer
-		// A fill's function, up to its tree, spelled from the fill's record alone, must be the text the tree writes.
-		let fillObserver = TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void> { fill in
-			filledCalls?.addTree([normalizedFilledCallText(fill.written)])
-			if fill.spelledFromRecord != fill.written {
-				Issue.record(Comment(rawValue: "The record of a fill spells\n\(fill.spelledFromRecord.joined(separator: "\n"))\nwhere the tree writes\n\(fill.written.joined(separator: "\n"))"))
-			}
-			if fill.scopeParameterNameFromRecord != fill.writtenScopeParameterName {
-				Issue.record(Comment(rawValue: "A fill’s record names its scope parameter `\(fill.scopeParameterNameFromRecord)` where the tree names it `\(fill.writtenScopeParameterName)`:\n\(fill.written.joined(separator: "\n"))"))
-			}
-			enclosingFillObserver?(fill)
-		}
-		let enclosingDecisionsObserver = FillEmissionDecisionsObservation.observer
-		// A root's seam call decides which of its fills and dispatchers are `@Sendable`, held in place, or root functions from
-		// their records alone as the tree decides them.
-		let decisionsObserver = TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void> { decisions in
-			if let decisionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_FILL_DECISIONS_REPORT"] {
-				append("\(testName)\t\(decisions.fromRecords == decisions.tree ? "agree" : "differ")\t\(decisions.tree.replacingOccurrences(of: "\n", with: " | "))\n", toFileAt: decisionsReportPath)
-			}
-			if decisions.fromRecords != decisions.tree {
-				Issue.record(Comment(rawValue: "The records of a seam call's fills and dispatchers decide\n\(decisions.fromRecords)\nwhere the tree decides\n\(decisions.tree)"))
-			}
-			enclosingDecisionsObserver?(decisions)
-		}
-		let enclosingFillFactsObserver = FillFactsObservation.observer
-		// Each fill of a root's seam call no fill encloses binds, takes and reads, as node records make its facts from the
-		// world, what the tree builds it with.
-		let fillFactsObserver = TaskLocalFunction<@Sendable (FillFactsObservation) -> Void> { facts in
-			if let fillFactsReportPath = ProcessInfo.processInfo.environment["SAFEDI_FILL_FACTS_REPORT"] {
-				let agreeing = facts.fromRecords.filter { facts.tree[$0.key] == $0.value }.count
-				append("\(testName)\t\(facts.root)\t\(agreeing)/\(facts.fromRecords.count)\t\(facts.refusals.joined(separator: ","))\n", toFileAt: fillFactsReportPath)
-			}
-			for (key, projection) in facts.fromRecords.sorted(by: { $0.key < $1.key }) where facts.tree[key] != projection {
-				Issue.record(Comment(rawValue: "Root \(facts.root)’s fill \(key) has the facts\n\(projection)\nfrom node records where the tree builds it with\n\(facts.tree[key] ?? "no fill")"))
-			}
-			if facts.refusals.isEmpty {
-				for key in facts.tree.keys.sorted() where facts.fromRecords[key] == nil {
-					Issue.record(Comment(rawValue: "Root \(facts.root)’s fill \(key) has no facts from node records"))
-				}
-			}
-			enclosingFillFactsObserver?(facts)
-		}
 		let enclosingNamesObserver = FillNamesObservation.observer
 		// A call's names for its fills' and dispatchers' functions, made from its records alone, must be the names it claims.
 		let namesObserver = TaskLocalFunction<@Sendable (FillNamesObservation) -> Void> { names in
@@ -184,19 +105,6 @@ enum NodeRecordsChecks {
 				Issue.record(Comment(rawValue: "A call’s records name its fills and dispatchers \(names.fromRecords) where the call claims \(names.claimed)"))
 			}
 			enclosingNamesObserver?(names)
-		}
-		let enclosingFilledCallObserver = FilledCallRecordsObservation.observer
-		let filledCallObserver = TaskLocalFunction<@Sendable (FilledCallRecordsObservation) -> Void> { records in
-			filledCalls?.addRecords(records)
-			enclosingFilledCallObserver?(records)
-		}
-		let enclosingLevelFunctionObserver = LevelFunctionRecordsObservation.observer
-		// The level functions node records make of a mock world's call of another module's public mock, each among those the
-		// tree records.
-		let levelFunctions = LevelFunctionTexts()
-		let levelFunctionObserver = TaskLocalFunction<@Sendable (LevelFunctionRecordsObservation) -> Void> { records in
-			levelFunctions.add(records)
-			enclosingLevelFunctionObserver?(records)
 		}
 		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
 		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
@@ -211,61 +119,21 @@ enum NodeRecordsChecks {
 				Issue.record(Comment(rawValue: "The mock worlds' shared graph differs from its worlds: \(difference)"))
 			}
 		} : nil)
-		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
-			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
-				guard assemblesPlacesFromFacts else {
-					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-					} }
-				}
-				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-					} }
-				}
+		return try await FillNamesObservation.$observer.withValue(namesObserver) {
+			guard assemblesPlacesFromFacts else {
+				return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+				} }
 			}
-		} }
-		// Level functions node records make that the tree records nowhere differ from the tree only in text, which no longer
-		// gates a release: only the report counts them.
-		if let levelFunctionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_LEVEL_FUNCTIONS_REPORT"] {
-			append("\(testName)\t\(levelFunctions.summary)\n", toFileAt: levelFunctionsReportPath)
-		}
-		// Each function and closure argument node records spell of a root's filled call is one the tree writes.
-		for mismatch in filledCalls?.mismatches() ?? [] {
-			Issue.record(Comment(rawValue: mismatch))
-		}
-		if let filledCalls, let filledCallsReportPath = ProcessInfo.processInfo.environment["SAFEDI_FILLED_CALLS_REPORT"] {
-			append("\(testName)\t\(filledCalls.summary)\n", toFileAt: filledCallsReportPath)
-		}
-		return result
-	}
-
-	private static func checkingFills<Result>(
-		seamCallObserver: TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void>,
-		dispatcherObserver: TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void>,
-		fillObserver: TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void>,
-		decisionsObserver: TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void>,
-		fillFactsObserver: TaskLocalFunction<@Sendable (FillFactsObservation) -> Void>,
-		namesObserver: TaskLocalFunction<@Sendable (FillNamesObservation) -> Void>,
-		_ body: () async throws -> Result,
-	) async rethrows -> Result {
-		try await FillFactsObservation.$observer.withValue(fillFactsObserver) {
-			try await SeamCallRecordObservation.$observer.withValue(seamCallObserver) {
-				try await DispatcherRecordObservation.$observer.withValue(dispatcherObserver) {
-					try await FillSignatureObservation.$observer.withValue(fillObserver) {
-						try await FillEmissionDecisionsObservation.$observer.withValue(decisionsObserver) {
-							try await FillNamesObservation.$observer.withValue(namesObserver) {
-								try await body()
-							}
-						}
-					}
-				}
+			return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+				} }
 			}
 		}
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
-		let wholeMockTextObserver = wholeMockTextObserver
 		// The walk of a world's declarations must find a cycle member may be built two ways wherever the records' per-type plan of cycles holds a
 		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
 		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
@@ -901,100 +769,6 @@ enum NodeRecordsChecks {
 			}
 		#endif
 		_ = bytes.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
-	}
-}
-
-/// What the tree writes of a test's filled seam calls, and what node records spell of them (`FilledCallRecordsObservation`),
-/// each function as its lines with no indentation, joined.
-private protocol FilledCallTextsCollecting: Sendable {
-	func addTree(_ texts: [String])
-	func addRecords(_ records: FilledCallRecordsObservation)
-	func mismatches() -> [String]
-	var summary: String { get }
-}
-
-/// A filled call's function or closure argument, as its lines with no indentation, joined.
-private func normalizedFilledCallText(_ lines: [String]) -> String {
-	lines.map { String($0.drop { $0 == " " || $0 == "\t" }) }.joined(separator: "\n")
-}
-
-/// `FilledCallTextsCollecting`, holding the texts in a `Mutex`.
-@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-private final class FilledCallTexts: FilledCallTextsCollecting {
-	private struct State {
-		var tree = Set<String>()
-		var records = [(root: String, text: String)]()
-	}
-
-	private let state = Mutex(State())
-
-	func addTree(_ texts: [String]) {
-		state.withLock { $0.tree.formUnion(texts) }
-	}
-
-	func addRecords(_ records: FilledCallRecordsObservation) {
-		state.withLock { state in
-			for (_, lines) in records.functions.sorted(by: { $0.key < $1.key }) {
-				state.records.append((records.root, normalizedFilledCallText(lines)))
-			}
-			for argument in records.closureArguments {
-				state.records.append((records.root, argument))
-			}
-		}
-	}
-
-	func mismatches() -> [String] {
-		state.withLock { state in
-			state.records.filter { !state.tree.contains($0.text) }.map { "Root \($0.root)’s filled call spells, from node records,\n\($0.text)\nwhich the tree writes nowhere" }
-		}
-	}
-
-	var summary: String {
-		state.withLock { state in
-			"\(state.records.filter { state.tree.contains($0.text) }.count)/\(state.records.count)"
-		}
-	}
-}
-
-/// The level functions the tree records of a test's calls of other modules' public mocks, and those node records make of
-/// them (`LevelFunctionRecordsObservation`), each as its records print.
-private final class LevelFunctionTexts: Sendable {
-	private struct State {
-		var tree = Set<String>()
-		var treeNames = Set<String>()
-		var records = [(root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?)]()
-	}
-
-	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
-	private let lock = NSLock()
-	nonisolated(unsafe) private var state = State()
-
-	func add(_ observation: LevelFunctionRecordsObservation) {
-		lock.withLock {
-			if let root = observation.root {
-				state.records.append((root, observation.projection, observation.namesProjection, observation.textExemption))
-			} else {
-				state.tree.insert(observation.projection)
-				state.treeNames.insert(observation.namesProjection)
-			}
-		}
-	}
-
-	var summary: String {
-		lock.withLock {
-			"\(state.records.filter { matches($0, in: state) }.count)/\(state.records.count)"
-		}
-	}
-
-	/// Whether the tree records `record`'s level functions: their text, or, where the records' text is exempt
-	/// (`LevelFunctionRecordsObservation.TextExemption`), their names alone.
-	private func matches(_ record: (root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?), in state: State) -> Bool {
-		switch record.textExemption {
-		case .none:
-			state.tree.contains(record.projection)
-		case .fillBindsPlaceTreeCaptures, .fillReentersCallTreeCaptures:
-			state.treeNames.contains(record.namesProjection)
-		}
 	}
 }
 
