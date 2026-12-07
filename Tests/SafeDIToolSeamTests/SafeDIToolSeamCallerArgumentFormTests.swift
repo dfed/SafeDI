@@ -247,11 +247,11 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsCallersValueInEachFillsForm_whenFillsOfTwoCasesTakeWrapperAndValueAndCallSeamWhoseFillReadsIt() async throws {
+	mutating func generate_handsEachFillTheWrapper_whenFillsOfTwoCasesTakeWrapperAndValueAndCallSeamWhoseFillReadsIt() async throws {
 		// As the cell above, where `DefaultUserService` calls the seam `Panel`, whose place `DefaultGadget` fills reading
 		// `token` from the caller's scope. `Office` builds `Model` and `Bench` directly too, where both places read the
-		// caller's `token`, so one variant of the fill reaches both cases: each case's fill reads `token` in the form its own
-		// function takes it, never in the other case's.
+		// caller's `token`, so one variant of the fill reaches both cases, laid out once as one body: both cases' functions take
+		// the wrapper, `Shelf`'s dispatcher wrapping its value, which builds nothing (graph fuzzer seed 1209).
 		let feature = [
 			"public protocol UserService {}",
 			"public protocol Gadget {}",
@@ -276,6 +276,9 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_userServiceBuilder_Office_Model_Scope_userService(token: LazilyInstantiated<Token>) -> any UserService {
+		            return __safeDI_fillBody_9AC434D11E33A0F9(token: token)
+		        }
+		        func __safeDI_fillBody_9AC434D11E33A0F9(token: LazilyInstantiated<Token>) -> any UserService {
 		            func __safeDI_userService() -> DefaultUserService {
 		                func __safeDI_panel() -> Panel {
 		                    _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -293,23 +296,8 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            let userService: any UserService = __safeDI_userService()
 		            return userService
 		        }
-		        func __safeDI_userServiceBuilder_Office_Bench_Scope_userService(token: Token) -> any UserService {
-		            func __safeDI_userService() -> DefaultUserService {
-		                func __safeDI_panel() -> Panel {
-		                    _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		                        .init(gadget: {
-		                            let gadget: any Gadget = DefaultGadget(token: token)
-		                            return gadget
-		                        })
-		                    }
-		                    return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
-		                }
-		                let panel: Panel = __safeDI_panel()
-		                return DefaultUserService(token: token, panel: panel)
-		            }
-		            let userService: any UserService = __safeDI_userService()
-		            return userService
+		        func __safeDI_userServiceBuilder_Office_Bench_Scope_userService(token: LazilyInstantiated<Token>) -> any UserService {
+		            return __safeDI_fillBody_9AC434D11E33A0F9(token: token)
 		        }
 		        func __safeDI_userServiceBuilder_Office_Desk_Scope() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_userServiceBuilder_Office_Model_Scope(token: values_token) })
@@ -318,16 +306,16 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            .init(userService: { __safeDI_userServiceBuilder_Office_Model_Scope_userService(token: token) })
 		        }
 		        func __safeDI_userServiceBuilder_Office_Shelf_Scope() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
-		            .init(bench: { values_token in __safeDI_userServiceBuilder_Office_Bench_Scope(token: values_token) })
+		            .init(bench: { values_token in __safeDI_userServiceBuilder_Office_Bench_Scope(token: LazilyInstantiated<Token>({ [handed = values_token] in handed })) })
 		        }
-		        func __safeDI_userServiceBuilder_Office_Bench_Scope(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_userServiceBuilder_Office_Bench_Scope(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { __safeDI_userServiceBuilder_Office_Bench_Scope_userService(token: token) })
 		        }
 		        let token = Token()
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_E3AB70E00E078B7A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            func __safeDI_userServiceBuilder_Office() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		                .init(desk: __safeDI_userServiceBuilder_Office_Desk_Scope(), model: { values_desk in __safeDI_userServiceBuilder_Office_Model_Scope(token: LazilyInstantiated<Token>({ token })) }, shelf: { values_desk, values_model in __safeDI_userServiceBuilder_Office_Shelf_Scope() }, bench: { values_desk, values_model, values_shelf in __safeDI_userServiceBuilder_Office_Bench_Scope(token: token) })
+		                .init(desk: __safeDI_userServiceBuilder_Office_Desk_Scope(), model: { values_desk in __safeDI_userServiceBuilder_Office_Model_Scope(token: LazilyInstantiated<Token>({ token })) }, shelf: { values_desk, values_model in __safeDI_userServiceBuilder_Office_Shelf_Scope() }, bench: { values_desk, values_model, values_shelf in __safeDI_userServiceBuilder_Office_Bench_Scope(token: LazilyInstantiated<Token>({ token })) })
 		            }
 		            return Office(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Office())
 		        }

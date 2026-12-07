@@ -112,7 +112,7 @@ enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
 	/// builders read; or the mock root's scopes were not read.
 	case callThatNeedsTree
 	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
-	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
+	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(in:holdings:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
 	/// per piece that declines, in piece order.
 	case declined([PublicMockBuilderDecline])
 	/// The mock's world refuses to name its root (`UnbuiltMockRoot.namedFromWorld`).
@@ -144,9 +144,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
-	/// Built for its code where a test switched the seam world's layout from node records off
-	/// (`NodeRecordsObservation.laysOutSeamWorldRoots`).
-	case seamWorldLayoutSwitchedOff
 	/// Built for its code where something reads every tree.
 	case readersOfEveryTree([TreeForcer])
 	/// Built for its code where its node records refuse its world.
@@ -162,8 +159,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
-		case .seamWorldLayoutSwitchedOff:
-			"seam world layout switched off"
 		case let .readersOfEveryTree(forcers):
 			forcers.map(\.description).joined(separator: ", ")
 		case let .recordsRefused(refusal):

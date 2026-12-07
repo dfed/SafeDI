@@ -708,6 +708,159 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsSendableCaptureError_whenMockRootsSendableBuilderBuildsItAgainAndItsAliasReceivesBuilderOnlyIfAvailable() async {
+		// `Screen`'s `@Sendable` builder function builds `Screen` again, whose alias reads `detailBuilder` only if available.
+		// `mock()` binds `detailBuilder` at the root, outside that function, so the function would capture it: the alias's
+		// label is one `mock()` may bind, as a receive's is.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):8:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Screen` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>`, which the tree of `Screen` receives from outside it, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` as `SendableInstantiator<Detail>` where it is declared and where it is received as `Instantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable, @unchecked Sendable {
+					    public init(screenBuilder: SendableInstantiator<Screen>, detailBuilderAlias: Instantiator<Detail>?) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+					    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self, onlyIfAvailable: true) let detailBuilderAlias: Instantiator<Detail>?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsReceiveOnceThroughOutermostSendableFunction_whenTypeBuiltInsideSendableBuilderBuildsItselfAgainInsideItsOwn() async {
+		// `Sheet` is built inside `Panel`'s `@Sendable` builder function and again inside its own, which nests in the first: its
+		// alias reads `Panel`'s `detailBuilderAlias` through both, and fixing the outer capture clears the inner one, so the
+		// receive is reported once, through the shortest chain, as 2.4.6 reports it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Sheet.swift"]):9:5: error: @Received property `detailBuilderAlias: Instantiator<Detail>?` cannot be received inside a `@Sendable` function in chain: Screen -> Panel -> Sheet. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Panel` in a `@Sendable` function, which cannot capture `detailBuilderAlias: Instantiator<Detail>?` on `Panel`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilderAlias` on `Panel`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				\(fixtures["Panel.swift"]):9:5: note: `detailBuilderAlias: Instantiator<Detail>?` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Received let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable, @unchecked Sendable {
+					    public init(sheetBuilder: SendableInstantiator<Sheet>, detailBuilderAlias: Instantiator<Detail>?) {
+					        self.sheetBuilder = sheetBuilder
+					        self.detailBuilderAlias = detailBuilderAlias
+					    }
+
+					    @Instantiated let sheetBuilder: SendableInstantiator<Sheet>
+					    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self, onlyIfAvailable: true) let detailBuilderAlias: Instantiator<Detail>?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Sheet: Instantiable, @unchecked Sendable {
+					    public init(sheetBuilder: SendableInstantiator<Sheet>, detailBuilderAliasAlias: Instantiator<Detail>?) {
+					        self.sheetBuilder = sheetBuilder
+					        self.detailBuilderAliasAlias = detailBuilderAliasAlias
+					    }
+
+					    @Instantiated let sheetBuilder: SendableInstantiator<Sheet>
+					    @Received(fulfilledByDependencyNamed: "detailBuilderAlias", ofType: Instantiator<Detail>?.self, onlyIfAvailable: true) let detailBuilderAliasAlias: Instantiator<Detail>?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_throwsSendableCaptureError_whenTypeBuiltByPlainBuilderInsideSendableBuilderReceivesWrapperDeclaredAboveIt() async {
+		// `Panel` is built by `Screen`'s plain builder, inside `Root`'s `@Sendable` builder function of `Screen`, and receives
+		// `Root`'s `detailBuilder`: a capture of a wrapper declared above the `@Sendable` function, reported at `Panel`'s receive,
+		// as 2.4.6 reports it, also where no other receive of the label is reported.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Panel.swift"]):4:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Panel. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Root` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>` on `Root`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` on `Root`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				\(fixtures["Root.swift"]):4:5: note: `detailBuilder: Instantiator<Detail>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(detailBuilder: Instantiator<Detail>, screenBuilder: SendableInstantiator<Screen>) { self.detailBuilder = detailBuilder; self.screenBuilder = screenBuilder }
+					    @Instantiated let detailBuilder: Instantiator<Detail>
+					    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable, @unchecked Sendable {
+					    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable, @unchecked Sendable {
+					    public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
+					    @Received let detailBuilder: Instantiator<Detail>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable, @unchecked Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

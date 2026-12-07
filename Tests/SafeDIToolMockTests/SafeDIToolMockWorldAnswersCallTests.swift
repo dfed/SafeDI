@@ -60,10 +60,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: []))
 		""")
-		// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-		// (`MockRootTreeChecks.asksWorldForFillFindings`); a root laid out from node records asks it fewer questions.
+		// Its world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock
+		// is laid out.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: layout == .byTheWalk ? 5 : 2,
+			questionsAskedOfWorld: 4,
 			sendableCapture: CaptureFinding(foldClears: true, world: false),
 			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 		))
@@ -105,112 +105,6 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			sendableCapture: CaptureFinding(foldClears: true, world: false),
 			cycleLabel: CycleLabelFinding(foldClears: false, world: false, factsFind: false),
 		))
-	}
-
-	@Test(arguments: MockLayout.allCases)
-	mutating func mock_worldFindsSendableCapture_whenFillBuildsSendableInstantiatorReadingInstantiatorRootBuilds(layout: MockLayout) async throws {
-		// The fill `Live` builds `Worker` in a `@Sendable` function, and `Worker` receives `Root`'s `Instantiator`.
-		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Instantiated let workerBuilder: SendableInstantiator<Worker>
-		    public init(workerBuilder: SendableInstantiator<Worker>) { self.workerBuilder = workerBuilder }
-		}
-
-		\(Self.root(holding: ["xBuilder: Instantiator<X>"]))
-		""", expectsError: true)
-		switch layout {
-		case .byTheWalk:
-			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-			// (`MockRootTreeChecks.asksWorldForFillFindings`).
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
-			))
-		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
-			))
-		}
-	}
-
-	@Test
-	mutating func mock_worldFindsSendableCapture_whenCallIsMadeInSendableFunctionAndFillReadsInstantiatorRootBuilds() async throws {
-		// `Root` builds `F` in a `@Sendable` function, so the call and its fill `Live`, which receives `Root`'s
-		// `Instantiator`, are made inside it.
-		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Received let xBuilder: Instantiator<X>
-		    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
-		}
-
-		@Instantiable(generateMock: true)
-		public struct Root: Instantiable {
-		    @Instantiated let xBuilder: Instantiator<X>
-		    @Instantiated let fBuilder: SendableInstantiator<F>
-		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
-		}
-		""", expectsError: true)
-		// The root asks for its fills and its captures, which the fold, reading the fill inside the `@Sendable` function,
-		// does not clear, so the root keeps its tree, which reports the capture.
-		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: CaptureFinding(foldClears: false, world: true),
-			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
-		))
-	}
-
-	@Test(arguments: MockLayout.allCases)
-	mutating func mock_worldFindsSendableCapture_whenHoleIsBeneathSendableWrapperAndFillReadsInstantiatorRootBuilds(layout: MockLayout) async throws {
-		// `F` builds `G` in a `@Sendable` function, and `G` holds the hole, so `Root`'s fill `Live`, which receives `Root`'s
-		// `Instantiator`, is built inside it.
-		let answers = try await answersOfRoot(layout: layout, feat: """
-		@Instantiable
-		public struct G: Instantiable {
-		    init(api: any Api) { self.api = api }
-		    @Instantiated let api: any Api
-		}
-
-		@Instantiable(generateMock: .public)
-		public struct F: Instantiable {
-		    init(gBuilder: SendableInstantiator<G>) { self.gBuilder = gBuilder }
-		    @Instantiated let gBuilder: SendableInstantiator<G>
-		}
-		""", app: """
-		\(Self.leafAndWorker)
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public struct Live: Api, Instantiable {
-		    @Received let xBuilder: Instantiator<X>
-		    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
-		}
-
-		\(Self.root(holding: ["xBuilder: Instantiator<X>"]))
-		""", expectsError: true)
-		switch layout {
-		case .byTheWalk:
-			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-			// (`MockRootTreeChecks.asksWorldForFillFindings`).
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
-			))
-		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
-			))
-		}
 	}
 
 	// MARK: Private

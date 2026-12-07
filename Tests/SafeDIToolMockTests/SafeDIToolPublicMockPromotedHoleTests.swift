@@ -5015,9 +5015,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				                .init(api: { scope in __safeDI_apiBuilder_Other_api(scope, __safeDI_other_apiBuilder: up.api(scope)) })
 				            }
 				            _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Other.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Other(up: __safeDI_innerBuilder_other_apiBuilder))
+				            return if let other { other } else { Other.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Other(up: __safeDI_innerBuilder_other_apiBuilder)) }
 				        }
-				        let other: Other = if let other { other } else { __safeDI_other() }
+				        let other: Other = __safeDI_other()
 				        let __safeDI_innerBuilder_screenD_apiBuilder = __safeDI_innerBuilder.screenD_apiBuilder(SafeDIMockScope_Inner.screenD_apiBuilder_Values(session: session, alpha: alpha, zed: zed, omega: omega, other: other))
 				        func __safeDI_screenD() -> D {
 				            func __safeDI_apiBuilder_Other_api(_ scope: Other.SafeDIMockScope_Api.api_Values, __safeDI_screenD_apiBuilder: SafeDIMockScope_Inner.LiveApi_Scope.__safeDI_Builder<any Inner>) -> any Api {
@@ -5216,11 +5216,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
-				}
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
 			}
 		}
 		continuation.finish()

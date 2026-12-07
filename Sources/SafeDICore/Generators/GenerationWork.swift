@@ -61,6 +61,11 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
+		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
+		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
+		/// calls, so the step grows with the world, never with the world times the calls.
+		case indexingOwnDeclarationsByLabel
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
 		/// A world counts them once, for every filled call it judges.
 		case countingRoutesOfDeclarations
@@ -638,8 +643,7 @@ public struct GenerationWork: Sendable {
 		/// Reading which of a seam's parameters its tree's facts read (`DependencyTreeGenerator.ParameterReads(facts:)`):
 		/// each label the world's nodes read or bind, and each node a walk for a site's reads visits, one walk for every
 		/// label nothing binds and one per label something binds. None of it reads the graph's label table, so it stays
-		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
-		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
+		/// flat in the module's other declarations once the table's IDs are the module's.
 		case readingParameterLabelsOfFacts
 		/// Reading whether a mock root's node reads its overrides beneath a child of a `@Sendable` function that captures the
 		/// local (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`): each node whose one-parent chain is asked, once per
@@ -654,6 +658,23 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
 		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
+		/// Walking a mock world's variants for the configurations its mock writes
+		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): each place the walk enters,
+		/// once per state it enters the place in. Entered once per path, a world of nested cycles, whose variants share their
+		/// children, was entered a number of times that doubled with each level of cycles.
+		case walkingMockConfigurations
+		/// Laying out per path the components of keys the module's fold of its worlds' `Sendable` configuration names cannot
+		/// fold as one (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each place laid out, and each
+		/// key a place built for a `Sendable` wrapper reaches beneath it, where the keys' declarations build alike and it is
+		/// folded by key. Laid out per path beneath such a place too, a world of nested cycles laid out a number of places
+		/// that grew 2.6 times with each level of cycles.
+		case layingOutMockWorldsSendableNamesPerPath
+		/// Laying out per path the components of keys a mock root's fold of its tree's `Sendable` configuration names reaches
+		/// (`TypeFactsSendableConfigurations.fold(root:mockedTypeIsActor:)`), counted as
+		/// `layingOutMockWorldsSendableNamesPerPath` counts the module's fold. Laid out per path beneath a place built for a
+		/// `Sendable` wrapper too, a world of nested cycles whose root alone generates a mock laid out a number of places that
+		/// grew 2.8 times with each level of cycles.
+		case layingOutMockRootSendableNamesPerPath
 	}
 
 	/// The step that did the work.
@@ -663,6 +684,16 @@ public struct GenerationWork: Sendable {
 
 	/// Called with the work of a counted step each time the step runs, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
+
+	/// What `work` returns, run with no `observer`: work a test's check does, which no run does, so the tests that count a
+	/// run's work count none of it. A synchronous scope of a task-local value inlined into an async function aborts a
+	/// release build of SafeDI's tests compiled one file at a time with Swift 6.2 on Linux ("freed pointer was not the last
+	/// allocation": the scope's task-local push is freed out of order with the async frame's allocations), so an async
+	/// function sets no such scope itself; this one is never inlined, and its scope lives in its own synchronous frame.
+	@inline(never)
+	static func unobserved<Result>(_ work: () throws -> Result) rethrows -> Result {
+		try $observer.withValue(nil, operation: work)
+	}
 
 	/// Hands `observer`, when set, the work `step` did, when `step` is not `nil`.
 	static func record(_ elementCount: Int, by step: Step?) {

@@ -75,10 +75,8 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete) }
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		}
 		filesToDelete += filesMade
 		continuation.finish()
@@ -195,17 +193,15 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		return "Root.mock(safeDIOverrides: .init(\(root.joined(separator: ", "))))"
 	}
 
-	@Test(.mocksByTheWalk, arguments: [true, false])
+	@Test(.mocksByTheWalk, arguments: [true, false], [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace: Bool) async throws {
-		let modules = Self.fillModules(consumerFillsPlace: consumerFillsPlace)
+	mutating func mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace: Bool, membersTakeDefaultValuedParameter: Bool) async throws {
+		let modules = Self.fillModules(consumerFillsPlace: consumerFillsPlace, membersTakeDefaultValuedParameter: membersTakeDefaultValuedParameter)
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete) }
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		}
 		filesToDelete += filesMade
 		continuation.finish()
@@ -215,9 +211,11 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 		// A consumer's fill of a public mock's place is laid out from node records, as a mock root's filled calls always are;
 		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out too. The public mocks `Inner` and `Outer`
-		// hold a place and a loop. `Inner`, which builds its place by value at its root, is laid out; `Outer`, whose loop its records do not lay out, keeps the walk's body.
+		// hold a place and a loop. `Inner`, which builds its place by value at its root, is laid out; so is `Outer`, whose loop
+		// inside its fill of `Inner`'s place is handed no override, as no node of a fill's tree is, even where each member's
+		// default-valued parameter gives it an override field.
 		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, false, true])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true, true])
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(output: output, modules: modules),
@@ -359,8 +357,10 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 	/// declares `Outer`, a `.public` type that builds `Inner`, and fills the place with `Default`, which holds a place of
 	/// `Gadget` that only `App` fills and the builders of `LoopA` and `LoopB`, which receive each other's and each hold a
 	/// place of `Gadget`: a loop of builders inside the fill. `App`'s `Root` builds `Outer`, and `Live` fills `Gadget`, or
-	/// nothing does and `Root`'s mock takes its builder. `Stub`, a plain class, is the gadget a probe passes.
-	private static func fillModules(consumerFillsPlace: Bool) -> [ModuleFixture] {
+	/// nothing does and `Root`'s mock takes its builder. `Stub`, a plain class, is the gadget a probe passes. Where
+	/// `membersTakeDefaultValuedParameter`, each loop member's initializer also takes a `tag` that defaults to a new `Tag`.
+	private static func fillModules(consumerFillsPlace: Bool, membersTakeDefaultValuedParameter: Bool) -> [ModuleFixture] {
+		let tagParameter = membersTakeDefaultValuedParameter ? ", tag: Tag = Tag()" : ""
 		let marked = """
 		public protocol Marked: AnyObject {
 		    var marker: String { get set }
@@ -394,6 +394,10 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 
 		public protocol Gadget: AnyObject {}
 
+		public final class Tag {
+		    public init() {}
+		}
+
 		public final class Stub: Gadget, Marked {
 		    public init() {}
 
@@ -412,7 +416,7 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 
 		@Instantiable
 		public final class LoopA: Instantiable, Marked {
-		    public init(gadget: any Gadget, loopBBuilder: Instantiator<LoopB>) {
+		    public init(gadget: any Gadget, loopBBuilder: Instantiator<LoopB>\(tagParameter)) {
 		        self.gadget = gadget
 		        self.loopBBuilder = loopBBuilder
 		    }
@@ -424,7 +428,7 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 
 		@Instantiable
 		public final class LoopB: Instantiable, Marked {
-		    public init(gadget: any Gadget, loopABuilder: Instantiator<LoopA>) {
+		    public init(gadget: any Gadget, loopABuilder: Instantiator<LoopA>\(tagParameter)) {
 		        self.gadget = gadget
 		        self.loopABuilder = loopABuilder
 		    }

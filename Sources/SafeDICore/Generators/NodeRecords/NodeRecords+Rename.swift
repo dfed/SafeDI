@@ -120,7 +120,7 @@ extension NodeRecords {
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
 		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance):
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
-			// whose instance the tree reads (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`); rule 1 keys that
+			// whose instance is read (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
@@ -128,10 +128,10 @@ extension NodeRecords {
 			// has no instance, and the records keep the walk.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
-			// In a mock's world, a place whose call sees no declaration of the fulfilling label, where another call of the
-			// variant's one function sees one, binds `nil` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as the walk
-			// writes it there.
-			if world.isMockWorld, autoclosureCall == nil {
+			// A place whose call sees no declaration of the fulfilling label, where another call of the variant's one function
+			// sees one, binds `nil` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a
+			// production root's world as in a mock's.
+			if autoclosureCall == nil {
 				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			}
 			return record

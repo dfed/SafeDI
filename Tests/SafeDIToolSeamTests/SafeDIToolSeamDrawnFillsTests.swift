@@ -50,8 +50,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 	mutating func drawnFills_holdsFill_whenItsTreeBuildsPlace() async throws {
 		let drawn = try await drawnFillKeys(fillDeclarations: [["@Instantiated let gadget: any Gadget"]])
 
-		#expect(drawn.facts == [Self.key(0)])
-		#expect(drawn.differences == [])
+		#expect(drawn == [Self.key(0)])
 	}
 
 	@Test
@@ -60,8 +59,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 		// `DefaultPlace0` builds nothing; `DefaultPlace1`, beside it, builds `Gadget`.
 		let drawn = try await drawnFillKeys(fillDeclarations: [[], ["@Instantiated let gadget: any Gadget"]])
 
-		#expect(drawn.facts == [Self.key(1)])
-		#expect(drawn.differences == [])
+		#expect(drawn == [Self.key(1)])
 	}
 
 	@Test
@@ -76,8 +74,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			["@Instantiated let gadget: any Gadget"],
 		])
 
-		#expect(drawn.facts == [Self.key(0), Self.key(1), Self.key(2)])
-		#expect(drawn.differences == [])
+		#expect(drawn == [Self.key(0), Self.key(1), Self.key(2)])
 	}
 
 	@Test
@@ -90,8 +87,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			twinPlaceOf: 0,
 		)
 
-		#expect(drawn.facts == [Self.key(0), Self.key(1), "Twin SafeDICarrierScope_Place0 place0 place0: any Place0"])
-		#expect(drawn.differences == [])
+		#expect(drawn == [Self.key(0), Self.key(1), "Twin SafeDICarrierScope_Place0 place0 place0: any Place0"])
 	}
 
 	@Test
@@ -100,8 +96,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 		// `DefaultPlace0` builds `Mid`, whose place `gizmo` nothing `App` sees fulfills: `App`'s call of `Mid` passes it up.
 		let drawn = try await drawnFillKeys(fillDeclarations: [["@Instantiated let mid: Mid"], []])
 
-		#expect(drawn.facts == [Self.key(0)])
-		#expect(drawn.differences == [])
+		#expect(drawn == [Self.key(0)])
 	}
 
 	@Test
@@ -125,16 +120,15 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 				count += step.elementCount
 			}
 			work.append(count)
-			#expect(drawn.facts == (0..<length).map(Self.key).sorted())
-			#expect(drawn.differences == [])
+			#expect(drawn == (0..<length).map(Self.key).sorted())
 		}
-		// 70 per link of the chain, less 42, summed over every world the run builds that holds the chain: each `Sub<i>`
+		// 30 per link of the chain, less 18, summed over every world the run builds that holds the chain: each `Sub<i>`
 		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills; `Top`, which
 		// calls every `Sub<i>` and passes their places up, reads its passed-up places from its facts too, which draw the
-		// chain's fills again, where its signature used to read its tree, whose walk counted none; and a seam's own tree
-		// that fills a seam's holes lays out its filled calls from node records, whose world draws them once more. A world
-		// that holds no fill walks nothing to draw them, and counts nothing.
-		#expect(work == [518, 1_638])
+		// chain's fills again, where its signature used to read its tree, whose walk counted none; and the node records of
+		// a seam's own tree that fills a seam's holes draw them once more.
+		// A world that holds no fill walks nothing to draw them, and counts nothing.
+		#expect(work == [222, 702])
 	}
 
 	// MARK: Private
@@ -146,9 +140,9 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 		"Sub\(index) SafeDICarrierScope_Place\(index) place\(index) place\(index): any Place\(index)"
 	}
 
-	/// What the last signature pass of `Host` found: the facts' drawn fills, and the comparison's differences.
+	/// The fills the facts of `Host`'s own root draw on its last signature pass.
 	/// - Parameter twinPlaceOf: The place whose protocol `Twin`, a seam `Top` builds after the others, holds a place of, if any.
-	private mutating func drawnFillKeys(fillDeclarations: [[String]], twinPlaceOf twinPlace: Int? = nil, compileVerification: MultiModuleCompileVerification = .recordingIssues) async throws -> (facts: [String], differences: [SeamTreeReadsComparison.Difference]) {
+	private mutating func drawnFillKeys(fillDeclarations: [[String]], twinPlaceOf twinPlace: Int? = nil, compileVerification: MultiModuleCompileVerification = .recordingIssues) async throws -> [String] {
 		var feature = [
 			"public protocol Gizmo {}",
 			seamFixtureType(named: "Mid", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"]),
@@ -169,16 +163,15 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 		}
 		feature.append(seamFixtureType(named: "Top", isSeam: true, declarations: topDeclarations))
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app)
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
-		_ = try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let (stream, continuation) = AsyncStream.makeStream(of: (seam: String, drawnFillKeys: [String]).self)
+		_ = try await SeamDrawnFillsObservation.$observer.withValue(TaskLocalFunction { continuation.yield(($0, $1)) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: compileVerification, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
-		var comparisons = [SeamTreeReadsComparison]()
-		for await comparison in stream where comparison.seam == "Host" {
-			comparisons.append(comparison)
+		var drawnFillKeys = [[String]]()
+		for await drawn in stream where drawn.seam == "Host" {
+			drawnFillKeys.append(drawn.drawnFillKeys)
 		}
-		let comparison = try #require(comparisons.last)
-		return (comparison.drawnFillKeys, comparison.differences)
+		return try #require(drawnFillKeys.last)
 	}
 }

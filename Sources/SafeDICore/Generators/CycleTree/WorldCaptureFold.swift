@@ -46,6 +46,23 @@ enum WorldCaptureFold {
 	}
 
 	/// What answers a label for a state: the scope that declares it, and the functions around the read that it is outside.
+	/// A receive's read of one wrapper, which `captures(in:…)` reports once for each chain no other of its chains leads to.
+	private struct CaptureRead: Hashable {
+		let receivedProperty: Property
+		let declarationLocation: Dependency.DeclarationLocation?
+		let wrapperProperty: Property
+		let wrapperDeclaringType: TypeDescription?
+		let wrapperDeclarationLocation: Dependency.DeclarationLocation?
+
+		init(_ capture: ScopeGenerator.NonSendableWrapperCapture) {
+			receivedProperty = capture.receivedProperty
+			declarationLocation = capture.declarationLocation
+			wrapperProperty = capture.wrapperProperty
+			wrapperDeclaringType = capture.wrapperDeclaringType
+			wrapperDeclarationLocation = capture.wrapperDeclarationLocation
+		}
+	}
+
 	private struct Context: Hashable {
 		let label: String
 		/// The declaration whose scope declares the label, or `aboveRoot` where what the root is handed answers it.
@@ -67,6 +84,10 @@ enum WorldCaptureFold {
 		/// For a fill's field, the declarations of its label on every other route to the place's case that other types
 		/// make: one fill fills the case for every route, and each capture names the declaration it reads.
 		var routeWrappers = [CaptureFold.Declaration]()
+		/// In a mock world, what the required receives of the label read on the path from the root to the body: each pins
+		/// the declaration it reads to its form, so that a receive only if available beneath it of a form no one declaration
+		/// provides beside that one is passed `nil` (`MockReceivesPassedNil.labelsPinnedFromAbove`).
+		var requiredReadsAbove = Set<Property>()
 	}
 
 	private enum Item {
@@ -101,6 +122,9 @@ enum WorldCaptureFold {
 		/// (`TypeFactsWorld.dropsClosingOfVariantMetAgain`), the variants on cycles on the path to the body, root first; empty
 		/// in every other world.
 		var stack: [VariantID]
+		/// In a mock world, for a body walked with no label, what the required receives of each label read on the path from
+		/// the root to it (`Context.requiredReadsAbove`).
+		var requiredReadsAbove = [String: Set<Property>]()
 	}
 
 	/// A parameter of a function a lazy cycle closes on: the property it binds, and the receive of its label its body's walk
@@ -156,6 +180,7 @@ enum WorldCaptureFold {
 		rootDeclarations: [String: [CaptureFold.Declaration]],
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
+		mockPromotedProperties: Set<Property> = [],
 		functionParameters: [[Property]]? = nil,
 		callPlaces: inout CallPlaces,
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
@@ -167,9 +192,13 @@ enum WorldCaptureFold {
 		var wrapperLabels = Set(rootDeclarations.filter { $0.value.contains { $0.property.propertyType.isNonSendableWrapper } }.keys)
 		for declaration in 0..<Int32(world.declarationCount) {
 			let scope = world.scope(of: declaration)
-			for dependency in scope.instantiable.dependencies where dependency.property.propertyType.isNonSendableWrapper {
-				if !dependency.source.isReceived || isMockWorld {
+			for dependency in scope.instantiable.dependencies {
+				if dependency.property.propertyType.isNonSendableWrapper, !dependency.source.isReceived || isMockWorld {
 					wrapperLabels.insert(dependency.property.label)
+				}
+				// An alias receives its fulfilling property's label, which `mock()` may bind too.
+				if isMockWorld, case let .aliased(fulfillingProperty, _, _) = dependency.source, fulfillingProperty.propertyType.isNonSendableWrapper {
+					wrapperLabels.insert(fulfillingProperty.label)
 				}
 			}
 			for edge in world.edgeFacts(from: declaration) {
@@ -255,8 +284,47 @@ enum WorldCaptureFold {
 			let closedOnVariants = Set(closedOnVariantByCall.values)
 			guard !closedOnVariants.isEmpty else { return parameters }
 			let arrivals = TypeFactsReadArrivals(world: world)
+			// The declarations of each label on each cycle, which the records read as declared between a function and a call
+			// that closes on it (`labelsDeclaredBetween`): the closing call passes its own declaration of such a label, so the
+			// function takes it as a parameter, though the call that builds the variant hands it from above, where the facts'
+			// outcomes, which join only the calls into the variant, see a capture.
+			var declarationsByLabelByComponent = [ComponentID: [String: Set<DeclarationID>]]()
+			func declarations(ofLabel label: String, onCycleOf declaration: DeclarationID) -> Set<DeclarationID> {
+				let component = world.component(of: declaration)
+				if declarationsByLabelByComponent[component] == nil {
+					var declarationsByLabel = [String: Set<DeclarationID>]()
+					for member in 0..<Int32(world.declarationCount) where world.isOnCycle(member) && world.component(of: member) == component {
+						for child in world.edges(from: member) {
+							if let childLabel = world.property(of: child)?.label {
+								declarationsByLabel[childLabel, default: []].insert(member)
+							}
+						}
+					}
+					declarationsByLabelByComponent[component] = declarationsByLabel
+				}
+				return declarationsByLabelByComponent[component]?[label] ?? []
+			}
 			for variant in closedOnVariants {
-				parameters[Int(variant)] = world.parameters(of: variant, arrivals: arrivals, in: cycleFacts).map(\.property)
+				var variantParameters = world.parameters(of: variant, arrivals: arrivals, in: cycleFacts).map(\.property)
+				let declaration = world.declaration(of: variant)
+				let reads = world.reads(of: declaration)
+				let outcomes = world.outcomes(of: variant)
+				for offset in 0..<reads.count {
+					let read = reads[reads.startIndex + offset]
+					let label = world.text(ofLabel: world.read(read).label)
+					switch outcomes[outcomes.startIndex + offset] {
+					case .captured, .readBeforeSendableFunction:
+						guard world.read(read).channel.readsValueOfLabel,
+						      !variantParameters.contains(where: { $0.label == label }),
+						      declarations(ofLabel: label, onCycleOf: declaration).contains(where: { $0 != declaration }),
+						      let parameter = world.parameterType(of: variant, read, arrivals: arrivals)
+						else { continue }
+						variantParameters.append(parameter.property)
+					case .none, .parameter, .keysVariant:
+						continue
+					}
+				}
+				parameters[Int(variant)] = variantParameters
 			}
 			return parameters
 		}()
@@ -476,6 +544,14 @@ enum WorldCaptureFold {
 				let calls = world.calls(of: variant)
 				let edgeOrder = world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
 				if let context = state.context {
+					// What the body's own required receives of the label read pins what the receives beneath it read, in a mock,
+					// except in the trees of the children the mock root promotes, which production builds above it.
+					var requiredReadsAbove = context.requiredReadsAbove
+					if isMockWorld {
+						for receive in receives(ofLabel: context.label, in: variant) where !receive.isOnlyIfAvailable {
+							requiredReadsAbove.insert(receive.property.asUnwrappedProperty)
+						}
+					}
 					// The body's own receives of the label.
 					for receive in receives(ofLabel: context.label, in: variant) where mockReceivesPinned[context.label]?[type(of: declaration)]?.contains(receive.property) != true {
 						guard let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant) else { continue }
@@ -488,7 +564,9 @@ enum WorldCaptureFold {
 							guard declaration.property.propertyType.isNonSendableWrapper, !receive.isOnlyIfAvailable || !context.isPassedNilOnlyIfAvailable else { continue }
 							wrapper = declaration
 							capturingBuilder = builder
-						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper {
+						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper,
+						          !receive.isOnlyIfAvailable || !context.requiredReadsAbove.contains(where: { !DependencyTreeGenerator.oneDeclarationFulfills([unwrappedReceive], and: [$0]) })
+						{
 							// No declaration provides the receive's form: `mock()` binds it at the root, also where the declaration of
 							// its label above passes `nil` for that form.
 							wrapper = CaptureFold.Declaration(property: receive.property, instanceProperty: nil, declaringType: nil, declarationLocation: nil)
@@ -555,12 +633,29 @@ enum WorldCaptureFold {
 							isInsideFill: context.isInsideFill || isFillCall,
 							builderOutsideFills: context.isInsideFill ? context.builderOutsideFills : (isFillCall ? context.builder : calleeBuilder),
 							routeWrappers: context.routeWrappers,
+							requiredReadsAbove: variant == world.rootVariant && world.property(of: world.declaration(of: callee)).map(mockPromotedProperties.contains) == true ? context.requiredReadsAbove : requiredReadsAbove,
 						), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 					}
 				} else {
+					// What the body's own required receives read, beside those above it, for the labels it hands on.
+					var requiredReadsAbove = state.requiredReadsAbove
+					if isMockWorld, world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole {
+						for dependency in world.scope(of: declaration).instantiable.dependencies {
+							switch dependency.source {
+							case .received(onlyIfAvailable: false):
+								requiredReadsAbove[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
+							case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+								requiredReadsAbove[fulfillingProperty.label, default: []].insert(fulfillingProperty.asUnwrappedProperty)
+							case .instantiated, .forwarded, .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true):
+								break
+							}
+						}
+					}
 					for edgeIndex in edgeOrder {
 						let callee = calls[calls.startIndex + edgeIndex]
 						let calleeDeclaration = world.declaration(of: callee)
+						// The children the mock root promotes are built above the mocked type in production.
+						let calleeReadsAbove = variant == world.rootVariant && world.property(of: calleeDeclaration).map(mockPromotedProperties.contains) == true ? state.requiredReadsAbove : requiredReadsAbove
 						let functions = functions(ofCall: edgeIndex, of: variant, beneath: state.stack)
 						let edgeBuilder = functions.outermost
 						let outermost = isMockWorld ? state.outermost ?? edgeBuilder : nil
@@ -568,7 +663,7 @@ enum WorldCaptureFold {
 						let calleeIsInsideFill = state.isInsideFill || isFillCall
 						let isClosingCall = closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) != nil
 						if !isClosingCall {
-							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill, stack: closings.pushing(callee, onto: state.stack), requiredReadsAbove: calleeReadsAbove), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label the call binds that a wrapper may answer, once.
 						var boundLabels = [String: (declaring: DeclarationID, isPassedNilOnlyIfAvailable: Bool)]()
@@ -603,15 +698,22 @@ enum WorldCaptureFold {
 								continue
 							}
 							guard !isClosingCall else { continue }
+							// In a mock, an instantiator's function rebinds the instantiator at its top, so the callee's tree reads that
+							// binding, inside the function, never the caller's declaration across it, as 2.4.6's mocks do. Production
+							// reports that receive as a capture of the caller's declaration, as 2.4.5 did
+							// (`run_throwsSendableCaptureError_whenTypeReceivingItsOwnBuilderIsBuiltAgainInsideSendableBuilderOfItsTree`).
+							let calleeRebindsLabel = isMockWorld && bound.declaring == declaration && world.property(of: calleeDeclaration).map { $0.label == label && $0.propertyType.isAnyInstantiator } == true
+							let labelBuilder = calleeRebindsLabel ? nil : edgeBuilder
 							items.append(.state(State(variant: callee, context: Context(
 								label: label,
 								declaring: bound.declaring,
 								field: nil,
-								builder: edgeBuilder,
+								builder: labelBuilder,
 								outermost: outermost,
 								isPassedNilOnlyIfAvailable: bound.isPassedNilOnlyIfAvailable,
 								isInsideFill: calleeIsInsideFill,
-								builderOutsideFills: calleeIsInsideFill ? nil : edgeBuilder,
+								builderOutsideFills: calleeIsInsideFill ? nil : labelBuilder,
+								requiredReadsAbove: calleeReadsAbove[label] ?? [],
 							), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label nothing in the tree binds for the call that `mock()` binds at the root, read outside every
@@ -635,6 +737,7 @@ enum WorldCaptureFold {
 									isPassedNilOnlyIfAvailable: false,
 									isInsideFill: calleeIsInsideFill,
 									builderOutsideFills: calleeIsInsideFill ? nil : outermost,
+									requiredReadsAbove: calleeReadsAbove[label] ?? [],
 								), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 							}
 						}
@@ -659,7 +762,52 @@ enum WorldCaptureFold {
 			}
 		}
 		GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
-		return projections.compactMap { captureByProjection[$0] }
+		// A receive that reads one wrapper through `@Sendable` functions nested in another of its reports, whose chain leads
+		// on from that report's, is that report again: the fix of the outer capture clears it.
+		let folded = projections.compactMap { captureByProjection[$0] }
+		var chainsByRead = [CaptureRead: [[TypeDescription]]]()
+		for capture in folded {
+			chainsByRead[CaptureRead(capture), default: []].append(capture.chain)
+		}
+		let captures = folded.filter { capture in
+			!chainsByRead[CaptureRead(capture), default: []].contains { $0.count < capture.chain.count && capture.chain.starts(with: $0) }
+		}
+		// Where each variant's function is laid out once for every path, a receive reads, on another path, a declaration no
+		// call hands its function. Its type must match the receive's all the same, so the remedy of a capture of a declared
+		// wrapper names every declaration of the label a path above the receive meets first. Found only for the errors.
+		guard functionParameters != nil, captures.contains(where: { $0.wrapperDeclaringType != nil }) else { return captures }
+		var parents = [[VariantID]](repeating: [], count: world.variantCount)
+		for parent in 0..<VariantID(world.variantCount) {
+			for callee in world.calls(of: parent) {
+				parents[Int(callee)].append(parent)
+			}
+		}
+		return captures.map { capture in
+			guard let declaringType = capture.wrapperDeclaringType else { return capture }
+			let unwrappedReceive = capture.receivedProperty.asUnwrappedProperty
+			let label = capture.wrapperProperty.label
+			var others = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]()
+			var visited = Set<VariantID>()
+			var pending = (0..<VariantID(world.variantCount)).filter { variant in
+				world.scope(of: world.declaration(of: variant)).instantiable.dependencies.contains { $0.property.label == label && $0.declarationLocation == capture.declarationLocation }
+			}
+			while let variant = pending.popLast() {
+				for parent in parents[Int(variant)] where visited.insert(parent).inserted {
+					let declared = declarations(ofLabel: label, declaredBy: world.declaration(of: parent)).filter { $0.provides(unwrappedReceive) }
+					guard declared.isEmpty else {
+						for declaration in declared where declaration.property.propertyType.isNonSendableWrapper {
+							guard let type = declaration.declaringType, type != declaringType || declaration.declarationLocation != capture.wrapperDeclarationLocation else { continue }
+							others.append(ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: type, declarationLocation: declaration.declarationLocation))
+						}
+						continue
+					}
+					pending.append(parent)
+				}
+			}
+			var capture = capture
+			capture.otherWrapperDeclarations = others.uniqued()
+			return capture
+		}
 	}
 
 	/// The declarations `declaration` makes for the scopes it builds, by label, each label's in the order the tree looks
@@ -927,10 +1075,6 @@ extension WorldCaptureFold {
 		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other
 		/// route to the place's case, which the call of `caller` fills.
 		private mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
-			let key = PlaceKey(call: ObjectIdentifier(caller.identity), site: hole.site)
-			if let fields = fieldsByPlace[key] {
-				return fields
-			}
 			var holding: SeamSignature.Places.Query.ResolvedCase?
 			var holdingIsFound = false
 			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
@@ -956,7 +1100,6 @@ extension WorldCaptureFold {
 				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)
-			fieldsByPlace[key] = fields
 			return fields
 		}
 
@@ -974,12 +1117,6 @@ extension WorldCaptureFold {
 			let routeWrappers: [CaptureFold.Declaration]
 		}
 
-		/// A call, by its scope record, and a place it fills.
-		private struct PlaceKey: Hashable {
-			let call: ObjectIdentifier
-			let site: SeamSignature.Hole.Site
-		}
-
 		/// A call's place query, with the record that names the call, which the entry keeps alive so that no other record
 		/// takes its identifier.
 		private struct CallQuery {
@@ -988,7 +1125,6 @@ extension WorldCaptureFold {
 		}
 
 		private var fieldsByFill = [FillKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
-		private var fieldsByPlace = [PlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
 		private var queryByCall = [ObjectIdentifier: CallQuery]()
 
 		/// The query of the place graph of the call of `caller`, built once, so that its answers are folded once for every

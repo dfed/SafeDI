@@ -936,48 +936,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTreesCodeFromRecordsOfFilledCalls_whenFillOfWrapperBuilderTakesFieldsBesideItsInnerScopes() async throws {
-		// `Root` fills `ServiceW`'s wrapper places, whose fills take the fields the seam binds before them by themselves
-		// (`FillRecords.Form.wrapperBuilder`). With records of filled calls on, node records make the call's fills, the
-		// check beside every run compares them with the tree's, and the module's code is the tree's byte for byte.
-		let feature = [
-			"""
-			public protocol UserService: Sendable {}
-
-			public struct AnyUserService: UserService {
-			    public init(_ base: any UserService) {
-			        self.base = base
-			    }
-
-			    let base: any UserService
-			}
-			""",
-			seamFixtureType(named: "Analytics", isFinalClass: true, declarations: [], conformances: ", Sendable"),
-			seamFixtureType(named: "ServiceW", isSeam: true, declarations: [
-				"@Received let analytics: Analytics",
-				"@Instantiated let lazyUserService: LazilyInstantiated<any UserService>",
-				"@Instantiated let sendableLazyUserService: SendableLazilyInstantiated<any UserService>",
-				"@Instantiated(fulfilledByType: \"NamedUserService\", erasedToConcreteExistential: true) let erasedUserServiceBuilder: ErasedInstantiator<String, AnyUserService>",
-				"@Instantiated(fulfilledByType: \"NamedUserService\", erasedToConcreteExistential: true) let sendableErasedUserServiceBuilder: SendableErasedInstantiator<String, AnyUserService>",
-			]),
-		]
-		let fulfillers = Self.wrapperFulfillers + [
-			seamFixtureType(named: "NamedUserService", declarations: ["@Forwarded let name: String", "@Received let analytics: Analytics"], conformances: ", UserService"),
-		]
-		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let serviceW: ServiceW"])
-		let modules = Self.modules(feature: feature, app: fulfillers + [root])
-		let fromTree = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		let fromRecords = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		#expect(fromRecords.modules["App"]?.generatedFiles == fromTree.modules["App"]?.generatedFiles)
-		#expect(fromRecords.modules["Feature"]?.generatedFiles == fromTree.modules["Feature"]?.generatedFiles)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesBuilderPerHoleThatIsWrapper_whenSeamItselfOwnsHoles() async throws {
 		// C1.1, C1.11: `ServiceW` instantiates four wrappers no declaration `Feature` sees fulfills. Each builder returns
 		// the plain value and the seam builds the wrapper, its label adds `Builder` to the property's, and each struct
@@ -2055,12 +2013,34 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]))
 	}
 
+	/// The call of `Service` fills its place with `DefaultUserService`, whose `c` leads back through `p1Builder` to the call,
+	/// so the call is on a cycle; records lay `Root` out as the tree does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysRootOutFromNodeRecords_whenFillsTreeLeadsBackToItsCall() async throws {
+		let feature = [
+			Self.userServiceProtocol,
+			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
+			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let userService: any UserService"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let c: C"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let p1Builder: Instantiator<P1>"])
+		let (_, reports) = try await Self.layingOutRoots(Self.modules(feature: feature, app: fulfillers + [root]), filesToDelete: &filesToDelete)
+
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_closesCycleInFillWithConstant_whenFillsTreeClosesCycleAnInstantiatorDefers() async throws {
 		// C1.21, H7 (4): `Root`'s inline walk closes the cycle on its own lazy `p1Builder`, and `Service`'s walk, from its root,
 		// meets `c: C` again through the fill. The cycle `c -> p1Builder -> a -> c` has an instantiator along it, so the fill
-		// `App` generates closes it with the constant `c`, which calls the fill's own function for `c`.
+		// `App` generates closes it on `Root`'s own `p1Builder`: the fill's `c` wraps the function `Root` declares for it,
+		// which reads nothing from above but the cycle's labels, so it builds what a copy nested in the fill would.
 		let feature = [
 			Self.userServiceProtocol,
 			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
@@ -2083,19 +2063,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
 			            func __safeDI_userService() -> DefaultUserService {
 			                func __safeDI_c() -> C {
-			                    func __safeDI_p1Builder() -> P1 {
-			                        func __safeDI_a() -> A {
-			                            let c: C = __safeDI_c()
-			                            func __safeDI_service() -> Service {
-			                                _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(Self.pluginComment(integration, seam: "Service"))
-			                                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-			                            }
-			                            let service: Service = __safeDI_service()
-			                            return A(c: c, service: service)
-			                        }
-			                        let a: A = __safeDI_a()
-			                        return P1(a: a)
-			                    }
 			                    let p1Builder = Instantiator<P1>(__safeDI_p1Builder)
 			                    return C(p1Builder: p1Builder)
 			                }
@@ -6767,6 +6734,28 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> (MultiModuleTestOutput, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
+		for await report in stream where report.placesDraftDifferences == nil {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
 
 	private var filesToDelete: [URL]
 

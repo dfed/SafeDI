@@ -181,13 +181,13 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		// file: S2016_ZNestMirror.swift
 		enum S2016_ZNestMirror {
 			static func build() -> S2016_NestRoot {
-				func outer(nestLabel: S2016_NestLabel) -> S2016_NestOuter {
+				func outer(nestLabel: @escaping () -> S2016_NestLabel) -> S2016_NestOuter {
 					S2016_NestOuter(
 						nestInnerBuilder: Instantiator<S2016_NestInner> { inner(nestLabel: nestLabel) },
-						nestReaderBuilder: Instantiator<S2016_NestReader> { S2016_NestReader(nestLabel: nestLabel) }
+						nestReaderBuilder: Instantiator<S2016_NestReader> { S2016_NestReader(nestLabel: nestLabel()) }
 					)
 				}
-				func inner(nestLabel: S2016_NestLabel) -> S2016_NestInner {
+				func inner(nestLabel: @escaping () -> S2016_NestLabel) -> S2016_NestInner {
 					S2016_NestInner(
 						nestRedeclarerBuilder: Instantiator<S2016_NestRedeclarer> { redeclarer() },
 						nestOuterBuilder: Instantiator<S2016_NestOuter> { outer(nestLabel: nestLabel) }
@@ -197,11 +197,11 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 					let nestLabel = S2016_NestLabel()
 					return S2016_NestRedeclarer(
 						nestLabel: nestLabel,
-						nestInnerBuilder: Instantiator<S2016_NestInner> { inner(nestLabel: nestLabel) }
+						nestInnerBuilder: Instantiator<S2016_NestInner> { inner(nestLabel: { nestLabel }) }
 					)
 				}
 				let nestLabel = S2016_NestLabel()
-				return S2016_NestRoot(nestLabel: nestLabel, nestOuterBuilder: Instantiator<S2016_NestOuter> { outer(nestLabel: nestLabel) })
+				return S2016_NestRoot(nestLabel: nestLabel, nestOuterBuilder: Instantiator<S2016_NestOuter> { outer(nestLabel: { nestLabel }) })
 			}
 		}
 

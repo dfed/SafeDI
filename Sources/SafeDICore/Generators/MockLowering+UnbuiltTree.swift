@@ -164,8 +164,6 @@ struct UnbuiltMockRoot: Sendable {
 	/// it asks its world for its fills. A public mock asks it only for the places of its own hole sites, which its world lays
 	/// out with its calls, and `asksWorldForFills` is never true beside it.
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockRootTreeChecks? {
-		// A root whose records refuse it keeps its tree before its world is built to name it (`MockRootTreeChecks.buildsNoWorld`).
-		guard !promoted.scopeTreeChecks.buildsNoWorld else { return nil }
 		let scopeChecks = promoted.scopeTreeChecks
 		let treeChecks = scopeChecks.asksWorldForFills ? scopeChecks.leavingFilledCallsToWorld() : scopeChecks
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
@@ -755,10 +753,11 @@ extension ScopeGenerator {
 			world.mockRootNames.publicMock = publicMockRoot.names
 			// Its calls read each builder under the internal name its plan gives it.
 			world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
-			// It takes each child it promotes as an optional parameter, which the child reads first
+			// It takes each child it promotes as an optional parameter, `T? = nil` whether the child is optional or not
+			// (`ScopeGenerator.publicMockParameterProperty(of:)`), which the child reads first
 			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 			outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
-				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: ScopeGenerator.publicMockParameterProperty(of: property).typeDescription)
 			}
 			// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
 			// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
@@ -853,10 +852,6 @@ extension ScopeGenerator {
 
 /// What a test observes of the mock roots `generateMockCode` builds no generator tree for (`UnbuiltMockRoot`).
 public enum MockRootTreeSkipObservation {
-	/// Whether a mock root that node records may lay out with no tree is left unbuilt, where node records lay mock roots
-	/// out (`NodeRecordsObservation.laysOutMockRoots`). On unless a test turns it off, to compare a root's code with and
-	/// without its tree.
-	@TaskLocal public static var leavesTreesUnbuilt = true
 	/// Handed each mock root's outcome where node records lay mock roots out, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockRootTreeSkipReport) -> Void>?
 }
