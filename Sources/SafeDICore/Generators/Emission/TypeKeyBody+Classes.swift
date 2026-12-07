@@ -68,11 +68,23 @@ extension TypeKeyLayout {
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
+			// A read a place written as text lists (`AliasPlaceRecord.listedReads`) shares only where its declaration spells
+			// one type at every member (`everyReadChecks`), so a read that resolves to nothing at one place and to a
+			// declaration at another, as a seam call passes `nil` beneath the value it builds and the value beside it, keeps
+			// the places apart: `nil` is no form that joins another there. Any other read resolving to nothing joins any form,
+			// which the class's function takes as a parameter.
+			var labelsListedByText = Set<String>()
+			for statement in bodies[body].statements {
+				if case let .alias(record) = statement {
+					labelsListedByText.formUnion(record.listedReads.map(\.label))
+				}
+			}
 			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
 			var forms = [String?]()
 			forms.reserveCapacity(reads[body].count)
 			for label in reads[body] {
-				forms.append(type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource)
+				let form = type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource
+				forms.append(form ?? (labelsListedByText.contains(label) ? "" : nil))
 			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in

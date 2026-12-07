@@ -55,7 +55,7 @@ struct SafeDIToolNodeRecordsSeamCallInsideFillTests: ~Copyable {
 	mutating func generate_laysOutSeamCallInsideFillFromNodeRecords_whenCallPassesHoleUpToCallingSeam(isSendable: Bool, shellHoldsInnerBuilder: Bool) async throws {
 		let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
 		let sendable = isSendable ? ", Sendable" : ""
-		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
 					"public protocol Tracker\(isSendable ? ": Sendable" : "") {}",
