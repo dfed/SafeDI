@@ -378,6 +378,9 @@ extension TypeKeyLayout {
 				// The function is spelled at each statement that declares it, before the text's binding of its wrapper.
 				code.append(.indented(functionCode[classByBody[function]], by: indentation))
 			}
+			if case let .function(record, _) = statement, record.bindsNothing {
+				continue
+			}
 			guard let text = spelledStatement(statement, inClass: owner, at: index) else { return nil }
 			// A place that declares only its function binds nothing.
 			if case let .built(child) = statement, bodies[child].record?.declaresOnlyItsFunction == true {

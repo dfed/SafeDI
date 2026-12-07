@@ -170,9 +170,7 @@ extension NodeRecords {
 		guard isBuiltInSendableFunction(declaration, in: world), !takesMockEnteredPlaces(parent, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world) else { return nil }
 		// A node a closure overrides is handed that closure, which the local holds in its own form.
 		let isConfigured = isConfigured(declaration, in: world)
-		let type: TypeDescription = if isConfigured {
-			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
-		} else if let property = world.property(of: declaration) {
+		let type: TypeDescription = if !isConfigured, let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
