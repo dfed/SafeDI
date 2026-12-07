@@ -197,7 +197,7 @@ struct SafeDIToolPublicMockCarriedLevelRecordsTests: ~Copyable {
 	mutating func generate_makesLevelFunctionsFillingInPlaceFromRecords_whenPublicMocksCallPassesUpBuilderItDoesNotFill() async throws {
 		// `Screen`'s public mock calls `Detail`'s, fills its place of `Store` and passes its place of `Api` up as a builder of
 		// its own: a public mock's body holds only the struct its caller built, so the call hands no override closure a
-		// function over the fill of `store`, which its level function then holds in place, as the tree's does.
+		// function over the fill of `store`, which its level function then holds in place.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Store {}\npublic protocol Api {}",
@@ -208,23 +208,73 @@ struct SafeDIToolPublicMockCarriedLevelRecordsTests: ~Copyable {
 				Self.publicMockType(named: "Screen", declarations: ["@Instantiated public let detail: Detail"]),
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
-		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var treeProjections = Set<String>()
-		var recordsProjections = [String]()
-		for await observation in stream {
-			if observation.root == "Screen" {
-				recordsProjections.append(observation.projection)
-			} else if observation.root == nil {
-				treeProjections.insert(observation.projection)
-			}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		// `Screen`'s level function of `detail` holds the fill of `store` in place (`__safeDI_storeBuilder_Detail`) and hands
+		// `Detail`'s mock the struct of `api` its caller built.
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    nonisolated public enum SafeDIMockScope_Api {
+		        nonisolated public struct detail_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let detail: (detail_Values) -> Detail.SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+		            public init(detail: @escaping (detail_Values) -> Detail.SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+		                self.detail = detail
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(detail: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        storeBuilder: (() -> any Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), storeBuilder: storeBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: Screen.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+		        storeBuilder __safeDI_storeBuilder: (() -> any Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_detail() -> Detail {
+		            func __safeDI_storeBuilder_Detail() -> Detail.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+		                .init(store: { _ in
+		                    let store: any Store = LiveStore()
+		                    return store
+		                })
+		            }
+		            _ = Detail.__safeDI_Detail_mock_9DFC61B79CCD8007.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Detail.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values()), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Detail())
+		        }
+		        let detail: Detail = __safeDI_detail()
+		        return Screen(detail: detail)
+		    }
 		}
 
-		#expect(recordsProjections.count == 1)
-		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) && $0.contains("form: SafeDICore.LevelMember.FillForm.inlined(") }, "\(recordsProjections)")
+		extension Screen {
+		    public enum __safeDI_Screen_mock_51EFEDF96A31279D {}
+		}
+		#endif
+		"""])
 	}
 
 	// MARK: Private
