@@ -730,6 +730,9 @@ struct NodeRecords: Sendable {
 		let enteredSlots = madeEnteredSlots
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
+			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
+				throw NodeRecordRefusal.builderLoop
+			}
 			// A loop member's function that takes the places entered above it is handed them only where its level hands its
 			// rebindings their arguments (`loopRebindings(of:functionName:…)`): a member another member makes again without a
 			// level would be called without them, so such a world keeps its tree, which reads the root's overrides there.
