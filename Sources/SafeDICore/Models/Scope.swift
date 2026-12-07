@@ -1553,11 +1553,6 @@ struct SeamHoles: Sendable {
 	/// payloads' names grow with the tree, so a join for each scope grew with the square of the tree.
 	let namesBoundBySeam: GenerationWork.Shared<Set<String>>
 
-	/// Whether the seam has no hole.
-	var isEmpty: Bool {
-		sitesByPath.isEmpty && passedUpHolesBySite.isEmpty
-	}
-
 	/// The hole whose site is the property at the end of `sitePath`, or `nil` when the signature holds none: a tree
 	/// built to compute the signature, which generates nothing.
 	func site(at sitePath: [Property]) -> SeamSignature.Hole? {
@@ -1721,11 +1716,6 @@ struct NearestDeclarations: Sendable {
 	func resolvingBinding(of property: Property) -> Property? {
 		guard let nearestDeclaration = self[property.label] else { return nil }
 		return property.formsReadByOnlyIfAvailableReceive.lazy.compactMap { nearestDeclaration.bindings[$0] }.first
-	}
-
-	/// Whether the nearest declaration of `property`'s label binds `property` itself.
-	func binds(_ property: Property) -> Bool {
-		self[property.label]?.bindings[property] != nil
 	}
 
 	/// Makes `property`, which provides `forms`, the nearest declaration of its label, hiding every other.
