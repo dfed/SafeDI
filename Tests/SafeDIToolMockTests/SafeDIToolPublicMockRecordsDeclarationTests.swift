@@ -542,7 +542,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 	/// `Node`'s public mock builds `Leaf` in the `@Sendable` function of a `SendableInstantiator`, and `Reader` beneath it:
 	/// the mock's body reads `Reader`'s override, as `Leaf`'s builder, into a local before the function, which reads it there,
-	/// since a public mock's configurations are not `Sendable`.
+	/// since a public mock's `SafeDIOverrides` is not `Sendable`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsDescendantsOverrideFromLocal_whenPublicMockBuildsNodeWithChildInSendableFunction() async throws {
@@ -633,7 +633,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Leaf` is constructed within the public mock trees of module `Feature`.
-		nonisolated public struct __safeDI_Feature_Leaf_MockConfiguration {
+		nonisolated public struct __safeDI_Feature_Leaf_MockConfiguration: Sendable {
 		    public init(
 		        reader: (@Sendable () -> Reader)? = nil,
 		        _ safeDIBuilder: (@Sendable (Reader) -> Leaf)? = nil
@@ -650,7 +650,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            reader: (@Sendable () -> Reader)?,
 		            safeDIBuilder: (@Sendable (Reader) -> Leaf)?
@@ -677,7 +677,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `Node`'s public mock builds `Link`, which receives a `SendableInstantiator` of `Node`, so the instantiator's
 	/// `@Sendable` function builds `Node` again, with `Token` and `Link` again: each is written again inside the function,
 	/// reading its override from a local the mock's body binds before the function, named along the path from the
-	/// instantiator, since a public mock's configurations are not `Sendable`.
+	/// instantiator, since a public mock's `SafeDIOverrides` is not `Sendable`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsOverrideOfNodeBuiltAgainFromLocal_whenPublicMocksSendableInstantiatorBuildsRootAgain() async throws {
@@ -789,7 +789,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Node` is constructed within the public mock trees of module `Feature`.
-		nonisolated public struct __safeDI_Feature_Node_MockConfiguration {
+		nonisolated public struct __safeDI_Feature_Node_MockConfiguration: Sendable {
 		    public init(
 		        token: (@Sendable () -> Token)? = nil,
 		        link: (@Sendable (SendableInstantiator<Node>) -> Link)? = nil,
@@ -809,7 +809,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            token: (@Sendable () -> Token)?,
 		            link: (@Sendable (SendableInstantiator<Node>) -> Link)?,
