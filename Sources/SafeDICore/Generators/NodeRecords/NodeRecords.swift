@@ -1185,9 +1185,10 @@ struct NodeRecords: Sendable {
 					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
 					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
 					// first's: the place it holds is checked against what that caller sees where the body is made
-					// (`laterPlaceArguments(of:inBodyOf:entry:)`). A call made in the root's body reads what the mock root
-					// binds around its nodes, which the function's optional parameter carries, as the walk passes it.
-					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
+					// (`laterPlaceArguments(of:inBodyOf:entry:)`). A call made in the root's body is such a caller too: where the
+					// call walked first, beneath the root, reads none of a label the root's body binds, the root's call hands the
+					// function the root's binding, as the walk passes it.
+					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty {
 						nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 						let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
 						for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property == nil && top.nearestFollowedDeclarations[label]?.property != nil {
@@ -1866,7 +1867,11 @@ struct NodeRecords: Sendable {
 			}
 			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
 		}
-		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays && !world.isMockWorld {
+		// A mock's loop members take their loop's levels instead (`mockLoopLevels`), but a member that makes only itself again
+		// takes no level, and where its one function takes its own label as a parameter, as a variant whose other places read
+		// it from above does, its call would pass the binding it makes: such a member is wrapped through a `_received`
+		// function that makes itself again first, as the walk's function does at its top.
+		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 			let parentDeclaration = world.declaration(of: parent)
 			let loopMembers = Set(world.edgeFacts(from: parentDeclaration).filter { $0.loop >= 0 }.map(\.child))
 			guard !loopMembers.isEmpty else { continue }
@@ -1881,6 +1886,7 @@ struct NodeRecords: Sendable {
 					guard loopMembers.contains(declaration) else { continue }
 					let labels = Set(parametersOfCall(of: placed).map(\.property.label))
 					let madeAgain = zip(world.madeAgain(of: placed), world.madeAgainProperties(of: placed)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
+					guard !world.isMockWorld || madeAgain.map(\.member) == [declaration] else { continue }
 					callsByDeclaration[declaration] = (madeAgain, placed)
 					if !madeAgain.isEmpty {
 						members.append(declaration)
@@ -1888,7 +1894,7 @@ struct NodeRecords: Sendable {
 				case let .closer(closingOn: callee, building: declaration):
 					// Today's tree wraps a call that closes a cycle on a member's place above through a `_received` function of the
 					// body's, which makes again the members of the body's loops whose labels the function takes.
-					guard loopMembers.contains(declaration), cycleVariantIndex[Int(callee)] != nil else { continue }
+					guard !world.isMockWorld, loopMembers.contains(declaration), cycleVariantIndex[Int(callee)] != nil else { continue }
 					let labels = Set(twoWaysParameters(of: callee).map(\.property.label))
 					let madeAgain = loopMembers.sorted().compactMap { member in
 						world.property(of: member).flatMap { labels.contains($0.label) ? (member: member, rebound: $0) : nil }
@@ -2189,7 +2195,14 @@ struct NodeRecords: Sendable {
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
-					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
+					// The body reads one level of a sequence of places as its statements (`TypeKeyBody.statementCodes(of:)`), so the
+					// `_received` function's place joins the pieces of the built place.
+					let builtPieces: [GeneratedCode] = if case let .sequence(pieces) = builtPlace.node {
+						pieces
+					} else {
+						[builtPlace]
+					}
+					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence(builtPieces + [$0]) } ?? builtPlace
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))

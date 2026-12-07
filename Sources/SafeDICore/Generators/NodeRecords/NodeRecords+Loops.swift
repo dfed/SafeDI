@@ -772,6 +772,12 @@ extension NodeRecords {
 		var rebindings = rebindings
 		for index in rebindings.indices {
 			let label = rebindings[index].property.label
+			// A mock's member that makes only itself again rebinds itself through this function, as the walk's function does
+			// at its top: the rebinding hands the function what the function was handed.
+			guard rebindings[index].property != call.property || rebindings[index].closedOnFunctionName != name || call.passedArguments.isEmpty else {
+				rebindings[index].passedArguments = call.passedArguments
+				continue
+			}
 			bindingArguments += rebindings[index].passedArguments.map { argument in
 				PassedArgument(parameterName: receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}

@@ -225,6 +225,165 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberMakesOnlyItselfAgainAndTakesItsOwnLabel() async throws {
+		// `T0`'s mock builds `T3` in `t2Builder`, and `T3` receives the `t3Builder` it is built by and builds a `T0` that
+		// builds it again: the member's one function takes its own label, so it is wrapped through a function that makes
+		// itself again first, and each turn hands the next the builder it made.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(value: Value, t0Builder: SendableInstantiator<T0>, t3Builder: SendableInstantiator<T3>, leaf: Leaf) {
+			        self.value = value
+			        self.t0Builder = t0Builder
+			        self.t3Builder = t3Builder
+			        self.leaf = leaf
+			    }
+
+			    @Forwarded let value: Value
+			    @Instantiated let t0Builder: SendableInstantiator<T0>
+			    @Received let t3Builder: SendableInstantiator<T3>
+			    @Instantiated let leaf: Leaf
+			}
+
+			public final class Value: Sendable {
+			    public init(number: Int) {
+			        self.number = number
+			    }
+
+			    let number: Int
+			}
+
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t2Builder: SendableInstantiator<T3>) {
+			        self.t2Builder = t2Builder
+			    }
+
+			    @Instantiated let t2Builder: SendableInstantiator<T3>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(number: Int = 3) {
+			        self.number = number
+			    }
+
+			    let number: Int
+			}
+
+			#SafeDIConfiguration(additionalMocksToGenerate: ["T0"])
+			""",
+		]
+		let built = "T0.mock(safeDIOverrides: .init(t2Builder: .init(leaf: .init(number: 7)))).t2Builder.instantiate(Value(number: 1))"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(built).leaf.number"),
+			DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).leaf.number"),
+			DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).t3Builder.instantiate(Value(number: 3)).value.number"),
+			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).leaf.number"),
+			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).t3Builder.instantiate(Value(number: 5)).leaf.number"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenRootsCallOfSharedFunctionHandsValueItsFirstCallLacks() async throws {
+		// `T2`'s mock builds `T3` beneath its `lazyT4`, before any `t1` is built, and in its own `t3Builder`, beside the
+		// `t1` it promotes: one function builds both, and the root's call hands it the root's `t1` while the call beneath
+		// `lazyT4` hands it `nil`.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, lazyT4: LazilyInstantiated<T4>) {
+			        self.t1Builder = t1Builder
+			        self.lazyT4 = lazyT4
+			    }
+
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    @Instantiated let lazyT4: LazilyInstantiated<T4>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t5Builder: Instantiator<T5>, lazyT4: LazilyInstantiated<T4>?, leaf: Leaf) {
+			        self.t5Builder = t5Builder
+			        self.lazyT4 = lazyT4
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Received(onlyIfAvailable: true) let lazyT4: LazilyInstantiated<T4>?
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T2: Instantiable {
+			    public init(t3BuilderAlias: Instantiator<T3>, t1: T1) {
+			        self.t3BuilderAlias = t3BuilderAlias
+			        self.t1 = t1
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "t3Builder", ofType: Instantiator<T3>.self) let t3BuilderAlias: Instantiator<T3>
+			    @Received let t1: T1
+			}
+
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t4: T4, t1: T1?) {
+			        self.t4 = t4
+			        self.t1 = t1
+			    }
+
+			    @Instantiated let t4: T4
+			    @Received(onlyIfAvailable: true) let t1: T1?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t3Builder: Instantiator<T3>) {
+			        self.t3Builder = t3Builder
+			    }
+
+			    @Instantiated let t3Builder: Instantiator<T3>
+			}
+
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t1: T1?, t3Builder: Instantiator<T3>, lazyT4: LazilyInstantiated<T4>) {
+			        self.t1 = t1
+			        self.t3Builder = t3Builder
+			        self.lazyT4 = lazyT4
+			    }
+
+			    @Forwarded let t1: T1?
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let lazyT4: LazilyInstantiated<T4>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(number: Int = 3) {
+			        self.number = number
+			    }
+
+			    let number: Int
+			}
+			""",
+		]
+		let mock = "T2.mock(safeDIOverrides: .init(t1: .init(leaf: .init(number: 7))))"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t1?.leaf.number"),
+			DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t4.t3Builder.instantiate().t1?.leaf.number"),
+			DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).lazyT4.instance.t3Builder.instantiate().t1?.leaf.number"),
+			DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).t3Builder.instantiate().t1?.leaf.number"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
 	@Test(arguments: ["Instantiator", "SendableInstantiator"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenLevelBuildsOnlySomeOfItsLoopsMembers(wrapper: String) async throws {
