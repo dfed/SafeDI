@@ -362,7 +362,6 @@ extension SeamSignature {
 		/// places, which name the places of a case in a message about a declaration bound on the path to a call that presents
 		/// them (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`). In memory only: a file stores the reference.
 		public struct Called: Sendable {
-
 			public let places: SeamSignature.Places
 			/// The places of the seam's signature or the public mock's plan, and the case in `places` of each
 			/// (`SeamSignature.holes`, `SeamSignature.caseIndexByHole`).
