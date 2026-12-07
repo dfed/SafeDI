@@ -502,7 +502,7 @@ extension NodeRecords {
 		let readInSendableFunction = !parents.isEmpty && parents.allSatisfy { isBuiltInsideSendableFunction($0.parent, in: world) }
 		// Plain members handed a struct of their fields are handed one made of the placing body's overrides at every level.
 		if let plainStruct = levels.plainStructByLevel[home] {
-			return PassedArgument(parameterName: parameterName, type: plainStruct.type, value: mockLoopPlainStructValue(plainStruct, placedBy: nil, in: world), staysOutsideSendableFunctions: !readInSendableFunction)
+			return PassedArgument(parameterName: parameterName, type: plainStruct.type, value: mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world, levels: levels), staysOutsideSendableFunctions: !readInSendableFunction)
 		}
 		let type = mockLoopLevelType(of: home, in: world)
 		// Each level's place of the member hands the overrides that level's body hands its children, which the body that
@@ -514,7 +514,7 @@ extension NodeRecords {
 		let value: ValuePath = if parents.allSatisfy({ mockLoopLevelType(of: $0.parent, in: world) == type }) {
 			overrides
 		} else {
-			mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world)
+			mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world, levels: levels)
 		}
 		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: !readInSendableFunction)
 	}
@@ -525,7 +525,11 @@ extension NodeRecords {
 	/// the members' functions read only those. A level that leaves out a member the home holds, `level` where given, hands
 	/// that field's default too, which makes the member again with no override, as the walk does beneath the edge.
 	/// Spelled `.init(<label>: overrides.<label>, …)`.
-	private static func mockLoopLevelValue(ofHome home: DeclarationID, component: Set<DeclarationID>, placedBy level: DeclarationID?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> ValuePath {
+	private static func mockLoopLevelValue(ofHome home: DeclarationID, component: Set<DeclarationID>, placedBy level: DeclarationID?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath {
+		// A loop of plain members handed a struct of their fields is handed that struct instead.
+		if let plainStruct = levels.plainStructByLevel[home] {
+			return mockLoopPlainStructValue(plainStruct, placedBy: level, in: world)
+		}
 		let fields = world.edges(from: home).filter { field in
 			component.contains(field)
 				&& mockLoopOverridesType(of: field, in: world) != nil
@@ -550,14 +554,9 @@ extension NodeRecords {
 		var segments: [ValueSegment] = [.text("\(plainStruct.typeName)(")]
 		for (index, field) in plainStruct.fields.enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-			let fieldMember = level.flatMap { level in world.edges(from: level).first { world.property(of: $0)?.label == world.property(of: field.member)?.label } } ?? field.member
-			if let level, mockConfigurationLeavesOut(fieldMember, builtBy: level, in: world) {
-				segments.append(.text(isConfigured(field.member, in: world) ? ".init()" : "nil"))
-			} else {
-				// The root's overrides hold a member under the name they hold it apart by (`MockRootNames`).
-				let label = world.property(of: fieldMember).map { property in level == world.rootDeclaration ? world.rootLevelNames.nameApart(of: property) ?? property.label : property.label } ?? field.label
-				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
-			}
+			let label = world.property(of: field.member)?.label ?? field.label
+			let leavesOut = level.map { level in world.edges(from: level).contains { world.property(of: $0)?.label == label && mockConfigurationLeavesOut($0, builtBy: level, in: world) } } ?? false
+			segments.append(leavesOut ? .text(isConfigured(field.member, in: world) ? ".init()" : "nil") : .value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 		}
 		segments.append(.text(")"))
 		return .spliced(segments)
@@ -571,10 +570,7 @@ extension NodeRecords {
 		      let component = levels.componentByMember[member],
 		      component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
 		else { return nil }
-		if world.property(of: member)?.propertyType.isSendable != true, let plainStruct = levels.plainStructByLevel[home] {
-			return mockLoopPlainStructValue(plainStruct, placedBy: level, in: world)
-		}
-		return mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world)
+		return mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world, levels: levels)
 	}
 
 	/// The value of the home level's type a call that closes a cycle on `member`, a member of a loop of builders in a mock
@@ -587,12 +583,10 @@ extension NodeRecords {
 		      let component = levels.componentByMember[member],
 		      component.contains(where: { levels.loopLevelsByMember[$0]?.contains(level) == true })
 		else { return nil }
-		if world.property(of: member)?.propertyType.isSendable != true, let plainStruct = levels.plainStructByLevel[home] {
-			return mockLoopPlainStructValue(plainStruct, placedBy: level, in: world)
-		}
-		return mockLoopLevelType(of: level, in: world) == mockLoopLevelType(of: home, in: world)
+		// A level of the home's type hands its own overrides, unless the members take a struct of their fields.
+		return mockLoopLevelType(of: level, in: world) == mockLoopLevelType(of: home, in: world) && levels.plainStructByLevel[home] == nil
 			? .handedToChildrenByPlacingBody
-			: mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world)
+			: mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world, levels: levels)
 	}
 
 	/// The struct a call that closes a cycle on `member`, a `@Sendable` member of a loop of builders in a mock root's world,
