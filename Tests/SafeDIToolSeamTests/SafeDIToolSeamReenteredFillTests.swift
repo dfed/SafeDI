@@ -4948,14 +4948,14 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	mutating func probe_sharedSendableCallUnderSharedParent(variant: Int) async throws {
 		let mid = seamFixtureType(named: "Mid", declarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"], conformances: ", Sendable")
 		let inner = seamFixtureType(named: "Inner", declarations: ["@Instantiated let mid: Mid"], conformances: ", Sendable")
-		let fixture: Fixture = switch variant {
+		let fixture = switch variant {
 		case 0: Fixture(isSendable: true, middleTypes: [mid], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
 		case 1: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
 		case 2: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
 		default: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
 		}
 		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		FileHandle.standardError.write("PROBE variant \(variant)\n\(output.modules["Middle"]?.generatedFiles.values.joined() ?? "none")\n".data(using: .utf8)!)
+		FileHandle.standardError.write(try #require("PROBE variant \(variant)\n\(output.modules["Middle"]?.generatedFiles.values.joined() ?? "none")\n".data(using: .utf8)))
 	}
 
 	@Test
