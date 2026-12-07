@@ -52,12 +52,6 @@ extension NodeRecords {
 	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
 	static func publicMockRootRefusal(in world: TypeFactsGraph) -> NodeRecordRefusal? {
 		guard world.mockRootNames.publicMock != nil else { return nil }
-		// A call that fills places of the mock it calls is written where its place is (`isCallSpelledInPlace(_:)`); beneath
-		// a node other than the root, the records hand that node its configuration through a struct the root's body does
-		// not declare, so the root keeps the walk's body.
-		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .fill && isFillOfCallBeneathNode(declaration, in: world) {
-			return .publicMockForm
-		}
 		// A place inside a fill built in a `@Sendable` function is handed the builder of that function's own family, which
 		// the records do not yet name there: they read the plain family's, which the function does not take.
 		for call in 0..<DeclarationID(world.declarationCount) {
@@ -79,28 +73,6 @@ extension NodeRecords {
 			}
 		}
 		return nil
-	}
-
-	/// Whether `fill` fills a place of a call built beneath a node other than the root. A call `fill`'s own tree builds,
-	/// which builds the called type again, re-enters the functions the enclosing call declares (`PublicMockEnclosingCalls`)
-	/// and is handed no configuration of its own, so it does not count.
-	private static func isFillOfCallBeneathNode(_ fill: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		world.parents(of: fill).contains { call in
-			call.parent != world.rootDeclaration && world.parents(of: call.parent).contains { $0.parent != world.rootDeclaration } && !isBuiltInTree(of: fill, call.parent, in: world)
-		}
-	}
-
-	/// Whether `fill`'s tree builds `declaration`: `fill` is above it on some path from the root.
-	private static func isBuiltInTree(of fill: DeclarationID, _ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		var visited: Set<DeclarationID> = [declaration]
-		var pending = [declaration]
-		while let current = pending.popLast() {
-			for parent in world.parents(of: current) where visited.insert(parent.parent).inserted {
-				guard parent.parent != fill else { return true }
-				pending.append(parent.parent)
-			}
-		}
-		return false
 	}
 
 	/// Whether `declaration`, or a node beneath it, is a place.
@@ -183,7 +155,8 @@ extension NodeRecords {
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
 			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
-		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local.
+		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
 		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
