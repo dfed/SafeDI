@@ -26,22 +26,6 @@ import SwiftSyntax
 /// recurses through `async` functions, whose frames the task allocates, so a tree as deep as the module has types neither
 /// overflows a thread's stack nor releases a chain of nested nodes.
 extension ScopeGenerator {
-	/// `code` with the plain form of the entered places' types, which the module declares once for every root, declared in
-	/// `mock()` again where they stood before, just before the value with none entered, so the whole-text comparison with
-	/// the walk reads the text the approved differences rewrite (entry 20). Made only where a test observes node records,
-	/// once per mock root.
-	static func codeDeclaringEnteredPlacesInMock(_ code: String, use: MockEnteredPlacesUse?) -> String {
-		guard let use else { return code }
-		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, slotCount: use.slotCount)
-		guard let enteredLine = declaration.last, let range = code.range(of: "\n\(TypeKeyBody.rootStatementIndentation)\(enteredLine)\n") else { return code }
-		var withDeclaration = String(code[..<range.lowerBound])
-		for line in declaration.dropLast() {
-			withDeclaration.append("\n\(TypeKeyBody.rootStatementIndentation)\(line)")
-		}
-		withDeclaration.append(contentsOf: code[range.lowerBound...])
-		return withDeclaration
-	}
-
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
