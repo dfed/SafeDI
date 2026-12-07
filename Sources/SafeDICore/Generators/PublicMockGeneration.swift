@@ -1060,6 +1060,38 @@ struct PublicMockFinding: Hashable, Sendable {
 		])
 	}
 
+	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
+	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
+	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	/// Reported at the hole's declaration, with a note at the receive. The one remedy renames the hole, which is local to
+	/// `instantiable`: renaming the receive would mean renaming the declaration that production hands it too.
+	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: MockTreeNamesFromWorld.Receive, of instantiable: Instantiable) -> PublicMockFinding {
+		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
+		let hole = "`\(holeDependency.property.asSource)`"
+		let receivedProperty = "`\(receive.receivedProperty.asSource)`"
+		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and `\(receive.receivingType.asSource)` receives \(receivedProperty) with the same label, so the mock holds two values labeled `\(holeDependency.property.label)` and cannot hand `\(holeDependency.property.label)` to the builder `mock()` is passed. Declare \(hole) on \(typeName) under another label to fix."
+		return PublicMockFinding(sourceDiagnostics: [
+			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
+			SourceDiagnostic(severity: .note, location: receive.declarationLocation, message: "\(receivedProperty) is received here"),
+		])
+	}
+
+	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, has a label that no type in
+	/// the mock's tree receives but that equals a name SafeDI generates for another value of the mock (a sibling or a flat
+	/// parameter named apart, the binding of a `LazilyInstantiated` the mock wraps), which the mock binds beside it, so it
+	/// cannot hand the builders `mock()` is passed the hole's value under its label. Reported at the hole's declaration,
+	/// with no note, since no declaration receives the label. The one remedy renames the hole, as `holeSiteBoundApart`'s
+	/// does.
+	static func holeSiteBoundApartFromGeneratedName(_ holeDependency: Dependency, of instantiable: Instantiable) -> PublicMockFinding {
+		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
+		let hole = "`\(holeDependency.property.asSource)`"
+		let label = "`\(holeDependency.property.label)`"
+		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and cannot hand \(label) to the builder `mock()` is passed, because SafeDI names another value of the mock \(label). Declare \(hole) on \(typeName) under another label to fix."
+		return PublicMockFinding(sourceDiagnostics: [
+			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
+		])
+	}
+
 	/// `publicTierOmitsRequiredParameter`: the `public` tier the mock requires cannot take `parameter`.
 	static func omittedRequiredParameter(_ parameter: OmittedRequiredParameter, of instantiable: Instantiable) -> PublicMockFinding {
 		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
