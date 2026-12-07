@@ -8833,12 +8833,12 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: seamBuilderOrderReason,
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
 			seeds: [
-				15, 38, 69, 93, 94, 98, 121, 151, 164, 227, 273, 277, 283, 298, 309, 341, 347, 348, 407, 478, 481,
-				494, 500, 527, 556, 562, 564, 594, 605, 618, 663, 669, 670, 699, 701, 710, 752, 769, 787, 838, 850, 876,
-				883, 892, 905, 930, 931, 976, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320,
-				1_336, 1_340, 1_355, 1_393, 1_454, 1_463, 1_471, 1_475, 1_511, 1_528, 1_536, 1_541, 1_569, 1_581, 1_599,
-				1_605, 1_610, 1_637, 1_657, 1_661, 1_668, 1_674, 1_678, 1_720, 1_763, 1_773, 1_788, 1_790, 1_794, 1_813,
-				1_849, 1_850, 1_860, 1_890, 1_914, 1_954,
+				15, 38, 69, 93, 94, 98, 121, 151, 227, 277, 283, 309, 341, 348,
+				500, 556, 562, 605, 618, 663, 699, 701, 752, 787,
+				883, 892, 930, 1_094, 1_096, 1_156, 1_269, 1_317, 1_320,
+				1_340, 1_355, 1_454, 1_471, 1_511, 1_541, 1_569, 1_581,
+				1_605, 1_610, 1_657, 1_661, 1_668, 1_674, 1_763, 1_773, 1_788, 1_794,
+				1_849, 1_860, 1_890, 1_954,
 			],
 		),
 		// The chains of hole draws that re-enter one another of seeds 391 and 1311 hold more wrappers than a graph compared on
@@ -8861,20 +8861,20 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "\(seamBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				163, 383, 484, 567, 595, 742, 749, 751, 836, 886, 940, 948, 1_065, 1_145, 1_149, 1_232, 1_352, 1_464,
-				1_524, 1_804, 1_888,
+				163, 567, 749, 751, 836, 940, 948, 1_145, 1_149, 1_232, 1_464,
+				1_524, 1_804,
 			],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(seamBuilderOrderReason); and \(mockParameterAndFieldOrderReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockParameterAndFieldOrder)],
-			seeds: [146, 281, 300, 548, 1_163, 1_300, 1_301, 1_535, 1_561, 1_563],
+			seeds: [281, 300, 548, 1_163, 1_300, 1_561],
 		),
 		// Seams with two or more pass-throughs whose builders the move across wrapper names reorders too.
 		GraphFuzzerKnownIssue(
 			reason: "\(labelSortedPassThroughReason); and \(seamBuilderOrderReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
-			seeds: [330, 809, 950, 1_055],
+			seeds: [330, 809, 950],
 		),
 		// The same, in a graph whose integrations also emit other compile-time assertions, as the base corpus's graph of the
 		// seed did before `addingMockPassedLabelAboveAliasCycle` drew a cycle into it.
@@ -8893,12 +8893,12 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: "\(seamBuilderOrderReason); and \(seamMockBuilderOrderReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockCode)],
-			seeds: [83, 108, 326, 362, 365, 797, 858, 929],
+			seeds: [362, 797],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(seamBuilderOrderReason); and \(seamMockBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockCode), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [19, 1_139],
+			seeds: [1_139],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(seamBuilderOrderReason); and \(mockParameterAndFieldOrderAndLazyCycleConfigurationFieldReason)",
@@ -8931,12 +8931,6 @@ struct SafeDIToolGraphFuzzerTests {
 				1_415, 1_504, 1_538, 1_752, 1_760, 1_955,
 			],
 		),
-		// The remedy oracle's seam fill shapes whose advice names a wrapper that a `@Sendable` function cannot capture.
-		GraphFuzzerKnownIssue(
-			reason: remedySeamFillInstantiatedOutsideNotSendableReason,
-			signatures: [.remedyLeavesErrorAtSite(.instantiateOutsideSeam, containing: "cannot be received inside a `@Sendable` function")],
-			seeds: [1_401],
-		),
 		GraphFuzzerKnownIssue(
 			reason: remedySeamFillBuilderPassedOnReason,
 			signatures: [
@@ -8949,11 +8943,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: remedyRelabelLeavesSeamLabelInTwoFormsReason,
 			signatures: [.remedyLeavesErrorAtSite(.relabelHidingDeclaration, containing: "the same way in every type of the tree")],
 			seeds: [1_935],
-		),
-		GraphFuzzerKnownIssue(
-			reason: remedySeamFillCycleReceiveNotSendableReason,
-			signatures: [.remedyLeavesErrorAtSite(.receiveOnTypeTheCycleBuilds, containing: "cannot be received inside a `@Sendable` function")],
-			seeds: [1_916],
 		),
 	]
 
@@ -9606,7 +9595,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Seeds that `knownIssues` does not list under an inherited shape, whose graphs the seam's draw changes so that
 	/// they fail it, by the shape's reason. Observed, not derived, as `seamCorpusSeedsOfOtherShapes` is.
 	private static let seamCorpusSeedsAddedToInheritedShapes: [String: [UInt64]] = [
-		lazyCycleConfigurationFieldReason: [135, 1_049, 1_215, 1_289, 1_293],
+		lazyCycleConfigurationFieldReason: [135, 1_049, 1_293],
 	]
 
 	/// Seeds whose seam has two or more pass-throughs. They are sorted by label – kept by ruling: a parameter order
@@ -9902,7 +9891,7 @@ struct SafeDIToolGraphFuzzerTests {
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
 				3, 4, 6, 16, 48, 63, 93, 99, 104, 112, 116, 118, 143, 145, 170, 171, 190, 194, 206, 212, 213, 219, 241, 265, 272,
-				289, 296, 301, 302, 309, 319, 331, 343, 362, 368, 371, 372, 402, 425, 432, 440, 466, 492, 498, 509, 516, 542, 551,
+				296, 301, 302, 309, 319, 331, 343, 362, 368, 371, 372, 402, 425, 432, 440, 466, 492, 498, 509, 516, 542, 551,
 				561, 566, 571, 572, 574, 582, 583, 595, 598, 602, 603, 612, 616, 619, 620, 646, 649, 653, 655, 674, 677, 681, 692,
 				697, 720, 726, 749, 757, 784, 786, 789, 808, 812, 814, 818, 820, 823, 825, 832, 833, 875, 884, 887, 899, 906, 907,
 				909, 917, 934, 939, 940, 944, 946, 956, 974, 975, 995,
@@ -9967,12 +9956,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "\(passedUpBuildersNamedApartReason); and \(publicMockBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`"), .renamedGraphDiffers(.mockCode), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [597],
-		),
-		// Where `mockConditionalCompilation: nil` puts a mock in its type's dependency tree file, a change to it changes that file too.
-		GraphFuzzerKnownIssue(
-			reason: "\(publicMockFormsNamedApartOrderReason); and \(lazyCycleConfigurationFieldReason)",
-			signatures: [.renamedGraphDiffers(.dependencyTreeCode), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [137],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(publicMockFormsNamedApartOrderReason); and a public mock's parameters are sorted by label (`Property.precedesInMockOrder`), so reversing the labels reorders a `.public` consumer's `mock()`; and \(lazyCycleConfigurationFieldReason); and \(calledPublicMockArgumentOrderReason)",
@@ -10466,9 +10449,9 @@ struct SafeDIToolGraphFuzzerTests {
 				1_163, 1_185, 1_216, 1_217, 1_300, 1_301, 1_335, 1_369, 1_432, 1_434, 1_442, 1_483, 1_521, 1_563, 1_572,
 				1_646, 1_659, 1_664, 1_675, 1_742, 1_795, 1_805, 1_816, 1_817, 1_853, 1_867, 1_959, 2_051, 2_057, 2_083,
 				2_149, 2_296, 2_337, 2_484, 2_532, 2_594, 2_626, 2_707, 2_790, 2_791, 2_836, 2_841, 2_863, 2_916, 2_935,
-				2_949, 3_013, 3_040, 3_160, 3_352, 3_470, 3_491, 3_513, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613,
-				3_623, 3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_015, 4_025, 4_090,
-				4_103, 4_191, 4_192, 4_278, 4_430, 4_541, 4_607, 4_613, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865,
+				2_949, 3_040, 3_160, 3_352, 3_470, 3_491, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613,
+				3_623, 3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_025,
+				4_103, 4_191, 4_192, 4_278, 4_430, 4_541, 4_607, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865,
 				4_891, 4_947, 4_955, 4_983,
 			],
 		),
@@ -10476,22 +10459,22 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: lazyCycleConfigurationFieldReason,
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				3, 35, 107, 114, 116, 131, 168, 204, 223, 241, 264, 265, 311, 323, 338, 364, 383, 390, 431, 448, 450,
-				473, 508, 515, 525, 527, 545, 567, 595, 617, 628, 630, 644, 680, 714, 728, 732, 735, 742, 749, 751, 768,
+				3, 107, 114, 131, 204, 223, 241, 311, 323, 338, 364, 383, 390, 431, 448, 450,
+				473, 508, 515, 525, 527, 545, 567, 595, 617, 628, 630, 644, 680, 714, 728, 732, 742, 749, 751, 768,
 				785, 786, 836, 847, 886, 912, 940, 948, 953, 975, 987, 991, 993, 1_004, 1_029, 1_044, 1_051, 1_061,
 				1_064, 1_072, 1_075, 1_084, 1_092, 1_139, 1_145, 1_147, 1_149, 1_172, 1_236, 1_244, 1_322, 1_329, 1_352,
-				1_362, 1_372, 1_433, 1_441, 1_447, 1_453, 1_464, 1_492, 1_504, 1_524, 1_531, 1_559, 1_567, 1_580, 1_602,
-				1_633, 1_708, 1_758, 1_781, 1_784, 1_804, 1_857, 1_896, 1_926, 1_938, 1_972, 2_009, 2_013, 2_017, 2_084,
-				2_123, 2_152, 2_165, 2_234, 2_249, 2_270, 2_277, 2_282, 2_287, 2_316, 2_325, 2_335, 2_348, 2_389, 2_403,
-				2_430, 2_432, 2_437, 2_444, 2_456, 2_529, 2_555, 2_577, 2_630, 2_633, 2_637, 2_669, 2_682, 2_732, 2_808,
-				2_835, 2_845, 2_874, 2_914, 2_972, 3_004, 3_064, 3_074, 3_075, 3_091, 3_134, 3_180, 3_183, 3_196, 3_215,
-				3_221, 3_232, 3_241, 3_250, 3_252, 3_298, 3_306, 3_329, 3_344, 3_345, 3_359, 3_361, 3_430, 3_504, 3_506,
+				1_362, 1_372, 1_433, 1_441, 1_453, 1_464, 1_492, 1_504, 1_524, 1_531, 1_559, 1_567, 1_602,
+				1_633, 1_708, 1_781, 1_784, 1_804, 1_857, 1_896, 1_926, 1_938, 1_972, 2_009, 2_013, 2_017, 2_084,
+				2_123, 2_165, 2_270, 2_277, 2_282, 2_287, 2_325, 2_335, 2_348, 2_389, 2_403,
+				2_430, 2_432, 2_437, 2_444, 2_456, 2_529, 2_555, 2_577, 2_630, 2_633, 2_669, 2_682, 2_732, 2_808,
+				2_835, 2_845, 2_874, 2_914, 2_972, 3_064, 3_074, 3_075, 3_091, 3_134, 3_180, 3_183, 3_215,
+				3_221, 3_232, 3_241, 3_250, 3_252, 3_306, 3_329, 3_344, 3_345, 3_359, 3_361, 3_430, 3_504, 3_506,
 				3_522, 3_526, 3_533, 3_541, 3_567, 3_577, 3_579, 3_582, 3_584, 3_588, 3_594, 3_596, 3_602, 3_648, 3_699,
-				3_707, 3_715, 3_723, 3_741, 3_750, 3_775, 3_776, 3_805, 3_820, 3_823, 3_826, 3_832, 3_850, 3_858, 3_879,
-				3_885, 3_894, 3_915, 4_044, 4_068, 4_102, 4_107, 4_110, 4_117, 4_122, 4_125, 4_156, 4_177, 4_206, 4_213,
-				4_215, 4_217, 4_227, 4_254, 4_260, 4_266, 4_281, 4_304, 4_344, 4_358, 4_371, 4_396, 4_404, 4_420, 4_428,
-				4_515, 4_534, 4_545, 4_549, 4_567, 4_603, 4_619, 4_637, 4_640, 4_642, 4_666, 4_684, 4_699, 4_707, 4_716,
-				4_717, 4_775, 4_776, 4_781, 4_783, 4_786, 4_795, 4_859, 4_904, 4_918, 4_921, 4_922, 4_944, 4_963, 4_964,
+				3_707, 3_715, 3_723, 3_741, 3_750, 3_775, 3_776, 3_805, 3_820, 3_823, 3_832, 3_850, 3_879,
+				3_885, 3_894, 3_915, 4_044, 4_068, 4_102, 4_107, 4_110, 4_122, 4_125, 4_156, 4_177, 4_206, 4_213,
+				4_215, 4_217, 4_254, 4_266, 4_281, 4_304, 4_344, 4_358, 4_371, 4_396, 4_404, 4_428,
+				4_515, 4_534, 4_545, 4_549, 4_567, 4_619, 4_637, 4_640, 4_642, 4_666, 4_684, 4_699, 4_707, 4_716,
+				4_717, 4_775, 4_776, 4_781, 4_786, 4_795, 4_859, 4_904, 4_918, 4_921, 4_922, 4_944, 4_963, 4_964,
 				4_996,
 			],
 		),
@@ -10508,8 +10491,8 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "Intended: a root's mock rejects a tree that repeats a label along a branch, a receive, only if available, of a label a closer declaration holds with another type, which production accepts for the same tree",
 			signatures: [.valueOracleFixtureRejected(containing: "is hidden in chain")],
 			seeds: [
-				47, 207, 451, 471, 598, 685, 939, 1_028, 1_116, 1_323, 1_374, 1_499, 1_614, 1_687, 1_793, 2_147, 2_775,
-				3_089, 3_208, 3_698, 3_813, 4_079, 4_311, 4_388, 4_790,
+				47, 207, 451, 471, 598, 685, 939, 1_028, 1_116, 1_323, 1_374, 1_499, 1_614, 1_687, 1_793, 2_775,
+				3_089, 3_208, 3_698, 3_813, 4_311, 4_388, 4_790,
 			],
 		),
 		// A known rejection masks no later failure, so a graph that also changes under a renaming documents both.
