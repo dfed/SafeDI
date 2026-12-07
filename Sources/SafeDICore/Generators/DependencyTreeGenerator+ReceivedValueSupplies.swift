@@ -44,7 +44,7 @@ extension DependencyTreeGenerator {
 		}
 		let trees = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
 			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
-				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: [])
+				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false)
 			}
 		}
 		// Each root's supplies, in the roots' order, whether or not its node records lay it out: the query reads its world.

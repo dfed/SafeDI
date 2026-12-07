@@ -61,12 +61,11 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	@Test
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
-			.productionRootTree(.reader(.dotGraph)),
+			.productionRootTree(.nodeRecordKind("fill")),
 			.seamWorldRootTree(.seamWorld),
 			.seamOwnRootTree(.signatureReadsTree),
 			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
 			.seamOwnRootTree(.ownSitesNotReadFromFacts),
-			.seamOwnRootTree(.readersOfEveryTree([.reader(.dotGraph), .seamWorld])),
 			.seamOwnRootTree(.recordsRefused(.notLaidOut)),
 			.seamOwnRootTree(.notLaidOut),
 			.cycleVariantTreeView,
@@ -82,12 +81,11 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.publicMockPlanTree(.refused(.erasedInstantiator)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
-			"production root tree: DOT graph",
+			"production root tree: kind fill",
 			"seam-world root tree: seam world",
 			"seam own root tree: signature reads tree",
 			"seam own root tree: passed-up places not read from facts",
 			"seam own root tree: own sites not read from facts",
-			"seam own root tree: DOT graph, seam world",
 			"seam own root tree: notLaidOut",
 			"seam own root tree: not laid out",
 			"cycle variant tree view: ",

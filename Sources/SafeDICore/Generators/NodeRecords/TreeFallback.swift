@@ -144,8 +144,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
-	/// Built for its code where something reads every tree.
-	case readersOfEveryTree([TreeForcer])
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
 	/// Built for its code where its node records accept its world but leave a statement of its body out.
@@ -159,8 +157,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
-		case let .readersOfEveryTree(forcers):
-			forcers.map(\.description).joined(separator: ", ")
 		case let .recordsRefused(refusal):
 			refusal.rawValue
 		case .notLaidOut:

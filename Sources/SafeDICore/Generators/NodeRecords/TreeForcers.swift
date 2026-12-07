@@ -37,8 +37,6 @@ public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 	/// Node records refused the root's world, with this kind: a `NodeRecordRefusal`'s raw value, `notLaidOut` where the
 	/// engine could not lay the records out.
 	case nodeRecordKind(String)
-	/// The run reads every root's tree beside its code.
-	case reader(TreeReader)
 	/// A check of the root's seam calls reads its tree, where no fact answers it yet.
 	case seamCallCheck(SeamCallCheck)
 
@@ -48,8 +46,6 @@ public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 			"seam world"
 		case let .nodeRecordKind(kind):
 			"kind \(kind)"
-		case let .reader(reader):
-			reader.rawValue
 		case let .seamCallCheck(check):
 			check.rawValue
 		}
@@ -63,14 +59,6 @@ public enum SeamCallCheck: String, Hashable, Sendable {
 	/// A seam call passes a fill, whose fills and dispatchers only the tree's fill pass makes, and which `validateFills`
 	/// judges from the tree. Node records refuse such a world (`NodeRecordRefusal.fill`), so its root makes none.
 	case passesFill = "seam call passes a fill"
-}
-
-/// What a run can read of every root's tree beside its code, which no root's node records stand in for yet.
-public enum TreeReader: String, Hashable, Sendable {
-	/// The DOT graph of a root whose world's facts do not draw it yet (`TypeFactsDOT.init(graph:)` declines a world that
-	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
-	/// drawn from its world's facts, with no tree.
-	case dotGraph = "DOT graph"
 }
 
 /// The trees one run of `generate` built, and what forced each (`TreeForcer`), for each production root in type order.
