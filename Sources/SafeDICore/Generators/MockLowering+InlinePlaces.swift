@@ -58,10 +58,11 @@ extension MockLowering {
 		while let declaration = pending.popLast() {
 			guard let above = aboveByDeclaration[declaration] else { continue }
 			let scope = world.scope(of: declaration)
-			// A call's places are the call's.
-			guard scope.publicMockCall == nil else { continue }
 			let instantiable = scope.instantiable
-			let publicMockAboveChildren = declaration == root ? nil : (foreignPublicMocks[instantiable.concreteInstantiable] != nil ? instantiable.concreteInstantiable : above.publicMockType)
+			// A call's places are the call's, and its children are its fills, which the caller's module builds where the call
+			// is: a fill is beneath the public mock above the call, not the called one.
+			let isCall = scope.publicMockCall != nil
+			let publicMockAboveChildren = declaration == root ? nil : (!isCall && foreignPublicMocks[instantiable.concreteInstantiable] != nil ? instantiable.concreteInstantiable : above.publicMockType)
 			let childAbove = Above(
 				publicMockType: publicMockAboveChildren,
 				isInsideSendableFunction: above.isInsideSendableFunction || (declaration != root && NodeRecords.isBuiltInSendableFunction(declaration, in: world)),
@@ -134,12 +135,12 @@ extension MockLowering {
 		case .constant,
 		     .instantiator,
 		     .erasedInstantiator,
-		     .lazy:
-			true
-		case .sendableInstantiator,
+		     .lazy,
+		     .sendableInstantiator,
 		     .sendableErasedInstantiator,
-		     .sendableLazy,
-		     .alias,
+		     .sendableLazy:
+			true
+		case .alias,
 		     .hole:
 			false
 		}
