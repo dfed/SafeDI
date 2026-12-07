@@ -26,7 +26,6 @@ filegroup(
             "Models/SeamPlaces.swift",
             "Models/SeamPlacesBuilder.swift",
             "Models/SeamPlacesQuery.swift",
-            "Models/SeamPlacesReentries.swift",
             "Models/SeamSignature.swift",
             "Models/SourceDiagnostic.swift",
             "Models/StoredPublicMockPlan.swift",

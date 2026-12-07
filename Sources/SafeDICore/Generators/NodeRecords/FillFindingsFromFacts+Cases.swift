@@ -20,7 +20,7 @@
 
 extension FillFindingsFromFacts {
 	/// The findings of the cases nested by type that a seam call whose scope is `scope` fills, as the tree's check finds
-	/// them at the call (`DependencyTreeGenerator.findingsOfCasesNestedByType(caseKeys:placesByCaseKey:emittingFillByCaseKey:calledBuilders:callerModule:)`):
+	/// them at the call (`DependencyTreeGenerator.findingsOfCasesNestedByType(caseKeys:placesByCaseKey:emittingFillByCaseKey:callerModule:)`):
 	/// each case's places in the order of the call's arguments, each with the hole its fill binds (`entries`, every fill of
 	/// the call, where the tree builds some and lets another stand for the rest), and of the fill that generates the case's
 	/// code, the labels its tree reads outside the fill (`labelsReceivedBySite`) and the first place its tree builds or a call
@@ -61,7 +61,6 @@ extension FillFindingsFromFacts {
 			caseKeys: caseKeys,
 			placesByCaseKey: placesByCaseKey,
 			emittingFillByCaseKey: emittingFillByCaseKey,
-			calledBuilders: scope.calledBuilders,
 			callerModule: callerModule,
 		)
 	}
