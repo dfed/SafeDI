@@ -97,8 +97,7 @@ struct MockRootNames: Sendable {
 	///     modules' public mocks fill, which each call hands the called builder in place of its fills where it is set
 	///     (`MockRootParameters.SeamMockBuilder.filledCallBuilders`).
 	///   - receivesPassedNil: The receives only if available in the mock's trees that production passes `nil`, as the mock
-	///     root's promotion found them (`DependencyTreeGenerator.receivesPassedNilInMockTree`), which the walk reads from
-	///     the mock root's bindings (`NearestDeclarations.binding(_:passingNilTo:)`).
+	///     root's promotion found them (`DependencyTreeGenerator.receivesPassedNilInMockTree`).
 	///   - flatReceivedParameterNames: The name an internal mock takes each value its tree receives that it cannot build
 	///     under, as a flat parameter of `mock()`, by the parameter's property unwrapped
 	///     (`MockLowering.RootSignature.flatReceivedParameters`), which a call of another module's public mock at the root's
