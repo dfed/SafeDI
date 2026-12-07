@@ -362,12 +362,6 @@ extension SeamSignature {
 		/// places, which name the places of a case in a message about a declaration bound on the path to a call that presents
 		/// them (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`). In memory only: a file stores the reference.
 		public struct Called: Sendable {
-			public init(places: SeamSignature.Places, holes: [Hole], caseIndexByHole: [Int]) {
-				self.places = places
-				self.holes = holes
-				self.caseIndexByHole = caseIndexByHole
-			}
-
 			public let places: SeamSignature.Places
 			/// The places of the seam's signature or the public mock's plan, and the case in `places` of each
 			/// (`SeamSignature.holes`, `SeamSignature.caseIndexByHole`).
@@ -458,19 +452,15 @@ extension SeamSignature {
 			}
 		}
 
-		/// What the places of a case read of a label, on one or more of the routes to the case.
+		/// What the places of a case read of a label whose nearest declaration on a route to the case no field carries
+		/// (`RouteAnswers.uncarried`).
 		public enum Answer: Hashable, Sendable {
-			/// The scope struct carries the declaration at `level`, index `declaration`, as a field.
-			case field(level: Int, declaration: Int)
 			/// The declaration is bound after the next property on the route, so it hides the farther declarations of its label
 			/// but holds no value there.
 			case uncarried(level: Int, declaration: Int)
 			/// The declaration is bound outside the innermost `@Sendable` function on the route, the one `functionLevel` opens,
 			/// or, where it is `siteFunction`, the `Sendable` wrapper the place is held in.
 			case boundOutsideSendableFunction(level: Int, declaration: Int, functionLevel: Int)
-			/// Nothing on the route declares the label, or its nearest declaration is a parameter of the seam outside a
-			/// `@Sendable` function: a fill reads its caller's own declaration.
-			case callersOwn
 
 			/// The `functionLevel` of the `Sendable` wrapper a place is held in.
 			public static let siteFunction = -1

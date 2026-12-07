@@ -309,7 +309,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 	}
 
 	/// The members of the configuration of `row`'s node, reached with `pair`, for the callees whose edge from the node the
-	/// module's configurations do not leave out, as `NodeRecords.mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`
+	/// module's configurations do not leave out, as `NodeRecords.mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:childrenNamedApartInOverrides:)`
 	/// makes them: a member for each child with a built record, and none for one without, a rename or a dependency
 	/// nothing fulfills. No child is a call of another module's public mock, whose member that function can find missing,
 	/// nor closes a cycle: the table shares no declaration that reaches either (`MockWorldsTable`), so a world keeps such a

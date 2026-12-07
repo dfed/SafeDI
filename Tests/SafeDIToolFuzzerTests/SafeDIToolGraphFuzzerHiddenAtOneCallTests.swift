@@ -24,13 +24,15 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Base corpus seeds whose mocks reach one variant from callers of two types, one of which sees a label received only if
-/// available only hidden by a child it builds, while the other sees the label: the records declare the variant's one
-/// function where the other call is made, so the call beneath the hiding child would read the declaration the walk's
-/// copy passes `nil` for (`OnlyIfAvailableAnswers`, the merge of a call's context). Each named mock keeps the walk.
+/// available only hidden by a child it builds, while the other sees the label (`OnlyIfAvailableAnswers`, the merge of a
+/// call's context).
 struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
+	/// Seed 21's `S21_Root0` mock reaches such a variant on a cycle: the records give each function that reads the label
+	/// a parameter for it (`labelsAnsweredPerCall`), which the hiding call passes `nil` and the other call its declaration,
+	/// so the records lay the mock out as the walk writes it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_keepsTheWalk_whenCallersOfTwoTypesSeeLabelOnlyIfAvailableOneOnlyHidden() async throws {
+	func mock_laysOutFunctionsTakingLabel_whenCallersOfTwoTypesSeeLabelOnlyIfAvailableOneOnlyHidden() async throws {
 		let fixture = Self.rootsMocked(GraphFuzzerGenerator.fixture(forSeed: 21))
 		var filesToDelete = [URL]()
 		defer { for file in filesToDelete {
@@ -41,7 +43,7 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		let (laidOut, refusals) = try await Self.withShipSet {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(refusals["S21_Root0"]?.contains { $0.contains("onlyIfAvailableAnsweredApart") } == true, "\(refusals)")
+		#expect(refusals["S21_Root0", default: []].isEmpty, "\(refusals)")
 		let mockFile = "S21_Root0+SafeDIMock.swift"
 		#expect(laidOut.mockFiles[mockFile] != nil)
 		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])

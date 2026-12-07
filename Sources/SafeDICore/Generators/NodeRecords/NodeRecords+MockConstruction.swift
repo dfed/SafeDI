@@ -375,7 +375,7 @@ extension NodeRecords {
 
 	/// The type of the override of `record`'s node, of `instantiable`'s type: its configuration where `isConfigured`, and
 	/// otherwise its override closure, as the configuration that holds it spells it
-	/// (`MockLowering.ConstantNode.builderClosureType`), `@Sendable` where `isSendable`: a `@Sendable` function captures it.
+	/// (the type 2.4.6's tree walk gave a node's override closure), `@Sendable` where `isSendable`: a `@Sendable` function captures it.
 	static func mockOverrideType(of record: BuiltPlaceRecord, usesHandWrittenMock: Bool, isConfigured: Bool, isSendable: Bool, instantiable: Instantiable) -> TypeDescription {
 		if isConfigured {
 			mockConfigurationType(of: instantiable)

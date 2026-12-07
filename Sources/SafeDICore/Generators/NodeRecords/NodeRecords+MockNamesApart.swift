@@ -33,7 +33,7 @@ extension NodeRecords {
 		let nameApart: Property?
 
 		/// The place of the binding, the first statement of the node's builder function, as the mock's walk writes it
-		/// (`MockLowering.ConstantNode.receiverBindingLines(indent:)`), read as a rename of the name is, so the function is
+		/// (as 2.4.6's tree walk did), read as a rename of the name is, so the function is
 		/// handed the name as it is any value it reads.
 		var place: GeneratedCode {
 			// A builder a call passes up is received `@escaping`, which no binding spells.
@@ -167,8 +167,7 @@ extension NodeRecords {
 	///
 	/// The walk hands a node the name instead where a receive beneath it reads the label by name
 	/// (`ScopeGenerator.receivedBindingNamesPassedByName`): a receive of another form of the label beneath a required one is
-	/// hidden, which validation rejects, unless it is received only if available, which keeps the walk
-	/// (`refusalOfNamingApart(_:in:)`).
+	/// hidden, which validation rejects, unless it is received only if available.
 	///
 	/// A variant's calls are taken to see the names its first call sees, which holds where they see the same names. Two
 	/// calls of one variant can see different names of one label and still reach one variant: a parent that forwards the
