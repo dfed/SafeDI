@@ -494,6 +494,8 @@ struct FillFacts: Sendable {
 		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
 		// or a seam call's parameter beneath that keeps the tree.
 		var bindsEveryMemoAsTheMemo = false
+		// Whether a rename reads one of `labels` inside a `@Sendable` function, where it reads the value the fill binds of it.
+		var renameReadsValueInsideSendable = false
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -534,6 +536,7 @@ struct FillFacts: Sendable {
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
 						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
 						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
+						renameReadsValueInsideSendable = renameReadsValueInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -545,6 +548,8 @@ struct FillFacts: Sendable {
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
+		// A fill that binds every memo as the memo would have such a rename capture it.
+		guard !(bindsEveryMemoAsTheMemo && renameReadsValueInsideSendable) else { return nil }
 		return bindsEveryMemoAsTheMemo ? [] : labelsRead
 	}
 
