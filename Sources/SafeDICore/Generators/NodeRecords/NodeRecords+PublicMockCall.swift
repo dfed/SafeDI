@@ -202,7 +202,9 @@ extension NodeRecords {
 	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
 		let construction = world.construction(of: node)
 		guard construction != .publicMockCall else {
-			if FillInnerScopes.reentersEnclosingCall(node, in: world) { return true }
+			if FillInnerScopes.reentersEnclosingCall(node, in: world) {
+				return true
+			}
 			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
 		return (construction == .initializer || construction == .handWrittenMock)
