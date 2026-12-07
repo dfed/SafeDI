@@ -128,6 +128,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`):
 	/// the root keeps the walk's body.
 	case publicMockForm
+	/// A place of another module's public mock that an internal mock's world builds inline, whose builder the world does not
+	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one reached on two routes that differ in the public mock above it or in
+	/// whether a `@Sendable` function builds it (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`).
+	case inlinePlaceBuilderUnanswered
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
@@ -725,7 +729,7 @@ struct NodeRecords: Sendable {
 			}
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
-		try Self.checkPublicMockActorExtractions(in: world)
+		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
 		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
 		var mockConfigurationPresenceStepCount = 0
