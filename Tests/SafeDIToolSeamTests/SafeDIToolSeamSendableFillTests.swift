@@ -4605,7 +4605,9 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextSeam() async throws {
 		// Each seam's hole is filled by a type that calls the next seam, so every call is made inside the fill of the call
-		// before it, and the switch to node records is on so each call's records are made. Each call's records gather what
+		// before it, and the switch to node records is on so each call's records are made. The calls are in `Root`'s own
+		// tree, a seam of `App`, and each fill builds a place of `Root` (`gapN`, which nothing in `App` fulfills), since
+		// only there can a call inside a fill re-enter a level of the call that makes it. Each call's records gather what
 		// the calls inside its fills refer to of its functions, which the walk of the outermost call's fills finds for every
 		// call inside them at once (`FillReferencesMemo`), so the chain's fills are walked once, not once from each call.
 		var work = [Int: Int]()
@@ -4615,9 +4617,10 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			for link in 0..<chainLength {
 				feature.append("public protocol Api\(link): Sendable {}")
 				feature.append(seamFixtureType(named: "Link\(link)", isSeam: true, declarations: ["@Instantiated let api\(link): any Api\(link)"], conformances: ", Sendable"))
-				fulfillers.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi\(link)", fulfilling: "Api\(link)", declarations: link < chainLength - 1 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+				fulfillers.append("public protocol Gap\(link): Sendable {}")
+				fulfillers.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi\(link)", fulfilling: "Api\(link)", declarations: ["@Instantiated let gap\(link): any Gap\(link)"] + (link < chainLength - 1 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : [])))
 			}
-			let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let link0: Link0"])
+			let root = seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let link0: Link0"])
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: fulfillers + [root])
 			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
