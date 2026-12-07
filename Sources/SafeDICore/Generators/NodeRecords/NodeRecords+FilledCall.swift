@@ -749,13 +749,13 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// The variants of the seam calls whose fills enclose `variant` on its route, outermost first: each variant of the route,
-	/// up its first callers (`callerByVariant(in:)`), that is a seam call, a fill's node that calls a seam among them
+	/// up its first callers (`FillCallerSources.caller(of:)`), that is a seam call, a fill's node that calls a seam among them
 	/// (`NodeRecords.callsSeam(_:in:)`), and calls the next variant as one of its fills.
 	private mutating func enclosingCalls(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID] {
-		let callerByVariant = callerByVariant(in: world)
+		let callerSources = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
 		var calls = [VariantID]()
 		var child = variant
-		while let caller = callerByVariant[Int(child)] {
+		while let caller = callerSources.caller(of: child) {
 			if NodeRecords.callsSeam(world.declaration(of: caller), in: world), world.construction(of: world.declaration(of: child)) == .fill {
 				calls.append(caller)
 			}
@@ -773,39 +773,12 @@ struct FilledCallRecordsMemo {
 		let declaration = world.declaration(of: variant)
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
-		      let call = callerByVariant(in: world)[Int(variant)],
+		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
 		      case let .success(records) = recordsByVariant[call],
 		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property.label)
-	}
-
-	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
-	/// `nil` for the root and a variant no walk reaches: so the callers lead up from every variant to the root, on a cycle
-	/// too. Found for every variant in one pass, the first time it is asked.
-	private mutating func callerByVariant(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantCount) -> [VariantID?] {
-		if let callerByVariant {
-			return callerByVariant
-		} else {
-			GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
-			var callers = [VariantID?](repeating: nil, count: world.variantCount)
-			var isReached = [Bool](repeating: false, count: world.variantCount)
-			isReached[Int(world.rootVariant)] = true
-			var pending = [world.rootVariant]
-			var cursor = 0
-			while cursor < pending.count {
-				let caller = pending[cursor]
-				cursor += 1
-				for callee in world.calls(of: caller) where !isReached[Int(callee)] {
-					isReached[Int(callee)] = true
-					callers[Int(callee)] = caller
-					pending.append(callee)
-				}
-			}
-			callerByVariant = callers
-			return callers
-		}
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -1000,8 +973,6 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
-	private var callerByVariant: [VariantID?]?
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }
 
