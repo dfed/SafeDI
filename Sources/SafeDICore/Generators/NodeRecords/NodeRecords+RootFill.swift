@@ -145,11 +145,9 @@ struct FillFacts: Sendable {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		// A call on a cycle is laid out only where it re-enters itself alone and some route reaches it through no fill
-		// (`FillInnerScopes.of(call:in:seamTree:enclosing:)`'s guard).
-		if world.isOnCycle(call), !FillInnerScopes.reentersOnlyItself(call, in: world) || !FillInnerScopes.isReachedThroughNoFill(call, in: world) {
-			.fillCycleMember
-		} else if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
+		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard).
+		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
@@ -1075,21 +1073,21 @@ struct FillCallerSources {
 		}
 	}
 
-	/// Whether a label the fill `facts` are of reads from above it, a caller read or one it sees where `call`, reached as
-	/// `variant`, declares it (`visibleDeclarations(facts:call:variant:)`), climbs past a declaration on a cycle before a
-	/// declaration answers it: the function a lazy cycle closes on there can take the label as a parameter
-	/// (`CycleParameter`), which is then the tree's nearest declaration, and which these sources do not read.
-	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		let labels = Set(facts.callerReads.map(\.label)).union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
-		return labels.contains { label in
+	/// Whether a label the fill `facts` are of reads from above `call`, reached as `variant`, is answered by a
+	/// `LazilyInstantiated` the call does not declare itself, declared above a type on a cycle: the function a lazy cycle
+	/// closes on there can take the label by value as a parameter (`CycleParameter`), which is the tree's
+	/// nearest declaration and which these sources do not read, so the fill would read `.instance` of a value.
+	func readsLazyInstanceThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		facts.readLabels.contains { label in
+			guard !facts.labelsHiddenByFieldsOfOtherForms.contains(label),
+			      callsOwnDeclaration(of: label, call: call) == nil,
+			      nearestDeclaration(of: label, above: variant)?.propertyType.isLazilyInstantiated == true
+			else { return false }
 			let number = ownDeclarations.number(ofLabel: label)
-			guard !ownDeclarations.builds(number, by: call), !ownDeclarations.receives(number, by: call, forwardedOnly: true) else { return false }
 			var variant = variant
 			while let (caller, _) = callerByVariant[Int(variant)] {
 				let binder = world.declaration(of: caller)
-				guard !ownDeclarations.builds(number, by: binder),
-				      !ownDeclarations.receives(number, by: binder, forwardedOnly: false)
-				else { return false }
+				guard !ownDeclarations.builds(number, by: binder), !ownDeclarations.receives(number, by: binder, forwardedOnly: false) else { return false }
 				guard !world.isOnCycle(binder) else { return true }
 				variant = caller
 			}
