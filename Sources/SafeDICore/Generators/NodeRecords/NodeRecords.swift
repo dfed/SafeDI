@@ -1573,13 +1573,34 @@ struct NodeRecords: Sendable {
 					callingEntries[Int(cycleVariants[index])].append((caller: body, entry: entry))
 				}
 			}
+			// A struct of a run of values is read where the payload it ends is bound, in the body that binds it. In a world
+			// with a payload maker, a function whose own bindings read none takes none and hands none on, since a caller past
+			// the binding that consumes it into the next run could not pass it. Every such world was refused before makers.
+			var runStructNames = Set<String>()
+			var namesReadByBindings = [Set<String>](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) where !payloadMakers.isEmpty {
+				for entry in entries[Int(body)] where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
+					for binding in edgeBindings(of: entry, inBodyOf: body) {
+						GenerationWork.record(1, by: .foldingEdgeBindingParameters)
+						if binding.formsRunAfter != nil {
+							runStructNames.insert(binding.bindingName)
+						}
+						if !payloadMakersByVariant[Int(body)].contains(where: { $0.binding.bindingName == binding.bindingName }) {
+							namesReadByBindings[Int(body)].formUnion(binding.reads(readingInstancesOf: []).map(\.label))
+						}
+					}
+				}
+			}
+			for variant in 0..<world.variantCount where !runStructNames.isEmpty {
+				edgeBindingParametersByVariant[variant].removeAll { runStructNames.contains($0.property.label) && !namesReadByBindings[variant].contains($0.property.label) }
+			}
 			var calleesToPassOn = (0..<Int32(world.variantCount)).filter { !edgeBindingParametersByVariant[Int($0)].isEmpty }.reversed().map(\.self)
 			while let callee = calleesToPassOn.popLast() {
 				for (caller, entry) in callingEntries[Int(callee)] {
 					let bound = Set(edgeBindings(of: entry, inBodyOf: caller).map(\.bindingName) + payloadMakersTaken(by: callee).filter { makesFromBinding($0, at: entry, inBodyOf: caller) != nil }.map(\.name))
 					GenerationWork.record(bound.count + edgeBindingParametersByVariant[Int(callee)].count, by: .foldingEdgeBindingParameters)
 					var takesNewPayload = false
-					for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) {
+					for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) && (!runStructNames.contains(parameter.property.label) || namesReadByBindings[Int(callee)].contains(parameter.property.label)) {
 						edgeBindingParametersByVariant[Int(caller)].append(parameter)
 						takesNewPayload = true
 					}

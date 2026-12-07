@@ -1405,21 +1405,24 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [false, true])
+	@Test(arguments: [(false, false), (true, false), (false, true)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillBuildsInlineValues_whenSeamBuildsBothMembersOfBuilderLoopWithHoleBeneathOne(throughMiddleMember: Bool) async throws {
+	mutating func generate_fillBuildsInlineValues_whenSeamBuildsBothMembersOfBuilderLoopWithHoleBeneathOne(throughMiddleMember: Bool, seamBindsWideLevel: Bool) async throws {
 		// `Shell` builds a builder of each of `T` and `C`, which build each other, and `T` holds the hole. The `T` that `C`
 		// builds takes its payload from `C`'s where `Shell` built `C`, and is `T`'s own again where `T` built `C`, so `C`'s
 		// one function takes a closure that makes it, which each call makes from what it holds. Where `T` builds `C` through
-		// `D`, `D` holds neither payload and takes the closure from `T`.
+		// `D`, `D` holds neither payload and takes the closure from `T`. Where `Shell` binds more values before the loop than a
+		// carrier hands positionally and builds a `T` after it, each member's payload is made from a struct of the values
+		// before it, which the next run consumes, so no function of the loop takes that struct.
 		let tBuildsC = throughMiddleMember ? "@Instantiated public let dBuilder: Instantiator<D>" : "@Instantiated public let cBuilder: Instantiator<C>"
 		let cOfT = throughMiddleMember ? "t.dBuilder.instantiate().cBuilder.instantiate()" : "t.cBuilder.instantiate()"
 		try await expectValuesEqualInlineBuild(
 			feature: [
 				"public protocol Api {}",
 				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Pad", declarations: []),
 				seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-				seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated public let tBuilder: Instantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: (seamBindsWideLevel ? ["@Instantiated public let mark: Mark"] + (1...8).map { "@Instantiated public let pad\($0): Pad" } : []) + ["@Instantiated public let tBuilder: Instantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"] + (seamBindsWideLevel ? ["@Instantiated public let tValue: T"] : [])),
 				seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: Reader", tBuildsC, "@Instantiated public let api: any Api"]),
 				seamFixtureType(named: "D", declarations: ["@Instantiated public let cBuilder: Instantiator<C>"]),
 				seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: Instantiator<T>"]),
