@@ -281,7 +281,7 @@ extension DependencyTreeGenerator {
 		if graphsNamingRoots != nil {
 			var askingTypes = [TypeDescription]()
 			for (instantiable, promoted, _) in promotedMockRoots {
-				let treeChecks = promoted.scopeTreeChecks.asksWorldForFills ? UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(promoted) : nil
+				let treeChecks = promoted.scopeTreeChecks.asksWorldForFills ? Optional(UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(promoted)) : nil
 				if UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: treeChecks, scansForErasedInstantiators: scansWorldsForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) {
 					askingTypes.append(instantiable.concreteInstantiable)
 				}

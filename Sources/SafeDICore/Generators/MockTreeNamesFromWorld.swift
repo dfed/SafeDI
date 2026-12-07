@@ -78,11 +78,6 @@ enum MockTreeNamesFromWorld {
 		/// (`filledFamilies`), with the places inside its fills (`FillTreeNames`), and so is one that passes builders up
 		/// (`passedUpBuilderFamilies`), and one that does both; but not a public mock whose calls pass a builder up to a leaf that receives it, whose builders for those places only its tree shapes.
 		case callOrPlace
-		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
-		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
-		/// reads beneath it: an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable`
-		/// function, or a call that fills builders.
-		case twin
 		/// A `Sendable` wrapper on a cycle whose component also holds a cycle that passes no `Sendable` wrapper: a
 		/// cycle-closing node beneath the wrapper makes the builder functions it refers to `@Sendable` on some paths and not
 		/// on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which: an uncovered dependency beneath
@@ -440,18 +435,15 @@ enum MockTreeNamesFromWorld {
 				|| !childrenOf(declaration).unavailable.isEmpty
 				|| world.frontierTreeNames(of: declaration)?.unavailablePropertiesOutsideSendableFunctions.isEmpty == false
 		}
-		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`, and a twin leaves to it
-		// where it closes a cycle on the other twin. The names read either only for an uncovered dependency beneath the root, a
-		// property bound to `nil` inside a `@Sendable` function, and a call that fills builders (a call that passes one up is
-		// refused already, `Refusal.callOrPlace`): each other name is a label or a builder function name of a type the tree
-		// builds, which a twin's type builds again beneath the other twin. A root whose world holds none of them names the
-		// same whatever the tree makes `@Sendable` or closes.
+		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`. The names read it only
+		// for an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable` function, and a call
+		// that fills builders (a call that passes one up is refused already, `Refusal.callOrPlace`): each other name is a
+		// label or a builder function name of a type the tree builds. A root whose world holds none of them names the same
+		// whatever the tree makes `@Sendable`. A twin (a value and a lazy wrapper of one label and type) closes no cycle the
+		// records do not lay out, so its names are read as any other's.
 		let namesReadPaths = !uncoveredLabels.isEmpty || bindsUnavailableProperty || !filledCalls.isEmpty
 		if reach.holdsSendableWrapperOnCycle, namesReadPaths {
 			return .refused(.sendableCycle)
-		}
-		if reach.holdsTwin, namesReadPaths {
-			return .refused(.twin)
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {

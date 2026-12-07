@@ -171,6 +171,13 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_LoopOverrides".spelledAsJoinedIdentifier
 	}
 
+	/// The name of the closure a function of a seam's builder loop takes in place of the payload bound under
+	/// `bindingName` where only some calls of the function bind the payload that payload is made from: each call makes it
+	/// from what it holds (`NodeRecords.SeamPayloadMaker`).
+	static func seamPayloadMakerName(of bindingName: String) -> String {
+		"\(bindingName)_make".spelledAsJoinedIdentifier
+	}
+
 	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
 	/// named `functionName` of the loop's first member (see `ScopeGenerator.boxedLoops`).
 	static func loopLevelsName(of functionName: String) -> String {

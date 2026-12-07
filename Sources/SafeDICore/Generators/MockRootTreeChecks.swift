@@ -293,14 +293,11 @@ struct MockRootTreeChecks: Sendable {
 	/// none does no work for them. `false` where the scopes are not read, which keeps the tree.
 	let holdsOwnHoleSite: Bool
 
-	/// Records each reason the tree is kept (`TreeFallbackObservation`), one per check.
-	func recordFallbacks(root: String) {
-		for check in MockRootTreeCheck.allCases where needingTree.contains(check) {
-			TreeFallbackObservation.record(.mockTreeCheck(check), root: root)
-		}
-		if callsThatNeedTree {
-			TreeFallbackObservation.record(.mockCallsNeedTree, root: root)
-		}
+	/// Whether the tree's checks walked the tree for its fills before the tree was deleted: a check needs it, or a call
+	/// does. Where such a root is named from its world built whole, it is refused only for a fill built in a `@Sendable`
+	/// function its edge does not open (`UnbuiltMockRoot.namedFromWorld`).
+	var checkedFillsInTree: Bool {
+		!needingTree.isEmpty || callsThatNeedTree
 	}
 
 	/// Whether a `@Sendable` function of the root's world may capture a wrapper that is not `Sendable`: a scope declares,
