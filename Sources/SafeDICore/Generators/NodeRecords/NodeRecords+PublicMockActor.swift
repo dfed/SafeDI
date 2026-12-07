@@ -84,6 +84,9 @@ extension NodeRecords {
 		var visited = Set<DeclarationID>()
 		while node != world.rootDeclaration {
 			guard visited.insert(node).inserted, world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
+			// A call of another module's public mock reads its own override, which has no configuration's fields, and its fills
+			// and what they build read none.
+			guard world.construction(of: node) != .publicMockCall else { return nil }
 			if isBuiltInSendableFunction(node, in: world) {
 				start = node
 			}
