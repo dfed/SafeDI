@@ -511,34 +511,6 @@ struct FilledCallRecords: Sendable {
 		)
 	}
 
-	/// Each function of the call node records spell without the fills' bodies, by the name the call gives it, as lines with no
-	/// indentation: each fill's function up to its tree, and each dispatcher whose cases hold no fill in place.
-	/// - Parameter typesDeclaredEscaping: The types a node's tree declares `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
-	func spelledFunctions(typesDeclaredEscaping: (DeclarationID) -> Set<TypeDescription>) -> [String: [String]] {
-		var spelled = [String: [String]]()
-		for fill in fills {
-			spelled[fill.functionName] = fill.signature.spelledSignature(functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, indent: "", typesDeclaredEscaping: typesDeclaredEscaping(fill.facts.declaration))
-		}
-		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
-		for fill in fills {
-			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
-		}
-		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
-		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
-		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
-			guard let name = dispatcherNames[dispatcher.key] else { continue }
-			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
-				of: dispatcher,
-				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
-				indent: "",
-				inlinedFills: [:],
-				parametersByKey: parametersByKey,
-				typesDeclaredEscaping: typesDeclaredEscaping(call),
-				fillsTakingPayloadFields: fillsTakingPayloadFields,
-			))
-		}
-		return spelled
-	}
 }
 
 extension FillSignature.Form {
@@ -550,73 +522,6 @@ extension FillSignature.Form {
 		case .wrapperBuilder, .payloadFields:
 			false
 		}
-	}
-}
-
-/// The functions node records spell of a production root's filled seam calls (`FilledCallRecords`), each as lines with no
-/// indentation, beside which a test holds the tree's (`FillSignatureObservation`, `DispatcherRecordObservation`), and what
-/// each call passes the builders it fills, beside its text's (`SeamCallRecordObservation.written`).
-public struct FilledCallRecordsObservation: Sendable {
-	public let root: String
-	/// Each function, by the name the call gives it.
-	public let functions: [String: [String]]
-	/// Each closure argument, as `label: value`.
-	public let closureArguments: [String]
-
-	/// Called with each production root's filled calls, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FilledCallRecordsObservation) -> Void>?
-
-	/// Hands the observer, where one is set, the records of `world`'s filled calls that node records accept.
-	static func observe(root: String, world: TypeFactsGraph) {
-		guard let observer else { return }
-		var functions = [String: [String]]()
-		var closureArguments = [String]()
-		// The types a node's tree declares `@escaping`, as the tree's generator of the node unions them over its children.
-		func typesDeclaredEscaping(_ declaration: DeclarationID) -> Set<TypeDescription> {
-			var escaping = Set<TypeDescription>()
-			var pending = [declaration]
-			var visited: Set = [declaration]
-			while let next = pending.popLast() {
-				let scope = world.scope(of: next)
-				escaping.formUnion(scope.instantiable.typesDeclaredEscapingByItsDeclaration)
-				escaping.formUnion(scope.publicMockCall?.typesDeclaredEscaping ?? [])
-				escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-				for child in world.edges(from: next) where visited.insert(child).inserted {
-					pending.append(child)
-				}
-			}
-			return escaping
-		}
-		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
-		var filledCalls = FilledCallRecordsMemo()
-		let callerSources = FillCallerSources(world: world)
-		// A root's tree passes nothing up, so its calls make no routes.
-		var seamCallRoutes: SeamCallRoutes?
-		var findingRoutes: FillFindingsFromFacts.Routes?
-		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
-			// A call refused for nothing but that its record is not assembled yet.
-			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
-			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })
-			else { continue }
-			let records: FilledCallRecords
-			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], enclosing: EnclosingFilledCalls(), callerSources: callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes)
-			} catch {
-				continue
-			}
-			// A deliberate gap: no record spells a fill the root declares once for every call, which calls the body it shares
-			// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`), so such a call is left unobserved.
-			guard records.decisions.rootFunctionFillKeys.isEmpty else { continue }
-			functions.merge(records.spelledFunctions(typesDeclaredEscaping: typesDeclaredEscaping), uniquingKeysWith: { first, _ in first })
-			// The tree writes no record of a call in a world with a loop of builders it refuses, whose members' functions rebind
-			// what the call reads, nor of a call that is itself a member, which makes its rebindings again in its body
-			// (`ScopeGenerator.observeFilledCall`).
-			let writesNoRecord = holdsBuilderLoop || !world.madeAgain(from: declaration).isEmpty
-			for (argument, spelled) in zip(records.closureArguments, records.spelledClosureArguments) where !writesNoRecord {
-				closureArguments.append("\(argument.label): \(spelled)")
-			}
-		}
-		observer(FilledCallRecordsObservation(root: root, functions: functions, closureArguments: closureArguments))
 	}
 }
 
