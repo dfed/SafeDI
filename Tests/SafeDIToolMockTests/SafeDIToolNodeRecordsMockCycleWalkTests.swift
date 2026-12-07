@@ -941,6 +941,63 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// `Hub`, `Spoke` and `Rim` are mock roots around a loop of instantiators. `Spoke` receives `mark`, which `Rim` declares,
+	/// so in `Hub`'s mock the `Spoke` that the `Hub` built beneath `Rim` builds reads `Rim`'s `mark` and cannot close its
+	/// cycle on the mock root's `Spoke`: the walk enters the place of `Hub`'s `spokeBuilder` again beneath its own place,
+	/// as today's tree does, and lays it out as a variant of its own (base corpus seeds 2234, 2316, 3439, 4227, 4420, 4447
+	/// and 851 kept the walk).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenLoopMemberReadingLabelAnotherMemberDeclaresIsBuiltAgainBeneathItsOwnPlace() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Hub.swift": """
+				@Instantiable(generateMock: true)
+				public final class Hub: Instantiable, Marked {
+				    public init(spokeBuilder: Instantiator<Spoke>) { self.spokeBuilder = spokeBuilder }
+				    @Instantiated let spokeBuilder: Instantiator<Spoke>
+				    public var marker = ""
+				}
+				public final class Mark {}
+				public final class Token {}
+				""",
+				"Rim.swift": """
+				@Instantiable(generateMock: true)
+				public final class Rim: Instantiable, Marked {
+				    public init(hubBuilder: Instantiator<Hub>, mark: Mark, token: Token) {
+				        self.hubBuilder = hubBuilder
+				        self.mark = mark
+				        self.token = token
+				    }
+				    @Instantiated let hubBuilder: Instantiator<Hub>
+				    @Instantiated let mark: Mark
+				    @Received let token: Token
+				    public var marker = ""
+				}
+				""",
+				"Spoke.swift": """
+				@Instantiable(generateMock: true)
+				public final class Spoke: Instantiable, Marked {
+				    public init(rimBuilder: Instantiator<Rim>, mark: Mark) {
+				        self.rimBuilder = rimBuilder
+				        self.mark = mark
+				    }
+				    @Instantiated let rimBuilder: Instantiator<Rim>
+				    @Received let mark: Mark
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Hub.mock(mark: Mark(), token: Token(), mark_Mark: Mark()).spokeBuilder.instantiate().rimBuilder.instantiate()"),
+				DifferentialValueProbe("Hub.mock(mark: Mark(), token: Token(), mark_Mark: Mark()).spokeBuilder.instantiate().rimBuilder.instantiate().hubBuilder.instantiate().spokeBuilder.instantiate()"),
+				DifferentialValueProbe("Hub.mock(mark: Mark(), token: Token(), mark_Mark: Mark()).spokeBuilder.instantiate().rimBuilder.instantiate().hubBuilder.instantiate().spokeBuilder.instantiate().rimBuilder.instantiate().hubBuilder.instantiate().spokeBuilder.instantiate()"),
+			],
+			markers: [],
+			mockRootCount: 3,
+		)
+	}
+
 	/// `B` is built in a `@Sendable` function, from which the call that closes the cycle refers to `A`'s function, so the
 	/// places a lap enters are handed through a `@Sendable` function.
 	@Test
