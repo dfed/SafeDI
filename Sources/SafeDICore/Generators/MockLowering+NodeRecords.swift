@@ -38,7 +38,17 @@ extension ScopeGenerator {
 		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
 		// again are declarations the nodes' reads resolve to.
-		let bindings = rootBindings(levelNames)
+		var bindings = rootBindings(levelNames)
+		// A child of the root's level named apart that another parent builds too is bound under its label
+		// (`NodeRecords.bindsUnderLabelBesideNameApart(_:in:)`), so the mocked type is passed it under its label.
+		let boundUnderLabel = world.edges(from: world.rootDeclaration).filter { NodeRecords.bindsUnderLabelBesideNameApart($0, in: world) }.compactMap(world.property(of:))
+		if !boundUnderLabel.isEmpty {
+			var renames = bindings.renames
+			for property in boundUnderLabel {
+				renames[property.label]?[property.typeDescription] = nil
+			}
+			bindings = MockLowering.RootBindings(renames: renames, receiverBindingLines: bindings.receiverBindingLines, receivesBoundAgain: bindings.receivesBoundAgain)
+		}
 		// A clean world's records are declared inside what its top graph's level gives, never what its world built whole does.
 		let outerDeclarations = cleanWorld?.outerDeclarations ?? MockLowering.outerDeclarations(around: bindings.receivesBoundAgain, declarationsAroundReceivesBoundAgain)
 		world.mockRootNames.outerDeclarations = outerDeclarations
