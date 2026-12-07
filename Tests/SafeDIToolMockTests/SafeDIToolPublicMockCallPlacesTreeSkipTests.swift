@@ -300,7 +300,6 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		    public enum __safeDI_Root_mock_023202D04B184CED {}
 		}
 		#endif
-
 		""")
 	}
 
