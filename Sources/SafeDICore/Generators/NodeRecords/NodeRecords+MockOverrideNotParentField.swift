@@ -313,10 +313,4 @@ extension NodeRecords {
 		}
 		return nil
 	}
-
-	/// The refusal of `site`, handed to a test that observes the sites (`NodeRecordRefusalSiteObservation`).
-	private static func refusal(at site: NodeRecordRefusalSite, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal {
-		NodeRecordRefusalSiteObservation.observe(in: world, sites: [site])
-		return site.refusal
-	}
 }
