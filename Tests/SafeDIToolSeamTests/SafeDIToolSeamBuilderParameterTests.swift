@@ -2034,6 +2034,154 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// The fill `DefaultUserService` declares `analytics`, which `C`, built again where `c` closes the cycle on `Root`'s
+	/// `p1Builder`, receives: `Root`'s function takes `analytics` as a parameter, and the fill passes its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesFillsDeclarationToRootFunction_whenFillDeclaresLabelItsCycleReads() async throws {
+		let feature = [
+			Self.userServiceProtocol,
+			seamFixtureType(named: "Analytics", declarations: []),
+			seamFixtureType(named: "C", declarations: ["@Received let analytics: Analytics", "@Instantiated let p1Builder: Instantiator<P1>"]),
+			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let userService: any UserService"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let c: C"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let p1Builder: Instantiator<P1>"])
+		let modules = Self.modules(feature: feature, app: fulfillers + [root])
+		let (output, reports) = try await Self.layingOutRoots(modules, filesToDelete: &filesToDelete)
+
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
+		            func __safeDI_userService() -> DefaultUserService {
+		                let analytics = Analytics()
+		                func __safeDI_c() -> C {
+		                    let p1Builder = Instantiator<P1> { __safeDI_p1Builder(analytics: analytics) }
+		                    return C(analytics: analytics, p1Builder: p1Builder)
+		                }
+		                let c: C = __safeDI_c()
+		                return DefaultUserService(analytics: analytics, c: c)
+		            }
+		            let userService: any UserService = __safeDI_userService()
+		            return userService
+		        }
+		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })
+		        }
+		        let analytics = Analytics()
+		        func __safeDI_p1Builder(analytics: Analytics) -> P1 {
+		            let a: A = __safeDI_a(analytics: analytics)
+		            return P1(a: a)
+		        }
+		        func __safeDI_a(analytics: Analytics) -> A {
+		            let c: C = __safeDI_c(analytics: analytics)
+		            func __safeDI_service() -> Service {
+		                _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            }
+		            let service: Service = __safeDI_service()
+		            return A(c: c, service: service)
+		        }
+		        func __safeDI_c(analytics: Analytics) -> C {
+		            let p1Builder = Instantiator<P1> {
+		                __safeDI_p1Builder(analytics: analytics)
+		            }
+		            return C(analytics: analytics, p1Builder: p1Builder)
+		        }
+		        let p1Builder = Instantiator<P1> {
+		            __safeDI_p1Builder(analytics: analytics)
+		        }
+		        self.init(analytics: analytics, p1Builder: p1Builder)
+		    }
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]))
+	}
+
+	/// `Service` declares `analytics` before its place, so the fill binds it from its struct, and `C`, built again where `c`
+	/// closes the cycle on `Root`'s `p1Builder`, receives it: `Root`'s function takes `analytics`, and the fill passes the field.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesFillsFieldToRootFunction_whenSeamDeclaresLabelItsFillsCycleReads() async throws {
+		let feature = [
+			Self.userServiceProtocol,
+			seamFixtureType(named: "Analytics", declarations: []),
+			seamFixtureType(named: "C", declarations: ["@Received let analytics: Analytics", "@Instantiated let p1Builder: Instantiator<P1>"]),
+			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let userService: any UserService"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let c: C"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let p1Builder: Instantiator<P1>"])
+		let modules = Self.modules(feature: feature, app: fulfillers + [root])
+		let (output, reports) = try await Self.layingOutRoots(modules, filesToDelete: &filesToDelete)
+
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_userServiceBuilder_Service_userService(_ scope_analytics: Analytics) -> any UserService {
+		            let analytics = scope_analytics
+		            func __safeDI_userService() -> DefaultUserService {
+		                func __safeDI_c() -> C {
+		                    let p1Builder = Instantiator<P1> { __safeDI_p1Builder(analytics: analytics) }
+		                    return C(analytics: analytics, p1Builder: p1Builder)
+		                }
+		                let c: C = __safeDI_c()
+		                return DefaultUserService(c: c)
+		            }
+		            let userService: any UserService = __safeDI_userService()
+		            return userService
+		        }
+		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(userService: { scope_analytics in __safeDI_userServiceBuilder_Service_userService(scope_analytics) })
+		        }
+		        let analytics = Analytics()
+		        func __safeDI_p1Builder(analytics: Analytics) -> P1 {
+		            let a: A = __safeDI_a(analytics: analytics)
+		            return P1(a: a)
+		        }
+		        func __safeDI_a(analytics: Analytics) -> A {
+		            let c: C = __safeDI_c(analytics: analytics)
+		            func __safeDI_service() -> Service {
+		                _ = Service.__safeDI_Service_06BD68DBB8C94BB9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            }
+		            let service: Service = __safeDI_service()
+		            return A(c: c, service: service)
+		        }
+		        func __safeDI_c(analytics: Analytics) -> C {
+		            let p1Builder = Instantiator<P1> {
+		                __safeDI_p1Builder(analytics: analytics)
+		            }
+		            return C(analytics: analytics, p1Builder: p1Builder)
+		        }
+		        let p1Builder = Instantiator<P1> {
+		            __safeDI_p1Builder(analytics: analytics)
+		        }
+		        self.init(analytics: analytics, p1Builder: p1Builder)
+		    }
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_closesCycleInFillWithConstant_whenFillsTreeClosesCycleAnInstantiatorDefers() async throws {

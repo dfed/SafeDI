@@ -818,7 +818,7 @@ struct NodeRecords: Sendable {
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
-			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+			functionsClosedOnOutsideOf: (VariantID) throws(NodeRecordRefusal) -> Set<String> = { _ in [] },
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -1004,6 +1004,28 @@ struct NodeRecords: Sendable {
 		let mockKeepsPlacesOfTwins = world.isMockWorld && Self.cycleBuildsIdentityLazilyAndByValue(in: world)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
+		// The labels the fill at `child`, which the seam call at `parent` passes, binds from the place it fills: inside the
+		// fill each is nearer than any declaration above the call, so a place above that a closer inside the fill closes on
+		// takes it as a parameter, as it takes what a place between declares, and the closer hands it the fill's field.
+		// Work: the fills of `parent`'s call and their fields, once per frame between a closed-on place and its closer, as
+		// `labelsDeclared(by:in:)` reads the frame's dependencies.
+		func labelsBoundByFill(from parent: VariantID, to child: VariantID) -> [String] {
+			let edges = world.edges(from: world.declaration(of: parent))
+			let childDeclaration = world.declaration(of: child)
+			// A field the call passes the seam from above is the value above the call, which the closed-on function reads too.
+			let passedToSeam = Set(world.scope(of: world.declaration(of: parent)).seamCall?.parameters.map(\.property.label) ?? [])
+			var labels = [String]()
+			for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == childDeclaration {
+				labels.append(contentsOf: world.fields(ofFill: index).map { world.text(ofLabel: $0.label) }.filter { !passedToSeam.contains($0) })
+			}
+			return labels
+		}
+		// What a frame between a closed-on place and a closer declares for the closed-on function: its declarations, and the
+		// fields it binds where it is a fill.
+		func labelsBetweenDeclared(byFrameAt frameIndex: Int, of frames: [PlaceFrame]) -> [String] {
+			let variant = frames[frameIndex].variant
+			return Self.labelsDeclared(by: world.declaration(of: variant), in: world) + labelsBoundByFill(from: frames[frameIndex - 1].variant, to: variant)
+		}
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared and
 		// its first call does not: the function takes each as a parameter, which the first call passes `nil`.
 		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
@@ -1157,13 +1179,12 @@ struct NodeRecords: Sendable {
 					// The places between the place the call closes on and the call: what they declare, and the parameters of
 					// their own functions, are what the closed-on function takes as parameters rather than capturing.
 					if let closedOn = stack.lastIndex(where: { $0.variant == callee }) {
-						for frame in stack[(closedOn + 1)...] {
-							let declared = Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)
-							labelsDeclaredBetween[Int(callee)].formUnion(declared)
+						for frameIndex in (closedOn + 1)..<stack.count {
+							labelsDeclaredBetween[Int(callee)].formUnion(labelsBetweenDeclared(byFrameAt: frameIndex, of: stack))
 							if !followedLabels.isEmpty {
-								followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+								followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: stack[frameIndex].variant)))
 							}
-							variantsBetween[Int(callee)].insert(frame.variant)
+							variantsBetween[Int(callee)].insert(stack[frameIndex].variant)
 						}
 					}
 					if !followedLabels.isEmpty {
@@ -1203,12 +1224,12 @@ struct NodeRecords: Sendable {
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
 						if let closedOn = stack.lastIndex(where: { $0.variant == closedOnVariant }) {
-							for frame in stack[(closedOn + 1)...] {
-								labelsDeclaredBetween[Int(closedOnVariant)].formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world))
+							for frameIndex in (closedOn + 1)..<stack.count {
+								labelsDeclaredBetween[Int(closedOnVariant)].formUnion(labelsBetweenDeclared(byFrameAt: frameIndex, of: stack))
 								if !followedLabels.isEmpty {
-									followedFormsDeclaredBetween[Int(closedOnVariant)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+									followedFormsDeclaredBetween[Int(closedOnVariant)].formUnion(followedFormsDeclared(by: world.declaration(of: stack[frameIndex].variant)))
 								}
-								variantsBetween[Int(closedOnVariant)].insert(frame.variant)
+								variantsBetween[Int(closedOnVariant)].insert(stack[frameIndex].variant)
 							}
 						}
 					}
@@ -2244,23 +2265,59 @@ struct NodeRecords: Sendable {
 			}
 		})
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
-		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
-		/// cycle's own labels, so they build what the fill's own tree would.
-		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
+		/// whose functions the root declares around every fill it lays out on its own. A label such a function's tree reads
+		/// that is nearer inside the fill, a field the fill binds or a declaration of its own tree, is a declaration between
+		/// the place and the closer (`labelsBetweenDeclared(byFrameAt:of:)`): the function takes it as a parameter and the
+		/// closer hands it the fill's, as a closer in the root's own body hands its own. A function that captures a label it
+		/// reads instead (a seam call's pass-through) is not called by name: the fill declares its own.
+		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) throws(NodeRecordRefusal) -> Set<String> {
 			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
 			guard !closedOnVariants.isEmpty else { return [] }
 			var names = Set<String>()
 			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
-			// and the fill's own): inside the fill another label can resolve to a nearer declaration than the root's, which the
-			// root's function would not read.
+			// and the fill's own) and the labels it takes as parameters: inside the fill another label can resolve to a nearer
+			// declaration than the root's, which a function that captures it would not read.
 			let cycleLabels = Set((closedOnVariants.union([fillVariant])).compactMap { world.property(of: world.declaration(of: $0))?.label })
-			func readsOnlyCycleLabels(_ closedOn: VariantID) -> Bool {
-				world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
+			// A call outside every seam call's fills that closes the cycle on `closedOn`: only such a call makes the root lay the
+			// function out taking its parameters. A function closed on only from inside fills is laid out without them, so a fill
+			// that would hand it the labels its own declarations bind declares the function itself. One walk of the closed-on
+			// place's body, which stops at seam calls, per place the fill closes on.
+			func isClosedOnOutsideFills(_ closedOn: VariantID) -> Bool {
+				var visited: Set<VariantID> = [closedOn]
+				var toVisit = [closedOn]
+				while let variant = toVisit.popLast() {
+					for entry in entries[Int(variant)] {
+						switch entry {
+						case let .closer(closingOn: callee, building: _) where callee == closedOn:
+							return true
+						case .closer:
+							continue
+						case let .place(placed) where world.construction(of: world.declaration(of: placed)) != .seamCall && visited.insert(placed).inserted:
+							toVisit.append(placed)
+						case .place:
+							continue
+						}
+					}
+				}
+				return false
+			}
+			func readsOnlyCycleLabelsAndParameters(_ closedOn: VariantID) throws(NodeRecordRefusal) -> Bool {
+				let parameterLabels = Set(cycleParameters(of: closedOn).map(\.property.label))
+				// The root lays such a function out without its parameters, which a closer in the fill would hand it; the fill
+				// would have to declare the function itself, which its records do not lay out yet, so the root is refused.
+				guard parameterLabels.isEmpty || isClosedOnOutsideFills(closedOn) else { throw .fillCycleMember }
+				// A seam call's function takes the call's own arguments and no cycle parameter: a closer in the fill would hand it
+				// labels it does not take.
+				guard parameterLabels.isEmpty || world.construction(of: world.declaration(of: closedOn)) != .seamCall else { return false }
+				return world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
 					let label = world.read(read).label
-					return label >= 0 && cycleLabels.contains(world.text(ofLabel: label))
+					guard label >= 0 else { return false }
+					let text = world.text(ofLabel: label)
+					return cycleLabels.contains(text) || parameterLabels.contains(text)
 				}
 			}
-			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) && readsOnlyCycleLabels(closedOn) {
+			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) {
+				guard try readsOnlyCycleLabelsAndParameters(closedOn) else { continue }
 				if let name = functionNames?.functionName(of: closedOn) ?? world.property(of: world.declaration(of: closedOn)).map({ ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) }) {
 					names.insert(name)
 				}
@@ -2836,7 +2893,7 @@ extension NodeRecords {
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+			functionsClosedOnOutsideOf: (VariantID) throws(NodeRecordRefusal) -> Set<String> = { _ in [] },
 			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws(NodeRecordRefusal) -> (record: PlaceRecord, escaping: Set<TypeDescription>) {

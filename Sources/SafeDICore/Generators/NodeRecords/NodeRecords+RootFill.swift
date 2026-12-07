@@ -1085,8 +1085,12 @@ struct FillCallerSources {
 	/// closes on there can take the label by value as a parameter (`CycleParameter`), which is the tree's
 	/// nearest declaration and which these sources do not read, so the fill would read `.instance` of a value.
 	func readsLazyInstanceThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		facts.readLabels.contains { label in
+		// A label the fill binds from its own field is read there, never from above: a place above that a closer in the fill's
+		// tree closes on takes it as a parameter, which the closer hands the field (`labelsBoundByFill(from:to:)`).
+		let boundLabels = Set(facts.bound)
+		return facts.readLabels.contains { label in
 			guard !facts.labelsHiddenByFieldsOfOtherForms.contains(label),
+			      !boundLabels.contains(label),
 			      callsOwnDeclaration(of: label, call: call) == nil,
 			      nearestDeclaration(of: label, above: variant)?.propertyType.isLazilyInstantiated == true
 			else { return false }

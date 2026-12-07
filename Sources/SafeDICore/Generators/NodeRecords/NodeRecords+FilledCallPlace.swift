@@ -115,7 +115,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+		functionsClosedOnOutsideOf: (VariantID) throws(NodeRecordRefusal) -> Set<String> = { _ in [] },
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
@@ -153,7 +153,7 @@ extension NodeRecords {
 			   declaredFillKeys.insert(fill.facts.key).inserted
 			{
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-				let outside = functionsClosedOnOutsideOf(variant)
+				let outside = try functionsClosedOnOutsideOf(variant)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, functionsDeclaredOutside: outside, functionNamesCallsReferTo: functionNamesCallsReferTo).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 				{
