@@ -94,25 +94,25 @@ extension LevelFunctionRecordsObservation {
 	/// Whether a fill of one of `places`, those `call` fills, may read a value of the caller’s own: a field of a label the call
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
 	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
-	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration.
+	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration; and where the records find no nearest
+	/// declaration of the label in the caller's scope (`FillFacts.callerDeclarations(of:handing:in:)`): the call's fills are
+	/// made beside the declarations they find, as the tree's are, so a fill reads such a declaration where the tree's does,
+	/// and keeps its field where the tree's does.
 	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		guard let publicMockCall = scope.publicMockCall else { return false }
-		return readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: scope.fillReceivedProperties, places: places)
-	}
-
-	/// The same rule, read from what the call's scope holds: the mock root's scopes read it before any world is built
-	/// (`MockRootTreeChecks.recordsRefuseCallersOwnValue`), and the records read it from the call's node.
-	static func readsCallersOwnValue(of publicMockCall: PublicMockCall, fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>], places: [SeamSignature.Hole]) -> Bool {
+		let callerDeclarations = FillFacts.callerDeclarations(of: call, handing: publicMockCall, in: world)
 		let labelsHandedFromCaller = Set(publicMockCall.passedParameters.compactMap { parameter in
 			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
 		})
+		let fillReceivedProperties = scope.fillReceivedProperties
 		return places.contains { place in
 			let reads = fillReceivedProperties[place.site] ?? []
 			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
 			return place.fields.contains { field in
 				let formsRead = reads.filter { $0.label == field.property.label }
 				return labelsHandedFromCaller.contains(field.property.label)
+					&& callerDeclarations[field.property.label] == nil
 					&& !formsRead.isEmpty
 					&& field.isBoundByPublicMockRoot
 					&& (!carriedLabels.contains(field.property.label) || !formsRead.isSubset(of: CycleParameter.forms(providedBy: field.property)))
@@ -236,13 +236,13 @@ struct PublicMockEnclosingCalls: Sendable {
 
 	/// These, beneath a call that declares the fills of `fillNameByKey` and `dispatchers`, whose level functions take
 	/// `reentries`: a dispatcher of the call hides an enclosing call's of the same key, and what it takes with it.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>, reentries: [String: PublicMockLevelFunctions.Reentry]) -> PublicMockEnclosingCalls {
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, reentries: [String: PublicMockLevelFunctions.Reentry]) -> PublicMockEnclosingCalls {
 		var parametersByKey = reentryParametersByKey
 		for dispatcher in dispatchers {
 			parametersByKey[dispatcher.key] = reentries[dispatcher.key]?.parameters
 		}
 		return PublicMockEnclosingCalls(
-			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys, sendableKeys: sendableKeys),
+			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys),
 			reentryParametersByKey: parametersByKey,
 			reentryArgumentsByKey: [:],
 		)
@@ -516,7 +516,6 @@ struct PublicMockCallFillRecords: Sendable {
 				fillNameByKey: Dictionary(allFacts.compactMap { facts in names.functionName(ofFill: ScopeGenerator.fillCaseKey(of: facts.hole)).map { (facts.key, $0) } }, uniquingKeysWith: { first, _ in first }),
 				dispatchers: levels.dispatchers.map(\.dispatcher),
 				rootFunctionKeys: decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys),
-				sendableKeys: decisions.sendableKeys,
 				reentries: levelFunctions.levelReentries(amongKeys: Set(levels.dispatchers.map(\.key))),
 			),
 		)

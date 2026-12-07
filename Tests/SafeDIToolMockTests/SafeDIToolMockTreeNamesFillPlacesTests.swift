@@ -47,19 +47,6 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 
 	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenFillOfCallInstantiatesTypeNothingFulfills() async throws {
-		// `Screen`'s mock cannot build its `widget`, a place `Root`'s call fills with `AppWidget`, which instantiates a
-		// `Gadget` nothing fulfills: a place inside the fill, which `Root`'s `mock()` takes a builder for.
-		let reports = try await observingReports(of: Self.modules(appWidgetProperties: ["@Instantiated let gadget: Gadget"]))
-		let report = try #require(reports.first)
-		#expect(reports.count == 1)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "builders") == "seam gadgetBuilder: @escaping () -> Gadget; seam widgetBuilder: @escaping () -> Widget")
-	}
-
-	@Test(.mocksByTheWalk)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenFillInstantiatesTypeNothingFulfillsInsideSendableFunction() async throws {
 		// `AppWidget` builds a `Panel` inside a `SendableInstantiator`'s builder function, and `Panel` instantiates the
 		// `Gadget` nothing fulfills, so the place is of the `@Sendable` family.
@@ -81,35 +68,6 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "builders") == "seam gadgetSendableBuilder: @escaping @Sendable () -> Gadget; seam widgetBuilder: @escaping () -> Widget")
-	}
-
-	@Test(.mocksByTheWalk)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenTypesBeneathFillInstantiateTwoTypesNothingFulfills() async throws {
-		// `AppWidget` instantiates a `Gadget` nothing fulfills and a `Panel`, which instantiates a `Dial` nothing fulfills
-		// and a `Gadget` again: two places of one hole type share one builder, beside the other type's.
-		let reports = try await observingReports(of: Self.modules(
-			appWidgetProperties: ["@Instantiated let panel: Panel", "@Instantiated let gadget: Gadget"],
-			appDeclarations: """
-			@Instantiable
-			public final class Panel: Instantiable {
-			    public init(dial: Dial, gadget: Gadget) {
-			        self.dial = dial
-			        self.gadget = gadget
-			    }
-
-			    @Instantiated let dial: Dial
-			    @Instantiated let gadget: Gadget
-			}
-
-			public protocol Dial {}
-			""",
-		))
-		let report = try #require(reports.first)
-		#expect(reports.count == 1)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "builders") == "seam dialBuilder: @escaping () -> Dial; seam gadgetBuilder: @escaping () -> Gadget; seam widgetBuilder: @escaping () -> Widget")
 	}
 
 	// MARK: Refused

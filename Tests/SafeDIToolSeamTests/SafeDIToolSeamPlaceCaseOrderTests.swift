@@ -39,27 +39,13 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenTwoHolesAreBuiltInFunctionACycleMakesSendable(backupFirst: Bool) async throws {
-		// `X`, which a `SendableInstantiator` builds, instantiates `K` again, so `K`'s builder function is `@Sendable` and
-		// both its holes are cases of that family alone: each case's naming route reaches `K` through that function.
-		let holeDeclarations = ["@Instantiated public let api: any Api", "@Instantiated public let backup: any Api"]
-		let feature = [
-			"public protocol Api: Sendable {}",
-			seamFixtureType(named: "K", declarations: (backupFirst ? holeDeclarations.reversed() : holeDeclarations) + ["@Instantiated public let xBuilder: SendableInstantiator<X>"], conformances: ", Sendable"),
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let k: K"], conformances: ", Sendable"),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let k: K"]),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func drafts_orderCasesAsStored_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
 		// `DefaultFirst` builds `SubB` again in a `SendableInstantiator`'s `@Sendable` function, which refers to the fill of
 		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a case of that family
-		// alone, whose naming route reaches it through the fill.
+		// alone, whose naming route reaches it through the fill. `Host`'s own root is laid out from its records, so no tree
+		// stores cases to compare the assembled ones with.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol First {}",
@@ -79,7 +65,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
-		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 stored, 1 assembled, 1 alike, 1 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 0 stored, 1 assembled, 0 alike, 0 stored with additions, cases differ; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	/// The assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills

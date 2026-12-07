@@ -2295,7 +2295,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 	mutating func generate_namesPropertysBuilderFunctionApart_whenFillCallsItsSeamBeneathPropertyNamedLikeLevelFunction() async throws {
 		// `HoleImpl` fills `HoleSeam`'s place and builds `HoleSeam` again beneath `holeServiceBuilder_HoleSeam`, whose builder
 		// function would be named as the level function the call inside it passes: the property's function is named apart,
-		// so the call reaches the level function.
+		// so the call reaches the level function. The fill closes the cycle on `Root`'s own `holeSeam` function.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fixtures["propertyNamedLikeLevelFunction"] ?? [], integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension HoleSeam {
@@ -2330,10 +2330,6 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		        func __safeDI_holeServiceBuilder_HoleSeam_holeService() -> any HoleService {
 		            func __safeDI_holeService() -> HoleImpl {
 		                func __safeDI_holeServiceBuilder_HoleSeam_Wrapper() -> Wrapper {
-		                    func __safeDI_holeSeam() -> HoleSeam {
-		                        _ = HoleSeam.__safeDI_HoleSeam_43CD0988574C83D1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return HoleSeam(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleSeam())
-		                    }
 		                    let holeSeam: HoleSeam = __safeDI_holeSeam()
 		                    return Wrapper(holeSeam: holeSeam)
 		                }
