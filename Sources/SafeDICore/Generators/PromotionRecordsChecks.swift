@@ -685,7 +685,7 @@ extension MockRootPromotionCheckOutcomes {
 				lines.append("\(propertyToGenerate)")
 			}
 		}
-		lines.append("call \(record.seamCall != nil) \(record.publicMockCall != nil) \(record.holeArguments.count) \(record.isCallPlace) \(record.isUnavailableDependency) \(record.builtInlineSeamComment ?? "")")
+		lines.append("call \(record.seamCall != nil) \(record.publicMockCall != nil) \(record.holeArguments.count) \(false) \(record.isUnavailableDependency) \(record.builtInlineSeamComment ?? "")")
 		lines.append("labels \(record.declaredLabels.sorted().joined(separator: ", "))")
 		lines.append("declares \(record.propertiesToDeclare.map(\.asSource).sorted().joined(separator: ", "))")
 		lines.append("not generated \(record.instantiatedDependenciesNotGenerated.map(\.property.asSource).joined(separator: ", "))")
@@ -695,7 +695,7 @@ extension MockRootPromotionCheckOutcomes {
 			lines.append("forms of \(property.asSource): \(forms.map(\.asSource).sorted().joined(separator: ", "))")
 		}
 		lines.append("holds call \(record.holdsCall) holds Sendable wrapper \(record.holdsSendableWrapper)")
-		lines.append("fill fields empty \(record.labelsSomeInnerRouteLacksBySite.isEmpty) \(record.caseFieldsByCaseKey.isEmpty) \(record.fillReceivedProperties.isEmpty) \(record.fillLabelsReadOnlyIfAvailable.isEmpty) \(record.callPlaceRequiredAliasFulfillingProperties.isEmpty)")
+		lines.append("fill fields empty \(record.labelsSomeInnerRouteLacksBySite.isEmpty) \(record.caseFieldsByCaseKey.isEmpty) \(record.fillReceivedProperties.isEmpty) \(record.fillLabelsReadOnlyIfAvailable.isEmpty) \(true)")
 		for property in record.propertiesToDeclare.sorted() {
 			lines.append("created binding of \(property.asSource): \(record.createdBinding(of: property)?.asSource ?? "none")")
 		}

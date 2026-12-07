@@ -427,8 +427,13 @@ struct TypeKeyLayout {
 	var domainsByNode = [PlanNode: Domain]()
 	/// The shape number of each plan node a view's key has read (`shapeNumber(of:)`).
 	var shapeNumbersByNode = [PlanNode: Int]()
-	/// The number each shape of a plan node was given, in the order the walk first met them.
-	var numbersByShape = [NodeShape: Int]()
+	/// The plan nodes given a number of a shape of their own, by what their records hold that every comparison of shapes
+	/// reads first (`ShapeBucket`), each with its number and its shape once a node of its bucket was compared with it: a
+	/// node alone in its bucket is never compared, so its shape, which holds its body's code, is never made
+	/// (`shapeNumber(of:)`).
+	var numberedNodesByBucket = [ShapeBucket: [NumberedNode]]()
+	/// How many shape numbers the walk has given, in the order it first met the shapes.
+	var shapeCount = 0
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
