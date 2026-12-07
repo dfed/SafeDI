@@ -499,8 +499,10 @@ struct FillFacts: Sendable {
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
 				let readInsideSendable = insideSendable || parameter.deferral == .deferred(isSendable: true)
-				// A seam call's parameter the seam does not take `@Sendable`: the world does not hand the call the fill's memo.
-				guard !((readInsideSendable || beneathFillingCall) && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
+				// A seam call’s parameter read inside a `@Sendable` function that the seam does not take `@Sendable`: the world does not
+				// hand the call the fill’s memo there. Beneath a filling call, the call reads the fill’s binding of the memo
+				// (`FillCallerSources.fillBinding(ofLabel:fill:)`).
+				guard !(readInsideSendable && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
 				recordRead(of: parameter.property.label, insideSendable: readInsideSendable, isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
@@ -1343,6 +1345,22 @@ struct FillCallerSources {
 	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
 	/// none, its call's facts are refused, or it takes no parameter of the label.
 	private func fillParameter(ofLabel label: String, fill variant: VariantID) -> Property? {
+		fillFacts(of: variant)?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
+	/// The declaration of `label` that the fill whose node is reached as `variant` binds before its tree from what it is
+	/// handed, a field of its case or a value it takes, as its function declares it (`Field.takenDeclaration`: a deferred
+	/// parameter's memo, where the fill binds the memo), or `nil` where `variant` is no fill's node or the fill binds no
+	/// field of the label. A seam call inside a fill nested in it reads that binding, which the nested fill's function
+	/// captures, as the tree's call does.
+	private func fillBinding(ofLabel label: String, fill variant: VariantID) -> Property? {
+		guard let facts = fillFacts(of: variant), facts.bound.contains(label) || facts.parametersTaken.contains(where: { $0.property.label == label }) else { return nil }
+		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
+	}
+
+	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
+	/// are refused.
+	private func fillFacts(of variant: VariantID) -> FillFacts? {
 		let fill = world.declaration(of: variant)
 		guard world.construction(of: fill) == .fill,
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
@@ -1352,8 +1370,7 @@ struct FillCallerSources {
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
-		let facts = allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
-		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+		return allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
 	}
 
 	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
@@ -1383,6 +1400,8 @@ struct FillCallerSources {
 			let binder = world.declaration(of: caller)
 			if let declared = ownDeclarations.built(number, by: binder) {
 				return declared
+			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound
 			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
 				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
