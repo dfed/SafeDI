@@ -338,6 +338,10 @@ struct AliasPlaceRecord: Sendable {
 	/// the engine plans. Where it is set, `text` is the binding alone, which the engine writes after the function it
 	/// spells.
 	var function: CallingFunction?
+	/// Whether the place declares its function and binds no wrapper around it: no statement after it reads the wrapper,
+	/// and a call elsewhere calls the function (`NodeRecords`' mock place of a loop member that takes its level's
+	/// overrides).
+	var bindsNothing = false
 }
 
 /// A function whose body is a call of another function (`AliasPlaceRecord.function`):

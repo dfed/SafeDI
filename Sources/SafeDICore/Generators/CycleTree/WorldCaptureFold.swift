@@ -154,6 +154,9 @@ enum WorldCaptureFold {
 		let callee: VariantID
 		let label: String
 		let stack: [VariantID]
+		/// The `@Sendable` function the call captures the argument in, whose body's receives of the parameter read the
+		/// captured wrapper too; `nil` where the call captures nothing.
+		let capturingBuilder: Builder?
 	}
 
 	/// The answer of a read that what the root is handed answers.
@@ -476,10 +479,16 @@ enum WorldCaptureFold {
 			itemsTaken += 1
 			switch item {
 			case let .report(capture, stateIndex):
+				// Each report is kept once, with the shortest chain the fold meets, and the first met among the shortest, so the
+				// chain shown follows from the graph, never from which path the walk took first.
 				let projection = CaptureFold.Projection(capture)
-				guard captureByProjection[projection] == nil else { continue }
-				captureByProjection[projection] = capture.withChain(chain(toState: stateIndex) + capture.chain)
-				projections.append(projection)
+				let chain = chain(toState: stateIndex) + capture.chain
+				if let reported = captureByProjection[projection] {
+					guard chain.count < reported.chain.count else { continue }
+				} else {
+					projections.append(projection)
+				}
+				captureByProjection[projection] = capture.withChain(chain)
 			case let .state(state, parent, segment, outerFillCaller):
 				guard visited.insert(state).inserted else { continue }
 				let stateIndex = parentByState.count
@@ -499,6 +508,7 @@ enum WorldCaptureFold {
 				func passParameter(_ cycleParameter: CycleParameter, ofLabel label: String, to callee: VariantID, at edgeIndex: Int, declaredBy declaring: DeclarationID, declarations: [CaptureFold.Declaration], isPassedNil: Bool, builder: Builder?, functions: CallFunctions) {
 					let parameterProperty = cycleParameter.property
 					let unwrappedParameter = parameterProperty.asUnwrappedProperty
+					var capturedDeclaration: CaptureFold.Declaration?
 					if let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
 						let calleeType = type(of: world.declaration(of: callee))
 						items.append(.report(ScopeGenerator.NonSendableWrapperCapture(
@@ -514,15 +524,21 @@ enum WorldCaptureFold {
 							wrapperDeclaringType: declaration.declaringType,
 							wrapperDeclarationLocation: declaration.declarationLocation,
 						), stateIndex: stateIndex))
+						capturedDeclaration = declaration
 					}
 					// A call that closes the cycle only passes the argument: the body is the one the call that enters the function
 					// builds, which reads the parameter as that call passes it. Where the world shares the callee between paths,
 					// each path's call enters a function of its own.
 					let calleeStack = closings.pushing(callee, onto: state.stack)
-					guard closings.closedOn(ofCall: edgeIndex, of: state.variant, beneath: state.stack) == nil, parameterContextsMade.insert(ParameterContextKey(callee: callee, label: label, stack: calleeStack)).inserted else { return }
+					// Where the call captures the argument inside a `@Sendable` function, each receive of the parameter in the body
+					// reads the captured wrapper, inside that function, as 2.4.5 reported it: the body is walked once more for each
+					// such function, never once per path.
+					let capturingBuilder = isPassedNil || capturedDeclaration == nil ? nil : builder
+					guard closings.closedOn(ofCall: edgeIndex, of: state.variant, beneath: state.stack) == nil, parameterContextsMade.insert(ParameterContextKey(callee: callee, label: label, stack: calleeStack, capturingBuilder: capturingBuilder)).inserted else { return }
 					// The body reads the parameter as the first call met passes it: the declaration it passes, or, where it passes
-					// `nil`, the function's own parameter, which no scope of the tree declares.
-					let passed = isPassedNil ? nil : declarations.first { $0.property.asUnwrappedProperty == unwrappedParameter }
+					// `nil`, the function's own parameter, which no scope of the tree declares. A captured argument is the declaration
+					// the call captures.
+					let passed = isPassedNil ? nil : capturingBuilder != nil ? capturedDeclaration : declarations.first { $0.property.asUnwrappedProperty == unwrappedParameter }
 					let field = CaptureFold.Declaration(
 						property: passed?.property ?? parameterProperty,
 						instanceProperty: parameterProperty.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
@@ -533,7 +549,7 @@ enum WorldCaptureFold {
 						label: label,
 						declaring: declaring,
 						field: field,
-						builder: nil,
+						builder: capturingBuilder,
 						outermost: nil,
 						isPassedNilOnlyIfAvailable: false,
 					), outermost: nil, stack: calleeStack), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))

@@ -2031,6 +2031,54 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		#expect(fallbacks == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenFillOfPublicMocksCallHoldsCallBesideOwnSite() async {
+		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget` through `Gadget`'s public mock, and
+		// holds a site of its own, `widget`: the fills piece declines the fill that holds a call, and the holes piece declines
+		// beside it, so `Service`'s plan is computed from its tree.
+		let fallbacks = await planFallbacks(of: [
+			Self.module(named: "Gadgets", declaringPublicMock: "Gadget"),
+			Self.clientsWithHole,
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import Clients
+				import SafeDI
+
+				public protocol Widget {}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(client: Client, widget: any Widget) {
+				        self.client = client
+				        self.widget = widget
+				    }
+
+				    @Instantiated let client: Client
+				    @Instantiated let widget: any Widget
+				}
+				""",
+				"LiveApi.swift": """
+				import Clients
+				import Gadgets
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+				public final class LiveApi: Api, Instantiable {
+				    init(gadget: Gadget) {
+				        self.gadget = gadget
+				    }
+
+				    @Instantiated let gadget: Gadget
+				}
+				""",
+			], dependencies: ["Gadgets", "Clients"]),
+			Self.app(dependencies: ["Gadgets", "Clients", "Services"]),
+		])
+
+		#expect(fallbacks == ["Service: public mock plan tree (holes: besideDeclinedPiece, fills: fillHoldsCall)"])
+	}
+
 	// MARK: Private
 
 	/// Each plan of `modules`' public mocks computed from its mock root's tree (`TreeFallback.publicMockPlanTree`), as

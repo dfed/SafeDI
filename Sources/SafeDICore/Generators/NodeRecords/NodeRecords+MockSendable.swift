@@ -352,7 +352,7 @@ extension NodeRecords {
 	/// one of its own, or lies beneath one along parents on no cycle, through any of its parents. A body beneath it
 	/// outside the function is handed the configuration of the `Sendable` form too (`isSharedChildOfSendableFunction(_:in:)`),
 	/// so a builder beneath it built inside the function is a `@Sendable` copy of the one built outside it.
-	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		// A world built whole folds the answers once ahead of its walk (`TypeFactsGraph.builtInsideSendableFunctionAnswers`);
 		// a world that takes rows never asks (`isSharedChildOfSendableFunction(_:in:)`).
 		let folded = (world as? TypeFactsGraph)?.builtInsideSendableFunctionAnswers ?? []
@@ -428,6 +428,8 @@ extension NodeRecords {
 		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
+		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
+		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
