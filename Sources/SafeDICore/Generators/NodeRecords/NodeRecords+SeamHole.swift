@@ -194,26 +194,25 @@ extension NodeRecords {
 		for grandparent in world.parents(of: parent).map(\.parent) where !grandparents.contains(grandparent) {
 			grandparents.append(grandparent)
 		}
-		for grandparent in grandparents.isEmpty ? [nil] : grandparents.map(Optional.some) {
+		// Each route through `parent` and one of its parents, in the world's order of them, with the member calls made along it;
+		// the first that reads the structs bound above every place of `parent` is the one each place reads.
+		let routes = (grandparents.isEmpty ? [nil] : grandparents.map(Optional.some)).lazy.map { grandparent in
 			let routeSegments = segments(above: declaration, through: [parent] + (grandparent.map { [$0] } ?? []), in: world)
-			let routeBindings = seamHoles.memberCallsInsideFunction(at: routeSegments.reversed().flatMap(\.segment))
-			guard routeBindings.map(\.bindingName) == bindings.map(\.bindingName),
-			      readsStructsBoundAboveEveryPlace(of: parent, bindings: routeBindings, path: routeSegments, in: world, seamHoles: seamHoles)
-			else { continue }
-			return routeBindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }.map { binding in
-				let levelName = levelName(readBy: binding.bindingName)
-				let parentName = binding.memberCall.parentName
-				let line = "let \(levelName) = \(parentName)"
-				let record = AliasPlaceRecord(
-					property: Property(label: levelName, typeDescription: .simple(name: levelName)),
-					fulfillingProperty: nil,
-					text: line,
-					reads: [PlaceRead(argumentLabel: parentName, label: parentName, property: Property(label: parentName, typeDescription: .simple(name: parentName)), source: .binding(label: parentName))],
-				)
-				return GeneratedCode.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
-			}
+			return (segments: routeSegments, bindings: seamHoles.memberCallsInsideFunction(at: routeSegments.reversed().flatMap(\.segment)))
 		}
-		throw .fillHoldsCall
+		guard let route = routes.first(where: { $0.bindings.map(\.bindingName) == bindings.map(\.bindingName) && readsStructsBoundAboveEveryPlace(of: parent, bindings: $0.bindings, path: $0.segments, in: world, seamHoles: seamHoles) }) else { throw .fillHoldsCall }
+		return route.bindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }.map { binding in
+			let levelName = levelName(readBy: binding.bindingName)
+			let parentName = binding.memberCall.parentName
+			let line = "let \(levelName) = \(parentName)"
+			let record = AliasPlaceRecord(
+				property: Property(label: levelName, typeDescription: .simple(name: levelName)),
+				fulfillingProperty: nil,
+				text: line,
+				reads: [PlaceRead(argumentLabel: parentName, label: parentName, property: Property(label: parentName, typeDescription: .simple(name: parentName)), source: .binding(label: parentName))],
+			)
+			return GeneratedCode.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
+		}
 	}
 
 	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
