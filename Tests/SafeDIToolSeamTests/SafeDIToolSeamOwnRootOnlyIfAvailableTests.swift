@@ -81,6 +81,28 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
 	}
 
+	@Test
+	mutating func generate_answersRenamedLabelPerCall_whenOneCallSeesSeamsParameterOnlyHiddenByScopeBeingBuilt() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if root == "Seam" {
+				continuation.yield(fallback)
+			}
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: Self.hiddenParameterRenameFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		// The calls no longer answer `token` apart: the one inside `token`, which is still being built, passes `nil`, so the
+		// seam's own root is laid out from its records.
+		#expect(fallbacks.isEmpty)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -90,6 +112,70 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 	/// receives `tag` only if available, `A` again through an instantiator, and `tag` by value. So one call of `A`'s
 	/// function sees the seam's memo of `tag` and the other `B`'s `tag`: the function takes `Tag?`, which the first call
 	/// passes as the memo's instance.
+	/// `Seam` receives `token` only if available and builds `Left`, which builds `token` and an instantiator of `Value`
+	/// under `aliasAuth`. `Value` builds `Detail` through an instantiator, which renames `token` to `aliasAuth` only if
+	/// available and builds `Reader`, which receives `token` only if available. The call of `Detail`'s function inside
+	/// `Left`'s `token` sees the seam's `token` only hidden by `token` being built, so the tree passes it `nil`; the call
+	/// inside `aliasAuth` sees `Left`'s `token`.
+	private static let hiddenParameterRenameFiles = [
+		"""
+		@Instantiable(generateDependencyTree: true)
+		public final class Seam: Instantiable {
+			public init(left: Left, token: Value?) {
+				self.left = left
+				self.token = token
+			}
+
+			@Instantiated let left: Left
+			@Received(onlyIfAvailable: true) let token: Value?
+		}
+		""",
+		"""
+		@Instantiable
+		public final class Left: Instantiable {
+			public init(token: Value, aliasAuth: Instantiator<Value>) {
+				self.token = token
+				self.aliasAuth = aliasAuth
+			}
+
+			@Instantiated let token: Value
+			@Instantiated let aliasAuth: Instantiator<Value>
+		}
+		""",
+		"""
+		@Instantiable
+		public final class Value: Instantiable {
+			public init(detailBuilder: Instantiator<Detail>) {
+				self.detailBuilder = detailBuilder
+			}
+
+			@Instantiated let detailBuilder: Instantiator<Detail>
+		}
+		""",
+		"""
+		@Instantiable
+		public final class Detail: Instantiable {
+			public init(aliasAuth: Value?, reader: Reader) {
+				self.aliasAuth = aliasAuth
+				self.reader = reader
+			}
+
+			@Received(fulfilledByDependencyNamed: "token", ofType: Value.self, onlyIfAvailable: true) let aliasAuth: Value?
+			@Instantiated let reader: Reader
+		}
+		""",
+		"""
+		@Instantiable
+		public final class Reader: Instantiable {
+			public init(token: Value?) {
+				self.token = token
+			}
+
+			@Received(onlyIfAvailable: true) let token: Value?
+		}
+		""",
+	]
+
 	private static let deferredOptionalParameterFiles = [
 		"""
 		@Instantiable(isRoot: true)

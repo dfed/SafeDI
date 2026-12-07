@@ -4032,10 +4032,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_treeHandsPlaceOnlyIfAvailableNilLevels_whenNodeRecordsRefuseRootWhoseCallFillsNoPlace() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenRootsCallFillsNoPlaceBesideCycleOpenedInBothFamilies() async throws {
 		// `generate_laysOutRootFromNodeRecords_whenRootsCallFillsNoPlaceAndHandsPlaceOnlyIfAvailableNilLevels` with `Mid` beside
-		// `screen`, whose cycle built two ways the records refuse: the tree writes the root, and its call of `Screen` hands the levels built
-		// from a builder that returns `nil` as the records do.
+		// `screen`, whose cycle today's tree writes once per family: the records lay the root out, one `@Sendable` function of
+		// `Step` serving both builders, and its call of `Screen` hands the levels built from a builder that returns `nil`.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
@@ -4064,25 +4064,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }())
 		        }
 		        let screen: Screen = __safeDI_screen()
-		        func __safeDI_stepBuilder() -> Step {
+		        @Sendable nonisolated func __safeDI_stepBuilder() -> Step {
 		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return Step(detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder() -> Detail {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-		            return Detail(stepBuilder: stepBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_sendableStepBuilder() -> Step {
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-		            return Step(detailBuilder: detailBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Detail {
-		            let stepBuilder = Instantiator<Step>(__safeDI_sendableStepBuilder)
 		            return Detail(stepBuilder: stepBuilder)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-		            let sendableStepBuilder = SendableInstantiator<Step>(__safeDI_sendableStepBuilder)
+		            let sendableStepBuilder = SendableInstantiator<Step>(__safeDI_stepBuilder)
 		            return Mid(stepBuilder: stepBuilder, sendableStepBuilder: sendableStepBuilder)
 		        }
 		        let mid: Mid = __safeDI_mid()
@@ -4090,15 +4082,18 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["cycleMemberBuiltTwoWays"])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_treePassesBuilderOfPlaceOnlyIfAvailableNilLevels_whenNodeRecordsRefuseRootWhoseCallFillsAPlace() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenFilledCallPassesBuilderOfPlaceOnlyIfAvailableBesideCycleOpenedInBothFamilies() async throws {
 		// `generate_laysOutRootFromNodeRecords_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches` with `Mid`
-		// beside `screen`, whose cycle built two ways the records refuse: the tree writes the root, and hands the builder of `tracker` the
-		// levels built from a builder that returns `nil` as the records do.
+		// beside `screen`, whose cycle today's tree writes once per family: the records lay the root out, one `@Sendable`
+		// function of `Step` serving both builders, and hand the builder of `tracker` the levels built from a builder that
+		// returns `nil`.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"], appTypes: Self.typesOpeningOneCycleInBothFamilies), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 		}
@@ -4133,25 +4128,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }())
 		        }
 		        let screen: Screen = __safeDI_screen()
-		        func __safeDI_stepBuilder() -> Step {
+		        @Sendable nonisolated func __safeDI_stepBuilder() -> Step {
 		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return Step(detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder() -> Detail {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-		            return Detail(stepBuilder: stepBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_sendableStepBuilder() -> Step {
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-		            return Step(detailBuilder: detailBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Detail {
-		            let stepBuilder = Instantiator<Step>(__safeDI_sendableStepBuilder)
 		            return Detail(stepBuilder: stepBuilder)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-		            let sendableStepBuilder = SendableInstantiator<Step>(__safeDI_sendableStepBuilder)
+		            let sendableStepBuilder = SendableInstantiator<Step>(__safeDI_stepBuilder)
 		            return Mid(stepBuilder: stepBuilder, sendableStepBuilder: sendableStepBuilder)
 		        }
 		        let mid: Mid = __safeDI_mid()
@@ -4159,7 +4146,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["cycleMemberBuiltTwoWays"])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -4848,8 +4837,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	/// `Mid`, which builds `Step` through an `Instantiator` and through a `SendableInstantiator`, and `Step`'s `Detail`, which
-	/// closes the cycle on the nearest builder of `Step` above it: node records refuse the root (`cycleMemberBuiltTwoWays`),
-	/// so its tree writes it.
+	/// closes the cycle on the nearest builder of `Step` above it: today's tree writes the cycle once per family, and node
+	/// records lay it out as one `@Sendable` function of `Step` that both builders call.
 	private static let typesOpeningOneCycleInBothFamilies = [
 		"""
 		@Instantiable
