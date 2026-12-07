@@ -294,9 +294,13 @@ extension NodeRecords {
 			// takes them: a call inside it that closes a cycle hands them on (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 			// A node that takes the `Sendable` places its world's cycles enter, or is built beneath one, reads its
 			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
+			// A public configuration's local holds every field behind a closure, a function's too
+			// (`publicSendableMemberValueType(of:)`).
 			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
-				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+				record.argumentValues[position] = world.mockRootNames.publicMock == nil
+					? publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+					: .spliced([.value(.read(field.local)), .text("()")])
 			}
 			if isConfigured {
 				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))

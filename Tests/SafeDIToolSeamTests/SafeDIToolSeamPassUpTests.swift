@@ -43,6 +43,262 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsPassedUpBuilderOnceForItsParent_whenTangleOfCyclesReachesCallOnMorePathsThanWorldCounts() async throws {
+		try await expectOutput(
+			of: Self.passedUpThroughTangleModules(),
+			[
+				"App": ["App.swift": """
+				#if canImport(Feature)
+				import Feature
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_trackerBuilder_Hub() -> Hub.__safeDI_TrackerCarrier<any Tracker> {
+				            .init(
+				                tracker: { scope_service in
+				                    let service = scope_service
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                thirdBuilder: { values_service, values_tracker in __safeDI_trackerBuilder_Hub_Third_Scope(service: values_service) },
+				                secondBuilder: { values_service, values_tracker, values_thirdBuilder in __safeDI_trackerBuilder_Hub_Second_Scope(service: values_service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Third_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Third<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                firstBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_First_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_First_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_First<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                lastBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Last_Scope(service: service) },
+				                secondBuilder: { values_tracker, values_lastBuilder in __safeDI_trackerBuilder_Hub_Second_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Last_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Last<any Tracker> {
+				            .init(
+				                tracker: { scope_leafBuilder in
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                leafBuilder: __safeDI_trackerBuilder_Leaf()
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Leaf() -> Leaf.__safeDI_TrackerCarrier<any Tracker> {
+				            .init(tracker: { scope_service in
+				                let service = scope_service
+				                let tracker: any Tracker = LiveTracker(service: service)
+				                return tracker
+				            })
+				        }
+				        func __safeDI_trackerBuilder_Hub_Second_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Second<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                fourthBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Fourth_Scope(service: service) }
+				            )
+				        }
+				        func __safeDI_trackerBuilder_Hub_Fourth_Scope(service: Service) -> Hub.__safeDI_TrackerCarrier_Fourth<any Tracker> {
+				            .init(
+				                tracker: {
+				                    let tracker: any Tracker = LiveTracker(service: service)
+				                    return tracker
+				                },
+				                thirdBuilder: { values_tracker in __safeDI_trackerBuilder_Hub_Third_Scope(service: service) }
+				            )
+				        }
+				        let service = Service()
+				        func __safeDI_hub() -> Hub {
+				            _ = Hub.__safeDI_Hub_04A36F7C7BCB4DB8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Hub(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_Hub())
+				        }
+				        let hub: Hub = __safeDI_hub()
+				        self.init(service: service, hub: hub)
+				    }
+				}
+				"""],
+				"Feature": ["Feature.swift": """
+				extension Hub {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
+				        public let tracker: (Service) -> __safeDI_Built
+				        public let thirdBuilder: (Service, any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>
+				        public let secondBuilder: (Service, any Tracker, Instantiator<Third>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>
+
+				        public init(tracker: @escaping (Service) -> __safeDI_Built, thirdBuilder: @escaping (Service, any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>, secondBuilder: @escaping (Service, any Tracker, Instantiator<Third>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.thirdBuilder = thirdBuilder
+				            self.secondBuilder = secondBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Third<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let firstBuilder: (any Tracker) -> __safeDI_TrackerCarrier_First<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, firstBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_First<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.firstBuilder = firstBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Second<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let fourthBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Fourth<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, fourthBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Fourth<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.fourthBuilder = fourthBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_First<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let lastBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Last<__safeDI_Built>
+				        public let secondBuilder: (any Tracker, Instantiator<Last>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, lastBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Last<__safeDI_Built>, secondBuilder: @escaping (any Tracker, Instantiator<Last>) -> __safeDI_TrackerCarrier_Second<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.lastBuilder = lastBuilder
+				            self.secondBuilder = secondBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Fourth<__safeDI_Built> {
+				        public let tracker: () -> __safeDI_Built
+				        public let thirdBuilder: (any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>
+
+				        public init(tracker: @escaping () -> __safeDI_Built, thirdBuilder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Third<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.thirdBuilder = thirdBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier_Last<__safeDI_Built> {
+				        public let tracker: (Instantiator<Leaf>) -> __safeDI_Built
+				        public let leafBuilder: Leaf.__safeDI_TrackerCarrier<__safeDI_Built>
+
+				        public init(tracker: @escaping (Instantiator<Leaf>) -> __safeDI_Built, leafBuilder: Leaf.__safeDI_TrackerCarrier<__safeDI_Built>) {
+				            self.tracker = tracker
+				            self.leafBuilder = leafBuilder
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+				        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
+				        let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder.thirdBuilder(service, tracker)
+				        @inline(never) func __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_TrackerCarrier_Third<any Tracker>) -> Third {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_thirdBuilder.tracker()
+				            let __safeDI_trackerBuilder_firstBuilder = __safeDI_trackerBuilder_thirdBuilder.firstBuilder(tracker)
+				            let firstBuilder = Instantiator<First> {
+				                __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_trackerBuilder_firstBuilder)
+				            }
+				            return Third(tracker: tracker, service: service, firstBuilder: firstBuilder)
+				        }
+				        @inline(never) func __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_TrackerCarrier_First<any Tracker>) -> First {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_firstBuilder.tracker()
+				            let __safeDI_trackerBuilder_lastBuilder = __safeDI_trackerBuilder_firstBuilder.lastBuilder(tracker)
+				            let lastBuilder = Instantiator<Last> {
+				                __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_trackerBuilder_lastBuilder)
+				            }
+				            let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder_firstBuilder.secondBuilder(tracker, lastBuilder)
+				            let secondBuilder = Instantiator<Second> {
+				                __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				            }
+				            return First(tracker: tracker, service: service, lastBuilder: lastBuilder, secondBuilder: secondBuilder)
+				        }
+				        @inline(never) func __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_TrackerCarrier_Second<any Tracker>) -> Second {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_secondBuilder.tracker()
+				            let __safeDI_trackerBuilder_fourthBuilder = __safeDI_trackerBuilder_secondBuilder.fourthBuilder(tracker)
+				            let fourthBuilder = Instantiator<Fourth> {
+				                __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_trackerBuilder_fourthBuilder)
+				            }
+				            return Second(tracker: tracker, service: service, fourthBuilder: fourthBuilder)
+				        }
+				        @inline(never) func __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_TrackerCarrier_Fourth<any Tracker>) -> Fourth {
+				            let tracker: any Tracker = __safeDI_trackerBuilder_fourthBuilder.tracker()
+				            let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder_fourthBuilder.thirdBuilder(tracker)
+				            let thirdBuilder = Instantiator<Third> {
+				                __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				            }
+				            return Fourth(tracker: tracker, service: service, thirdBuilder: thirdBuilder)
+				        }
+				        @inline(never) func __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_TrackerCarrier_Last<any Tracker>) -> Last {
+				            let __safeDI_trackerBuilder_leafBuilder_passedUp = __safeDI_trackerBuilder_lastBuilder.leafBuilder
+				            @inline(never) func __safeDI_leafBuilder() -> Leaf {
+				                _ = Leaf.__safeDI_Leaf_09D44E4EF52E1EBF.self
+				                return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_leafBuilder_passedUp)
+				            }
+				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+				            let tracker: any Tracker = __safeDI_trackerBuilder_lastBuilder.tracker(leafBuilder)
+				            return Last(tracker: tracker, service: service, leafBuilder: leafBuilder)
+				        }
+				        let thirdBuilder = Instantiator<Third> {
+				            __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				        }
+				        let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder.secondBuilder(service, tracker, thirdBuilder)
+				        let secondBuilder = Instantiator<Second> {
+				            __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				        }
+				        self.init(tracker: tracker, service: service, thirdBuilder: thirdBuilder, secondBuilder: secondBuilder)
+				    }
+				}
+
+				extension Hub {
+				    public enum __safeDI_Hub_04A36F7C7BCB4DB8 {}
+				}
+
+				extension Leaf {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
+				        public let tracker: (Service) -> __safeDI_Built
+
+				        public init(tracker: @escaping (Service) -> __safeDI_Built) {
+				            self.tracker = tracker
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+				        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
+				        self.init(tracker: tracker, service: service)
+				    }
+				}
+
+				extension Leaf {
+				    public enum __safeDI_Leaf_09D44E4EF52E1EBF {}
+				}
+				"""],
+			],
+			inline: Self.passedUpThroughTangleModules(liveTrackerInFeature: true),
+			probes: [
+				DifferentialValueProbe("Root().hub.secondBuilder.instantiate().fourthBuilder.instantiate().thirdBuilder.instantiate().firstBuilder.instantiate().lastBuilder.instantiate().leafBuilder.instantiate().tracker"),
+				DifferentialValueProbe("{ let root = Root(); return (root.hub.thirdBuilder.instantiate().firstBuilder.instantiate().lastBuilder.instantiate().leafBuilder.instantiate().tracker as! LiveTracker).service === root.service }()"),
+			],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_compiles_whenRootDeclaresNoValueThePassedUpPlacesFillReads() async throws {
 		try await expectOutput(
 			of: Self.passedUpLoggerModules(rootDeclarations: ["@Instantiated public let outer: Outer"]),
@@ -3026,70 +3282,40 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		]
 	}
 
-	/// `Inner`, in `Base`, holds the place `api`; `Middle`, in `Mid`, calls `Inner` and passes the place up; `Outer`, in
-	/// `App`, calls `Middle` and passes it up again.
-	private static var placePassedUpThroughTwoModules: [ModuleFixture] {
-		[
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				"public protocol Api: AnyObject {}",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable {
-				    public init(api: any Api) { self.api = api }
-				    @Instantiated public let api: any Api
-				}
-				""",
-				seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
-			]),
-			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
-				"import Base\n\n" + seamFixtureType(named: "Middle", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]),
-			], dependencies: ["Base"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				"import Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let middle: Middle"]),
-			], dependencies: ["Mid"]),
-		]
-	}
-
-	private static func seamAndCase(_ resolved: SeamSignature.Places.Query.ResolvedCase) -> String {
-		"\(resolved.query.places.levels.first(where: \.key.isSeamRoot)?.key.builtType?.asSource ?? "no seam") \(resolved.caseIndex)"
-	}
-
-	/// `Holder`, a seam, holds the place `api` of `Detail`, and its tree builds `Turn`, which declares `logger` and then
-	/// builds `Caller`, a seam whose tree builds `Holder`. So `Caller` passes `Holder`'s place up, and `Holder`'s own tree
-	/// presents its place back to it through its call of `Caller`, on a path that binds `Turn`'s `logger`.
-	private static var seamCalledBackByTheSeamItCalls: [ModuleFixture] {
-		[
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				"public protocol Api: AnyObject {}",
-				"""
-				@Instantiable
-				public final class Logger: Instantiable { public init() {} }
-				""",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable {
-				    public init(api: any Api) { self.api = api }
-				    @Instantiated public let api: any Api
-				}
-				""",
-				seamFixtureType(named: "Holder", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>", "@Instantiated public let turnBuilder: Instantiator<Turn>"]),
-				seamFixtureType(named: "Turn", isFinalClass: true, declarations: ["@Instantiated public let logger: Logger", "@Instantiated public let callerBuilder: Instantiator<Caller>"]),
-				seamFixtureType(named: "Caller", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let holderBuilder: Instantiator<Holder>"]),
-			]),
-		]
-	}
-
-	private static func seamsThatAnswer(_ answers: [SeamSignature.Places.Query.PresentedAnswer], holdingSeam: String) -> [String] {
-		answers.map { answer in
-			switch answer {
-			case .ofHoldingSeam:
-				holdingSeam
-			case let .boundByPassingUpSeam(presentingCase, _):
-				seamAndCase(presentingCase)
-			case .callersOwn:
-				"the caller"
-			}
+	/// `Hub`, a seam, opens `First` and `Second`, which reach each other through a tangle of cycles (`Second` opens `Fourth`,
+	/// which opens `Third`, which opens `First`; `First` opens `Last` and `Second`), each instantiating `tracker: any Tracker`, which `Feature`
+	/// does not fulfill; `Last` opens `Leaf`, a seam whose hole `Last` passes up. The tree reaches `Last` on more paths
+	/// than the world's routes count, each reading `Leaf`'s builder through the same parent. `App` fills `tracker` with
+	/// `LiveTracker`, which receives `service`.
+	private static func passedUpThroughTangleModules(liveTrackerInFeature: Bool = false) -> [ModuleFixture] {
+		let liveTracker = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])
+		public final class LiveTracker: Instantiable, Tracker {
+		    public init(service: Service) { self.service = service }
+		    @Received public let service: Service
 		}
+		"""
+		let screen = { (name: String, isSeam: Bool, builders: [String]) in
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service"] + builders.map { "@Instantiated public let \($0.prefix(1).lowercased() + $0.dropFirst())Builder: Instantiator<\($0)>" })
+		}
+		var feature = [
+			"public protocol Tracker: AnyObject {}",
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			screen("Leaf", true, []),
+			screen("Hub", true, ["Third", "Second"]),
+			screen("Second", false, ["Fourth"]),
+			screen("Third", false, ["First"]),
+			screen("First", false, ["Last", "Second"]),
+			screen("Fourth", false, ["Third"]),
+			screen("Last", false, ["Leaf"]),
+		]
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let service: Service", "@Instantiated public let hub: Hub"])]
+		if liveTrackerInFeature {
+			feature.append(liveTracker)
+		} else {
+			app.insert(liveTracker, at: 0)
+		}
+		return Self.modules(feature: feature, app: app)
 	}
 
 	/// `Inner` builds `Detail`, which receives `logger` and instantiates `api: any Api`; `Outer` instantiates `logger` and calls
