@@ -216,7 +216,7 @@ extension NodeRecords {
 	/// The member that configures `declaration`, a call of another module's public mock in a mock root's world, under its
 	/// label: the called mock's own overrides where it takes them, else the closure that builds the called type
 	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:isSendable:)`), as its own record reads it;
-	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`),
+	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (as 2.4.6's tree walk did),
 	/// as it is in every configuration where a `@Sendable` function of the call's own builds it, which captures its override
 	/// (`publicMockCallSendableOverrideType(of:in:)`).
 	static func mockPublicMockCallChildField(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> MockLowering.ConfigurationRecord.ChildField? {
