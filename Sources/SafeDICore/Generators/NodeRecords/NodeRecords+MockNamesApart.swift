@@ -171,8 +171,7 @@ extension NodeRecords {
 	///
 	/// The walk hands a node the name instead where a receive beneath it reads the label by name
 	/// (`ScopeGenerator.receivedBindingNamesPassedByName`): a receive of another form of the label beneath a required one is
-	/// hidden, which validation rejects, unless it is received only if available, which keeps the walk
-	/// (`refusalOfNamingApart(_:in:)`).
+	/// hidden, which validation rejects, unless it is received only if available.
 	///
 	/// A variant's calls are taken to see the names its first call sees, which holds where they see the same names. Two
 	/// calls of one variant can see different names of one label and still reach one variant: a parent that forwards the

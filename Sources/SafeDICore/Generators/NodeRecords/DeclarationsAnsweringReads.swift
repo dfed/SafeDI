@@ -192,7 +192,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// Whether every read of `label` through `channel` that `callee`'s tree makes is passed `nil` where `answeringDeclaration`,
 	/// the scope that declares the label, answers it: a read only if available (`optional`, `optionalValue`) of the
 	/// declaration still being built around the call, the node of the label that `answeringDeclaration` builds on the path
-	/// to `callee`, which captures nothing (`NearestDeclarations.resolvingBinding(of:)`). A required read of the label reads
+	/// to `callee`, which captures nothing (`Property.formsReadByOnlyIfAvailableReceive`). A required read of the label reads
 	/// `value` beside it, which is judged on its own.
 	///
 	/// A deliberate gap from the tree: a receive only if available that a required receive pins to a form it cannot read

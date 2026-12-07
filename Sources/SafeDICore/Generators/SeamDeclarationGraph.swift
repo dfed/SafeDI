@@ -43,11 +43,10 @@
 /// with an edge from the call, so a place inside the fill is a place of that type, and the scopes in a fill's tree start
 /// their children in their types' order too.
 ///
-/// A call of an inner seam that passes a place up is no carrier, so it starts among its type's other children. The enums'
-/// graph (`PlacesOfEveryHoleType`) counts it as a place, so the call has a case, which holds the inner seam's enum
-/// and no value of the calling type: a fill that would read what the passing-up seam binds before the call is reported
-/// (`boundByPassingUpSeam`).
-struct SeamDeclarationGraph {
+/// A call of an inner seam that passes a place up is a place of the enums' graph (`PlacesOfEveryHoleType`), so the call
+/// has a case, which holds the inner seam's enum and no value of the calling type: a fill that would read what the
+/// passing-up seam binds before the call is reported (`boundByPassingUpSeam`).
+enum SeamDeclarationGraph {
 	/// What the graph of one hole type's places says of the types of the tree it was read from, for both of its enums: the
 	/// plain enum, whose places are built in plain code, and the `@Sendable` enum, whose places are built inside a `@Sendable`
 	/// function, each nested by type.
@@ -493,8 +492,6 @@ struct SeamDeclarationGraph {
 
 	/// The node of the tree's root.
 	private static let entry = 0
-	/// The node that stands for every place.
-	private static let place = 1
 
 	/// The immediate dominator of each node, by node, the entry's being itself, found as Cooper, Harvey and Kennedy's "A
 	/// Simple, Fast Dominance Algorithm" finds them: over the nodes in reverse postorder until no dominator changes. Every
