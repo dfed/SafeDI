@@ -2142,6 +2142,19 @@ struct NodeRecords: Sendable {
 		let passesNilPerCall = !world.isMockWorld && !(0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
+		// For each type built alike, inside a `@Sendable` function or not, whose variants one function may serve, the labels
+		// some variant's calls answer otherwise than `nil` (`labelsPassedNil(byCallOf:from:in:labelsAnsweredByVariantsBuiltAlike:)`):
+		// folded once, linear in the reads of the world's variants.
+		var labelsAnsweredByVariantsBuiltAlike = [BuiltAlike: Set<WorldLabelID>]()
+		if passesNilPerCall {
+			for variant in 0..<Int32(world.variantCount) {
+				let declaration = world.declaration(of: variant)
+				let key = BuiltAlike(builtType: world.builtType(of: declaration), isSendable: world.buildsInSendableFunction(variant))
+				for (position, read) in world.reads(of: declaration).enumerated() where !world.callAnswers(of: variant, at: position).subtracting(.nilValue).isEmpty {
+					labelsAnsweredByVariantsBuiltAlike[key, default: []].insert(world.read(read).label)
+				}
+			}
+		}
 		// What a later place of `callee`, the `entry`th of `variant`'s body, passes apart from the place the first call made,
 		// for each label the callee's tree receives only if available that the two callers answer apart: `nil` where the first
 		// call passes what it sees and this one sees nothing, and this call's own argument where the first call passes `nil`
@@ -2332,7 +2345,7 @@ struct NodeRecords: Sendable {
 					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 						names
 					} else if passesNilPerCall {
-						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
+						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, labelsAnsweredByVariantsBuiltAlike: labelsAnsweredByVariantsBuiltAlike)
 					} else {
 						[]
 					}
@@ -3223,13 +3236,31 @@ extension NodeRecords {
 	/// while another call of `callee` answers them otherwise, and the label of the property the call binds where the call
 	/// answers it `nil`: the call is made while that property is being built, which hides every other declaration of its
 	/// label from what the call builds, and the type's one function may serve another variant of it whose calls see one.
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> Set<String> {
+	/// A type built inside a `@Sendable` function or outside one: one function may serve the variants of one such.
+	struct BuiltAlike: Hashable {
+		let builtType: TypeID
+		let isSendable: Bool
+	}
+
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, labelsAnsweredByVariantsBuiltAlike: [BuiltAlike: Set<WorldLabelID>]) -> Set<String> {
 		let calls = world.calls(of: variant)
 		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
 		let edgeIndex = callIndex - calls.startIndex
 		let boundLabel = world.property(of: world.declaration(of: callee))?.label
 		var labels = Set<String>()
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) {
+		// A call that hands on what `variant` reads at a position answers `nil` where every call of `variant` answers it `nil`
+		// and no other variant of the same type built alike (`buildsInSendableFunction(_:)`), which shares its function,
+		// answers it otherwise: `variant`'s function then takes no parameter of the label, whose name there would read
+		// another declaration.
+		func answersNil(_ answer: TypeFactsCallAnswer) -> Bool {
+			guard case let .callersOwn(position: ownPosition) = answer else { return answer == .nilValue }
+			guard world.callAnswers(of: variant, at: Int(ownPosition)) == .nilValue else { return false }
+			let declaration = world.declaration(of: variant)
+			let reads = world.reads(of: declaration)
+			let label = world.read(reads[reads.startIndex + Int(ownPosition)]).label
+			return labelsAnsweredByVariantsBuiltAlike[BuiltAlike(builtType: world.builtType(of: declaration), isSendable: world.buildsInSendableFunction(variant))]?.contains(label) != true
+		}
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
 			let label = world.text(ofLabel: world.read(read).label)
 			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel {
 				labels.insert(label)
