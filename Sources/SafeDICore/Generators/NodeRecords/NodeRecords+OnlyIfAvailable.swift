@@ -509,9 +509,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
-						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call.
+						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
+						// the parameter only hidden, behind a scope of the label being built around it, answers it with nothing, as the
+						// walk binds the rename `nil` there, so it passes `nil` as a call that sees no declaration does.
 						renamedLabelsAnsweredApart.allSatisfy { label in
-							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
+							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !Self.answersApartWithRootParameter(existingContext[label] ?? [], calleeContext[label] ?? [], rootParameterSet))
 						}
 					}
 					// In a production world, a rename only if available whose label one call answers with a declaration and another sees still being
@@ -662,8 +664,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
-				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance)
+				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance)
 			}
 		}
 		oneVariantsAnswers = nil
@@ -775,8 +777,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
 		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
-		/// holds in a `LazilyInstantiated`, whose instance it reads.
-		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool)
+		/// holds in a `LazilyInstantiated`, whose instance it reads; where the variant's function takes that wrapper from its
+		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -989,6 +992,20 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// (`MockWorldParents`) alike.
 	static func isHidden(atOneCallOf bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
 		isHidden(bindings) != isHidden(otherBindings)
+	}
+
+	/// Whether one of two calls that see `bindings` and `otherBindings` of a label answers it with one of the root's
+	/// parameters (`rootParameters`), seen and not only hidden behind a scope being built around it, while the other sees
+	/// another declaration of the label: a call that sees the label only hidden behind a scope being built around it
+	/// answers it with nothing, and passes `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`).
+	private static func answersApartWithRootParameter(_ bindings: [Binding], _ otherBindings: [Binding], _ rootParameters: Set<Property>) -> Bool {
+		func answersWithRootParameter(_ bindings: [Binding]) -> Bool {
+			bindings.contains { rootParameters.contains($0.property) && $0.state != .hiddenAvailable }
+		}
+		func isHiddenByScopeBeingBuilt(_ bindings: [Binding]) -> Bool {
+			bindings.allSatisfy { $0.state == .hiddenAvailable && $0.isHiddenByScopeBeingBuilt }
+		}
+		return (answersWithRootParameter(bindings) && !isHiddenByScopeBeingBuilt(otherBindings)) || (answersWithRootParameter(otherBindings) && !isHiddenByScopeBeingBuilt(bindings))
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
