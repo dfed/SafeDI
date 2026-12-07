@@ -1727,7 +1727,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachMemberOfConfigurationIntoLocalBeforeSendableFunction_whenPublicMocksSendableWrappersBuildLeaves() async throws {
-		// A public mock's configurations are not `Sendable`, so the root's body reads each member a `@Sendable` function
+		// A public mock's `SafeDIOverrides` is not `Sendable`, so the root's body reads each member a `@Sendable` function
 		// reads of its node's configuration, or the node's override closure, into a local before the function, as the walk
 		// writes it.
 		let fixture = [

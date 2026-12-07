@@ -23,7 +23,7 @@
 /// (`isInsideActorArgument` in `MockLowering+Walk.swift`), the first node beneath the actor built in a function of its
 /// own starts an extraction (`ScopeGenerator.SendableOverrideExtractor`): its parent's body reads every override the
 /// node's tree reads, each a `@Sendable` closure, into a local before the node's function, and every function of the
-/// tree reads those locals instead of a configuration. A public mock's configurations are never `Sendable`, so each
+/// tree reads those locals instead of a configuration. A public mock's `SafeDIOverrides` is never `Sendable`, so each
 /// field is read into a local of its own, named after the function that starts the extraction and the field's path:
 /// `<function>__<path>_<field>`, the path the labels from the root to the node, joined with underscores; the starting
 /// node's own builder is `<function>__safeDIBuilder`.
@@ -73,7 +73,7 @@ extension NodeRecords {
 	/// The node that starts the extraction a `@Sendable` function of a public mock's world reads `declaration`'s overrides
 	/// in, `declaration` itself included, or `nil` where none does: the outermost `@Sendable` node on its one path up from
 	/// it, where that node builds a child. As the walk writes it (`startsForSendableFunction` in `MockLowering+Walk.swift`),
-	/// the outermost `@Sendable` function starts an extraction, and a public mock's configurations are never `Sendable`, so
+	/// the outermost `@Sendable` function starts an extraction, and a public mock's `SafeDIOverrides` is never `Sendable`, so
 	/// every function beneath it reads a local of each override its node reads, named and bound as an actor's argument's are.
 	/// A `@Sendable` node that builds no child reads the locals of its own configuration
 	/// (`publicMockSendableLocals(of:labeled:in:)`), named alike.

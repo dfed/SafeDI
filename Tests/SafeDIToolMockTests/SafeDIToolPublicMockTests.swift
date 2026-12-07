@@ -2121,7 +2121,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Grand` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Grand_MockConfiguration {
+			nonisolated public struct __safeDI_Grand_MockConfiguration: Sendable {
 			    public init(
 			        capacity: @autoclosure @escaping @Sendable () -> Int? = nil,
 			        label: @autoclosure @escaping @Sendable () -> String? = __safeDI_Grand_mockDefault_label(),
@@ -2143,7 +2143,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            capacity: @escaping @Sendable () -> Int?,
 			            label: @escaping @Sendable () -> String?,
@@ -2170,7 +2170,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			@usableFromInline nonisolated func __safeDI_Grand_mockDefault_label() -> String? { Grand.__safeDI_mockDefault_label() }
 
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        grand: __safeDI_Grand_MockConfiguration = .init(),
 			        _ safeDIBuilder: (@Sendable (Grand) -> Child)? = nil
@@ -2187,7 +2187,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            grand: __safeDI_Grand_MockConfiguration,
 			            safeDIBuilder: (@Sendable (Grand) -> Child)?
@@ -6086,7 +6086,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        onTap: @autoclosure @escaping @Sendable () -> (() -> Void)? = __safeDI_Child_mockDefault_onTap(),
 			        _ safeDIBuilder: (@Sendable ((() -> Void)?) -> Child)? = nil
@@ -6104,7 +6104,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            onTap: @escaping @Sendable () -> (() -> Void)?,
 			            safeDIBuilder: (@Sendable ((() -> Void)?) -> Child)?
