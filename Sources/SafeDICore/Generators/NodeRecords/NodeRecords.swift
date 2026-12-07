@@ -1166,10 +1166,15 @@ struct NodeRecords: Sendable {
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
 				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
-				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
-					let declaration = world.declaration(of: frame.variant)
-					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
-				})?.variant
+				// A fill of a seam call closes only on a twin that is a fill of a call too, which the call's dispatcher re-enters by
+				// name: beneath a twin that is no fill, the call made again declares its fill as a place of its own, as the tree
+				// declares it, so the dispatcher that calls the fill's function finds it.
+				let calleeIsFill = world.scope(of: world.declaration(of: top.variant)).seamCall != nil
+				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
+					let declaration = world.declaration(of: stack[index].variant)
+					guard !calleeIsFill || (index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil) else { return false }
+					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: stack[index].variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+				}).map { stack[$0].variant }
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
 						twinsClosedOn[Int(closedOnVariant)].append(callee)
