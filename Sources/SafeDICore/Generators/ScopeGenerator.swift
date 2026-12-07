@@ -1221,7 +1221,7 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The names a mock root with `parameters` binds at its body's top level. `generateMockRootCode` binds them, and a public
-	/// mock's finding of a site of a hole bound apart reads them (`publicMockHoleSiteBoundApartFinding`), so the two agree on
+	/// mock's finding of a site of a hole bound apart reads them (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`), so the two agree on
 	/// which sites are bound apart.
 	static func mockRootTopLevelNames(of parameters: MockRootParameters, parameterNames: MockRootParameterNames) -> MockRootTopLevelNames {
 		// Wrap the instance of each lazily instantiated dependency the mock cannot build, under a name of its
@@ -1277,7 +1277,7 @@ actor ScopeGenerator: Sendable {
 			lazilyInstantiatedBindingNameMap[receivedProperty.label, default: [:]][receivedProperty.typeDescription] = lazilyInstantiatedBindingNameByProperty[receivedProperty.asUnwrappedProperty]
 		}
 		// A call of another module's public mock that takes the wrapper only if available is passed the wrapper a required
-		// receive of the label makes the mock bind, as it reads that declaration (`NearestDeclarations.resolvingBinding(of:)`): the
+		// receive of the label makes the mock bind, as it reads that declaration (`Property.formsReadByOnlyIfAvailableReceive`): the
 		// call receives the optional form, which no parameter of this mock stands for.
 		for receivedProperty in parameters.lazilyInstantiatedReceivedProperties where !receivedProperty.typeDescription.isOptional {
 			let optionalType = TypeDescription.optional(receivedProperty.typeDescription)

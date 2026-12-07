@@ -467,11 +467,10 @@ extension NodeRecords {
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 				startByMember[node] = start
 				members.append(node)
-				// A call of another module's public mock reads its member whole (`publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)`):
-				// the called mock builds its tree, and the caller's fill functions its places, each reading no local of the extraction.
-				if world.construction(of: node) != .publicMockCall {
-					beneath.append(contentsOf: world.edges(from: node))
-				}
+				// A call of another module's public mock reads its member whole, and the nodes beneath it read none of the
+				// extraction's locals (`publicMockActorExtractionLocals(startedBy:in:slots:)`): each call's fills build its places.
+				guard world.scope(of: node).publicMockCall == nil else { continue }
+				beneath.append(contentsOf: world.edges(from: node))
 			}
 			// A node that reads its configuration of the places is handed it by each parent, so it reads no path's locals.
 			for node in members where !startReadsPlaces && !world.isOnCycle(node) {
@@ -533,8 +532,9 @@ extension NodeRecords {
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
 	/// beneath it its builder, its fields, then its children's; the starting node its children's, then its builder and
-	/// its fields, or, for a wrapper, its fields and its builder.
-	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> [PublicMockActorLocal] {
+	/// its fields, or, for a wrapper, its fields and its builder. A call of `callsNothingConfigures`, whose records the body
+	/// that binds the locals has made, binds none.
+	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, callsNothingConfigures: Set<DeclarationID> = []) -> [PublicMockActorLocal] {
 		var locals = [PublicMockActorLocal]()
 		let startReadsPlaces = readsConfigurationOfEnteredPlaces(start, slots: slots)
 		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
@@ -561,14 +561,17 @@ extension NodeRecords {
 				}
 				continue
 			}
-			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
+			// A call whose record holds no override closure has no member of the start's configuration
+			// (`isCallNothingConfigures(_:in:)`), so no local (public seed 1931: `t9Builder.t6` read a member `t9Builder` lacks).
+			if !callsNothingConfigures.contains(node), let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			// Nothing beneath a call of another module's public mock reads a local: the call reads its member whole.
-			if world.construction(of: node) != .publicMockCall {
-				stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
-			}
+			// A call of another module's public mock is handed its own configuration whole, which no field of the start's
+			// configuration holds, so the nodes beneath it, its holes' fills among them, read none of the extraction's
+			// locals (public seed 1479: `t9Builder.t6.hole` named a fill of `t6`'s hole).
+			guard world.scope(of: node).publicMockCall == nil else { continue }
+			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {
