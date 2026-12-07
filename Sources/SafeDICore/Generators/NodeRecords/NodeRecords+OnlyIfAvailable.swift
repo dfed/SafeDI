@@ -136,6 +136,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A rename's statement names its fulfilling label, which Swift's look-up resolves to the nearest declaration whatever
 		// its type, so a label a rename reads has no readers here and is merged as before.
 		var labelsRenamed = Set<String>()
+		// By renamed label, the forms its renames read: a declaration that provides none of them leaves a rename only if
+		// available `nil`, as one built after the call does.
+		var renameReadersByLabel = [String: Set<Property>]()
 		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				switch dependency.source {
@@ -143,8 +146,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if labels.contains(dependency.property.label) {
 						readersByDeclaration[Int(declaration)][dependency.property.label, default: []].insert(dependency.property)
 					}
-				case let .aliased(fulfillingProperty, _, _):
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 					labelsRenamed.insert(fulfillingProperty.label)
+					renameReadersByLabel[fulfillingProperty.label, default: []].formUnion(onlyIfAvailable ? fulfillingProperty.formsReadByOnlyIfAvailableReceive : [fulfillingProperty])
 				case .instantiated, .forwarded:
 					break
 				}
@@ -428,9 +432,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.readable(bindings, by: readersByLabel[label]).isEmpty != Self.readable($0, by: readersByLabel[label]).isEmpty }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
-						// A rename only if available names its fulfilling label, which one call sees available and another only being
-						// built around it or built after it, where the walk binds the rename `nil`: the calls answer it apart.
-						for (label, bindings) in existingContext where labelsRenamed.contains(label) && calleeContext[label].map({ Self.answersRenameApart(bindings, $0) }) ?? false {
+						// A rename only if available names its fulfilling label, which one call sees declared in a form the rename reads
+						// and another only being built around it, built after it, or in no such form, where the walk binds the rename
+						// `nil`: the calls answer it apart.
+						for (label, bindings) in existingContext where labelsRenamed.contains(label) && calleeContext[label].map({ Self.answersRenameApart(bindings, $0, readers: renameReadersByLabel[label]) }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
 					}
@@ -500,7 +505,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let labelsEachCallPasses = world.isMockWorld
 						? Set<String>()
 						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world)) })
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -797,7 +802,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, labelsEachCallPasses: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], labelsEachCallPasses: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
@@ -813,11 +818,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
-				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings) {
+				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings, readers: renameReadersByLabel[label]) {
 					// A rename only if available that one call answers and the other binds `nil` reads the label as an optional
-					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration a call
-					// sees available, whichever call is met first.
-					Self.isAvailable(existingBindings) ? existingBindings : bindings
+					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
+					// the rename a value, whichever call is met first.
+					Self.readable(existingBindings, by: renameReadersByLabel[label]).isEmpty ? bindings : existingBindings
 				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
 					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
 					// variant sees a declaration of the label whichever each call sees: the one whose properties come first, so the
@@ -844,15 +849,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
-	/// Whether one of two calls of a variant sees a declaration of a label available and the other sees declarations of it
-	/// only being built around it or built after it, none of them only hidden (`isHidden(atOneCallOf:_:)` judges those).
-	private static func answersRenameApart(_ bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
-		!isHidden(bindings) && !isHidden(otherBindings) && isAvailable(bindings) != isAvailable(otherBindings)
-	}
-
-	/// Whether a call that sees `bindings` of a label sees one of them available.
-	private static func isAvailable(_ bindings: [Binding]) -> Bool {
-		bindings.contains { $0.state == .available }
+	/// Whether one of two calls of a variant sees a declaration of a label that gives a rename of it (`readers`, the forms its
+	/// renames read) a value and the other sees none that does: declarations only being built around it, built after it, or
+	/// of no form the rename reads, none of them only hidden (`isHidden(atOneCallOf:_:)` judges those).
+	private static func answersRenameApart(_ bindings: [Binding], _ otherBindings: [Binding], readers: Set<Property>?) -> Bool {
+		!isHidden(bindings) && !isHidden(otherBindings) && readable(bindings, by: readers).isEmpty != readable(otherBindings, by: readers).isEmpty
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads
