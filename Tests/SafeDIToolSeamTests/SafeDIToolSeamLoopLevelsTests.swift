@@ -1306,7 +1306,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			        serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer() -> Outer {
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIMockConfiguration) -> Outer {
 			            func __safeDI_inner() -> Inner {
 			                func __safeDI_serviceBuilder_Inner_service() -> any Service {
 			                    func __safeDI_service() -> DefaultService {
@@ -1331,12 +1331,12 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			                    .init(service: { _ in __safeDI_serviceBuilder_Inner_service() })
 			                }
 			                _ = Inner.__safeDI_Inner_mock_E789692848368FB8.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-			                return if let safeDIBuilder = safeDIOverrides.outer.inner { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Inner_service() } }) } else { Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner()) }
+			                return if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Inner_service() } }) } else { Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner()) }
 			            }
 			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.outer.safeDIBuilder { safeDIBuilder(inner) } else { Outer(inner: inner) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Outer(inner: inner) }
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
