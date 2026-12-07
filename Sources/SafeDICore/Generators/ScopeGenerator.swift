@@ -475,11 +475,10 @@ actor ScopeGenerator: Sendable {
 
 	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
 	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
-	/// `isErased` is set, and read through `inlinePlaceBuilder` where it is set
-	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`). Where `rename` is set, the declaration is
+	/// `isErased` is set. Where `rename` is set, the declaration is
 	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
 	/// the wrapper made again of the member's function (`LoopRebinding`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil, triedFirst: String? = nil) -> String {
+	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, triedFirst: String? = nil) -> String {
 		// A type constructed by annotation spells its generic arguments only in the declaration.
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -491,13 +490,12 @@ actor ScopeGenerator: Sendable {
 				property: property,
 				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
 			)
-			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)" }
-			return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
+			return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)"
 		}
 		return "let \(rename.asSource) = \(expression)"
 	}
 
-	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:inlinePlaceBuilder:)`
+	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:triedFirst:)`
 	/// declares: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
 	/// that calls it, on one line where `onOneLine` holds.
 	///

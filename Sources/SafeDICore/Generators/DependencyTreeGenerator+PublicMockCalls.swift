@@ -622,7 +622,7 @@ extension DependencyTreeGenerator {
 		var labels = Set<String>()
 		let passedUpBuilderLabels = takesBuildersFromOwnEnums ? [] : Set(publicMockCall.passedUpBuilders.map(\.label))
 		for parameter in publicMockCall.passedParameters where labels.insert(parameter.dependency.property.label).inserted {
-			// A builder the call fills is passed its fill or dispatcher (`ScopeGenerator.BuilderCallArgument`), so the leaf
+			// A builder the call fills is passed its fill or dispatcher, so the leaf
 			// receives nothing for it.
 			if parameter.builder.map({ passedUpBuilderLabels.contains($0.label) }) ?? true {
 				dependencies.append(parameter.dependency)
