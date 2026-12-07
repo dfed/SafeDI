@@ -53,6 +53,9 @@ enum TypeKeyBody {
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
 	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
 	///   in the root's body, as the path key declares a root's.
+	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
+	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
+	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -65,11 +68,15 @@ enum TypeKeyBody {
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 		variants: [CycleVariantRecord] = [],
+		functionsDeclaredOutside: Set<String> = [],
+		functionNamesCallsReferTo: Set<String> = [],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
+		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
-		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
+		layout.namesInScope = namesInScope.union(rootPassedArgumentNames).union(functionsDeclaredOutside)
+		layout.functionsDeclaredOutside = functionsDeclaredOutside
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.variants = variants
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
@@ -130,6 +137,7 @@ enum TypeKeyBody {
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
+		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
 		let unread = layout
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		// A layout that does not lay out every loop keeps the path key's code for each statement of the root's body whose tree
@@ -388,6 +396,15 @@ struct TypeKeyLayout {
 	var keptRootFunctionNames = Set<String>()
 	/// The names bound around the root's body, which no function the layout declares takes.
 	var namesInScope = Set<String>()
+	/// The functions declared around the root's body that a place of it may close a cycle on by name: a body laid out on its
+	/// own whose tree closes on a place above it calls that place's function, declared around it, as its records closed on
+	/// it.
+	var functionsDeclaredOutside = Set<String>()
+	/// The functions declared around or before the body that a call in it may refer to by name: the root functions the
+	/// plan's places call, and the fills and level functions of a call whose fill the body is. A function the layout
+	/// declares under one's name is named apart by the type it builds, as the tree named a builder function apart from a
+	/// fill or level function a call beneath it refers to.
+	var functionNamesCallsReferTo = Set<String>()
 	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that
 	/// the read finds no declaration above the body: a mock's layout, where one variant's calls may see a declaration and
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such

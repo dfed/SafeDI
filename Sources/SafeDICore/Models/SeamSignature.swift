@@ -1770,16 +1770,12 @@ public struct SeamSignature: Sendable {
 	public struct ScopeEnum: Codable, Sendable {
 		public struct Key: Codable, Hashable, Sendable {
 			public init(seamType: TypeDescription, holeType: HoleType, isSendable: Bool, describedType: TypeDescription? = nil) {
-				self.seamType = seamType
-				self.holeType = holeType
-				self.isSendable = isSendable
-				self.describedType = describedType
 				var hasher = Hasher()
 				hasher.combine(seamType)
 				hasher.combine(holeType)
 				hasher.combine(isSendable)
 				hasher.combine(describedType)
-				hashOfFields = hasher.finalize()
+				storage = Storage(seamType: seamType, holeType: holeType, isSendable: isSendable, describedType: describedType, hashOfFields: hasher.finalize())
 			}
 
 			public init(from decoder: Decoder) throws {
@@ -1792,23 +1788,44 @@ public struct SeamSignature: Sendable {
 				)
 			}
 
-			public let seamType: TypeDescription
-			public let holeType: HoleType
-			public let isSendable: Bool
+			public var seamType: TypeDescription {
+				storage.seamType
+			}
+
+			public var holeType: HoleType {
+				storage.holeType
+			}
+
+			public var isSendable: Bool {
+				storage.isSendable
+			}
+
 			/// The type of the seam's tree whose enum this is, or `nil` for a root enum, which a builder is handed.
-			public let describedType: TypeDescription?
+			public var describedType: TypeDescription? {
+				storage.describedType
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				var container = encoder.container(keyedBy: CodingKeys.self)
+				try container.encode(seamType, forKey: .seamType)
+				try container.encode(holeType, forKey: .holeType)
+				try container.encode(isSendable, forKey: .isSendable)
+				try container.encodeIfPresent(describedType, forKey: .describedType)
+			}
 
 			public static func == (lhs: Key, rhs: Key) -> Bool {
 				// Equal keys hash alike, so the hash each computes once rejects nearly every unequal pair before the type
 				// descriptions, whose comparison walks their trees, are compared.
-				guard lhs.hashOfFields == rhs.hashOfFields else { return false }
+				// Copies of one key share its storage, and are equal without a comparison.
+				guard lhs.storage !== rhs.storage else { return true }
+				guard lhs.storage.hashOfFields == rhs.storage.hashOfFields else { return false }
 				return lhs.isSendable == rhs.isSendable && lhs.holeType == rhs.holeType && lhs.seamType == rhs.seamType && lhs.describedType == rhs.describedType
 			}
 
 			/// Feeds the hash of the fields, computed once when the key is created: a seam's signature keys its enums, levels
 			/// and cases by enum key many times over, and hashing a type description walks its whole tree.
 			public func hash(into hasher: inout Hasher) {
-				hasher.combine(hashOfFields)
+				hasher.combine(storage.hashOfFields)
 			}
 
 			enum CodingKeys: String, CodingKey {
@@ -1818,9 +1835,28 @@ public struct SeamSignature: Sendable {
 				case describedType
 			}
 
-			/// The hash of the fields, computed once by the initializer every key is created through. Not encoded, and not
-			/// compared by `==`.
-			private let hashOfFields: Int
+			/// The immutable holder of a key's fields, which every copy of the key shares: a call's dispatchers, made by several
+			/// tasks at once from one signature's enums, copy and compare its keys many times, and a copy holds one reference
+			/// rather than each type description, which every task would otherwise retain and release in turn.
+			private final class Storage: Sendable {
+				init(seamType: TypeDescription, holeType: HoleType, isSendable: Bool, describedType: TypeDescription?, hashOfFields: Int) {
+					self.seamType = seamType
+					self.holeType = holeType
+					self.isSendable = isSendable
+					self.describedType = describedType
+					self.hashOfFields = hashOfFields
+				}
+
+				let seamType: TypeDescription
+				let holeType: HoleType
+				let isSendable: Bool
+				let describedType: TypeDescription?
+				/// The hash of the fields, computed once by the initializer every key is created through. Not encoded, and
+				/// not compared by `==`.
+				let hashOfFields: Int
+			}
+
+			private let storage: Storage
 
 			/// The key's spelling, which orders the enums a guard hashes.
 			var spelling: String {

@@ -92,7 +92,7 @@ extension NodeRecords {
 	/// `cycleArguments` (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`). `caller` is the
 	/// variant whose body holds the call,
 	/// which a production closer reads nothing of; a mock's closer, which passes what its caller binds, takes this site.
-	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
+	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		// The call builds its own declaration, which is the closed-on one's twin of the same label and type where they
@@ -111,7 +111,7 @@ extension NodeRecords {
 		// A mock's function on a cycle is handed its overrides and the places entered by every call, as its own place hands
 		// them (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 		if let enteredSlots {
-			closer.passedArguments = mockArgumentsHanded(to: declaration, labeled: property.label, by: world.declaration(of: caller), in: world, slots: enteredSlots)
+			closer.passedArguments = mockCallArguments(to: declaration, labeled: property.label, from: .body(of: world.declaration(of: caller), slots: enteredSlots), bodyValues: cycleArguments, in: world).passed
 		}
 		return .closer(closer)
 	}
@@ -170,17 +170,19 @@ extension NodeRecords {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
 			self.holdsCycle = holdsCycle
+			holdsHoleOrFill = holdsCycle && world.isMockWorld && (0..<DeclarationID(world.declarationCount)).contains { world.kind(of: $0) == .hole || world.construction(of: $0) == .fill }
 		}
 
 		/// Notes that the walk enters a place of `declaration`.
-		/// - Throws: `cycleVariantsPartitionApart` in a mock's world where a place of its twin, or of another variant of
-		///   `declaration`, is on the path: the walk closes the cycle on that place, which repeats the declaration's property
-		///   and type, where the facts' variant builds it again, and the records' layout of such a mock follows the names of
-		///   its types (base corpus seeds 2234, 2316, 3439, 4227 and 4420). A production world builds the variant again,
-		///   which builds the same values as the tree's closing.
+		/// - Throws: `cycleVariantsPartitionApart` in a mock's world where a place of its twin is on the path: the walk closes
+		///   the cycle on that place, which repeats the declaration's property and type, where the facts' variant builds it
+		///   again. A place of `declaration` itself entered again beneath its own place is a variant of its own, laid out like
+		///   any other, but in a mock's world that holds a hole or a fill, whose nested place would pass no fill (a public
+		///   mock's `api` beneath its own `T`, which does not compile). A production world builds the variant again, which
+		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
+			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
@@ -213,6 +215,9 @@ extension NodeRecords {
 
 		private let world: World
 		private let holdsCycle: Bool
+		/// Whether a mock's world with a cycle holds a hole or a fill, where `enter(_:)` refuses a place entered again beneath
+		/// its own.
+		private let holdsHoleOrFill: Bool
 		/// By label and type, how many places of each form are on the path: a constant, a `LazilyInstantiated` and a
 		/// `SendableLazilyInstantiated`.
 		private var countsOnPath = [LabelAndType: [Int]]()

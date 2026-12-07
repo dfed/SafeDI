@@ -371,6 +371,42 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func sources_setNoSynchronousTaskLocalScopeInAnAsyncFunction() throws {
+		let found = try findings(of: [.syncTaskLocalScopeInAsync])
+		#expect(found == [])
+	}
+
+	@Test(arguments: [
+		"func plan() async {\n    let records = GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"func plan() async throws {\n    let records = try GenerationWork.$observer.withValue(nil) { try make() }\n}",
+		"func plan() async {\n    roots.forEach { _ in GenerationWork.$observer.withValue(nil) { make() } }\n}",
+		"init() async {\n    records = GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"var records: Records {\n    get async {\n        GenerationWork.$observer.withValue(nil) { make() }\n    }\n}",
+	])
+	func sourceRuleCheck_findsSyncTaskLocalScopeInAsync_whenAnAsyncFunctionSetsAScopeWithoutAwait(source: String) {
+		let line = source.hasPrefix("var records") ? 3 : 2
+		#expect(findings(in: source) == [
+			"Sources/SafeDICore/Models/Fixture.swift:\(line): syncTaskLocalScopeInAsync: a synchronous `withValue` inlined into an async function aborts Swift 6.2’s release builds on Linux (“freed pointer was not the last allocation”): call it from a synchronous function marked `@inline(never)`",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoSyncTaskLocalScopeInAsync_whenTheScopeIsAwaitedOrItsFunctionIsSynchronous() {
+		#expect(findings(in: """
+		func plan() async throws {
+		    let records = try await GenerationWork.$observer.withValue(nil) { try await make() }
+		    let roots = try await isOn ? RootScopeInfo.$keepsRootScopes.withValue(true) { try await make() } : nil
+		    func unobserved() -> Records {
+		        GenerationWork.$observer.withValue(nil) { make() }
+		    }
+		}
+		func spell() {
+		    GenerationWork.$observer.withValue(nil) { make() }
+		}
+		""") == [])
+	}
+
+	@Test
 	func sourcesAndToolTestSupport_holdNoFunctionInATaskLocal() throws {
 		#expect(try findings(of: [.taskLocalFunction]) == [])
 	}
@@ -993,7 +1029,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
 		])
 	}
 

@@ -1715,37 +1715,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_assemblesOneCasePerRingMemberReadingEveryLapsDeclarations_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
-		// The walk files each lap of `api` around the ring as a case of its own, 12 in all; the facts give one per member
-		// (owner declaration, hole edge, family), and every declaration a lap reads, that member's case reads too.
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") {
-				continuation.yield(line)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(feature: Self.ringOfThreeMarkingMembers, app: [Self.liveApi(Self.ringMembers.map { "@Received public let mark\($0): Mark\($0)" }), Self.root([])]),
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		// With the places from facts (`SAFEDI_PLACES_FROM_FACTS`), the stored graph is the assembled one, which has no laps.
-		let storesAssembledPlaces = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
-		#expect(lines == [storesAssembledPlaces
-				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
-				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_closingCallPassesItsOwnSidesDeclaration_whenRingMemberIsBuiltBeneathValueAndBeneathLazilyInstantiatedWrapper() async throws {
 		// Leaf receives `theme` only if available; First declares it as a value, Second as a `LazilyInstantiated`, and Mid,
 		// between each Leaf and its closing call, declares it again as a wrapper. Each side's Leaf has a function of its own,

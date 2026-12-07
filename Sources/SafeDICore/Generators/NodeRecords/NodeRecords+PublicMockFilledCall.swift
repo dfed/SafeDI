@@ -245,7 +245,7 @@ struct PublicMockEnclosingCalls: Sendable {
 			parametersByKey[dispatcher.key] = reentries[dispatcher.key]?.parameters
 		}
 		return PublicMockEnclosingCalls(
-			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys, sendableKeys: [], referencesAreUnknown: false),
+			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys),
 			reentryParametersByKey: parametersByKey,
 			reentryArgumentsByKey: [:],
 		)
