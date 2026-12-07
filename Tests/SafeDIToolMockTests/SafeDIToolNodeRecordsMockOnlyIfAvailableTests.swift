@@ -3561,7 +3561,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesMock_whenLoopMemberReadingLabelItsCallsSeeApartIsPassedOverrideNamedApartFromUncoveredDeclaration() async throws {
+	mutating func mock_refusesMock_whenLoopMemberReadingLabelItsCallsSeeApartIsPassedOverrideNamedApartFromUncoveredDeclaration() async {
 		// As above, and `Other`, which the mock builds at its top, builds a `Reader` that receives `token` as a `Badge`, so
 		// the mock names the token's two types apart and binds `Middle`'s receive again from the override's name. The inner
 		// `Middle` sees `Inner`'s token under another name, which one function's parameter cannot carry, so generation
