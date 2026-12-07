@@ -382,48 +382,21 @@ final class Scope: Hashable {
 /// A case of a place graph as a set tells it apart: its indices are its own graph's, so two graphs' cases are told apart by
 /// the graph's identity, which orders nothing.
 extension CalledBuilders {
-	/// The query of the call's place graph, which reads what every route to a case hands (`SeamSignature.placesHandedToCallers`),
-	/// and the graphs of the seams on the way to a place it passes up; `nil` for a call whose graph was not built.
-	var builtPlacesQuery: SeamSignature.Places.Query? {
-		places.cases.isEmpty ? nil : SeamSignature.Places.Query(of: places, calledPlaces: { [placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places })
-	}
-
 	/// What the one fill of a case nested by type binds, `places` being the call's places of the case
-	/// (`ScopeGenerator.caseFields(of:)`): read over every route to the case from the place graph, a place the call passes up
-	/// from the graph of the seam whose tree holds it (`holdingCase(ofSite:in:)`), never from the places alone, whose lists
-	/// are their first route's only; from the places where `placesQuery` is `nil` or does not hold one of them. A place
-	/// inside a fill of an inner seam's builder reads, through the scope value the inner seam handed that fill, a label
-	/// that some route of the inner seam's enum holds and another does not: on that other route inline reads the caller's
-	/// declaration, as for a label one place of the case carries and another does not, so such a label, by its place's
-	/// site in `labelsSomeInnerRouteLacksBySite` (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), is read of the
-	/// caller's scope too. A call's record finds it once (`ScopeRecord.caseFieldsByCaseKey`), for the tree's fills, the
-	/// records' and the per-type facts' fill rows.
-	static func caseFields(of places: [SeamSignature.Hole], calledBuilders: CalledBuilders?, in placesQuery: SeamSignature.Places.Query?, labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
-		var caseFields = if let placesQuery, let firstPlace = places.first, let holdingCases = calledBuilders?.holdingCases(ofSites: places.map(\.site), in: placesQuery) {
-			ScopeGenerator.caseFields(ofResolvedCases: holdingCases, hole: firstPlace)
-		} else {
-			ScopeGenerator.caseFields(of: places)
-		}
+	/// (`ScopeGenerator.caseFields(of:)`). A place inside a fill of an inner seam's builder reads, through the scope value
+	/// the inner seam handed that fill, a label that some route of the inner seam's enum holds and another does not: on that
+	/// other route inline reads the caller's declaration, as for a label one place of the case carries and another does not,
+	/// so such a label, by its place's site in `labelsSomeInnerRouteLacksBySite` (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`),
+	/// is read of the caller's scope too. A call's record finds it once (`ScopeRecord.caseFieldsByCaseKey`), for the tree's
+	/// fills, the records' and the per-type facts' fill rows.
+	static func caseFields(of places: [SeamSignature.Hole], labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
+		var caseFields = ScopeGenerator.caseFields(of: places)
 		let fieldLabels = Set(caseFields.fields.map(\.property.label))
 		for place in places {
 			caseFields.callerReadLabels.formUnion(labelsSomeInnerRouteLacksBySite[place.site, default: []].intersection(fieldLabels))
 		}
 		return caseFields
 	}
-}
-
-struct HoldingCaseKey: Hashable {
-	init(graph: ObjectIdentifier, caseIndex: Int) {
-		self.graph = graph
-		self.caseIndex = caseIndex
-	}
-
-	init(_ resolved: SeamSignature.Places.Query.ResolvedCase) {
-		self.init(graph: ObjectIdentifier(resolved.query), caseIndex: resolved.caseIndex)
-	}
-
-	let graph: ObjectIdentifier
-	let caseIndex: Int
 }
 
 /// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once

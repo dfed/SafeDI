@@ -195,7 +195,7 @@ extension SeamPlacesDrafts {
 		// stands for that their structs do not carry, each label once, then the fields it binds from the struct, which are
 		// those no such declaration's label hides, and of a deferred parameter only where the place is passed up.
 		// A fill of a case nested by type stands for every place of the case the call fills, the first such fill of the call:
-		// it binds the fields every route to the case hands (`ScopeGenerator.caseFields(of:calledBuilders:placesQuery:)`), and
+		// it binds the fields every route to the case hands (`CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`), and
 		// the declarations any of the places leaves uncarried. Every other fill stands for its hole alone.
 		var caseHolesByKeyByCall = [VariantID: [String: [SeamSignature.Hole]]]()
 		func standsFor(_ entry: FillEntry) -> (places: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field]) {
@@ -211,7 +211,7 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places, CalledBuilders.caseFields(of: places, calledBuilders: scope.calledBuilders, in: scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.placesQuery }, labelsSomeInnerRouteLacksBySite: [:]).fields)
+			return (places, CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
