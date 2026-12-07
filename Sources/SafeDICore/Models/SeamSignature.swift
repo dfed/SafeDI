@@ -2161,14 +2161,6 @@ public struct SeamSignature: Sendable {
 				fields = hole.fields.map(Field.init)
 			}
 
-			/// A case's hole: `hole`, its first place, for the builder, with the case's access and fields.
-			init(_ hole: SeamSignature.Hole, tierAccess: AccessLevel, fields: [Field]) {
-				builderLabel = hole.builderLabel
-				narrowerTierBuilderLabels = TierLabel.sorted(hole.narrowerTierBuilderLabels)
-				self.tierAccess = tierAccess
-				self.fields = fields
-			}
-
 			public struct Field: Hashable, Sendable {
 				public let label: String
 				public let type: String
@@ -3012,11 +3004,6 @@ struct CalledBuilders: Sendable {
 	let caseIndexBySite: [SeamSignature.Hole.Site: Int]
 	/// The case in `places` of each of `holes` (`SeamSignature.caseIndexByHole`), as given.
 	let caseIndexByHole: [Int]
-	/// The called seam or public mock as a passed-up case of the calling seam refers to it (`Places.CalledCase`): its
-	/// graph, with its places as this call takes them.
-	var called: SeamSignature.Places.Called {
-		SeamSignature.Places.Called(places: places, holes: holes, caseIndexByHole: caseIndexByHole)
-	}
 
 	/// What a case of `places` that the called seam itself passes up refers into (`Places.CalledCase`): the graph and the
 	/// places of a seam the called seam calls, wherever the run holds its signature, or `nil` where it holds none. It
