@@ -331,6 +331,20 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[declaringClass][read.label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(read.label) {
 								labelsTypedAsDeclared[declaringClass].insert(read.label)
+								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
+								// encloses one, which the text reads in the type the path key's function takes it in too.
+								var passingClasses = [declaringClass]
+								var visitedClasses: Set = [declaringClass]
+								while let passingClass = passingClasses.popLast() {
+									for site in callSitesByClass[passingClass] {
+										guard case let .read(callerClass, _) = typeLookUp(read.label, inClass: site.owner, before: site.index), visitedClasses.insert(callerClass).inserted else { continue }
+										if let cycleParameter = bodies[membersByClass[callerClass][0]].cycleParameters.first(where: { $0.label == read.label }) {
+											cycleParameterTypesReadAsText[callerClass][read.label] = cycleParameter.typeDescription
+										} else {
+											passingClasses.append(callerClass)
+										}
+									}
+								}
 							}
 						}
 					}
