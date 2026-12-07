@@ -45,7 +45,7 @@ extension NodeRecords {
 
 	/// The bindings `declaration`'s function makes at its top, after the receives it binds again, of the dependencies its
 	/// type instantiates that the mock cannot build, in the order the type declares them, as the walk writes them
-	/// (`MockLowering.ConstantNode.receiverBindingLines(indent:)`): each place of a seam's own mock from its builder
+	/// (as 2.4.6's tree walk did): each place of a seam's own mock from its builder
 	/// (`mockPlaceBuilderBindings(of:in:)`), and each dependency `mock()` takes as a `@Sendable` autoclosure from the local
 	/// `mock()` reads it into. That local is itself `@Sendable`, so a node built in a `@Sendable` function binds it too.
 	/// None for the mocked type itself, whose dependencies `mock()` binds before its nodes.
@@ -59,7 +59,7 @@ extension NodeRecords {
 
 	/// The binding of each place of a seam's own mock `declaration`'s type instantiates, from the builder `mock()` takes
 	/// for it, in the order the type declares them: the first statements of the node's function, after the receives it
-	/// binds again, as the walk writes them (`MockLowering.ConstantNode.receiverBindingLines(indent:)`). None for the
+	/// binds again, as 2.4.6's tree walk wrote them. None for the
 	/// mocked type itself, whose places `mock()` binds before its nodes. A node built in a `@Sendable` function, or
 	/// beneath one, binds them there too, from the builder of the place's family, which the walk binds them from (a
 	/// `@Sendable` builder, which the function may capture).

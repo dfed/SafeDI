@@ -29,15 +29,13 @@ enum ConstructionTarget: Hashable, Sendable {
 	/// `Concrete.__safeDI_mock(…)`: a call of another module's public mock, made on the line after its guard, which names
 	/// the called mock's guard enum (`PublicMockCall.guardLine(for:)`).
 	case publicMockCall(TypeDescription, guard: CallGuard)
-	/// Nothing: an `@Instantiated(onlyIfAvailable: true)` property no production declaration fulfills, which is `nil`.
-	case unavailable
 	/// `target`'s function called with the comment that its type is incorrectly configured in place of any argument: a type
 	/// with no initializer, which the macro rejects (`Instantiable.incorrectlyConfiguredComment`), so the build reports the
 	/// macro's error rather than one of the generated code's. Its target is `.initializer` or `.instantiate`, never a call.
 	indirect case incorrectlyConfigured(ConstructionTarget)
 
 	/// The function the construction calls, spelled through `TypeDescription`: the concrete type itself for an
-	/// initializer, and the method as a member of the concrete type otherwise. `nil` for a target that constructs nothing.
+	/// initializer, and the method as a member of the concrete type otherwise.
 	var callee: String {
 		switch self {
 		case let .initializer(concreteType):
@@ -48,8 +46,6 @@ enum ConstructionTarget: Hashable, Sendable {
 			TypeDescription.nested(name: name, parentType: concreteType, generics: []).asSource
 		case let .publicMockCall(concreteType, _):
 			TypeDescription.nested(name: ReservedName.publicMockFunctionName, parentType: concreteType, generics: []).asSource
-		case .unavailable:
-			"nil"
 		case let .incorrectlyConfigured(target):
 			target.callee
 		}
@@ -61,7 +57,7 @@ enum ConstructionTarget: Hashable, Sendable {
 		switch self {
 		case let .publicMockCall(_, callGuard):
 			callGuard.spelled
-		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
+		case .initializer, .instantiate, .mock, .incorrectlyConfigured:
 			nil
 		}
 	}
@@ -72,19 +68,16 @@ enum ConstructionTarget: Hashable, Sendable {
 		switch self {
 		case .publicMockCall:
 			true
-		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
+		case .initializer, .instantiate, .mock, .incorrectlyConfigured:
 			false
 		}
 	}
 
-	/// The construction, with `arguments` spelled as the call's argument list: `callee` called with them, or `nil` for a
-	/// target that constructs nothing.
+	/// The construction, with `arguments` spelled as the call's argument list: `callee` called with them.
 	func spelled(passing arguments: String) -> String {
 		switch self {
 		case .initializer, .instantiate, .mock, .publicMockCall:
 			"\(callee)(\(arguments))"
-		case .unavailable:
-			callee
 		case .incorrectlyConfigured:
 			"\(callee)(\(Instantiable.incorrectlyConfiguredComment))"
 		}
