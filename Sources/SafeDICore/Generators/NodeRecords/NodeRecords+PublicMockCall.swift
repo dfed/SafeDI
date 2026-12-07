@@ -305,6 +305,7 @@ extension NodeRecords {
 		variant: VariantID,
 		passesBuilder: Bool,
 		isBuiltInSendableFunction: Bool,
+		isInsideFillTree: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -371,6 +372,9 @@ extension NodeRecords {
 			}
 		}
 		guard isPassedNil || !(passesNil && handsDeclaration) else { throw .onlyIfAvailable }
+		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
+		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which no binding spells.
+		guard isPassedNil || !isInsideFillTree || !passesNil else { throw .onlyIfAvailable }
 		return .binding(label: dependency.property.label)
 	}
 
@@ -384,7 +388,8 @@ extension NodeRecords {
 
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`, whose function makes again each member of a loop
 	/// of builders the call is a member of (`loopRebindings`) and then binds again each receive it names apart
-	/// (`receivesBoundAgain`), as the walk's function does, so that the call passes the member it makes again.
+	/// (`receivesBoundAgain`), as the walk's function does, so that the call passes the member it makes again. A call inside a
+	/// fill's tree (`isInsideFillTree`) reads no override, as a filled call there does (`publicMockFilledCallRecord`).
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -395,8 +400,9 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		ownStructRoute: PublicMockCallRoute?,
 		loopRebindings: [GeneratedCode],
+		isInsideFillTree: Bool,
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
-		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, isInsideFillTree: false, ownStructRoute: ownStructRoute)
+		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, isInsideFillTree: isInsideFillTree, ownStructRoute: ownStructRoute)
 		return publicMockCallRecord(from: inputs, filledBuilderValues: [:], overrideFills: [:])
 	}
 
@@ -467,7 +473,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), isInsideFillTree: isInsideFillTree, in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
