@@ -65,12 +65,17 @@ struct TypeFactsModuleReads: Sendable {
 	/// Takes the rows of `world`'s clean declarations, whose IDs are the module's: a declaration no world handed a row yet
 	/// keeps this world's, and one that has a row is compared with it where a test observes.
 	mutating func take(rowsOf world: TypeFactsGraph) {
+		// A test's observers, read once for the world: a row a world before it handed is folded again only for the observer
+		// that compares the two, and the texts are kept only for an observer's descriptions.
+		let observer = TypeFactsModuleReadsObservation.observer
+		let heldObserver = TypeFactsModuleReadsObservation.heldObserver
+		let keepsTexts = observer != nil || heldObserver != nil
 		// The world's read, label and property IDs are the module's (`TypeFactsModuleTables`).
 		func moduleRead(_ read: Int32) -> Int32 {
 			if readByModuleRead[read] == nil {
 				let value = world.readTable[Int(read)]
 				readByModuleRead[read] = value
-				if value.label >= 0, textByModuleLabel[value.label] == nil {
+				if keepsTexts, value.label >= 0, textByModuleLabel[value.label] == nil {
 					textByModuleLabel[value.label] = world.labelTexts[Int(value.label)]
 				}
 			}
@@ -78,7 +83,7 @@ struct TypeFactsModuleReads: Sendable {
 		}
 		// The world's property IDs are the module's too.
 		func moduleProperty(_ property: Int32) -> Int32 {
-			if textByModuleProperty[property] == nil {
+			if keepsTexts, textByModuleProperty[property] == nil {
 				textByModuleProperty[property] = world.propertyTable[Int(property)].asSource
 			}
 			return property
@@ -121,6 +126,8 @@ struct TypeFactsModuleReads: Sendable {
 			// A served node's reads are the module's row, which the world read rather than folded: the world's oracle
 			// compares the two (`TypeFactsGraph.Fields`).
 			for row in Row.allCases where row != .reads || !(world.reads.isServed(index) || isOnReadCycle?[index] == true) {
+				let held = rowIDByDeclaration[row.rawValue][declaration]
+				guard held < 0 || observer != nil else { continue }
 				let folded = switch row {
 				case .reads:
 					inValueOrder(reads: world.reads.reads(of: index))
@@ -135,9 +142,8 @@ struct TypeFactsModuleReads: Sendable {
 				case .requiredAliasFulfilling:
 					inValueOrder(properties: receives.requiredAliasFulfilling.columns(inRow: index))
 				}
-				let held = rowIDByDeclaration[row.rawValue][declaration]
 				if held >= 0 {
-					if let observer = TypeFactsModuleReadsObservation.observer {
+					if let observer {
 						observer(TypeFactsModuleReadsObservation(
 							declaration: world.description(ofNode: index),
 							row: row.name,
@@ -146,9 +152,9 @@ struct TypeFactsModuleReads: Sendable {
 						))
 					}
 				} else {
-					if let observer = TypeFactsModuleReadsObservation.heldObserver {
+					if let heldObserver {
 						let held = folded.map { description(of: $0, in: row) }
-						observer(TypeFactsModuleReadsObservation(declaration: world.description(ofNode: index), row: row.name, held: held, folded: held))
+						heldObserver(TypeFactsModuleReadsObservation(declaration: world.description(ofNode: index), row: row.name, held: held, folded: held))
 					}
 					let (id, isNew) = rows.insertingID(of: folded)
 					rowIDByDeclaration[row.rawValue][declaration] = id
