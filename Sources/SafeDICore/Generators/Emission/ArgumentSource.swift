@@ -44,8 +44,10 @@ indirect enum ArgumentSource: Hashable, Sendable {
 
 	var spelled: String {
 		switch self {
-		case let .binding(label):
-			label
+		case let .binding(value),
+		     let .builderArgument(value),
+		     let .spelledArgument(value):
+			value
 		case let .lazyInstance(label, throughOptional):
 			"\(label)\(throughOptional ? "?." : ".")\(Dependency.lazilyInstantiatedInstancePropertyName)"
 		case .nil:
@@ -56,9 +58,6 @@ indirect enum ArgumentSource: Hashable, Sendable {
 			"\(wrapperType.asSource)({ \(value.spelled) })"
 		case let .optionalWrapper(value, wrapperType):
 			"\(value.spelled).map { value in \(wrapperType.asSource)({ value }) }"
-		case let .builderArgument(value),
-		     let .spelledArgument(value):
-			value
 		}
 	}
 }
