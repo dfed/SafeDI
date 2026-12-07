@@ -331,7 +331,6 @@ struct PublicMockCallFillRecords: Sendable {
 			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
 			dispatchers: levels.dispatchers.map(\.dispatcher),
 			in: world,
-			callingTreeHoldsHoles: mockRootHoles != nil,
 			memo: &fillReferences,
 		)
 		let decisions = FillEmissionDecisions.of(
