@@ -2383,46 +2383,46 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_builds245Values_whenMatesFunctionAtRootCallsReceivedFunctionOfMemberTheRootBuildsWithNoMate() async throws {
 		let fixtureFiles = ["Root.swift": """
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(memberBuilder: Instantiator<Member>) {
-					self.memberBuilder = memberBuilder
-				}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(memberBuilder: Instantiator<Member>) {
+		        self.memberBuilder = memberBuilder
+		    }
 
-				@Instantiated let memberBuilder: Instantiator<Member>
-			}
+		    @Instantiated let memberBuilder: Instantiator<Member>
+		}
 
-			@Instantiable
-			public final class Member: Instantiable {
-				public init(mateBuilder: Instantiator<Mate>?, levelBuilder: Instantiator<Level>) {
-					self.mateBuilder = mateBuilder
-					self.levelBuilder = levelBuilder
-				}
+		@Instantiable
+		public final class Member: Instantiable {
+		    public init(mateBuilder: Instantiator<Mate>?, levelBuilder: Instantiator<Level>) {
+		        self.mateBuilder = mateBuilder
+		        self.levelBuilder = levelBuilder
+		    }
 
-				@Received(onlyIfAvailable: true) let mateBuilder: Instantiator<Mate>?
-				@Instantiated let levelBuilder: Instantiator<Level>
-			}
+		    @Received(onlyIfAvailable: true) let mateBuilder: Instantiator<Mate>?
+		    @Instantiated let levelBuilder: Instantiator<Level>
+		}
 
-			@Instantiable
-			public final class Mate: Instantiable {
-				public init(memberBuilder: Instantiator<Member>) {
-					self.memberBuilder = memberBuilder
-				}
+		@Instantiable
+		public final class Mate: Instantiable {
+		    public init(memberBuilder: Instantiator<Member>) {
+		        self.memberBuilder = memberBuilder
+		    }
 
-				@Received let memberBuilder: Instantiator<Member>
-			}
+		    @Received let memberBuilder: Instantiator<Member>
+		}
 
-			@Instantiable
-			public final class Level: Instantiable {
-				public init(memberBuilder: Instantiator<Member>, mateBuilder: Instantiator<Mate>) {
-					self.memberBuilder = memberBuilder
-					self.mateBuilder = mateBuilder
-				}
+		@Instantiable
+		public final class Level: Instantiable {
+		    public init(memberBuilder: Instantiator<Member>, mateBuilder: Instantiator<Mate>) {
+		        self.memberBuilder = memberBuilder
+		        self.mateBuilder = mateBuilder
+		    }
 
-				@Instantiated let memberBuilder: Instantiator<Member>
-				@Instantiated let mateBuilder: Instantiator<Mate>
-			}
-			"""]
+		    @Instantiated let memberBuilder: Instantiator<Member>
+		    @Instantiated let mateBuilder: Instantiator<Mate>
+		}
+		"""]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
 		// 2.4.5 writes `Level`'s function inside `Member`'s, and `Member`'s `_received` function and `Mate`'s inside `Level`'s.
