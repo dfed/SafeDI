@@ -3219,15 +3219,21 @@ extension NodeRecords {
 }
 
 extension NodeRecords {
-	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` while another call of
-	/// `callee` answers them otherwise (`TypeFactsCallAnswers`).
+	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` (`TypeFactsCallAnswers`)
+	/// while another call of `callee` answers them otherwise, and the label of the property the call binds where the call
+	/// answers it `nil`: the call is made while that property is being built, which hides every other declaration of its
+	/// label from what the call builds, and the type's one function may serve another variant of it whose calls see one.
 	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> Set<String> {
 		let calls = world.calls(of: variant)
 		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
 		let edgeIndex = callIndex - calls.startIndex
+		let boundLabel = world.property(of: world.declaration(of: callee))?.label
 		var labels = Set<String>()
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) && world.callAnswers(of: callee, at: position) != .nilValue {
-			labels.insert(world.text(ofLabel: world.read(read).label))
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) {
+			let label = world.text(ofLabel: world.read(read).label)
+			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel {
+				labels.insert(label)
+			}
 		}
 		return labels
 	}
