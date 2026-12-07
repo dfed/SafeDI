@@ -741,6 +741,10 @@ struct NodeRecords: Sendable {
 		} else {
 			nil
 		}
+		// A fill and every node beneath it read no override: the walk builds a fill’s tree afresh at every call, as a filled
+		// call does (`publicMockFilledCallRecord`), so no `@Sendable` function there binds a local of its override. Marked once
+		// for the world, along the edges from each fill.
+		let isInFillTreeByDeclaration = world.isMockWorld ? Self.isInFillTreeByDeclaration(in: world) : nil
 		var mockNamesReadApart = try Self.mockNamesReadApart(in: world)
 		// What the root is handed: a seam's parameters, or what a mock root binds before its nodes.
 		let rootParameters = seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
@@ -776,7 +780,7 @@ struct NodeRecords: Sendable {
 		} else {
 			SeamCallRoutes()
 		}
-		let recordMaker = VariantRecordMaker(
+		var recordMaker = VariantRecordMaker(
 			world: world,
 			seamCallRoutes: seamCallRoutes,
 			mockNamesReadApart: mockNamesReadApart,
@@ -898,7 +902,7 @@ struct NodeRecords: Sendable {
 			}
 			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`).
 			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
-			var bindingRecord = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
+			var bindingRecord = publicMockBindings == nil && isInFillTreeByDeclaration?[Int(declaration)] != true ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
 			let isMockLoopMember = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true
@@ -1278,6 +1282,9 @@ struct NodeRecords: Sendable {
 			}
 		}
 		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
+		if let enteredSlots {
+			recordMaker.carriedLoopLevelByDeclaration = Self.mockLoopLevelCarriers(entries: entries, in: world, levels: mockLoopLevels, slots: enteredSlots)
+		}
 		// The per-type plan writes one function per variant whichever property builds it, so a call that closes a cycle on a
 		// type re-entered as another property closes on the enclosing function of the type, where the tree can keep the path
 		// key's body and write a function for the inner property: the same values, in one function fewer.
@@ -2304,7 +2311,10 @@ struct NodeRecords: Sendable {
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
-					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
+					// A member's `_received` function is handed its level's overrides as each body that writes it hands its children.
+					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { receivedFunction in
+						GeneratedCode.sequence([builtPlace, Self.receivedFunctionPlace(receivedFunction, resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots))])
+					} ?? builtPlace
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
@@ -2919,6 +2929,9 @@ extension NodeRecords {
 		let mockNamesReadApart: MockNamesReadApart
 		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
 		let mockLoopLevels: MockLoopLevels
+		/// The level's overrides each function between a member of a mock's loop of builders and a call inside it that closes
+		/// a cycle on a member of that loop takes, to hand on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
+		var carriedLoopLevelByDeclaration = [DeclarationID: PassedArgument]()
 		let enteredSlots: MockEnteredSlots?
 		/// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel: [String: String]
@@ -3105,7 +3118,7 @@ extension NodeRecords {
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 			// A mock's member of a loop of builders is handed its level's overrides after its own (`NodeRecords+Loops.swift`).
-			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) {
+			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration] {
 				built.passedArguments.append(level)
 				record = .built(built)
 			}

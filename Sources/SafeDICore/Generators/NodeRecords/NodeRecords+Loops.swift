@@ -791,6 +791,26 @@ extension NodeRecords {
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))
 	}
 
+	/// `place`, a `_received` function's statement (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`),
+	/// with `.handedToChildrenByPlacingBody` in what its binding hands the function resolved to `handed`, the overrides of
+	/// the body that writes it: a level's overrides its member takes are that body's, as a place of the member there reads.
+	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath) -> GeneratedCode {
+		guard case let .place(plan) = place.node, case let .alias(unresolved)? = plan.record, let function = unresolved.function else { return place }
+		var record = unresolved
+		record.function = CallingFunction(
+			name: function.name,
+			isSendable: function.isSendable,
+			parameters: function.parameters,
+			typesDeclaredEscaping: function.typesDeclaredEscaping,
+			returnType: function.returnType,
+			rebindings: function.rebindings,
+			returnedCall: function.returnedCall,
+			bindingIsErased: function.bindingIsErased,
+			bindingArguments: function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) },
+		)
+		return .place(PlacePlan(code: plan.code, record: .alias(record)))
+	}
+
 	/// The name a mock's `_received` function takes `argument` by, which its rebinding of the mate labeled `label` hands the
 	/// mate's function: apart from what its returned call is handed, and from every other mate's.
 	static func receivedFunctionParameterName(of argument: PassedArgument, rebinding label: String) -> String {
@@ -811,6 +831,62 @@ extension NodeRecords {
 		let value = mockLoopCloserLevelValue(of: member, closedFrom: caller, in: world, levels: levels)
 			.map { $0.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)) }
 		return PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)
+	}
+
+	/// The level's overrides each declaration of a mock root's world takes only to hand on, by declaration: a call that
+	/// closes a cycle on a member of a loop of builders from the body of a declaration that is no level of the loop and no
+	/// member that takes the level hands the level that body was handed (`mockCloserLevelArgument(closingOn:from:in:levels:slots:)`),
+	/// so that declaration, and each between it and the members above it, takes the level from its caller, as the walk's
+	/// function nested in the member's reads the member's. Where some path climbs to anything but such a member (a level,
+	/// or the root) the chain takes nothing, and the closer's read keeps the world refused. Each declaration is climbed
+	/// once per level parameter.
+	static func mockLoopLevelCarriers(entries: [[BodyEntry]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> [DeclarationID: PassedArgument] {
+		guard !levels.takingLevel.isEmpty else { return [:] }
+		var carried = [DeclarationID: PassedArgument]()
+		for (variant, variantEntries) in entries.enumerated() {
+			let caller = world.declaration(of: VariantID(variant))
+			for case let .closer(closingOn: callee, building: _) in variantEntries {
+				let member = world.declaration(of: callee)
+				guard let argument = mockCloserLevelArgument(closingOn: member, from: caller, in: world, levels: levels, slots: slots),
+				      case let .passedArgument(name) = argument.value,
+				      name == argument.parameterName,
+				      !takesLevel(named: name, caller, in: world, levels: levels),
+				      carried[caller]?.parameterName != name
+				else { continue }
+				let handedOn = PassedArgument(parameterName: name, type: argument.type, value: .passedArgument(name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				// Climb from the caller to the members that take the level, every path; any other end leaves the chain out.
+				var chain = [caller]
+				var visited: Set<DeclarationID> = [caller]
+				var index = 0
+				var reachesOnlyMembers = true
+				while index < chain.count, reachesOnlyMembers {
+					let declaration = chain[index]
+					index += 1
+					let parents = world.parents(of: declaration)
+					reachesOnlyMembers = !parents.isEmpty
+					for parent in parents.map(\.parent) where !takesLevel(named: name, parent, in: world, levels: levels) {
+						guard parent != world.rootDeclaration, levels.parameterNameByLevel[parent] == nil, carried[parent]?.parameterName ?? name == name else {
+							reachesOnlyMembers = false
+							break
+						}
+						if visited.insert(parent).inserted {
+							chain.append(parent)
+						}
+					}
+				}
+				guard reachesOnlyMembers else { continue }
+				for declaration in chain {
+					carried[declaration] = handedOn
+				}
+			}
+		}
+		return carried
+	}
+
+	/// Whether `declaration`'s function takes the level's overrides named `name` as a member of a loop of builders
+	/// (`mockLoopLevelArgument(of:variant:in:levels:)`).
+	private static func takesLevel(named name: String, _ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Bool {
+		mockLoopLevelArgument(of: declaration, variant: nil, in: world, levels: levels)?.parameterName == name
 	}
 
 	/// What a mock's call in `caller`'s body that closes a cycle on `member`, built as the property labeled `label`, hands the

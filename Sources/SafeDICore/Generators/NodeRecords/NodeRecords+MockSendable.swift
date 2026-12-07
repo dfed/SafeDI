@@ -438,6 +438,37 @@ extension NodeRecords {
 		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
 	}
 
+	/// Whether each node of a mock root's world is a fill, or beneath one, along every path from the root: such a node reads
+	/// no override, as the walk builds a fill's tree afresh at every call (`publicMockFilledCallRecord`), so its `@Sendable`
+	/// function binds no local of one (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`). Two
+	/// walks along the edges, each node once: one from the root that stops at fills, one from every fill.
+	static func isInFillTreeByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Bool]? {
+		let declarationCount = world.declarationCount
+		let fills = (0..<DeclarationID(declarationCount)).filter { world.construction(of: $0) == .fill }
+		guard !fills.isEmpty else { return nil }
+		var reachedThroughNoFill = [Bool](repeating: false, count: declarationCount)
+		reachedThroughNoFill[Int(world.rootDeclaration)] = true
+		var stack = [world.rootDeclaration]
+		while let node = stack.popLast() {
+			for child in world.edges(from: node) where world.construction(of: child) != .fill && !reachedThroughNoFill[Int(child)] {
+				reachedThroughNoFill[Int(child)] = true
+				stack.append(child)
+			}
+		}
+		var isInFillTree = [Bool](repeating: false, count: declarationCount)
+		stack = fills
+		for fill in fills {
+			isInFillTree[Int(fill)] = true
+		}
+		while let node = stack.popLast() {
+			for child in world.edges(from: node) where !isInFillTree[Int(child)] {
+				isInFillTree[Int(child)] = true
+				stack.append(child)
+			}
+		}
+		return zip(isInFillTree, reachedThroughNoFill).map { $0 && !$1 }
+	}
+
 	/// The place that binds `local`, a local a mock's `@Sendable` function reads its override of, to `value`, built in
 	/// place in the body that reads `value`.
 	static func mockOverridesBinding(of local: PlaceRead, to value: ValuePath) -> BuiltPlaceRecord {
