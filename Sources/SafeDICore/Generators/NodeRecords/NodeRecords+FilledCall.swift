@@ -91,6 +91,19 @@ struct FilledCallRecords: Sendable {
 		return false
 	}
 
+	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call.
+	static func holdsSeamCall(beneath fillNode: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = Array(world.edges(from: fillNode))
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard world.scope(of: declaration).seamCall == nil else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
 	/// The records of `call`, a node of `world` that calls a seam and fills a place of it, whose variant is `variant`.
 	/// - Parameters:
 	///   - seamTree: What `world`'s root, where it is a seam, is handed, whose holes the places of the call's fills are: the
@@ -251,11 +264,18 @@ struct FilledCallRecords: Sendable {
 		var fillVariantsByCaseKey = [String: VariantID]()
 		for (caseKey, callees) in calleesByCaseKey {
 			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
-			fillVariantsByCaseKey[caseKey] = callees.first { callee in
+			let servingVariant = callees.first { callee in
 				caseKeysByFillNode[world.declaration(of: callee), default: []].allSatisfy { otherCaseKey in
 					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
 				}
-			} ?? callees.first
+			}
+			// A fill the root declares once calls a shared body laid out as its variant, where a seam call inside the fill's tree
+			// reads the caller's label as the variant answers it: a case laid out as a variant another case reaches with the
+			// label in another form would hand that call a form its own function does not take (graph fuzzer seed 1209), so
+			// node records leave the call to the tree.
+			let isDeclaredOnce = allFacts.contains { ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey && decisions.rootFunctionFillKeys.contains($0.key) }
+			guard servingVariant != nil || !isDeclaredOnce || !callees.contains(where: { Self.holdsSeamCall(beneath: world.declaration(of: $0), in: world) }) else { throw .fillHoldsCall }
+			fillVariantsByCaseKey[caseKey] = servingVariant ?? callees.first
 		}
 		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
 		func structsBoundOutside(_ fill: DeclarationID) -> [Property] {
@@ -627,8 +647,11 @@ struct EnclosingFilledCalls: Sendable {
 struct FilledCallRecordsMemo {
 	/// - Parameter seamTree: What the world's root, where it is a seam, is handed (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`);
 	///   `nil` for any other root.
-	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+	///   - publicMockRootHoles: The holes of the world's root, where it is a public mock whose tree holds places
+	///     (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:)`); `nil` for any other root.
+	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, publicMockRootHoles: SeamHoles? = nil) {
 		self.seamTree = seamTree
+		self.publicMockRootHoles = publicMockRootHoles
 	}
 
 	/// A memo of a record made in a world whose declarations built beneath a fill are already found
@@ -636,6 +659,7 @@ struct FilledCallRecordsMemo {
 	/// graph, which finds them once for every row of a round.
 	init(isBuiltBeneathFillByDeclaration: [Bool]) {
 		seamTree = nil
+		publicMockRootHoles = nil
 		isBeneathFillByDeclaration = isBuiltBeneathFillByDeclaration
 	}
 
@@ -815,7 +839,7 @@ struct FilledCallRecordsMemo {
 		if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources)
 			publicMockRecordsByVariant[variant] = records
 			return records
 		}
@@ -896,6 +920,7 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
+	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
 	private var callerByVariant: [VariantID?]?
