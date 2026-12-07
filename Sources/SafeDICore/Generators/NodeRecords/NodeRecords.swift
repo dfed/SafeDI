@@ -1450,7 +1450,8 @@ struct NodeRecords: Sendable {
 			cycleParametersByVariant[Int(variant)] = []
 			// A function no call closes a cycle on has nothing declared between it and a closer and takes no parameter: asked
 			// nothing, a tree that holds no cycle pays nothing for the facts' parameters, which only its cycle facts can ask.
-			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
 				return []
 			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
@@ -1478,6 +1479,27 @@ struct NodeRecords: Sendable {
 			for twin in twinsClosedOn[Int(variant)] {
 				for parameter in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts) where isTaken(parameter) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
 					parameters.append(generatorForm(of: parameter))
+				}
+			}
+			// A mock's variant whose calls see a label read only if available under different names apart, which no
+			// declaration between binds (`MockNamesReadApart.labelsReadSeenApart`), finds its read answered by the mock root's
+			// value at some calls and `nil` at others, where a scope being built around the call hides it: the outcomes answer
+			// every such call none, and the walk's nested functions read each call's own answer. The function takes the read as
+			// one optional parameter, which each call passes the name its body sees, or `nil`
+			// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`). Where the mock root binds the label's wrapper apart, which the
+			// variant's body reads (`MockNamesReadApart.wrapperArgumentNames`), the parameter takes that name, so the body reads
+			// the parameter and no binding of the label above the function (corpus seed 1691: `mock()` binds the value its
+			// override takes as `lazyT7` and its wrapper as `lazyT7_lazilyInstantiated_S1691_T2`).
+			for label in labelsSeenApart.sorted() where !parameters.contains(where: { $0.property.label == label }) {
+				let reads = world.reads(of: world.declaration(of: variant))
+				let answersPerCall = reads.indices.contains { position in
+					let answers = world.callAnswers(of: variant, at: position - reads.startIndex)
+					return world.text(ofLabel: world.read(reads[position]).label) == label && answers.contains(.nilValue) && answers != .nilValue
+				}
+				let received = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.first { $0.property.label == label && $0.source == .received(onlyIfAvailable: true) }
+				if answersPerCall, let received {
+					let name = mockNamesReadApart.wrapperArgumentNames[Int(variant)][received.property] ?? label
+					parameters.append(TypeFactsParameter(property: Property(label: name, typeDescription: received.property.typeDescription), readsInstanceOfWrapper: false))
 				}
 			}
 			if !followedLabels.isEmpty, !world.isMockWorld {
@@ -1510,10 +1532,11 @@ struct NodeRecords: Sendable {
 		}
 		// A variant whose calls see a label under different names apart, where no parent binds the name again
 		// (`MockNamesReadApart.labelsReadSeenApart`), takes the label as a cycle parameter, which each call passes the name
-		// its body sees (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk passes it. One function built two ways, or
+		// its body sees (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk passes it, or under the name the mock root
+		// binds its wrapper apart, which the variant's body reads (`MockNamesReadApart.wrapperArgumentNames`). One function built two ways, or
 		// one that captures the label, cannot be passed it per call, so that world keeps the refusal.
 		for (variant, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) {
-			let parameterLabels = Set(cycleParameters(of: variant).map(\.property.label))
+			let parameterLabels = Set(cycleParameters(of: variant).map(\.property.label)).union(mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { property, name in cycleParameters(of: variant).contains { $0.property.label == name } ? property.label : nil })
 			guard !isBuiltTwoWays, labels.isSubset(of: parameterLabels) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
 		}
 		// Today's tree takes as a parameter each label its function's tree receives that a place between the function and a
@@ -2178,13 +2201,16 @@ struct NodeRecords: Sendable {
 			let parameters = Set(cycleParameters(of: callee).map(\.property.label))
 			var labels = Set<String>()
 			var argumentsRead = [PlaceRead]()
+			// A label the callee takes under the name the mock root binds its wrapper apart (`cycleParameters(of:)`) is passed
+			// under that name.
 			for label in followedLabelsReceived[Int(callee)].keys.sorted() where seen[label]?.property != seenFirst[label]?.property {
-				guard parameters.contains(label),
-				      let firstArgument = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)]).first(where: { $0.label == label }),
-				      let argument = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant).first(where: { $0.label == label })
+				let name = parameters.contains(label) ? label : mockNamesReadApart.wrapperArgumentNames[Int(callee)].filter { $0.key.label == label && parameters.contains($0.value) }.map(\.value).min()
+				guard let name,
+				      let firstArgument = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)]).first(where: { $0.label == name }),
+				      let argument = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant).first(where: { $0.label == name })
 				else { throw .onlyIfAvailableAnsweredApart }
 				if argument.source == .nil, firstArgument.source != .nil {
-					labels.insert(label)
+					labels.insert(name)
 				} else if argument.source != .nil, firstArgument.source == .nil {
 					argumentsRead.append(argument)
 				}
@@ -2372,7 +2398,10 @@ struct NodeRecords: Sendable {
 						[]
 					}
 					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
-						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall))
+						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall)
+						labelsPassedNil.formUnion(labelsAnsweredNil)
+						// A parameter named by the wrapper the mock root binds apart is passed `nil` under that name.
+						labelsPassedNil.formUnion(mockNamesReadApart.wrapperArgumentNames[Int(callee)].compactMap { labelsAnsweredNil.contains($0.key.label) ? $0.value : nil })
 					}
 					let laterPlace = try laterPlaceArguments(of: callee, inBodyOf: variant, entry: entryIndex)
 					let labelsPassedNilHere = labelsPassedNil.union(laterPlace.labelsPassedNil)

@@ -465,7 +465,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
 							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) {
-								guard !writesPlacesFromSitesCode, Self.answersPerCall(label, callee, in: world) else {
+								guard Self.answersPerCall(label, callee, in: world) else {
 									throw .onlyIfAvailableAnsweredApart
 								}
 								labelsAnsweredPerCall.insert(label)
