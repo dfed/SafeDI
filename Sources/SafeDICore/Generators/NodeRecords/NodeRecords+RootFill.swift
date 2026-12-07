@@ -605,8 +605,11 @@ struct FillFacts: Sendable {
 			// tree's `passesUpBuilder` and `holdsCallReenteringEnclosingFill` hold of the fill's own scope.
 			guard !(readsCallingTreesLevels && passesUpAPlace || reentersFill) else { return true }
 			for child in world.edges(from: declaration) where !(keysVisitedBeneath[child]?.isSuperset(of: keysBeneath) ?? false) {
-				keysVisitedBeneath[child, default: []].formUnion(keysBeneath)
-				pending.append((child, keysVisitedBeneath[child, default: []]))
+				// A child first met shares the keys above it rather than copying them: only a call beneath it, which declares
+				// a key of its own, copies them, so a walk grows with the calls times their keys, never the nodes times them.
+				let keys = keysVisitedBeneath[child].map { $0.union(keysBeneath) } ?? keysBeneath
+				keysVisitedBeneath[child] = keys
+				pending.append((child, keys))
 			}
 		}
 		return false
@@ -1024,6 +1027,32 @@ struct FillCallerSources {
 			}
 		}
 		holdsPlaceByDeclaration = holdsPlace
+		// The facts of each call whose fills hold a call of a seam or a public mock, made once for the world: the sources of
+		// such a call's caller reads climb through every fill above it (`nearestDeclaration(of:above:)`), and made at each
+		// climb, the facts of a chain of k calls nested in each other's fills were made k times for each label each call reads.
+		var isAboveCall = [Bool](repeating: false, count: world.declarationCount)
+		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .seamCall || world.construction(of: declaration) == .publicMockCall {
+			pending.append(declaration)
+		}
+		while let declaration = pending.popLast() {
+			for parent in world.parents(of: declaration).map(\.parent) where !isAboveCall[Int(parent)] {
+				isAboveCall[Int(parent)] = true
+				pending.append(parent)
+			}
+		}
+		var factsOfCallsHoldingCalls = [DeclarationID: [FillFacts]]()
+		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
+			for call in world.parents(of: fill).map(\.parent) where factsOfCallsHoldingCalls[call] == nil {
+				// A call whose fills node records refuse binds nothing a climb reads (`fillFacts(of:)`).
+				switch FillFacts.of(call: call, in: world) {
+				case let .facts(facts):
+					factsOfCallsHoldingCalls[call] = facts
+				case .refused:
+					factsOfCallsHoldingCalls[call] = []
+				}
+			}
+		}
+		self.factsOfCallsHoldingCalls = factsOfCallsHoldingCalls
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
 		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
@@ -1203,6 +1232,10 @@ struct FillCallerSources {
 	private let holdsPlaceByDeclaration: [Bool]
 	/// Each declaration's own declarations of a label, by the label's number (`OwnDeclarations`).
 	private let ownDeclarations: OwnDeclarations
+	/// The facts of the fills of each call one of whose fills holds a call of a seam or a public mock, in the order of the
+	/// call's fill arguments, empty where node records refuse them: what a climb from such a call through the fills above it
+	/// reads (`fillFacts(of:)`). Held as long as the sources are, which is as long as the world's filled calls' records are made.
+	private let factsOfCallsHoldingCalls: [DeclarationID: [FillFacts]]
 
 	/// What each declaration of a world declares itself, by label: the properties of its children that are not fills, in
 	/// edge order, then those its type receives or forwards, in their order. Made once for the world, so a question of a
@@ -1401,7 +1434,7 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		guard case let .facts(allFacts) = FillFacts.of(call: call, in: world) else { return nil }
+		guard let allFacts = factsOfCallsHoldingCalls[call] else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)

@@ -283,6 +283,10 @@ enum FillFindingsFromFacts {
 		/// The keys of the fills more than one declaration of the world passes: the only fills a call other than the one that
 		/// declares them can re-enter.
 		let keysPassedBySeveralDeclarations: Set<String>
+		/// Whether node records refuse the filled calls answered beneath each call, by that call
+		/// (`FillFindingFacts.refuses(_:call:in:routes:)`): every call inside the fills of an outermost call is answered
+		/// beneath that one call, whose answer covers the whole chain beneath it, so it is made once.
+		var refusesBeneathCall = [DeclarationID: Bool]()
 	}
 
 	/// The fills of one call as the judge reads them, one judgement per set of routes whose caller binds the same, or why
