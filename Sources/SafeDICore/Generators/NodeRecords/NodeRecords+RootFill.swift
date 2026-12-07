@@ -1039,12 +1039,7 @@ struct FillCallerSources {
 		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
 			for call in world.parents(of: fill).map(\.parent) where factsMadeAhead[call] == nil {
 				// A call whose fills node records refuse has `nil` facts, and binds nothing a climb reads.
-				let facts: [FillFacts]? = if case let .facts(facts) = FillFacts.of(call: call, in: world) {
-					facts
-				} else {
-					nil
-				}
-				factsMadeAhead.updateValue(facts, forKey: call)
+				factsMadeAhead.updateValue(Self.factsOfFills(of: call, in: world), forKey: call)
 			}
 		}
 		self.factsMadeAhead = factsMadeAhead
@@ -1448,18 +1443,17 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		let facts: [FillFacts]? = if let madeAhead = factsMadeAhead[call] {
-			madeAhead
-		} else if case let .facts(facts) = FillFacts.of(call: call, in: world) {
-			facts
-		} else {
-			nil
-		}
-		guard let allFacts = facts else { return nil }
+		guard let allFacts = factsMadeAhead[call] ?? Self.factsOfFills(of: call, in: world) else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
 		return allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
+	}
+
+	/// The facts of the fills of `call`, in the order of its fill arguments, or `nil` where node records refuse them.
+	private static func factsOfFills(of call: DeclarationID, in world: TypeFactsGraph) -> [FillFacts]? {
+		guard case let .facts(facts) = FillFacts.of(call: call, in: world) else { return nil }
+		return facts
 	}
 
 	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
