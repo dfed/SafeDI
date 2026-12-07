@@ -742,10 +742,6 @@ extension ScopeGenerator {
 		plan.holes = holes
 		plan.builders = builders
 		plan.scopeEnums = shapedBuilders?.scopeEnums ?? []
-		if let shapedBuilders, !shapedBuilders.places.cases.isEmpty {
-			plan.places = shapedBuilders.places
-			plan.caseIndexByHole = holes.map { shapedBuilders.caseIndexBySite[$0.site] ?? -1 }
-		}
 		return plan
 	}
 

@@ -382,9 +382,6 @@ extension DependencyTreeGenerator {
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			var differences = drafts.levelAndSiteDifferences(from: places)
 			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
-			differences += drafts.closedOnDifferences(from: places)
-			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
-			differences += assembly.differences(from: places)
 			differences += assembly.caseReport(of: drafts)
 			differences += assembly.placesInTreeDifferences(of: drafts, from: places)
 			return differences
