@@ -2242,7 +2242,7 @@ public struct SeamSignature: Sendable {
 	public var callShape: CallShape {
 		CallShape(
 			parameters: callShapeOfAllButHoles.parameters,
-			holes: Self.callShapeHoles(of: holes, places: places, caseIndexByHole: caseIndexByHole),
+			holes: Self.callShapeHoles(of: holes),
 			builders: callShapeOfAllButHoles.builders,
 			scopeEnums: callShapeOfAllButHoles.scopeEnums,
 			tiers: callShapeOfAllButHoles.tiers,
@@ -2262,46 +2262,10 @@ public struct SeamSignature: Sendable {
 		)
 	}
 
-	/// What a call depends on of `holes`: one hole per case of the seam's places (`Places.Case`), in the order of each
-	/// case's first place, with the case's narrowest access. Every place of a case has one owner level and one property,
-	/// so one builder and one access; only the fields can differ between them. An own case's fields are every distinct one
-	/// its places carry (`callShapeFields(ofCaseAt:in:)`). A case a call passes up
-	/// takes its first place's fields, which the signature holds itself: a call shape never reads another seam's graph,
-	/// which a calling module that decodes the signature may not hold. Every place of a signature whose graph was not built
-	/// is a hole of its own.
-	static func callShapeHoles(of holes: [Hole], places: Places, caseIndexByHole: [Int]) -> [CallShape.Hole] {
-		let query = places.cases.isEmpty ? nil : Places.Query(of: places)
-		var casesFound = Set<Int>()
-		var shapeHoles = [CallShape.Hole]()
-		for (index, hole) in holes.enumerated() {
-			guard let query, caseIndexByHole.indices.contains(index), caseIndexByHole[index] >= 0, let access = places.cases[caseIndexByHole[index]].narrowestAccess else {
-				shapeHoles.append(CallShape.Hole(hole))
-				continue
-			}
-			let caseIndex = caseIndexByHole[index]
-			if casesFound.insert(caseIndex).inserted {
-				shapeHoles.append(CallShape.Hole(hole, tierAccess: access.level, fields: places.cases[caseIndex].passedUp == nil ? callShapeFields(ofCaseAt: caseIndex, in: query) : hole.fields.map(CallShape.Hole.Field.init)))
-			}
-		}
-		return shapeHoles
-	}
-
-	/// What a call depends on of the fields the places of the case at `caseIndex` carry: per label in label order
-	/// (`Places.Query.labels(reaching:)`), every distinct field the case's routes carry, in the order of the label's answers
-	/// (`Places.Query.answers(ofLabel:at:)`, the naming route's first), which follows no name.
-	/// Where two routes carry one label as two types (`token: Token` and `token: Token?`), both stay, so the call shape
-	/// tells apart every signature a hole per place would, though the case's scope struct declares one.
-	private static func callShapeFields(ofCaseAt caseIndex: Int, in query: Places.Query) -> [CallShape.Hole.Field] {
-		query.labels(reaching: caseIndex).flatMap { label in
-			var fieldsOfLabel = [CallShape.Hole.Field]()
-			for case let .field(level, declaration) in query.answers(ofLabel: label, at: caseIndex) {
-				let field = CallShape.Hole.Field(query.places.declaration(level: level, declaration: declaration).field)
-				if !fieldsOfLabel.contains(field) {
-					fieldsOfLabel.append(field)
-				}
-			}
-			return fieldsOfLabel
-		}
+	/// What a call depends on of `holes`: every place of a signature is a hole of its own, since no signature holds a place
+	/// graph with cases.
+	static func callShapeHoles(of holes: [Hole]) -> [CallShape.Hole] {
+		holes.map { CallShape.Hole($0) }
 	}
 
 	/// What a call depends on of `scopeEnums`, whose own cases build `holes`: each enum by its key's spelling, in that
@@ -3058,35 +3022,6 @@ struct CalledBuilders: Sendable {
 	/// places of a seam the called seam calls, wherever the run holds its signature, or `nil` where it holds none. It
 	/// captures the run's signatures, which live as long as the run.
 	let placesOfSeamsBeneath: @Sendable (SeamSignature.Places.CalledCase) -> SeamSignature.Places.Called?
-
-	/// The case of the place at `site` in the graph of the seam whose tree holds it: for a case of the called seam's own,
-	/// that case of `query`, which is `places`' query; for a place the called seam passes up, the case `query` resolves it to
-	/// (`Query.holdingCase(of:)`). `nil` where `places` holds no case of the place, or the run does not hold the graph of a
-	/// seam on the way.
-	func holdingCase(ofSite site: SeamSignature.Hole.Site, in query: SeamSignature.Places.Query) -> SeamSignature.Places.Query.ResolvedCase? {
-		guard let caseIndex = caseIndexBySite[site] else { return nil }
-		guard places.cases[caseIndex].passedUp != nil else { return SeamSignature.Places.Query.ResolvedCase(query: query, caseIndex: caseIndex) }
-		return query.holdingCase(of: caseIndex)
-	}
-
-	/// The holding case (`holdingCase(ofSite:in:)`) of each of `sites`, each case once, in the order its first site comes,
-	/// or `nil` where one of them has none.
-	func holdingCases(ofSites sites: some Sequence<SeamSignature.Hole.Site>, in query: SeamSignature.Places.Query) -> [SeamSignature.Places.Query.ResolvedCase]? {
-		var holdingCases = [SeamSignature.Places.Query.ResolvedCase]()
-		var seen = Set<HoldingCaseKey>()
-		for site in sites {
-			guard let holding = holdingCase(ofSite: site, in: query) else { return nil }
-			if seen.insert(HoldingCaseKey(holding)).inserted {
-				holdingCases.append(holding)
-			}
-		}
-		return holdingCases
-	}
-
-	/// The query of `places` that resolves the cases the called seam passes up into the graphs of the seams beneath it.
-	var placesQuery: SeamSignature.Places.Query {
-		SeamSignature.Places.Query(of: places, calledPlaces: { [placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places })
-	}
 
 	/// Whether a route from the root enum of `rootKey` reaches `site` (see `routesReachOnly(_:by:)`).
 	static func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Bool {
