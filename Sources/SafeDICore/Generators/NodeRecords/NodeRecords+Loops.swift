@@ -108,16 +108,23 @@ extension NodeRecords {
 		let component = componentByMember[member] ?? Set(mockLoopComponent(of: member, in: world))
 		let sendableMembers = component.count { world.property(of: $0)?.propertyType.isSendable == true }
 		guard sendableMembers == 0 || sendableMembers == component.count else { return false }
-		// A configuration these records make or hand a loop's member evaluates the default value of each field it is not
-		// given: the value of the home level's type a level of another type hands, a member made again with an empty one,
-		// and a member made beneath an edge left out, which takes its own defaults on every call where the walk reads its
-		// level's configuration. The walk evaluates each default once, where `mock()` makes the configuration, so a loop
-		// whose members or levels take a default-valued parameter into their configurations keeps the walk, whose values a
-		// default with a side effect would otherwise tell apart, unless every such default makes the same value on every
-		// evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`), or every construction evaluates it, in the walk as in
-		// these records (`mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_:in:)`).
-		let levels = loopLevels(of: component).values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
-		guard !component.union(levels).contains(where: {
+		// These records make a configuration for a loop's member only where its level or the home level leaves the member
+		// out: the field of the home level's type that a level leaving the member out hands (`.init()`), the member made
+		// again with an empty one, and the member made beneath an edge left out, which takes its own defaults on every call
+		// where the walk reads its level's configuration. A configuration made so evaluates the default value of each of its
+		// fields again, where the walk evaluates each default once, when `mock()` makes the configuration. Where no level
+		// leaves a member out, every configuration a member takes is one the walk makes too, a field of its level's, handed
+		// whole, and a level of another type than the home's hands its own fields to the home's type, so the default runs as
+		// often as in the walk. A loop whose members a level leaves out, and whose members or levels take a default-valued
+		// parameter into their configurations, keeps the walk, whose values a default with a side effect would otherwise
+		// tell apart, unless every such default makes the same value on every evaluation
+		// (`defaultValueIsTheSameOnEveryEvaluation(of:)`), or every construction evaluates it, in the walk as in these
+		// records (`mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_:in:)`).
+		let levelsByMember = loopLevels(of: component)
+		let levels = levelsByMember.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
+		let levelsAndHome = levels.union([mockLoopHome(amongLevels: levelsByMember, in: world)])
+		let makesConfigurationsAgain = component.contains { member in levelsAndHome.contains { mockConfigurationLeavesOut(member, builtBy: $0, in: world) } }
+		guard !makesConfigurationsAgain || !component.union(levels).contains(where: {
 			mockConfigurationFieldArguments(of: $0, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) && !mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction($0.argument, in: world) }
 		})
 		else { return false }
