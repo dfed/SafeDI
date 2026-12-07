@@ -359,16 +359,16 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_reportsEachFunctionMadeSendable_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart() async {
+	mutating func run_reportsCaptureOnceForOneFunctionPerMember_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart() async {
 		// `Tray` is built by `Root` and by `Tile`. Below `Tab`'s `@Sendable` `tileBuilder`, the cycle closes on `Tile`'s
-		// `trayBuilder` on the path through `Tile` and on `Tray`'s `tabBuilder` on the path from `Root`: each path makes its own
-		// function `@Sendable`, so each is reported.
+		// `trayBuilder` on the path through `Tile` and on `Tray`'s `tabBuilder` on the path from `Root`. The records lay the
+		// cycle out as one function per member, `@Sendable` once any call builds it inside one, so the capture is reported
+		// once, through its first chain; the tree, which wrote each path's function apart, also reported `Root -> Tray -> Tab`'s.
+		// Both reports named one remedy.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
 				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tile -> Tray -> Tab. SafeDI builds `trayBuilder: Instantiator<Tray>` on `Tile` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Tray` builds it again), which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):8:5: note: `tagBuilder: Instantiator<Tag>` is declared here
-				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tray -> Tab. SafeDI builds `tabBuilder: Instantiator<Tab>` on `Tray` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Tab` builds it again), which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `tagBuilder: Instantiator<Tag>` is declared here
 				"""
 			},
@@ -507,10 +507,11 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_foldsCapturesWithWorkLinearInRungs_whenLadderOfDiamondsSitsInCycleWhoseVariantPathsCloseApart() async throws {
-		// The graph of `run_reportsEachFunctionMadeSendable_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
+		// The graph of `run_reportsCaptureOnceForOneFunctionPerMember_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
 		// of diamonds between `Tray` and `Tab`: the world shares variants between paths whose cycles close apart, so the fold
 		// goes path by path, where the tree's walk doubled with each rung. Only `Tile` and `Tray`, where paths enter the cycle,
-		// are ever closed on, and the fold's states carry only those, so its work grows with the rungs.
+		// are ever closed on, and the fold's states carry only those, so its work grows with the rungs. The records lay the cycle
+		// out as one function per member, so one capture is reported, as in that test.
 		var workByRungCount = [Int: Int]()
 		var errorCounts = [Int]()
 		for rungCount in [3, 6] {
@@ -582,7 +583,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			workByRungCount[rungCount] = work
 			errorCounts.append(errorCount)
 		}
-		#expect(errorCounts == [2, 2])
+		#expect(errorCounts == [1, 1])
 		let smallerWork = try #require(workByRungCount[3])
 		let largerWork = try #require(workByRungCount[6])
 		#expect(smallerWork > 0)

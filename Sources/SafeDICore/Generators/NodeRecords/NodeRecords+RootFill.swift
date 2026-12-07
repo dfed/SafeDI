@@ -771,6 +771,14 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels of `fill`'s deferred parameters' fields its tree reads (`readLabels`) beneath whose declaration a call inside
+	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
+	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world)
+		})
+	}
+
 	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
@@ -807,7 +815,11 @@ struct FillFacts: Sendable {
 			}
 		}
 		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
-		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: labelsBoundByValue)
+		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
+		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
+		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
+		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, node: node, call: call, in: world)
+		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: deferredLabelsBoundFromStruct, deferredLabelsBoundByValue: labelsBoundByValue)
 		// What the fill's tree receives from above it of the labels of the fields it binds, in the forms it reads them.
 		let formsReceived = Set(receivedForms(beneath: node, ofLabels: Set(boundFill.fields.map(\.property.label)), in: world))
 		// A memo's field whose label the tree reads only as a wrapper the field does not give, the caller's, is no read of the
