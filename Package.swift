@@ -105,7 +105,6 @@ let package = Package(
 				"SafeDICore/Models/SeamPlaces.swift",
 				"SafeDICore/Models/SeamPlacesBuilder.swift",
 				"SafeDICore/Models/SeamPlacesQuery.swift",
-				"SafeDICore/Models/SeamPlacesReentries.swift",
 				"SafeDICore/Models/SeamSignature.swift",
 				"SafeDICore/Models/SourceDiagnostic.swift",
 				"SafeDICore/Models/StoredPublicMockPlan.swift",
