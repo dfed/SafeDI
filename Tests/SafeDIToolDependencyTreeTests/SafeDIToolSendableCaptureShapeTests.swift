@@ -862,6 +862,97 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_namesRootsDeclarationOfWrapper_whenPlaceOutsideCycleOpenedInBothFamiliesIsHandedMateItMakesAgain() async {
+		// `Row`’s cycle is opened plainly (`Root`’s `rowBuilder`) and inside a `@Sendable` function (`Screen`’s), so the world
+		// is laid out one function per variant. `Screen`, outside the cycle, makes again the mate `anyPanelBuilder` of its loop
+		// of builders (`Panel` receives `screenBuilder`) and takes it as a parameter, which `Root` passes its own declaration
+		// of, not `nil`: the capture inside `detailBuilder` is of `Root`’s wrapper, as the tree reports it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Detail.swift"]):7:5: error: @Received property `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` on `Root`, because `ErasedInstantiator<(), AnyPanel>` is not `Sendable`. Declare `anyPanelBuilder` on `Root`, and this property, as `SendableErasedInstantiator<(), AnyPanel>` to fix. `SendableErasedInstantiator<(), AnyPanel>` builds `AnyPanel` in a `@Sendable` function, so what the tree of `AnyPanel` receives from outside that function must be `Sendable` too.
+				\(fixtures["Root.swift"]):8:5: note: `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(screenBuilder: Instantiator<Screen>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>, rowBuilder: Instantiator<Row>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					    @Instantiated let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(screenBuilder: Instantiator<Screen>?) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+					}
+
+					public final class AnyPanel {
+					    public init(_ value: Panel) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(detailBuilder: SendableInstantiator<Detail>, rowBuilder: SendableInstantiator<Row>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+					    @Instantiated let rowBuilder: SendableInstantiator<Row>
+					    @Received let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init(anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, Sendable {
+					    public init(row: Row?, anyRowBuilder: SendableErasedInstantiator<Row?, AnyRow>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Forwarded let row: Row?
+					    @Instantiated(fulfilledByType: "Row", erasedToConcreteExistential: true) let anyRowBuilder: SendableErasedInstantiator<Row?, AnyRow>
+					}
+
+					public final class AnyRow: Sendable {
+					    public init(_ value: Row) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
