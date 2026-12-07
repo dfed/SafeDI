@@ -268,6 +268,13 @@ extension NodeRecords {
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
+		// A node that builds a child, built both by a parent reading an extraction's locals and by one that reads its
+		// configuration of the places, is handed by the first the local of its configuration that extraction binds whole.
+		if let slots, !takesMockEnteredPlaces(declaration, in: slots), let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local.local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them.
 		var built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides), declaration: declaration, placedBy: parent, in: world)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
