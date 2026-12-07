@@ -3454,6 +3454,164 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// `Page` receives `cardBuilder` and builds `Hub`, which makes `Card` and, behind an erased builder, `Panel`, which
+	/// makes `Page` again; `Card` receives `pageBuilder` only if available as an alias. `Page`'s function takes
+	/// `cardBuilder`, and the call that makes `Card` again at the root goes through `Card`'s `_received` function, which
+	/// passes no `cardBuilder`: that call reads nothing of the place's parameter, so the root lays out.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenCallMakingLoopMemberAgainPassesNoLabelItsPlaceTakes() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable
+					public final class Card: Instantiable, CardProtocol {
+					    public init(pageBuilderAlias: Instantiator<Page>?) {
+					        self.pageBuilderAlias = pageBuilderAlias
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: Instantiator<Page>.self, onlyIfAvailable: true) let pageBuilderAlias: Instantiator<Page>?
+					}
+
+					public protocol CardProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Panel: Instantiable, PanelProtocol {
+					    public init(pageBuilder: Instantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					}
+
+					public protocol PanelProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Page: Instantiable, PageProtocol {
+					    public init(hubBuilder: Instantiator<Hub>, cardBuilder: Instantiator<Card>) {
+					        self.hubBuilder = hubBuilder
+					        self.cardBuilder = cardBuilder
+					    }
+
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    @Received let cardBuilder: Instantiator<Card>
+					}
+
+					public protocol PageProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Shelf: Instantiable, ShelfProtocol {
+					    public init(panelBuilder: Instantiator<Panel>) {
+					        self.panelBuilder = panelBuilder
+					    }
+
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					}
+
+					public protocol ShelfProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Hub: Instantiable, HubProtocol {
+					    public init(cardMaker: Instantiator<Card>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        self.cardMaker = cardMaker
+					        self.anyPanelBuilder = anyPanelBuilder
+					    }
+
+					    @Instantiated let cardMaker: Instantiator<Card>
+					    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+
+					public protocol HubProtocol: AnyObject {}
+
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(pageBuilder: Instantiator<Page>, cardBuilder: Instantiator<Card>, shelfBuilder: Instantiator<Shelf>) {
+					        self.pageBuilder = pageBuilder
+					        self.cardBuilder = cardBuilder
+					        self.shelfBuilder = shelfBuilder
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let cardBuilder: Instantiator<Card>
+					    @Instantiated let shelfBuilder: Instantiator<Shelf>
+					}
+
+					public final class AnyPanel {
+					    public init(_ value: Panel) {
+					        self.value = value
+					    }
+
+					    public let value: Panel
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_pageBuilder(cardBuilder: Instantiator<Card>) -> Page {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			            }
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(pageBuilder: pageBuilder, cardBuilder: cardBuilder)
+			            }
+			            return Page(hubBuilder: hubBuilder, cardBuilder: cardBuilder)
+			        }
+			        func __safeDI_hubBuilder(pageBuilder: Instantiator<Page>?, cardBuilder: Instantiator<Card>) -> Hub {
+			            let cardMaker = Instantiator<Card> {
+			                __safeDI_cardMaker(pageBuilder: pageBuilder)
+			            }
+			            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+			                AnyPanel(__safeDI_anyPanelBuilder(cardBuilder: cardBuilder))
+			            }
+			            return Hub(cardMaker: cardMaker, anyPanelBuilder: anyPanelBuilder)
+			        }
+			        func __safeDI_anyPanelBuilder(cardBuilder: Instantiator<Card>) -> Panel {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			            }
+			            return Panel(pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_cardMaker(pageBuilder: Instantiator<Page>?) -> Card {
+			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
+			            return Card(pageBuilderAlias: pageBuilderAlias)
+			        }
+			        func __safeDI_pageBuilder_received() -> Page {
+			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
+			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			        func __safeDI_cardBuilder() -> Card {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
+			            return Card(pageBuilderAlias: pageBuilderAlias)
+			        }
+			        func __safeDI_cardBuilder_received() -> Card {
+			            __safeDI_cardBuilder()
+			        }
+			        let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
+			        func __safeDI_shelfBuilder() -> Shelf {
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_anyPanelBuilder(cardBuilder: cardBuilder)
+			            }
+			            return Shelf(panelBuilder: panelBuilder)
+			        }
+			        let shelfBuilder = Instantiator<Shelf>(__safeDI_shelfBuilder)
+			        self.init(pageBuilder: pageBuilder, cardBuilder: cardBuilder, shelfBuilder: shelfBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	/// `Screen`, `Middle` and `Holder` open each other in a ring that `Root` enters at each, and `Screen` receives `mark` only
 	/// if available as a `Middle`, which nothing declares; `Holder`, between `Screen`'s function and the call that closes on
 	/// it, forwards a `mark` of another type, which hides nothing from `Screen`'s receive: `Screen`'s function takes no `mark`,
