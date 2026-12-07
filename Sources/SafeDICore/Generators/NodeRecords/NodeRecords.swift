@@ -3054,7 +3054,7 @@ extension NodeRecords {
 				let ownStructRoute = publicMockRootHoles == nil ? nil : PublicMockCallRoute(routes: seamCallRoutes, sitePath: sitePath)
 				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 				guard NodeRecords.fillsAPlace(declaration, in: wholeWorld) else {
-					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count))))
+					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count)), isInsideFillTree: FillInnerScopes.isInsideFill(declaration, in: wholeWorld)))
 				}
 				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld)
 				// The fills whose type another fill of the world builds, whose function calls the body they may share
