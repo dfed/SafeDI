@@ -141,6 +141,23 @@ struct FillDispatcher: Sendable {
 		let upName: String
 	}
 
+	/// What each level function an enclosing call declares, which a case of `dispatchers` reuses by name, takes from this
+	/// call, by its key: this call's struct of the type of each struct it takes, in its order, under the name the fills
+	/// take that struct under, so the level functions on the way to it take those structs in turn (`dispatcherParameters`).
+	static func reusedTargetReads(of dispatchers: [FillDispatcher]) -> [String: [SeamSignature.Hole.Field]] {
+		var reads = [String: [SeamSignature.Hole.Field]]()
+		for dispatcher in dispatchers {
+			for target in dispatcher.cases.compactMap(\.target) where !target.reusedCarriedInnerScopes.isEmpty {
+				reads[target.key] = target.reusedCarriedInnerScopes.compactMap { reused in
+					dispatcher.carriedInnerScopes.first { $0.type == reused.type }.map { carried in
+						SeamSignature.Hole.Field(property: Property(label: carried.name, typeDescription: carried.type), access: .public, declaringType: carried.type, declarationLocation: nil)
+					}
+				}
+			}
+		}
+		return reads
+	}
+
 	/// The parameters each dispatcher of `dispatchers` takes, by key, labeled and typed as the fields they pass on, in the
 	/// order of their labels, given the fields each fill reads that its case's payload may not carry, by the fill's key.
 	/// Found as a fixed point: a dispatcher takes each value a case's target reads that the case's payload does not
