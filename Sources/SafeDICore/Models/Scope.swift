@@ -1520,11 +1520,19 @@ struct SeamHoles: Sendable {
 
 		/// How the member takes its values, where its enum is a carrier's that hands them through run structs.
 		var carrierUse: SeamCarrierValues.Use?
+
+		/// The binding under `name`, as a function of the per-type plan reads the payload every call into it binds.
+		func renamed(to name: String) -> ValuesBinding {
+			var binding = self
+			binding.bindingName = name
+			return binding
+		}
+
 		/// For the binding of a run's struct, the binding of the run before it (`nil` inside for the first run); `nil` for a
 		/// member's binding.
 		let formsRunAfter: String??
 
-		let bindingName: String
+		private(set) var bindingName: String
 		let type: TypeDescription
 		/// The type of the value the binding binds, as the seam's extension spells it: the payload struct, or the struct the
 		/// member returns.
