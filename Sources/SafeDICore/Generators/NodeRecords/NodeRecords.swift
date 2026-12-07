@@ -2119,31 +2119,6 @@ struct NodeRecords: Sendable {
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
-		// The labels only the root's own children declare, which every read in the world resolves to the root's declaration.
-		var labelsOnlyTheRootDeclares: Set<String>?
-		func labelsOnlyRootDeclares() -> Set<String> {
-			if let labelsOnlyTheRootDeclares {
-				return labelsOnlyTheRootDeclares
-			}
-			let rootChildren = Set(world.edges(from: world.rootDeclaration))
-			var declaredByRoot = Set<String>()
-			var declaredElsewhere = Set<String>()
-			for declaration in 0..<Int32(world.declarationCount) where declaration != world.rootDeclaration {
-				if let label = world.property(of: declaration)?.label {
-					if rootChildren.contains(declaration) {
-						declaredByRoot.insert(label)
-					} else {
-						declaredElsewhere.insert(label)
-					}
-				}
-				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .forwarded {
-					declaredElsewhere.insert(dependency.property.label)
-				}
-			}
-			let labels = declaredByRoot.subtracting(declaredElsewhere)
-			labelsOnlyTheRootDeclares = labels
-			return labels
-		}
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
 			let rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
 				if case let .place(placed) = entry {
@@ -2154,19 +2129,14 @@ struct NodeRecords: Sendable {
 			})
 			var names = Set<String>()
 			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
-			// and the fill's own), or labels only the root declares: inside the fill another label can resolve to a nearer
-			// declaration than the root's, which the root's function would not read.
+			// and the fill's own): inside the fill another label can resolve to a nearer declaration than the root's, which the
+			// root's function would not read.
 			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
 			let cycleLabels = Set((closedOnVariants.union([fillVariant])).compactMap { world.property(of: world.declaration(of: $0))?.label })
 			func readsOnlyCycleLabels(_ closedOn: VariantID) -> Bool {
-				let declaration = world.declaration(of: closedOn)
-				// What the place's own children declare, as a seam call's fills, its function answers itself.
-				let ownLabels = Set(world.edges(from: declaration).compactMap { world.property(of: $0)?.label })
-				return world.reads(of: declaration).allSatisfy { read in
+				world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
 					let label = world.read(read).label
-					guard label >= 0 else { return false }
-					let text = world.text(ofLabel: label)
-					return cycleLabels.contains(text) || ownLabels.contains(text) || labelsOnlyRootDeclares().contains(text)
+					return label >= 0 && cycleLabels.contains(world.text(ofLabel: label))
 				}
 			}
 			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) && readsOnlyCycleLabels(closedOn) {
