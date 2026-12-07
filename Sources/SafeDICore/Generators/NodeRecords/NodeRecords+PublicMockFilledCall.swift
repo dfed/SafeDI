@@ -426,10 +426,12 @@ struct PublicMockCallFillRecords: Sendable {
 			rootCallsByLabel[label(ofBuilderTakenAs: generatedOnlyLabel)] = rootCall
 		}
 		// A builder whose root dispatcher an enclosing call declares, as a fill that builds the called type again calls it,
-		// is passed the enclosing call's root level function, handed what the call reads of its own scope, as the walk passes it.
+		// is passed the enclosing call's root level function, handed first the struct of each of the caller's levels the function
+		// takes (`FillDispatchers.Closure.carriedStructBindings`), as a root level function is (`rootCall(of:for:passingNilFor:)`),
+		// then what the call reads of its own scope, as the walk passes it.
 		for closure in levels.builtClosures where levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey) == nil {
 			guard let name = enclosing.filledCalls.functionNameByKey[closure.rootDispatcherKey] else { continue }
-			let arguments = enclosing.reentryArgumentsByKey[closure.rootDispatcherKey] ?? []
+			let arguments = zip(closure.carriedStructs, closure.carriedStructBindings).map { "\($0.upName.spelledAsArgumentLabel): \($1)" } + (enclosing.reentryArgumentsByKey[closure.rootDispatcherKey] ?? [])
 			rootCallsByLabel[label(ofBuilderTakenAs: closure.label)] = "\(name)(\(arguments.joined(separator: ", ")))"
 		}
 		var overrideFillsByLabel = [String: OverrideFill]()
