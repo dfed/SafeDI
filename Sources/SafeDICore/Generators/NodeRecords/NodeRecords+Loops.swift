@@ -505,9 +505,8 @@ extension NodeRecords {
 		      levels.loopLevelsByMember[member]?.contains(level) == true,
 		      let home = levels.homeLevelByMember[member],
 		      levels.sendableStructByLevel[home] != nil,
-		      takesMockEnteredPlaces(member, in: slots)
-		else { return nil }
-		guard let type = mockLoopOverridesType(of: member, in: world), mockEnteredConfigurationLocal(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots) != nil else { return nil }
+		      takesMockEnteredPlaces(member, in: slots),
+		      let type = mockLoopOverridesType(of: member, in: world), mockEnteredConfigurationLocal(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots) != nil else { return nil }
 		// The struct reads the member's local in the form its field takes (`mockLoopSendableStructBindings(atLevel:in:levels:)`),
 		// a closure for a member a closure overrides.
 		let local = mockOverridesLocal(of: member, labeled: built.property.label, typed: type, isConfigured: isConfigured(member, in: world), in: world)
