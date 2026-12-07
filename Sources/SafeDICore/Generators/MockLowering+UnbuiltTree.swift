@@ -162,8 +162,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// The checks of `promoted`'s tree under which its root is left unbuilt: its scopes' checks, with the calls that fill
 	/// builders left to the world it is named from where it asks its world for its fills. A public mock asks it only for the
 	/// places of its own hole sites, which its world lays out with its calls, and `asksWorldForFills` is never true beside it.
-	/// No check keeps the tree: a root whose checks walked it (`MockRootTreeChecks.checkedFillsInTree`) is named from its
-	/// world built whole, which refuses only a fill built in a `@Sendable` function its edge does not open
+	/// No check keeps the tree: a root whose checks walked it (`MockRootTreeChecks.checkedFillsInTree`) and that is named
+	/// from its world built whole is refused only for a fill built in a `@Sendable` function its edge does not open
 	/// (`TypeFactsGraph.holdsFillSendableBeyondItsEdge`).
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockRootTreeChecks {
 		let scopeChecks = promoted.scopeTreeChecks
@@ -224,11 +224,6 @@ struct UnbuiltMockRoot: Sendable {
 		// out; the join of a root named from its world is read, and its top graph made, only where some world holds an
 		// erased instantiator that forwards other properties. A public mock is named from its world alone
 		// (`namedFromWorld`, which answers for its root), as the top graphs' naming does not name one.
-		// A root whose checks walked its tree for its fills is named from its world built whole, which judges its fills
-		// built in `@Sendable` functions.
-		if treeChecks.checkedFillsInTree {
-			return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: scansForErasedInstantiators ? join : nil, answersPublicMockRoot: isPublicMock, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, refusesFillSendableBeyondItsEdge: true, worldsBuiltWhole: &worldsBuiltWhole, recordFacts: &recordFacts)
-		}
 		if treeChecks.asksWorldForFills {
 			if !isPublicMock, let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, capturesClearedByFold: filledCalls.capturesClearedByFold, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 				return outcome
@@ -236,7 +231,7 @@ struct UnbuiltMockRoot: Sendable {
 		} else if !isPublicMock, !treeChecks.holdsCall, let outcome = await topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 			return outcome
 		}
-		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: scansForErasedInstantiators ? join : nil, answersPublicMockRoot: isPublicMock, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, worldsBuiltWhole: &worldsBuiltWhole, recordFacts: &recordFacts)
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: scansForErasedInstantiators ? join : nil, answersPublicMockRoot: isPublicMock, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, refusesFillSendableBeyondItsEdge: treeChecks.checkedFillsInTree, worldsBuiltWhole: &worldsBuiltWhole, recordFacts: &recordFacts)
 	}
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
