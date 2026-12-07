@@ -1739,9 +1739,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreePassesUpPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
+	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreePassesUpPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Services` sees nothing that fills `Client`'s place, so `Service`'s call of `Client`'s public mock passes it up to a
-		// builder of `Service`'s own: the calls piece declines, and the plan is computed from the root's tree.
+		// builder of `Service`'s own, which the holes piece reads beside `Service`'s own sites, so the plan is named from its world.
 		let reads = try await planReads(of: [
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -1760,8 +1760,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: passesUp)"])
-		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients

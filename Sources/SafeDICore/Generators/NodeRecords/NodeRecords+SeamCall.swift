@@ -114,7 +114,11 @@ extension NodeRecords {
 				continue
 			}
 			let structRead = passedUp.structRead(argumentLabel: label)
-			argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
+			// The struct itself is the read, spelled from its nearest declaration, as any read is: a member call at the top of
+			// the call's own function may bind it there (`memberCallPlaces(seamHoles:at:readingInstancesOf:)`).
+			if passedUp.read.member != .wholeStruct {
+				argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
+			}
 			arguments.append(structRead)
 			closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))
 			if !reads.contains(where: { $0.label == passedUp.structName }) {
@@ -208,11 +212,13 @@ struct SeamCallRoutes: Sendable {
 			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One that fulfills a
 			// fill is handed the struct of the fill's own level itself (`fillLevelStruct(of:)`).
 			let calledType = world.scope(of: declaration).instantiable.concreteInstantiable
-			// A call built in a `Sendable` wrapper's function would read the struct across that function, which node records
-			// leave to the tree.
+			// A call built in a `Sendable` wrapper's function reads the struct only where the member call at the top of that
+			// function binds it (`SeamHoles.memberCallsInsideFunction(at:)`); one bound outside it would be read across the
+			// function, which node records leave to the tree.
 			let read: PassedUp? = if callRoute.handsFillLevelStruct {
-				NodeRecords.isBuiltInSendableFunction(declaration, in: world) ? nil : Self.fillLevelStruct(of: callRoute).map { level in
-					PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label)
+				Self.fillLevelStruct(of: callRoute).flatMap { level in
+					guard !NodeRecords.isBuiltInSendableFunction(declaration, in: world) || seamHoles.memberCallsInsideFunction(at: callRoute.sitePath).contains(where: { $0.bindingName == level.label }) else { return nil }
+					return PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label)
 				}
 			} else {
 				seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { $0.passedUpStruct ?? $0.fillLevelStruct }.map { passedUpStruct in
