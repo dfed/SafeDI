@@ -74,6 +74,14 @@ struct FilledCallRecords: Sendable {
 	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
 	let spelledClosureArguments: [String]
 
+	/// The keys of the call's fills and dispatchers whose function is `@Sendable`, as the call declares them: those its
+	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls.
+	var sendableKeys: Set<String> {
+		decisions.sendableKeys
+			.union(dispatchers.filter(\.isSendable).map(\.key))
+			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
+	}
+
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
 	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
 	/// for a fill the root would declare at its top beneath a call that declares a function in place.
@@ -192,6 +200,28 @@ struct FilledCallRecords: Sendable {
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, names: names)
+		// In a seam's own tree, what the calls inside the call's fills refer to of its fills and dispatchers from a `@Sendable`
+		// function, which makes each `@Sendable`, as the tree's `sendableFills(of:referencedFromSendableFunctions:)` does
+		// (a plain function a `@Sendable` one captures is made `@Sendable` for it, along a chain of fills). Only the call's
+		// attributes read it: which fills a case holds in place is decided as before. A call inside a fill checks what it names
+		// against the attributes this decides (`EnclosingFilledCalls.sendableKeys`), so where this finds less than it names,
+		// that call keeps the tree. Only a call whose fills build a place can be re-entered with the structs of its levels.
+		let referencesFromSendableFunctions: FillReferences
+		if seamTree != nil, allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) }) {
+			do {
+				let references = try FillReferences.of(
+					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+					dispatchers: levels.dispatchers.map(\.dispatcher),
+					in: world,
+					callingTreeHoldsHoles: false,
+				)
+				referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
+			} catch {
+				referencesFromSendableFunctions = FillReferences()
+			}
+		} else {
+			referencesFromSendableFunctions = FillReferences()
+		}
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -215,6 +245,7 @@ struct FilledCallRecords: Sendable {
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
 				callerMemoArguments: callerMemoArguments,
+				references: referencesFromSendableFunctions,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 			)
 		}
@@ -301,12 +332,13 @@ struct FilledCallRecords: Sendable {
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
-		// A call that names a function an enclosing call declares keeps the tree where a function of either call is
-		// `@Sendable`, whose attributes the tree decides across the calls (a plain function a `@Sendable` one captures is made
-		// `@Sendable` for it, along a chain of fills), where a level of either takes a struct of the calling tree's levels,
-		// whose fields the tree reads where the call re-enters it, or where the call passes a place up: node records decide
-		// each call's attributes, structs and places alone.
-		// A call that passes a fill an enclosing call declares re-enters that call's levels, and may name any of its functions.
+		// A call that names a function an enclosing call declares and passes a place up keeps the tree where it is reached on
+		// several routes: the tree builds it once beneath each enclosing call, whose levels may differ, while records decide
+		// its levels once, from its shortest path (`FillInnerScopes.of(call:in:seamTree:enclosing:)`). A level function the call reuses takes this call's structs of its levels
+		// (`reusedTargetReads(of:)`). A call that passes a fill an enclosing call declares re-enters that call's levels, and
+		// may name any of its functions. A `@Sendable` call names only functions its enclosing calls made `@Sendable`
+		// (`EnclosingFilledCalls.sendableKeys`), as a `@Sendable` function captures only `@Sendable` ones: each its fills, its
+		// dispatchers' cases or its closures' roots name, and each fill it passes by name.
 		let reentersEnclosingCall = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case let .fill(hole, _, _):
@@ -316,7 +348,7 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let callIsSendable = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -325,7 +357,12 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace || callerSources.variants(of: call).count <= 1 else { throw .fillHoldsCall }
+		var namedEnclosingKeys = Set(keysNamed + levels.builtClosures.map(\.rootDispatcherKey)).filter(enclosing.declares)
+		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
+			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
+		}
+		guard !callIsSendable || namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -378,6 +415,23 @@ struct FilledCallRecords: Sendable {
 
 	/// The read of the struct `call`, a call in the tree of the seam `seamTree` describes, passes `builder` up in, from
 	/// `routes`, made here the first time a call asks: `nil` for a call of a tree that is no seam's, which passes nothing up.
+	/// Whether `call` is built in a builder function a cycle makes `@Sendable`, or beneath one: a cycle member whose function a
+	/// cycle closed from inside a `@Sendable` function refers to (`TypeFactsGraph.buildsInSendableFunction`), which
+	/// `TypeFactsGraph.isBuiltInsideSendableFunction(_:)` does not hand on to what the member builds. Such a call names only
+	/// functions its enclosing calls made `@Sendable`, as any call inside a `@Sendable` function does. Each declaration
+	/// above `call` is read once.
+	private static func isBeneathFunctionACycleMakesSendable(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = [call]
+		var visited: Set = [call]
+		while let declaration = pending.popLast() {
+			guard !world.isOnCycle(declaration) || !world.buildsInSendableFunction[Int(declaration)] else { return true }
+			for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
+				pending.append(parent.parent)
+			}
+		}
+		return false
+	}
+
 	private static func passedUp(by call: DeclarationID, to builder: SeamSignature.Builder, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, routes: inout SeamCallRoutes?) -> SeamCallRoutes.PassedUp? {
 		guard let seamTree else { return nil }
 		let madeRoutes = routes ?? SeamCallRoutes(world: world, seamTree: seamTree)
@@ -581,18 +635,13 @@ struct EnclosingFilledCalls: Sendable {
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
-	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares `@Sendable`.
+	/// The keys of the fills and dispatchers the nearest enclosing call that declares each makes `@Sendable`
+	/// (`FillEmissionDecisions.sendableKeys`): a call inside a `@Sendable` function names only these of them.
 	private(set) var sendableKeys = Set<String>()
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
 		Set(functionNameByKey.values).sorted()
-	}
-
-	/// Whether an enclosing call declares a function `@Sendable`, or a dispatcher whose level functions take structs of the
-	/// calling tree's levels.
-	var declaresSendableOrPassesStructs: Bool {
-		!sendableKeys.isEmpty || !carriedInnerScopesByKey.isEmpty
 	}
 
 	/// Whether an enclosing call declares the fill or dispatcher of `key`.
@@ -604,8 +653,8 @@ struct EnclosingFilledCalls: Sendable {
 	/// the same key, as the tree's `enclosingFillsOfThisCall` does.
 	/// - Parameters:
 	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
-	///   - sendableKeys: The keys of the fills and dispatchers the call declares `@Sendable`.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>) -> EnclosingFilledCalls {
+	///   - sendableKeys: The keys of the fills and dispatchers the call makes `@Sendable`.
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String> = []) -> EnclosingFilledCalls {
 		var enclosing = self
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
 			if rootFunctionKeys.contains(key) {
@@ -691,7 +740,7 @@ struct FilledCallRecordsMemo {
 					fillNameByKey: enclosingRecords.fillNameByKey,
 					dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
 					rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
-					sendableKeys: Set(enclosingRecords.dispatchers.filter(\.isSendable).map(\.key) + enclosingRecords.fills.filter(\.signature.isSendable).map(\.facts.key)),
+					sendableKeys: enclosingRecords.sendableKeys,
 				)
 			case let .failure(refusal):
 				return .failure(refusal)
@@ -714,6 +763,22 @@ struct FilledCallRecordsMemo {
 			child = caller
 		}
 		return calls.reversed()
+	}
+
+	/// The labels of the inner seams' functions the fill reached as `variant` is handed and calls first with the value its
+	/// instantiator forwards, in the order it takes them: a fill that returns an instantiator's builder binds each struct of
+	/// its own level from the function it takes for it, at the top of the instantiator's builder function, as the tree does
+	/// (`ScopeGenerator`'s `innerScopesCalledWithForwardedValue`). Empty for any other node, and where the records of the
+	/// fill's call are not made.
+	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
+		let declaration = world.declaration(of: variant)
+		guard world.construction(of: declaration) == .fill,
+		      let call = callerByVariant(in: world)[Int(variant)],
+		      case let .success(records) = recordsByVariant[call],
+		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
+		      fill.signature.callsInnerScopesWithForwardedValue
+		else { return [] }
+		return fill.facts.innerScopeParameters.map(\.property.label)
 	}
 
 	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
