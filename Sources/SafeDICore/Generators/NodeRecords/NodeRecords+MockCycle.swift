@@ -112,7 +112,16 @@ extension NodeRecords {
 			? configuration
 			: .member(ReservedName.mockEnteredConfigurationMemberName, of: enteredArgument.value)
 		let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: configurationRead, staysOutsideSendableFunctions: false, in: world).map(\.argument)
-		return [enteredArgument] + fieldArguments
+		// Last, the closures that make the member calls on the structs of the route to a hole the node was entered by: a
+		// function that takes the places hands on those it was handed, and a parent outside them hands those of its own
+		// route (`MockRouteParameter`).
+		let parentsRouteParameterNames = Set((slots.routeParametersByDeclaration[parent] ?? []).map(\.name))
+		let routeArguments = (slots.routeParametersByDeclaration[declaration] ?? []).compactMap { parameter in
+			(parentsRouteParameterNames.contains(parameter.name) ? .passedArgument(parameter.name) : parameter.valueByEntry[parent]).map { value in
+				PassedArgument(parameterName: parameter.name, type: parameter.type, value: value, staysOutsideSendableFunctions: false)
+			}
+		}
+		return [enteredArgument] + fieldArguments + routeArguments
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
