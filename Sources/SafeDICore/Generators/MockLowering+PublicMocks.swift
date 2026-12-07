@@ -262,5 +262,3 @@ extension PublicMockPlan {
 extension ScopeGenerator {}
 
 extension MockLowering {}
-
-extension MockLowering.ConstantNode {}

@@ -211,7 +211,7 @@ extension NodeRecords {
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
 		// A receive the call binds again under its label is bound after the mock's guard, before the call passes it, as the
-		// walk binds it (`MockLowering.ConstantNode.receiverBindingLines(indent:)`).
+		// walk bound it.
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings + statements, statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
 		if let placeKey {
 			SpelledFillRecording.continuation?.yield(.placeRecord(placeKey, record: alias))

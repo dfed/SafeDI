@@ -256,8 +256,7 @@ extension NodeRecords {
 
 	/// The type of the member of the enclosing configuration that configures `call`, of `calledType`'s public mock, called
 	/// through `calledFunction` for a node built as `property`: the called mock's own overrides where it takes them, else the
-	/// closure that builds the called type, handed what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
-	/// `overrideClosureType`). The call's record and the member of its parent's configuration both ask here.
+	/// closure that builds the called type, handed what the call passes the called mock. The call's record and the member of its parent's configuration both ask here.
 	///
 	/// The closure is `@Sendable` where `isSendable`, the call built in a `@Sendable` function of its own, which captures
 	/// the local its override is read into. The called mock's own overrides are not `Sendable`, so there the member is a
@@ -635,7 +634,7 @@ extension NodeRecords {
 			// The called mock's overrides are its own: the node hands no configuration to children, since it has none.
 			var values = builderStructValues
 			// A configuration `@Sendable`-typed holds the overrides as a `@Sendable` closure that makes them, `nil` by default
-			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
+			// (as 2.4.6's tree walk did), which the call calls, as the walk's does
 			// (`MockLowering.Walk.publicMockCallNode`): where the call reads the field, and, for a function handed the
 			// overrides, where each call of the function hands them.
 			let callsField = inputs.callsField
@@ -653,8 +652,7 @@ extension NodeRecords {
 				: slot.passedArguments
 		} else if let slot = inputs.slot {
 			// A mock that takes no overrides is configured by an override closure, which the enclosing configuration holds
-			// under the node's label, called with what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
-			// `overrideClosureType`).
+			// under the node's label, called with what the call passes the called mock.
 			argumentValues = builderStructValues
 			// The closure takes a builder the call passes up as `mock()` takes it, where the called mock takes a struct made
 			// of it (`ScopeGenerator.publicMockOverrideBuilders`).
