@@ -196,8 +196,13 @@ extension NodeRecords {
 			guard world.construction(of: node) != .publicMockCall || readsOnlyIfAvailable && FillInnerScopes.reentersEnclosingCall(node, in: world) else { continue }
 			pending.append(contentsOf: world.edges(from: node))
 		}
+		// A leaf built by its initializer that a body outside the tree builds too, as the root builds a value of the label and
+		// type a node of the tree builds, reads its override there and none here, where its place drops it
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
 		return tree.allSatisfy { node in
-			node == fill || world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+			node == fill
+				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 		}
 	}
 
