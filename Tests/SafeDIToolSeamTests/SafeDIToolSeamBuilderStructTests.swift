@@ -691,36 +691,31 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-		        @inline(never) func __safeDI_tBuilder(mark: Mark?) -> T {
+		        @inline(never) func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark)
-		            @inline(never) func __safeDI_cBuilder() -> C {
-		                let mark = Mark()
-		                let tBuilder = Instantiator<T> {
-		                    __safeDI_tBuilder(mark: mark)
-		                }
-		                return C(mark: mark, tBuilder: tBuilder)
+		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+		            let cBuilder = Instantiator<C> {
+		                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 		            }
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, api: api)
 		        }
-		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark.instance)
-		        }
-		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-		        @inline(never) func __safeDI_cBuilder() -> C {
+		        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 		            let mark = Mark()
-		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-		            @inline(never) func __safeDI_tBuilder() -> T {
-		                let reader = MarkReader(mark: mark)
-		                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-		                return T(reader: reader, cBuilder: cBuilder, api: api)
+		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 		            }
-		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
-		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(mark: mark.instance, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+		        }
+		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+		        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+		        let cBuilder = Instantiator<C> {
+		            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+		        }
 		        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 		    }
 		}
@@ -2053,36 +2048,31 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-		        @inline(never) func __safeDI_tBuilder(mark: Mark?) -> T {
+		        @inline(never) func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark)
-		            @inline(never) func __safeDI_cBuilder() -> C {
-		                let mark = Mark()
-		                let tBuilder = Instantiator<T> {
-		                    __safeDI_tBuilder(mark: mark)
-		                }
-		                return C(mark: mark, tBuilder: tBuilder)
+		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+		            let cBuilder = Instantiator<C> {
+		                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 		            }
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            let `my leaf`: any Api = __safeDI_apiBuilder_tBuilder.`my leaf`(mark, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, `my leaf`: `my leaf`)
 		        }
-		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark.instance)
-		        }
-		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-		        @inline(never) func __safeDI_cBuilder() -> C {
+		        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 		            let mark = Mark()
-		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-		            @inline(never) func __safeDI_tBuilder() -> T {
-		                let reader = MarkReader(mark: mark)
-		                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                let `my leaf`: any Api = __safeDI_apiBuilder_tBuilder.`my leaf`(mark, reader, cBuilder)
-		                return T(reader: reader, cBuilder: cBuilder, `my leaf`: `my leaf`)
+		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 		            }
-		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
-		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(mark: mark.instance, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+		        }
+		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+		        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+		        let cBuilder = Instantiator<C> {
+		            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+		        }
 		        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 		    }
 		}
@@ -2210,36 +2200,31 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-		        @inline(never) func __safeDI_tBuilder(mark: Mark?) -> T {
+		        @inline(never) func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark)
-		            @inline(never) func __safeDI_cBuilder() -> C {
-		                let mark = Mark()
-		                let tBuilder = Instantiator<T> {
-		                    __safeDI_tBuilder(mark: mark)
-		                }
-		                return C(mark: mark, tBuilder: tBuilder)
+		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+		            let cBuilder = Instantiator<C> {
+		                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 		            }
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, api: api)
 		        }
-		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark.instance)
-		        }
-		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-		        @inline(never) func __safeDI_cBuilder() -> C {
+		        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 		            let mark = Mark()
-		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-		            @inline(never) func __safeDI_tBuilder() -> T {
-		                let reader = MarkReader(mark: mark)
-		                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-		                return T(reader: reader, cBuilder: cBuilder, api: api)
+		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 		            }
-		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
-		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(mark: mark.instance, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+		        }
+		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+		        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+		        let cBuilder = Instantiator<C> {
+		            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+		        }
 		        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 		    }
 		}
