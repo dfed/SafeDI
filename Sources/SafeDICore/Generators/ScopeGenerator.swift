@@ -29,20 +29,6 @@ actor ScopeGenerator: Sendable {
 	// Each part of what the initializer works out from a scope's children is a function of its own, kept out of the
 	// initializer: as one function, the initializer took most of the time an optimized build of this module takes.
 
-	/// The names a scope of `instantiable` declares `@escaping` itself, without its children's: those its initializers'
-	/// parameters declare so, those its aliases name in place of one, and those of the seam or public mock it calls. A call
-	/// place of the per-type plan declares the union of these over every scope its tree reaches.
-	nonisolated static func typesDeclaredEscaping(
-		ownedBy instantiable: Instantiable,
-		publicMockCall: PublicMockCall?,
-		seamCall: SeamCall?,
-	) -> Set<TypeDescription> {
-		var typesDeclaredEscaping = instantiable.typesDeclaredEscapingByItsDeclaration
-		typesDeclaredEscaping.formUnion(publicMockCall?.typesDeclaredEscaping ?? [])
-		typesDeclaredEscaping.formUnion(seamCall?.typesDeclaredEscaping ?? [])
-		return typesDeclaredEscaping
-	}
-
 	/// What one fill binds for every place of `places`, the places of one case nested by type in builder order. A label the
 	/// case's payload carries is its payload's field. Any other label is read from the nearest level that holds it on each
 	/// route, which a field bound from a deferred parameter is not, since inline reads the caller's declaration there: the
@@ -1403,12 +1389,6 @@ actor ScopeGenerator: Sendable {
 			let generator: ScopeGenerator
 			/// Whether the node is built inside a `@Sendable` builder function: its own, or one around it.
 			let isInsideSendableFunction: Bool
-
-			/// Whether the node builds its type with the type's hand-written mock: where the mock returns the type the
-			/// property builds, as `MockConstruction` decides it.
-			var usesMockInitializer: Bool {
-				instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
-			}
 		}
 	}
 

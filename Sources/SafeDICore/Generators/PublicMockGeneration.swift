@@ -1423,12 +1423,6 @@ struct PublicMockCall: Sendable {
 		calledBuilders.builders
 	}
 
-	/// The function the call calls: the one only generated code calls, `__safeDI_mock`, which every tier of every public mock
-	/// declares beside its `mock()`. Generated code never calls a function meant for code people write in another module.
-	var functionName: String {
-		ReservedName.publicMockFunctionName
-	}
-
 	/// The builders a caller that fills `filledHoles` passes up, as the leaf receives them: each whose routes reach a place
 	/// the caller does not fill (`CalledBuilders.routesReachOnly(_:by:)`).
 	var passedUpBuilders: [SeamSignature.Builder] {
