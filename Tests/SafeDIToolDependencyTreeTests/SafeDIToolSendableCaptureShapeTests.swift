@@ -46,16 +46,14 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_reportsEachParentsDeclaration_whenParentsOfOneSendableBuilderEachDeclareWrapperItCaptures() async {
+	mutating func run_namesEachParentsDeclarationInOneReport_whenParentsOfOneSendableBuilderEachDeclareWrapperItCaptures() async {
 		// `ScreenA` and `ScreenB` declare one `settingsBuilder`, whose function captures each parent's own `childBuilder`:
-		// the function is two bodies, one per declaration it captures, so each is reported along its own chain.
+		// the receive is reported once, along its shortest chain, and its remedy names both declarations.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
 				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
 				\(fixtures["ScreenA.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenB -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenB` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenB`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
-				\(fixtures["ScreenB.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
 		) {
@@ -236,17 +234,14 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_reportsEachSendableBuilder_whenTwoSendableBuildersOfOneTypeInOneTreeCaptureOneDeclaration() async {
+	mutating func run_reportsReceiveOnce_whenTwoSendableBuildersOfOneTypeInOneTreeCaptureOneDeclaration() async {
 		// `Root` builds `Settings` in two `@Sendable` functions, under `otherSettingsBuilder` and `settingsBuilder`, and
-		// each captures `Root`'s one `childBuilder`: today two errors with the same remedy, one per builder. Both
-		// builders are one declaration's body, so the fold's pull request makes this one error, by the ruling that a
-		// capture is reported once per capturing function, and changes this expectation.
+		// each captures `Root`'s one `childBuilder`: one error, since a receive is reported once whichever functions capture
+		// it, through the first of its shortest chains in declaration order.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
 				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `otherSettingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -276,18 +271,14 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_reportsEachOutermostSendableBuilderOnce_whenLayersOfScreensUnderSendableInstantiatorsReachOneCapture() async {
+	mutating func run_reportsReceiveOnce_whenLayersOfScreensUnderSendableInstantiatorsReachOneCapture() async {
 		// Four layers of screens, each built under two `SendableInstantiator`s of the layer above, so 16 chains reach
-		// `Layer4`, whose receive of `Root`'s `childBuilder` each chain captures. Today the capture is reported once per
-		// outermost `@Sendable` builder, `layer1LeftBuilder` and `layer1RightBuilder`: two errors, not one per chain. The
-		// fold must not grow the count with the chains; whether it makes the two builders of `Layer1` one error, as for
-		// two builders of `Settings`, is the fold's to state here.
+		// `Layer4`, whose receive of `Root`'s `childBuilder` each chain captures: one error, not one per chain or per
+		// outermost `@Sendable` builder, so the count never grows with the chains.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
 				\(fixtures["Layer4.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Layer1 -> Layer2 -> Layer3 -> Layer4. SafeDI builds `layer1LeftBuilder: SendableInstantiator<Layer1>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["Layer4.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Layer1 -> Layer2 -> Layer3 -> Layer4. SafeDI builds `layer1RightBuilder: SendableInstantiator<Layer1>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -512,14 +503,12 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReadOfEachCallOfCycleParameter_whenCallsOfOneTypeOnCyclePassItApart() async {
 		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own. The records lay out
-		// the function `anySheetBuilder` closes on once, from `Root`'s path, so the read of `Root`'s side is reported, through
-		// its first chain; the tree, which closed the cycle on each path, also reported `Slot`'s.
+		// the function `anySheetBuilder` closes on once, from `Root`'s path, so the read of `Root`'s side is reported once,
+		// through its shortest chain; the tree, which closed the cycle on each path, also reported `Slot`'s.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
 				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>?`, which the tree of `Root` receives from outside it, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` as `SendableLazilyInstantiated<Stamp>` where it is declared and where it is received as `LazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
-				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet -> Slot. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):8:5: note: `stampBuilder: Instantiator<Stamp>` is declared here
 				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot. SafeDI builds `slotBuilder: SendableInstantiator<Slot>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `stampBuilder: Instantiator<Stamp>` is declared here
 				"""
