@@ -31,16 +31,4 @@ struct FillInlining: Sendable {
 	let overrideFillKeys: Set<String>
 	/// The fills a case of a dispatcher that returns its level's builder struct targets.
 	let keysTargetedByBuilderStructDispatchers: Set<String>
-
-	/// Whether the fill of `key` may be held in place, before its text is read.
-	func mayHold(_ key: String) -> Bool {
-		inlinableFillKeys.contains(key) && (publicMockInlinableFillKeys?.contains(key) ?? true) && !overrideFillKeys.contains(key)
-	}
-
-	/// Whether the fill of `key`, whose body declares a function where `declaresFunction`, keeps its function: a builder
-	/// struct's member holds the fill's body in a closure, inside which no function is declared, since one declared there
-	/// can be isolated as the code around the closure is.
-	func keepsFunction(_ key: String, declaresFunction: Bool) -> Bool {
-		declaresFunction && (publicMockInlinableFillKeys != nil || keysTargetedByBuilderStructDispatchers.contains(key))
-	}
 }

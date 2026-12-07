@@ -889,41 +889,6 @@ extension SeamSignature.Places {
 			return ResolvedCase(query: query, caseIndex: reference.caseIndex)
 		}
 
-		/// The case at `caseIndex`, then the case each stands for in turn, down to the case of the seam whose tree holds the
-		/// places. A case met again ends the chain: seams that call each other inside a lazy cycle can each present the
-		/// other's places.
-		public func casesPresented(from caseIndex: Int) -> [ResolvedCase] {
-			var chain = [ResolvedCase(query: self, caseIndex: caseIndex)]
-			var seen = Set<PresentedCase>()
-			while let last = chain.last, let reference = last.query.places.cases[last.caseIndex].passedUp,
-			      seen.insert(PresentedCase(seam: CalledSeam(seamType: reference.seamType, isPublicMock: reference.isPublicMock), caseIndex: reference.caseIndex)).inserted,
-			      let called = last.query.calledCase(of: last.caseIndex)
-			{
-				chain.append(called)
-			}
-			return chain
-		}
-
-		/// What the levels on the routes to the case at `caseIndex` declare, in the order a walk up from its owner meets them,
-		/// each with no reason: for a place a call presents, what the paths to the call bind, which a fill of the place by a
-		/// type above this seam cannot read (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`). A parameter of the seam,
-		/// and a value a public mock's root binds from its caller's argument, is the caller's own declaration, so it is left
-		/// out.
-		public func declarationsBoundOnRoutes(to caseIndex: Int) -> [SeamSignature.Hole.UncarriedDeclaration] {
-			levelsReaching(caseIndex).flatMap { level in
-				places.declarationsBeforeAnyNextProperty(ofLevel: level).filter { !$0.isSeamParameter && !$0.isBoundFromCallersArgument }.map { declaration in
-					SeamSignature.Hole.UncarriedDeclaration(
-						property: declaration.field.property,
-						declaringType: declaration.field.declaringType,
-						declarationLocation: declaration.field.declarationLocation,
-						parameterTakingType: declaration.field.parameterTakingType,
-						builtAfter: nil,
-						reason: .other,
-					)
-				}
-			}
-		}
-
 		// MARK: Places a call presents, through every seam that presents them
 
 		/// The cases of this graph that present the places the case at `caseIndex` presents, itself among them, in the order
@@ -972,36 +937,6 @@ extension SeamSignature.Places {
 			public let isPassedOnSendable: Bool
 		}
 
-		/// What the seams that present the places of the case at `caseIndex` add to them, on every way from this seam to the
-		/// seam that holds them; for a case of the seam's own places, nothing, with the case's own `@Sendable`. `nil` where
-		/// the run does not hold the graph of a seam on a way. Computed on each call: a reader keeps what it is given.
-		public func presentationAdditions(of caseIndex: Int) -> PresentationAdditions? {
-			guard let presentation = presentation(of: caseIndex) else { return nil }
-			let holding = holdingCase(of: presentation)
-			let holdingCase = holding.query.places.cases[holding.caseIndex]
-			// The holding seam's own place takes its builder `@Sendable` where it is built inside a `@Sendable` function, which
-			// its seam settles with its builders, after its places.
-			var isPassedOnSendable = holdingCase.isPassedOnSendable || holdingCase.isBuiltInSendableFunction || holdingCase.siteOpensSendableFunction
-			var boundOnPathsToCalls = [BoundOnPathToCall]()
-			var boundSeen = Set<BoundOnPathToCallKey>()
-			var calledCopyDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var calledCopiesSeen = Set<SeamSignature.Hole.UncarriedDeclaration>()
-			for (seamIndex, seam) in presentation.seams.enumerated() {
-				let query = seam.query ?? self
-				for presentingIndex in seam.cases {
-					let presentingCase = query.places.cases[presentingIndex]
-					isPassedOnSendable = isPassedOnSendable || presentingCase.isPassedOnSendable
-					for declaration in presentingCase.calledCopyDeclarations where calledCopiesSeen.insert(declaration).inserted {
-						calledCopyDeclarations.append(declaration)
-					}
-					for declaration in query.declarationsBoundOnRoutes(to: presentingIndex) where boundSeen.insert(BoundOnPathToCallKey(seam: seamIndex, presented: presentingCase.passedUp, declaration: declaration)).inserted {
-						boundOnPathsToCalls.append(BoundOnPathToCall(declaration: declaration, presentingCase: ResolvedCase(query: query, caseIndex: presentingIndex)))
-					}
-				}
-			}
-			return PresentationAdditions(boundOnPathsToCalls: boundOnPathsToCalls, calledCopyDeclarations: calledCopyDeclarations, isPassedOnSendable: isPassedOnSendable)
-		}
-
 		/// What the places of a case read of a label, where calls may present them.
 		public enum PresentedAnswer {
 			/// An answer in the graph of the seam that holds the places (`holdingCase(of:)`), never the caller's own.
@@ -1011,64 +946,6 @@ extension SeamSignature.Places {
 			case boundByPassingUpSeam(presentingCase: ResolvedCase, answer: SeamSignature.Places.Answer)
 			/// No seam's tree answers the read on some way: the world of this seam's caller does.
 			case callersOwn
-		}
-
-		/// What the places of the case at `caseIndex` read of `label`: the answers of the case that holds them, in their order.
-		/// An answer that leaves the holding seam's tree (the caller's own, and a value a public mock's root binds from its
-		/// caller's argument) is answered by the seams that present the places: in place of the first such answer stand the
-		/// declarations of `label` nearest above on the paths to the calls, the seam that calls the holding seam first, each
-		/// seam's calls in the order of its graph, a seam above another asked only where a path to a call of the one beneath
-		/// binds none; the answer itself follows only where, on some way up to this seam's caller, no path binds one. `nil`
-		/// where the run does not hold the graph of a seam on a way.
-		public func presentedAnswers(ofLabel label: String, at caseIndex: Int) -> [PresentedAnswer]? {
-			guard let presentation = presentation(of: caseIndex) else { return nil }
-			let holding = holdingCase(of: presentation)
-			// Each call that a read leaving the seam beneath it reaches, the calls of the holding seam first.
-			var calls = presentation.callsOfHoldingSeam
-			// A read that leaves the holding seam's tree at a call that presents its places back goes on at the calls of the
-			// holding seam, which are asked first.
-			var seamsLeft = Set(presentation.holdingSeam.map { [$0] } ?? [])
-			var boundAbove = [PresentedAnswer]()
-			// A case of the seam's own places is read by the seam's caller with no seam between.
-			var reachesCaller = presentation.seams.isEmpty || presentation.holdingSeam == 0
-			var areCallsAsked = false
-			var answers = [PresentedAnswer]()
-			for answer in holding.query.answers(ofLabel: label, at: holding.caseIndex) {
-				guard holding.query.leavesHoldingSeam(answer) else {
-					answers.append(.ofHoldingSeam(answer))
-					continue
-				}
-				if !areCallsAsked {
-					areCallsAsked = true
-					var callIndex = 0
-					while callIndex < calls.count {
-						let call = calls[callIndex]
-						callIndex += 1
-						let query = presentation.seams[call.seam].query ?? self
-						var leavesSeam = false
-						for answerAtCall in query.answers(ofLabel: label, at: call.caseIndex) {
-							if query.leavesPresentingSeam(answerAtCall) {
-								leavesSeam = true
-							} else {
-								boundAbove.append(.boundByPassingUpSeam(presentingCase: ResolvedCase(query: query, caseIndex: call.caseIndex), answer: answerAtCall))
-							}
-						}
-						guard leavesSeam else { continue }
-						// The seam asked is left for its caller, and, where a seam beneath calls it, for that seam too.
-						if call.seam == 0 {
-							reachesCaller = true
-						}
-						if seamsLeft.insert(call.seam).inserted {
-							calls += presentation.seams[call.seam].calls
-						}
-					}
-					answers += boundAbove
-				}
-				if reachesCaller {
-					answers.append(answer == .callersOwn ? .callersOwn : .ofHoldingSeam(answer))
-				}
-			}
-			return answers
 		}
 
 		/// For `label`, read of the places of the case at `caseIndex` where the graph of the seam that holds them answers
@@ -1152,51 +1029,6 @@ extension SeamSignature.Places {
 			public var types: [SeamSignature.Hole.PathType] {
 				calls.flatMap { $0.presentingCase.query.typesToOwner(along: $0.route) }
 			}
-
-			/// The properties the code declares from this seam's root to the last call (`declaredPathToOwner(along:)` of each
-			/// route in turn), as `Hole.passedUpRoute` holds them.
-			public var declaredPath: [SeamSignature.Hole.DeclaredProperty] {
-				calls.flatMap { $0.presentingCase.query.declaredPathToOwner(along: $0.route) }
-			}
-		}
-
-		/// The path a diagnostic about the places of the case at `caseIndex` prints before the place's own path in the seam
-		/// that holds them: no call for a case of the seam's own places. At each seam in turn, outermost first, it takes the
-		/// call whose least route (`leastRoute(to:)`) precedes the others' in source order, among the calls of the holding
-		/// seam and of a seam from which calls still lead to it through no seam the path has passed, so that the path ends
-		/// where seams call each other; of two calls with one least route, the case first in the seam's graph. So neither a
-		/// name nor the order in which the calls were reached decides it. `nil` where the run does not hold the graph of a
-		/// seam on a way.
-		public func pathToHoldingSeam(of caseIndex: Int) -> PathToHoldingSeam? {
-			guard let presentation = presentation(of: caseIndex) else { return nil }
-			var calls = [(presentingCase: ResolvedCase, route: Route)]()
-			var seamsPassed = Set<Int>()
-			// The seam's own places are reached by no call.
-			var nextSeam = presentation.seams.isEmpty || presentation.holdingSeam == 0 ? nil : 0 as Int?
-			while let seamIndex = nextSeam {
-				seamsPassed.insert(seamIndex)
-				let seam = presentation.seams[seamIndex]
-				let query = seam.query ?? self
-				var least: (caseIndex: Int, route: Route, seamBeneath: Int?)?
-				for (presentingIndex, called) in zip(seam.cases, seam.called) {
-					let seamBeneath: Int?
-					switch called {
-					case .holdingSeam:
-						seamBeneath = nil
-					case let .seam(beneath):
-						guard presentation.callsLeadToHoldingSeam(from: beneath, throughNoneOf: seamsPassed) else { continue }
-						seamBeneath = beneath
-					}
-					guard let route = query.leastRoute(to: presentingIndex) else { continue }
-					if least.map({ query.precedesInSourceOrder(route, $0.route) }) ?? true {
-						least = (presentingIndex, route, seamBeneath)
-					}
-				}
-				guard let least else { return nil }
-				calls.append((ResolvedCase(query: query, caseIndex: least.caseIndex), least.route))
-				nextSeam = least.seamBeneath
-			}
-			return PathToHoldingSeam(calls: calls)
 		}
 
 		/// The least route to the case at `caseIndex` in its family, by the source locations of the properties the code
@@ -1256,27 +1088,6 @@ extension SeamSignature.Places {
 			/// The holding seam's index in `seams`, where it is among them.
 			var holdingSeam: Int?
 			var callsOfHoldingSeam: [Call]
-
-			/// Whether calls lead from the seam at `seam` down to the holding seam through no seam of `seamsPassed`, the
-			/// seam itself included.
-			func callsLeadToHoldingSeam(from seam: Int, throughNoneOf seamsPassed: Set<Int>) -> Bool {
-				guard !seamsPassed.contains(seam) else { return false }
-				var seamsSeen = seamsPassed.union([seam])
-				var seamsToVisit = [seam]
-				while let visited = seamsToVisit.popLast() {
-					for called in seams[visited].called {
-						switch called {
-						case .holdingSeam:
-							return true
-						case let .seam(beneath):
-							if seamsSeen.insert(beneath).inserted {
-								seamsToVisit.append(beneath)
-							}
-						}
-					}
-				}
-				return false
-			}
 		}
 
 		private struct PresentingSeam: Hashable {

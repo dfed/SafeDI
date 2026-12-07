@@ -74,29 +74,6 @@ struct CycleClosingRedeclaredLabels: Sendable {
 		}
 	}
 
-	/// Removes `closedOnDeclaration`'s labels from the map and returns them, or `nil` where no cycle closes on it.
-	mutating func removeRedeclarations(closedOn closedOnDeclaration: ScopeGenerator.BuiltDeclaration) -> [String: CycleParameter.Redeclaration]? {
-		layersByClosedOnDeclaration.removeValue(forKey: closedOnDeclaration).map(Self.redeclarations(in:))
-	}
-
-	/// Whether the two hold the same layers for every declaration: equal maps, though two maps that hold other layers of
-	/// the same labels can be equal too. `CycleParameterPlan` asks it of a place's results, where comparing the flattened
-	/// maps was most of the plan's time. A map built anew of the same labels is counted as found anew, which costs only
-	/// searches, never another result: the places above it search again in that round, and the round reports other
-	/// results, so one more round runs. That round passes each place the parameters, compared by value, that the round
-	/// before found, so where none changed no place searches and it reports none; the plan's parameters are those it
-	/// would settle on comparing the maps' labels.
-	func holdsSameLayers(as other: Self) -> Bool {
-		guard layersByClosedOnDeclaration.count == other.layersByClosedOnDeclaration.count else { return false }
-		for (closedOnDeclaration, layers) in layersByClosedOnDeclaration {
-			guard let otherLayers = other.layersByClosedOnDeclaration[closedOnDeclaration],
-			      layers.count == otherLayers.count,
-			      zip(layers, otherLayers).allSatisfy({ $0 === $1 })
-			else { return false }
-		}
-		return true
-	}
-
 	/// The labels `layers` and every layer beneath them declare, each with the declaration that precedes the others.
 	private static func redeclarations(in layers: [Layer]) -> [String: CycleParameter.Redeclaration] {
 		var redeclarations = [String: CycleParameter.Redeclaration]()

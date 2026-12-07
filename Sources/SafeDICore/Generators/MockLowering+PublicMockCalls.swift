@@ -122,18 +122,6 @@ extension MockLowering {
 		/// The builders each call hands its called builders, which its fills are generated with.
 		private(set) var fillPlaceBindings: ScopeGenerator.FillPlaceBindings
 
-		/// These builders with the names the mock root binds each value apart from its label under, by label and type, which a
-		/// fill reading the caller's own value from the root's binding binds the label to (`FillPlaceBindings.rootBindingNames`):
-		/// known once the walk names the root's level.
-		mutating func bindingRootNames(_ rootBindingNames: [String: [TypeDescription: String]]) {
-			fillPlaceBindings = ScopeGenerator.FillPlaceBindings(
-				bindingsByGenerator: fillPlaceBindings.bindingsByGenerator,
-				rootBindingNames: rootBindingNames,
-				holeBuildersByCall: fillPlaceBindings.holeBuildersByCall,
-				holeBuildersByInlinePlace: fillPlaceBindings.holeBuildersByInlinePlace,
-			)
-		}
-
 		/// The name `mock()` binds each builder a call passes up under, by the property the call's leaf receives it as
 		/// (`RootSignature.passedUpBuilders`).
 		var passedUpBuilderNames: [Property: String] = [:]

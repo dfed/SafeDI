@@ -419,14 +419,6 @@ public enum RootFunctionHoisting {
 		return rootFunctions
 	}
 
-	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
-	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
-	/// declaration was written for code that is not `@Sendable`.
-	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {
-		let found = recordsAndConflicts(in: codes)
-		return (found.records.filter { !found.conflictingNames.contains($0.name) }, found.occurrenceCountByName)
-	}
-
 	/// The root functions `codes` hold, once per name, in the order they are reached; the names reached with two keys, or
 	/// inside a `@Sendable` function where the function cannot be declared `@Sendable`; by name, the names of the root
 	/// functions each one's plan holds; and, by name, how many times the walk reaches each.
@@ -515,11 +507,6 @@ struct FillBodyFunction: Sendable {
 	/// The fill's statements where the root does not declare the function, which only one fill of the root calls: the
 	/// fill binds its fields and holds the body itself, as a fill that shares no body does.
 	let inPlace: GeneratedCode
-
-	/// The function with its tree in the path key's layout, as a call writes it where the root does not declare it.
-	var pathCode: GeneratedCode {
-		ScopeGenerator.fillFunction(declaredBy: declaration, body: body.pathStatements, isSendable: isSendable)
-	}
 
 	/// The function with its tree in the type key's layout, where the type key lays it out, as a root declares it once,
 	/// without the root functions named `declaredNames`, which the root declares beside it.
