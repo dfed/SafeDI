@@ -761,7 +761,7 @@ extension TypeKeyLayout {
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
 			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
-			// it is being built: the walk passes `nil` to a read beneath it (`NearestDeclarations.build(_:)`).
+			// it is being built: the walk passes `nil` to a read beneath it.
 			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
