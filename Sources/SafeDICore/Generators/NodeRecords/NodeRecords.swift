@@ -795,6 +795,9 @@ struct NodeRecords: Sendable {
 		var payloadsWrittenByEachParent = Set<VariantID>()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
+		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
+		// in each body (`mockPlace(_:record:of:builtBy:in:slots:)`) leaves out: each body writes it after that place.
+		var mockReceivedFunctionPlaces = [DeclarationID: GeneratedCode]()
 		func makePlace(
 			of variant: VariantID,
 			declaration: DeclarationID,
@@ -861,6 +864,7 @@ struct NodeRecords: Sendable {
 					named: receivedFunction.name,
 					callingFunctionNamed: built.functionName,
 					arguments: receivedFunction.arguments,
+					passedArguments: built.passedArguments,
 					rebindings: receivedFunction.rebindings,
 					isSendable: built.isSendable || built.property.propertyType.isSendable,
 					typesDeclaredEscaping: escaping,
@@ -927,7 +931,13 @@ struct NodeRecords: Sendable {
 			case .built, .closer:
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
-			let place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
+			let place: GeneratedCode
+			if world.isMockWorld, let receivedFunctionPlace {
+				mockReceivedFunctionPlaces[declaration] = receivedFunctionPlace
+				place = recordPlace
+			} else {
+				place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
+			}
 			let binding = bindingRecord.map(bindingPlace)
 			// A loop member's binding reads the overrides of the body that places the loop, which each body resolves.
 			let loopOverridesBinding = isMockLoopMember ? bindingRecord : nil
@@ -1025,6 +1035,11 @@ struct NodeRecords: Sendable {
 		// a forwarded property, an alias), which answer those places' receives inside its body. Filled once per declaration
 		// as the walk first merges a child into one of its places.
 		var followedFormsDeclaredByDeclaration = [Set<Property>?](repeating: nil, count: followedLabels.isEmpty ? 0 : declarationCount)
+		// The forms of the followed labels the places between each function and a call that closes on it declare. Today's
+		// tree takes a label its function's tree receives only if available as a parameter only where one of them provides a
+		// form that tree receives: a declaration of the label in another form hides nothing, and the body reads `nil` for it
+		// (`labelsTodaysFunctionTakesOnlyIfAvailable(of:)`).
+		var followedFormsDeclaredBetween = [Set<Property>](repeating: [], count: followedLabels.isEmpty ? 0 : world.variantCount)
 		func followedFormsDeclared(by declaration: DeclarationID) -> Set<Property> {
 			if let forms = followedFormsDeclaredByDeclaration[Int(declaration)] {
 				return forms
@@ -1140,6 +1155,9 @@ struct NodeRecords: Sendable {
 						for frame in stack[(closedOn + 1)...] {
 							let declared = Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)
 							labelsDeclaredBetween[Int(callee)].formUnion(declared)
+							if !followedLabels.isEmpty {
+								followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+							}
 							variantsBetween[Int(callee)].insert(frame.variant)
 						}
 					}
@@ -1182,6 +1200,9 @@ struct NodeRecords: Sendable {
 						if let closedOn = stack.lastIndex(where: { $0.variant == closedOnVariant }) {
 							for frame in stack[(closedOn + 1)...] {
 								labelsDeclaredBetween[Int(closedOnVariant)].formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world))
+								if !followedLabels.isEmpty {
+									followedFormsDeclaredBetween[Int(closedOnVariant)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+								}
 								variantsBetween[Int(closedOnVariant)].insert(frame.variant)
 							}
 						}
@@ -1313,11 +1334,15 @@ struct NodeRecords: Sendable {
 		// (`parameterOrder(of:among:joining:in:)`); where the facts order a label not, `parameters` stay as they are, and the
 		// world keeps its tree.
 		// The labels received only if available from above `variant`'s tree that a place between its function and a call that
-		// closes on it declares, which today's function takes. Neither the function's own label nor one its own scope declares
+		// closes on it declares in a form that tree receives, which today's function takes; one declared only in other forms
+		// hides nothing, so the body reads `nil` for it as its calls would pass. Neither the function's own label nor one its own scope declares
 		// or forwards is one: inside the function its own declaration is the nearest.
 		func labelsTodaysFunctionTakesOnlyIfAvailable(of variant: VariantID) -> Set<String> {
 			let declaration = world.declaration(of: variant)
-			var labels = labelsDeclaredBetween[Int(variant)].intersection(followedLabelsReceived[Int(variant)].keys)
+			let received = followedLabelsReceived[Int(variant)]
+			var labels = labelsDeclaredBetween[Int(variant)].filter { label in
+				received[label].map { !$0.isDisjoint(with: followedFormsDeclaredBetween[Int(variant)]) } ?? false
+			}
 			labels.subtract(Self.labelsDeclared(by: declaration, in: world))
 			if let ownLabel = world.property(of: declaration)?.label {
 				labels.remove(ownLabel)
@@ -1694,7 +1719,7 @@ struct NodeRecords: Sendable {
 			guard !holdsFill || name == nameApart(fromNamesBoundBySeam: base) else { return nil }
 			return name
 		}
-		for parent in [world.rootVariant] + postOrder where !world.isMockWorld {
+		for parent in [world.rootVariant] + postOrder {
 			let loopEdges = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop >= 0 }
 			let loopMembers = Set(loopEdges.map(\.child))
 			for entry in entries[Int(parent)] where !loopMembers.isEmpty {
@@ -1810,11 +1835,26 @@ struct NodeRecords: Sendable {
 		}
 		for closer in closersWrappedThroughReceivedFunctions {
 			let labels = Set(cycleParameters(of: closer.callee).map(\.property.label))
-			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = try Self.receivedFunctionRebindings(
-				of: zip(world.madeAgain(of: closer.callee), world.madeAgainProperties(of: closer.callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) },
+			var madeAgain = zip(world.madeAgain(of: closer.callee), world.madeAgainProperties(of: closer.callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
+			// A mate of the closer's loop in the body that the closed-on function takes as a cycle parameter is made again
+			// first too, as the tree's `_received` function wraps each cycle argument that is a member of the same loop.
+			for member in Set(world.edgeFacts(from: world.declaration(of: closer.parent)).filter { $0.loop >= 0 }.map(\.child)).sorted() where member != closer.declaration && !madeAgain.contains(where: { $0.member == member }) {
+				guard let property = world.property(of: member), labels.contains(property.label) else { continue }
+				madeAgain.append((member: member, rebound: property))
+			}
+			var rebindings = try Self.receivedFunctionRebindings(
+				of: madeAgain,
 				named: receivedFunctionNames[closer.parent] ?? [:],
 				in: world,
 			)
+			// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it, which
+			// the body reads (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`).
+			if let enteredSlots {
+				for (index, (member, _)) in madeAgain.enumerated() {
+					rebindings[index].passedArguments = Self.mockArgumentsOfCallClosingOn(member, labeled: rebindings[index].property.label, from: world.declaration(of: closer.parent), in: world, levels: mockLoopLevels, slots: enteredSlots)
+				}
+			}
+			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
 		}
 		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays && !world.isMockWorld {
 			let parentDeclaration = world.declaration(of: parent)
@@ -2027,14 +2067,32 @@ struct NodeRecords: Sendable {
 					// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockLoopLevelArgument(of: closedOnDeclaration, variant: nil, in: world, levels: mockLoopLevels) {
-						// A call in the body of a level of the member's loop hands that level's overrides, as a place there does.
-						let value = Self.mockLoopCloserLevelValue(of: closedOnDeclaration, closedFrom: world.declaration(of: variant), in: world, levels: mockLoopLevels)
-							.map { $0.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)) }
-						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
+					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+						record.passedArguments.append(level)
 						closer = .closer(record)
 					}
-					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
+					// A call wrapped through a `_received` function of the body's, which a mate placed in the body makes again by
+					// that function's name (`rebindingCalls(of:)`), is that function's returned call: the function makes again first
+					// the mates whose labels the closed-on function takes (`closersWrappedThroughReceivedFunctions`). A call no mate
+					// makes again by name keeps its closure.
+					if case let .closer(call) = closer,
+					   let rebindings = receivedFunctionRebindingsByBody[variant]?[builtDeclaration],
+					   let name = receivedFunctionNames[variant]?[builtDeclaration],
+					   entries[Int(variant)].contains(where: { Self.isPlace($0, ofMateMakingAgain: builtDeclaration, makesMatesAgain: makesMatesAgain, in: world) })
+					{
+						children.append(.indented(Self.receivedFunctionPlace(
+							of: builtDeclaration,
+							property: call.property,
+							named: name,
+							returning: call,
+							rebindings: rebindings,
+							isSendable: call.property.propertyType.isSendable,
+							typesDeclaredEscaping: typesDeclaredEscaping[Int(callee)],
+							in: world,
+						), by: indentation))
+					} else {
+						children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
+					}
 					closedOn.insert(callee)
 					// A call that hands a `Sendable` wrapper its function refers to the function it closes on from a
 					// `@Sendable` function.
@@ -2121,7 +2179,8 @@ struct NodeRecords: Sendable {
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
-					let place: GeneratedCode = payloadPlaces.isEmpty ? builtPlace : .sequence(payloadPlaces + [builtPlace])
+					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
+					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -2146,7 +2205,7 @@ struct NodeRecords: Sendable {
 		// The calls `variant`'s function makes of the members of its loop it makes again at its top, by declaration, where a
 		// call by name would find no function: a member its parent wraps calls its `_received` function.
 		func rebindingCalls(of variant: VariantID) throws -> [DeclarationID: ClosingPlaceRecord] {
-			guard !world.isMockWorld, let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
+			guard let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
 			var calls = [DeclarationID: ClosingPlaceRecord]()
 			let declaration = world.declaration(of: variant)
 			for member in world.madeAgain(of: variant) where member != declaration && calls[member] == nil {
@@ -2154,7 +2213,18 @@ struct NodeRecords: Sendable {
 				// A member its parent builds as a variant of the per-type plan is never one a loop's mate makes again here: across
 				// every graph of the base corpus, no such member is a variant of the plan's cycle, so it is rebound by name.
 				guard let name = receivedFunctionNames[parent]?[member] else { continue }
-				calls[member] = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
+				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
+				// the variant's own function hands its rebinding of the variant what it was itself handed, after what its loop
+				// rebinding hands the member (`loopRebindings`).
+				for rebinding in receivedFunctionRebindingsByBody[parent]?[member] ?? [] where !rebinding.passedArguments.isEmpty {
+					guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					call.passedArguments += rebinding.passedArguments.map { argument in
+						PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					}
+				}
+				calls[member] = call
 			}
 			return calls
 		}

@@ -46,7 +46,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesFiveFunctionsForEachLoopMember_whenLoopMembersTakeTheirMatesAsCycleParameters(memberCount: Int) async throws {
 		// Each member's function, its step's, the root's `_received` function of it, and the step's two: linear in the
-		// members, where the tree nested the rest of the loop inside each member's function, once for each member.
+		// members, where the tree nested the rest of the loop inside each member's function, once for each member. Of two
+		// members, each step's `_received` functions read nothing of the step, which takes no parameter, so they are the
+		// root's.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [],
 			swiftFileContentByFilePath: ["R.swift": Self.loopOfMembersWithMates(memberCount: memberCount)],
@@ -55,7 +57,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		)
 		let file = try #require(output.generatedFiles?["R+SafeDI.swift"])
 		let extensionText = try #require(file.range(of: "extension ").map { String(file[$0.lowerBound...]) })
-		#expect(ConstructionText(extensionText.trimmingCharacters(in: .newlines))?.functionCount == 5 * memberCount)
+		#expect(ConstructionText(extensionText.trimmingCharacters(in: .newlines))?.functionCount == (memberCount == 2 ? 3 : 5) * memberCount)
 	}
 
 	// MARK: Private
