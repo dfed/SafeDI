@@ -2113,7 +2113,6 @@ struct NodeRecords: Sendable {
 		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 			let parentDeclaration = world.declaration(of: parent)
 			let loopMembers = Set(world.edgeFacts(from: parentDeclaration).filter { $0.loop >= 0 }.map(\.child))
-			guard !loopMembers.isEmpty else { continue }
 			// Each call of a member of the body's loops: what it makes again whose label its call passes, and its variant
 			// where the body places it.
 			var callsByDeclaration = [DeclarationID: (madeAgain: [(member: DeclarationID, rebound: Property)], placed: VariantID?)]()
@@ -2132,10 +2131,17 @@ struct NodeRecords: Sendable {
 				case let .closer(closingOn: callee, building: declaration):
 					// Today's tree wraps a call that closes a cycle on a member's place above through a `_received` function of the
 					// body's, which makes again the members of the body's loops whose labels the function takes.
-					guard loopMembers.contains(declaration), cycleVariantIndex[Int(callee)] != nil else { continue }
+					guard cycleVariantIndex[Int(callee)] != nil else { continue }
 					let labels = Set(twoWaysParameters(of: callee).map(\.property.label))
-					let madeAgain = loopMembers.sorted().compactMap { member in
+					var madeAgain = !loopMembers.contains(declaration) ? [] : loopMembers.sorted().compactMap { member in
 						world.property(of: member).flatMap { labels.contains($0.label) ? (member: member, rebound: $0) : nil }
+					}
+					// A call no mate of the body's loops wraps, closing on a member whose function takes a label it makes again at
+					// its top, where today's tree re-enters the function, which makes the mate again on every lap, is wrapped
+					// through a `_received` function that makes those mates again first, through their own functions: the call
+					// hands the function what the tree's function makes, never the mates the body holds.
+					if madeAgain.isEmpty {
+						madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 					}
 					callsByDeclaration[declaration] = (madeAgain, nil)
 					if !madeAgain.isEmpty {
@@ -2147,7 +2153,8 @@ struct NodeRecords: Sendable {
 			var next = 0
 			while next < members.count {
 				guard let call = callsByDeclaration[members[next]] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				for (mate, _) in call.madeAgain where wrapped.insert(mate).inserted {
+				// A mate outside the body's loops is made again through its own function, which no call of the body wraps.
+				for (mate, _) in call.madeAgain where loopMembers.contains(mate) && wrapped.insert(mate).inserted {
 					members.append(mate)
 				}
 				next += 1
