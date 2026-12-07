@@ -2360,14 +2360,19 @@ struct NodeRecords: Sendable {
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 					// A production call passes `nil` for each read only if available it answers `nil` where another call of the
-					// callee's one function answers it otherwise (the facts' call answers). Both the place and its record pass
-					// `nil`, so the call does whichever of them the mock's place is made from (`mockPlace`).
-					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
+					// callee's one function answers it otherwise (the facts' call answers), and so does a call in a mock's world
+					// with a cycle of each label a scope being built around one call of a variant hides
+					// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`). Both the place and its record pass `nil`, so the
+					// call does whichever of them the mock's place is made from (`mockPlace`).
+					var labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 						names
 					} else if passesNilPerCall {
 						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
 					} else {
 						[]
+					}
+					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall))
 					}
 					let laterPlace = try laterPlaceArguments(of: callee, inBodyOf: variant, entry: entryIndex)
 					let labelsPassedNilHere = labelsPassedNil.union(laterPlace.labelsPassedNil)
@@ -3276,6 +3281,32 @@ extension NodeRecords {
 			labels.insert(world.text(ofLabel: world.read(read).label))
 		}
 		return labels
+	}
+
+	/// Of `labels`, those `variant`'s call of `callee` passes `nil` in a mock's world, at a read the callee's calls answer
+	/// `nil` or a value (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`): the call answers the read `nil`, or hands on its
+	/// caller's own answer where every call into the caller answers that read `nil`. A call that hands on an answer its
+	/// caller's calls make apart reads the caller's own parameter of the label, which each of those calls passes.
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabels labels: Set<String>) -> Set<String> {
+		let calls = world.calls(of: variant)
+		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
+		let edgeIndex = callIndex - calls.startIndex
+		var labelsPassedNil = Set<String>()
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
+			let label = world.text(ofLabel: world.read(read).label)
+			let answers = world.callAnswers(of: callee, at: position)
+			guard labels.contains(label), answers.contains(.nilValue), answers != .nilValue else { continue }
+			let answer = world.callAnswer(ofCall: edgeIndex, of: variant, at: position)
+			let passesNil = if case let .callersOwn(position: callersPosition) = answer {
+				world.callAnswers(of: variant, at: Int(callersPosition)) == .nilValue
+			} else {
+				answer == .nilValue
+			}
+			if passesNil {
+				labelsPassedNil.insert(label)
+			}
+		}
+		return labelsPassedNil
 	}
 
 	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).
