@@ -464,6 +464,21 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenCycleClosesOnLoopMemberBeneathTwoOtherFunctions() async throws {
+		// `A`'s `X` builds `Y`, which builds `A` again: `X`'s and `Y`'s functions each take `A`'s level to hand on.
+		var fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: "Instantiator", levelIsRoot: true, closesThroughChild: true)
+		fixtureFiles["X.swift"] = Self.type("X", properties: ["@Instantiated let y: Y"])
+		fixtureFiles["Y.swift"] = Self.type("Y", properties: ["@Instantiated let aBuilder: Instantiator<A>"])
+		let level = "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: .init(value: 7))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(level).aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).aBuilder.instantiate().x.y.aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).bBuilder.instantiate().aBuilder.instantiate().x.y.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenErasedLoopMemberTakesPlacesItsCycleEnters() async throws {
 		// Graph fuzzer seed 742: `Root`'s `anyT2Builder` and `t0Builder` receive each other, and `T2` builds `T3`, which builds
 		// `T1`, which builds `T2` again: `T2`'s function takes the places its cycle enters, so `t0Builder`'s rebinding of
