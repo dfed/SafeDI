@@ -333,7 +333,7 @@ extension TypeKeyLayout {
 			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
 			let declaration = typeLookUp(namesRead[label] ?? label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
-			if closer == nil, labelsPassedNilByCall[[body, index]]?.contains(label) == true {
+			if labelsPassedNilByCall[[body, index]]?.contains(label) == true {
 				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of
 				// the parameter in the call's place reads `nil`, which `evaluate(_:inBody:)` checks.
 				continue
