@@ -2329,11 +2329,11 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_HoleSeam_holeService() -> any HoleService {
 		            func __safeDI_holeService() -> HoleImpl {
-		                func __safeDI_holeServiceBuilder_HoleSeam_() -> Wrapper {
+		                func __safeDI_holeServiceBuilder_HoleSeam_Wrapper() -> Wrapper {
 		                    let holeSeam: HoleSeam = __safeDI_holeSeam()
 		                    return Wrapper(holeSeam: holeSeam)
 		                }
-		                let holeServiceBuilder_HoleSeam = Instantiator<Wrapper>(__safeDI_holeServiceBuilder_HoleSeam_)
+		                let holeServiceBuilder_HoleSeam = Instantiator<Wrapper>(__safeDI_holeServiceBuilder_HoleSeam_Wrapper)
 		                return HoleImpl(holeServiceBuilder_HoleSeam: holeServiceBuilder_HoleSeam)
 		            }
 		            let holeService: any HoleService = __safeDI_holeService()

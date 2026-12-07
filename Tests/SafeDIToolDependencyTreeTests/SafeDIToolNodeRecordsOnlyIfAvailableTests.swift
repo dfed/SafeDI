@@ -367,6 +367,97 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLoopMemberRenamesOnlyIfAvailableARenameOneCallSeesAndAnotherDoesNot() async throws {
+		// `Detail` receives `screenBuilder`, so `Screen`, `Row` and `Detail` close a loop and every `Detail` place calls one
+		// function. Its rename only if available of `screenBuilderAlias` sees `Row`'s rename inside `Row` and nothing at the
+		// root, so the root's place binds it to `nil` and `Row`'s binds it from the rename, as 2.4.6 writes them.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(detailBuilder: Instantiator<Detail>, screenBuilder: Instantiator<Screen>) {
+				        self.detailBuilder = detailBuilder
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let detailBuilder: Instantiator<Detail>
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Screen: Instantiable {
+				    public init(rowBuilder: Instantiator<Row>, detailBuilderAlias: Instantiator<Detail>) {
+				        self.rowBuilder = rowBuilder
+				        self.detailBuilderAlias = detailBuilderAlias
+				    }
+
+				    @Instantiated let rowBuilder: Instantiator<Row>
+				    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self) let detailBuilderAlias: Instantiator<Detail>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Row: Instantiable {
+				    public init(detailBuilder: Instantiator<Detail>, screenBuilderAlias: Instantiator<Screen>?) {
+				        self.detailBuilder = detailBuilder
+				        self.screenBuilderAlias = screenBuilderAlias
+				    }
+
+				    @Instantiated let detailBuilder: Instantiator<Detail>
+				    @Received(fulfilledByDependencyNamed: "screenBuilder", ofType: Instantiator<Screen>.self, onlyIfAvailable: true) let screenBuilderAlias: Instantiator<Screen>?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(screenBuilder: Instantiator<Screen>?, screenBuilderAliasAlias: Instantiator<Screen>?) {
+				        self.screenBuilder = screenBuilder
+				        self.screenBuilderAliasAlias = screenBuilderAliasAlias
+				    }
+
+				    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+				    @Received(fulfilledByDependencyNamed: "screenBuilderAlias", ofType: Instantiator<Screen>?.self, onlyIfAvailable: true) let screenBuilderAliasAlias: Instantiator<Screen>?
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_detailBuilder() -> Detail {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            let screenBuilderAliasAlias: Instantiator<Screen>? = nil // Declared as Detail.screenBuilderAliasAlias
+		            return Detail(screenBuilder: screenBuilder, screenBuilderAliasAlias: screenBuilderAliasAlias)
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_screenBuilder() -> Screen {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            func __safeDI_rowBuilder() -> Row {
+		                let screenBuilderAlias: Instantiator<Screen>? = screenBuilder // Declared as Row.screenBuilderAlias
+		                func __safeDI_detailBuilder() -> Detail {
+		                    let screenBuilderAliasAlias: Instantiator<Screen>? = screenBuilderAlias // Declared as Detail.screenBuilderAliasAlias
+		                    return Detail(screenBuilder: screenBuilder, screenBuilderAliasAlias: screenBuilderAliasAlias)
+		                }
+		                let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		                return Row(detailBuilder: detailBuilder, screenBuilderAlias: screenBuilderAlias)
+		            }
+		            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+		            let detailBuilderAlias: Instantiator<Detail> = detailBuilder // Declared as Screen.detailBuilderAlias
+		            return Screen(rowBuilder: rowBuilder, detailBuilderAlias: detailBuilderAlias)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        self.init(detailBuilder: detailBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		"""])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
