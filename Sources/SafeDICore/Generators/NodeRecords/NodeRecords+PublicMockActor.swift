@@ -287,8 +287,9 @@ extension NodeRecords {
 		let builderName = ReservedName.configurationBuilderPropertyName
 		// A call of another module's public mock reads its member of its parent's configuration whole into one local, named as
 		// a builder is, in the form that configuration holds it (`callReadsOverridesOfSendableForm(_:in:)`), as the walk's does.
+		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local.
 		if world.scope(of: declaration).publicMockCall != nil {
-			guard let member = mockPublicMockCallChildField(of: declaration, in: world) else { return nil }
+			guard !publicMockRootPassesPlaceUp(through: declaration, in: world), let member = mockPublicMockCallChildField(of: declaration, in: world) else { return nil }
 			let typeSource = callReadsOverridesOfSendableForm(declaration, in: world) == true ? member.sendableForm?.typeSource ?? member.typeSource : member.typeSource
 			return (local(named: "\(path)_\(builderName)", type: .unknown(text: typeSource), value: configurationValue), [])
 		}

@@ -10644,6 +10644,94 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesItsSendableBuilderUpFromSendableFunction_whenPublicMocksSendableInstantiatorBuildsCallThatPassesPlaceUp() async throws {
+		// `Page`’s public mock has a place nothing `App` sees fulfills, which `Root`’s public mock passes up: the call is built
+		// in `pageBuilder`’s `@Sendable` function, which captures the builder `__safeDI_mock` takes, a struct of `Root`’s
+		// `@Sendable` family, which is `Sendable`. The call has no override, so nothing reads one into a local.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated public let service: any Service
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    init(pageBuilder: SendableInstantiator<Page>) { self.pageBuilder = pageBuilder }
+			    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDISendableMockScope_Service {
+		        nonisolated public struct pageBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let pageBuilder: @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built>
+
+		            public init(pageBuilder: @escaping @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built>) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        serviceSendableBuilder: @escaping @Sendable () -> any Service,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(serviceSendableBuilder: .init(__safeDI_noScope: serviceSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Root.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_848939FF44AE2F7C {}
+		}
+		#endif
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsCalledMocksOverridesFromLocal_whenPublicMocksSendableInstantiatorBuildsCallOfAnotherModulesPublicMock() async throws {
 		// `Worker` is built inside `workerBuilder`’s `@Sendable` function, which reads each override it needs into a local
 		// before the function, since a public mock’s `SafeDIOverrides` is not `Sendable`: the call of `Feed`’s public mock reads

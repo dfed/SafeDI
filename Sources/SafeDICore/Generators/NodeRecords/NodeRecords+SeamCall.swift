@@ -187,14 +187,19 @@ struct SeamCallRoutes: Sendable {
 			// leave to the tree.
 			let read: PassedUp? = if callRoute.handsFillLevelStruct {
 				NodeRecords.isBuiltInSendableFunction(declaration, in: world) ? nil : Self.fillLevelStruct(of: callRoute).map { level in
-					PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label)
+					PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label, isSendable: false)
 				}
 			} else {
-				seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { $0.passedUpStruct ?? $0.fillLevelStruct }.map { passedUpStruct in
-					PassedUp(
-						read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
-						structName: passedUpStruct.name,
-					)
+				seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { routeCase in
+					// The builder of the root enum's `@Sendable` family, and each level its route returns, is `Sendable`; the
+					// struct of a fill's own level is of the called seam's family.
+					(routeCase.passedUpStruct.map { ($0, callRoute.rootKey.isSendable) } ?? routeCase.fillLevelStruct.map { ($0, false) }).map { passedUpStruct, isSendable in
+						PassedUp(
+							read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
+							structName: passedUpStruct.name,
+							isSendable: isSendable,
+						)
+					}
 				}
 			}
 			let call = Call(declaration: declaration, innerKey: callRoute.innerKey)
@@ -350,11 +355,15 @@ struct SeamCallRoutes: Sendable {
 	struct PassedUp: Equatable, Sendable {
 		let read: PassedOnRead
 		let structName: String
+		/// Whether the struct is of a builder's `@Sendable` family, whose structs are `Sendable`
+		/// (`SeamSignature.ScopeEnum.Key.isSendable`), as a hole site's struct is where its place is built by a `Sendable`
+		/// builder (`HoleSiteReads`).
+		let isSendable: Bool
 
-		/// The read of the struct, passed as `argumentLabel`. SafeDI cannot tell the struct is `Sendable`, as for a hole
-		/// site's read of it.
+		/// The read of the struct, passed as `argumentLabel`: one a `@Sendable` function may capture only where the struct
+		/// is `Sendable`.
 		func structRead(argumentLabel: String) -> PlaceRead {
-			PlaceRead(argumentLabel: argumentLabel, label: structName, property: Property(label: structName, typeDescription: read.structType), source: .binding(label: structName), staysOutsideSendableFunctions: true)
+			PlaceRead(argumentLabel: argumentLabel, label: structName, property: Property(label: structName, typeDescription: read.structType), source: .binding(label: structName), staysOutsideSendableFunctions: !isSendable)
 		}
 	}
 

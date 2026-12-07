@@ -290,10 +290,13 @@ extension NodeRecords {
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
-			// which its function captures, and is handed nothing.
+			// which its function captures, and is handed nothing. A public configuration's local holds every field behind a
+			// closure, a function's too (`publicSendableMemberValueType(of:)`).
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
-				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+				record.argumentValues[position] = world.mockRootNames.publicMock == nil
+					? publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+					: .spliced([.value(.read(field.local)), .text("()")])
 			}
 			if isConfigured {
 				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))
