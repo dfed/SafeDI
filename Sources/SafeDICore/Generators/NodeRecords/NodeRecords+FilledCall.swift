@@ -217,13 +217,20 @@ struct FilledCallRecords: Sendable {
 		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
 		// tree's levels read, nothing is refused.
 		let referencesFromSendableFunctions: FillReferences
-		if seamTree != nil, allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
-			let references = try FillReferences.of(
-				fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
-				dispatchers: levels.dispatchers.map(\.dispatcher),
-				in: world,
-				callingTreeHoldsHoles: false,
-			)
+		if seamTree != nil || ProcessInfo.processInfo.environment["FHC_NO_ROOT"] == nil, allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
+			let references: FillReferences
+			do {
+				references = try FillReferences.of(
+					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
+					dispatchers: levels.dispatchers.map(\.dispatcher),
+					in: world,
+					callingTreeHoldsHoles: false,
+				)
+			} catch where seamTree == nil {
+				// A root's world lays the call out as before, without these references, where a call inside reads what they
+				// cannot follow: a call inside that names a function then keeps the tree (`.fillHoldsCall` below).
+				references = FillReferences()
+			}
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
 		} else {
 			referencesFromSendableFunctions = FillReferences()
@@ -367,6 +374,9 @@ struct FilledCallRecords: Sendable {
 		var namedEnclosingKeys = Set(keysNamed + levels.builtClosures.map(\.rootDispatcherKey)).filter(enclosing.declares)
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
+		}
+		if !(namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isBeneathFunctionACycleMakesSendable(call, in: world)), ProcessInfo.processInfo.environment["FHC_DEBUG"] != nil {
+			FileHandle.standardError.write("FHC call=\(world.scope(of: call).instantiable.concreteInstantiable.asSource) sendable=\(callIsSendable) missing=\(namedEnclosingKeys.subtracting(enclosing.sendableKeys).sorted())\n".data(using: .utf8)!)
 		}
 		guard namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isBeneathFunctionACycleMakesSendable(call, in: world) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -711,6 +721,9 @@ struct FilledCallRecordsMemo {
 		for enclosingCall in enclosingCalls(of: variant, in: world) {
 			switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
 			case let .success(enclosingRecords):
+				if ProcessInfo.processInfo.environment["FHC_DEBUG"] != nil {
+					FileHandle.standardError.write("FHCENC call=\(world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable.asSource) enclosingCall=\(world.scope(of: world.declaration(of: enclosingCall)).instantiable.concreteInstantiable.asSource) declares=\(Array(enclosingRecords.fillNameByKey.keys).sorted() + enclosingRecords.dispatchers.map(\.key).sorted()) sendable=\(enclosingRecords.sendableKeys.sorted())\n".data(using: .utf8)!)
+				}
 				enclosing = enclosing.enclosing(
 					fillNameByKey: enclosingRecords.fillNameByKey,
 					dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),

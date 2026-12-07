@@ -45,7 +45,7 @@ struct FillReferences: Sendable {
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
-		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
+		in world: TypeFactsGraph,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> FillReferences {
 		let enclosingKeys = Set(fills.map(\.key) + dispatchers.map(\.key))
@@ -68,7 +68,7 @@ struct FillReferences: Sendable {
 		inTreeOf fillNode: DeclarationID,
 		payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
-		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
+		in world: TypeFactsGraph,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		var referenced = Set<String>()
@@ -101,7 +101,7 @@ struct FillReferences: Sendable {
 		_ call: DeclarationID,
 		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
-		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
+		in world: TypeFactsGraph,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		let scope = world.scope(of: call)
@@ -140,6 +140,15 @@ struct FillReferences: Sendable {
 				ownFillNodes.append((fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
 			}
 		}
+		// A call that passes a fill of the enclosing call re-enters that call's levels, and may name any of its fills and
+		// dispatchers (`FilledCallRecords`'s `keysNamedOfEnclosing`): it refers to each by name, as the tree's call inside a fill
+		// of its seam's call does, so each is `@Sendable` where the call is built inside a `@Sendable` function.
+		// A seam's call is `@Sendable` where it is built inside a `@Sendable` function or one of its own fills or dispatchers
+		// is (`FilledCallRecords`'s `callIsSendable`), and then names only `@Sendable` functions of the enclosing call.
+		let reentersEnclosingCall = !referenced.isEmpty
+		if reentersEnclosingCall, ProcessInfo.processInfo.environment["FHC_NO_UNION"] == nil {
+			referenced.formUnion(enclosingKeys)
+		}
 		let calledBuilders = scope.calledBuilders
 		// The call passes the enclosing call's dispatcher of a builder's enum by name. A seam's builder that takes a builder
 		// struct is handed the struct its root level returns, unless the enclosing call declares a dispatcher of the hole
@@ -172,6 +181,9 @@ struct FillReferences: Sendable {
 		} ?? []
 		let ownKeys = Set(ownFills + dispatchers.map(\.key))
 		let sendableDispatcherKeys = Set(dispatchers.filter(\.isSendableFamily).map(\.key))
+		if reentersEnclosingCall, !isPublicMockCall, ProcessInfo.processInfo.environment["FHC_NO_SENDABLE"] == nil, world.isBuiltInsideSendableFunction(call) || ProcessInfo.processInfo.environment["FHC_ONLY_INSIDE"] == nil && !sendableDispatcherKeys.isEmpty || ProcessInfo.processInfo.environment["FHC_ONLY_INSIDE"] == nil && ProcessInfo.processInfo.environment["FHC_NO_HOLES"] == nil && filledHoles.contains(where: { $0.isSendable && !enclosingKeys.contains(ScopeGenerator.fillKey(of: $0)) }) {
+			referencedFromSendableFunctions.formUnion(referenced)
+		}
 		for dispatcher in dispatchers {
 			let targetKeys = dispatcher.cases.compactMap(\.target?.key)
 			named.formUnion(targetKeys)
@@ -190,3 +202,5 @@ struct FillReferences: Sendable {
 		return (referenced, referencedFromSendableFunctions, named.subtracting(ownKeys))
 	}
 }
+
+import Foundation
