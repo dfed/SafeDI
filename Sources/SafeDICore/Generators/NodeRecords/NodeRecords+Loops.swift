@@ -552,13 +552,13 @@ extension NodeRecords {
 				: .rootDeclaration(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).noneEnteredName)
 			let configuration: ValuePath = leavesOut
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
-				: .member(property.label, of: .passedArgument(level.parameterName))
+				: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
 			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: .member(property.label, of: .passedArgument(level.parameterName)),
+				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName)),
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}
@@ -566,6 +566,13 @@ extension NodeRecords {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
+	}
+
+	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
+	/// home level is the root's, which names it apart (`MockRootNames`) and whose overrides hold it under that name.
+	static func levelFieldLabel(of member: DeclarationID, property: Property, in world: some NodeRecordVariantFacts, levels: MockLoopLevels) -> String {
+		guard levels.homeLevelByMember[member] == world.rootDeclaration, world.edges(from: world.rootDeclaration).contains(member) else { return property.label }
+		return world.rootLevelNames.nameApart(of: property) ?? property.label
 	}
 
 	/// The type of the overrides the function of `member`, a member of a loop of builders in a mock root's world, takes:
@@ -636,7 +643,7 @@ extension NodeRecords {
 			// own function is called by another name.
 			// A child of the mock root's level that the mock names apart is built in a function named after that name
 			// (`mockConstructionRecord`).
-			let nameApart = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(member) ? world.rootLevelNames.nameApart(of: declaredProperty) : nil
+			let nameApart = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(member) && !bindsUnderLabelBesideNameApart(member, in: world) ? world.rootLevelNames.nameApart(of: declaredProperty) : nil
 			let property = nameApart.map { Property(label: $0, typeDescription: unwrappedProperty.typeDescription) } ?? unwrappedProperty
 			let closedOnFunctionName = (rebindsOwnFunction ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var closer = rebindingCalls[member] ?? rebindingRecord(

@@ -218,6 +218,12 @@ extension NodeRecords {
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
+		// The root reads the override of a child it names apart that another parent builds too under the name apart; the
+		// node's record, which the other parent shares, reads its label (`bindsUnderLabelBesideNameApart(_:in:)`).
+		if parent == world.rootDeclaration, case let .built(unresolved)? = record, bindsUnderLabelBesideNameApart(declaration, in: world), let property = world.property(of: declaration), let nameApart = world.rootLevelNames.nameApart(of: property) {
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == property.label ? .member(nameApart, of: overrides) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		guard let unresolvedRecord = record, case let .built(unresolved) = unresolvedRecord else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
 			// In a world with no cycle too: a call reached inside and outside a `@Sendable` function is written in each

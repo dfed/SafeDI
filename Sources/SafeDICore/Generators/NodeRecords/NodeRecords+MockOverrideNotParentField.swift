@@ -297,14 +297,6 @@ extension NodeRecords {
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
 			guard let property = world.property(of: child) else { continue }
-			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
-			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
-			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
-			// A cycle that closes on the child calls the root's function, which reads the root's name. Only a whole world
-			// holds the root, so only its edges are read: a row of the mock worlds' shared graph holds none (`MockWorldsTable`).
-			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
-				parent.parent == world.rootDeclaration || world.wholeWorld?.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge } == true
-			}) else { return refusal(at: .childNamedApartBuiltByAnotherParent, in: world) }
 			guard !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.
 			guard declaration == world.rootDeclaration, rootLevelNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
