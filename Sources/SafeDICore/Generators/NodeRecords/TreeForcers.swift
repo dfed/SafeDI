@@ -117,8 +117,6 @@ struct NodeRecordsLayout: Sendable {
 	/// Whether the root is laid out from the per-type plan of its cycles (`NodeRecords.cycleVariants`), whose call places
 	/// stand where the tree builds a place or closes on one, so that only the code compares with the tree's.
 	let isLaidOutFromCyclePlan: Bool
-	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
-	let writesSharedPlaceOnce: Bool
 	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
 	/// which the tier omission check judges from the world.
 	let seamCallOmitsProvidedValue: Bool
@@ -141,7 +139,6 @@ struct NodeRecordsLayout: Sendable {
 		rootBody = NodeRecordsObservation.observer == nil ? [] : nodeRecords.rootBody
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
-		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
 		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
 		functionParametersByVariant = nodeRecords.functionParametersByVariant
 	}

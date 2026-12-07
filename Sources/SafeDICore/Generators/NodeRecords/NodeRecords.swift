@@ -798,6 +798,10 @@ struct NodeRecords: Sendable {
 		// payloads of its own edge before the variant's one shared place (`payloadPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`),
 		// one binding per edge, never a place per path.
 		var payloadsWrittenByEachParent = Set<VariantID>()
+		// In a seam's tree, the variants built by more than one parent whose member calls, at the top of their `@Sendable`
+		// function, read a struct some of their places do not have in scope: each parent's body binds the struct of its own
+		// route before the variant's one shared place (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`).
+		var memberLevelsWrittenByEachParent = Set<VariantID>()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
@@ -829,10 +833,17 @@ struct NodeRecords: Sendable {
 				}
 				return (holePlace, nil, [], nil)
 			}
-			let memberCallPlaces: [GeneratedCode] = if let path, let seamHoles {
-				Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+			let memberCallPlaces: [GeneratedCode]
+			if let path, let seamHoles {
+				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+			} else if let seamHoles {
+				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				memberCallPlaces = made.places
+				if made.readsLevelsWrittenByEachParent {
+					memberLevelsWrittenByEachParent.insert(variant)
+				}
 			} else {
-				seamHoles.map { Self.memberCallPlaces(of: declaration, in: world, seamHoles: $0, heldInstanceProperties: heldInstanceProperties) } ?? []
+				memberCallPlaces = []
 			}
 			// A clean world's frontier takes its row's record, which holds the row's own children by reference.
 			var (record, escaping) = try frontierRows?.record(of: variant) ?? recordMaker.record(
@@ -1009,9 +1020,6 @@ struct NodeRecords: Sendable {
 		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
-		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
-		// (`writesSharedPlaceOnce`). No world does so today: the walk refuses that shape (below).
-		let writesSharedPlaceOnce = false
 		// Whether a variant's place is held by two bodies whose trees close the cycle on different places above it. Today's
 		// tree builds it once for each, closing on what is above it; the records keep one place per variant and lay the
 		// root out from the per-type plan instead (`TypeKeyBody.statements(ofRootBody:variants:)`), in which every call of
@@ -1511,6 +1519,28 @@ struct NodeRecords: Sendable {
 			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
 		}
 		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
+		var payloadMakersByVariant = [[SeamPayloadMaker]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
+		// Every maker, in the order the variants that make their payloads first take them: a caller that cannot make a
+		// closure takes it from its own callers, so a function may take a closure of a maker beneath it.
+		var payloadMakers = [SeamPayloadMaker]()
+		var payloadsHeldByVariant = [Set<String>]()
+		// Whether the call `entry` of `caller`'s body makes `maker`'s closure itself: from the payload its edge binds (`true`),
+		// from the payload it holds (`false`), or neither (`nil`), where it takes the closure from its own callers.
+		func makesFromBinding(_ maker: SeamPayloadMaker, at entry: BodyEntry, inBodyOf caller: VariantID) -> Bool? {
+			if edgeBindings(of: entry, inBodyOf: caller).contains(where: { $0.bindingName == maker.madeFromName }) {
+				true
+			} else if payloadsHeldByVariant[Int(caller)].contains(maker.binding.bindingName) {
+				false
+			} else {
+				nil
+			}
+		}
+		// The makers whose closures `variant`'s function takes: its own, and those it takes from its callers.
+		func payloadMakersTaken(by variant: VariantID) -> [SeamPayloadMaker] {
+			guard !payloadMakers.isEmpty else { return [] }
+			GenerationWork.record(payloadMakers.count, by: .foldingEdgeBindingParameters)
+			return payloadMakers.filter { maker in edgeBindingParametersByVariant[Int(variant)].contains { $0.property.label == maker.name } }
+		}
 		if isBuiltTwoWays, bindsHolesPayloads {
 			for body in 0..<Int32(world.variantCount) {
 				GenerationWork.record(entries[Int(body)].count, by: .foldingEdgeBindingParameters)
@@ -1521,6 +1551,97 @@ struct NodeRecords: Sendable {
 					GenerationWork.record(bindings.count * (edgeBindingParametersByVariant[Int(callee)].count + 1), by: .foldingEdgeBindingParameters)
 					for binding in bindings where !edgeBindingParametersByVariant[Int(callee)].contains(where: { $0.property.label == binding.bindingName }) {
 						edgeBindingParametersByVariant[Int(callee)].append(TypeFactsParameter(property: Property(label: binding.bindingName, typeDescription: binding.boundType), readsInstanceOfWrapper: false))
+					}
+				}
+			}
+			// A payload a variant's body binds from one that only some calls into it bind is made through a closure each call
+			// makes (`SeamPayloadMaker`): the variant takes the closure in place of the payload it was made from, unless
+			// another binding of its body reads that payload too.
+			payloadsHeldByVariant = edgeBindingParametersByVariant.map { Set($0.map(\.property.label)) }
+			var callsInto = [[(caller: VariantID, entry: BodyEntry)]](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					callsInto[Int(cycleVariants[index])].append((caller: body, entry: entry))
+				}
+			}
+			for variant in 0..<Int32(world.variantCount) where !callsInto[Int(variant)].isEmpty && !edgeBindingParametersByVariant[Int(variant)].isEmpty {
+				let boundByCalls = callsInto[Int(variant)].map { Set(edgeBindings(of: $0.entry, inBodyOf: $0.caller).map(\.bindingName)) }
+				var keptBindingReads = Set<String>()
+				for entry in entries[Int(variant)] where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
+					let bindings = edgeBindings(of: entry, inBodyOf: variant)
+					GenerationWork.record(bindings.count * boundByCalls.count, by: .foldingEdgeBindingParameters)
+					for binding in bindings {
+						let madeFrom = binding.memberCall.parentName
+						guard boundByCalls.contains(where: { $0.contains(madeFrom) }), !boundByCalls.allSatisfy({ $0.contains(madeFrom) }), let maker = SeamPayloadMaker(binding: binding) else {
+							keptBindingReads.formUnion(binding.reads(readingInstancesOf: []).map(\.label))
+							continue
+						}
+						if !payloadMakersByVariant[Int(variant)].contains(where: { $0.name == maker.name }) {
+							payloadMakersByVariant[Int(variant)].append(maker)
+						}
+						if !payloadMakers.contains(where: { $0.name == maker.name }) {
+							payloadMakers.append(maker)
+						}
+					}
+				}
+				// The payload a maker's payload was made from, and the structs of the runs of values bound before it on the
+				// edges into the variant, which that binding read where the variant's caller made it, are read no more unless
+				// another binding of the body reads them.
+				guard !payloadMakersByVariant[Int(variant)].isEmpty else { continue }
+				let madeFromNames = Set(payloadMakersByVariant[Int(variant)].map(\.madeFromName))
+				let runStructNames = Set(callsInto[Int(variant)].flatMap { edgeBindings(of: $0.entry, inBodyOf: $0.caller).filter { $0.formsRunAfter != nil }.map(\.bindingName) })
+				edgeBindingParametersByVariant[Int(variant)].removeAll { (madeFromNames.contains($0.property.label) || runStructNames.contains($0.property.label)) && !keptBindingReads.contains($0.property.label) }
+				edgeBindingParametersByVariant[Int(variant)].append(contentsOf: payloadMakersByVariant[Int(variant)].map(\.parameter))
+			}
+			// A variant whose body calls a function that takes a payload no binding on that edge binds passes what it reads of
+			// the label above its call: inside an enclosing function's body, the payload that function took, which a capture
+			// would read where the type key declares every function of the plan in the root's body. So the variant takes the
+			// payload as a parameter too, and each of its calls passes its own nearest binding: the enclosing function its own
+			// parameter, and a call that enters the cycle again the one it was given. A call that makes a maker's closure
+			// (`makesFromBinding(_:at:inBodyOf:)`) binds it. Each variant takes each label at most
+			// once, and a variant that takes a new one has its callers' edges looked at again, so the fold costs the calls
+			// times the labels.
+			var callingEntries = [[(caller: VariantID, entry: BodyEntry)]](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) where cycleVariantIndex[Int(body)] != nil {
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					callingEntries[Int(cycleVariants[index])].append((caller: body, entry: entry))
+				}
+			}
+			// A struct of a run of values is read where the payload it ends is bound, in the body that binds it. In a world
+			// with a payload maker, a function whose own bindings read none takes none and hands none on, since a caller past
+			// the binding that consumes it into the next run could not pass it. Every such world was refused before makers.
+			var runStructNames = Set<String>()
+			var namesReadByBindings = [Set<String>](repeating: [], count: world.variantCount)
+			for body in 0..<Int32(world.variantCount) where !payloadMakers.isEmpty {
+				for entry in entries[Int(body)] where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
+					for binding in edgeBindings(of: entry, inBodyOf: body) {
+						GenerationWork.record(1, by: .foldingEdgeBindingParameters)
+						if binding.formsRunAfter != nil {
+							runStructNames.insert(binding.bindingName)
+						}
+						if !payloadMakersByVariant[Int(body)].contains(where: { $0.binding.bindingName == binding.bindingName }) {
+							namesReadByBindings[Int(body)].formUnion(binding.reads(readingInstancesOf: []).map(\.label))
+						}
+					}
+				}
+			}
+			for variant in 0..<world.variantCount where !runStructNames.isEmpty {
+				edgeBindingParametersByVariant[variant].removeAll { runStructNames.contains($0.property.label) && !namesReadByBindings[variant].contains($0.property.label) }
+			}
+			var calleesToPassOn = (0..<Int32(world.variantCount)).filter { !edgeBindingParametersByVariant[Int($0)].isEmpty }.reversed().map(\.self)
+			while let callee = calleesToPassOn.popLast() {
+				for (caller, entry) in callingEntries[Int(callee)] {
+					let bound = Set(edgeBindings(of: entry, inBodyOf: caller).map(\.bindingName) + payloadMakersTaken(by: callee).filter { makesFromBinding($0, at: entry, inBodyOf: caller) != nil }.map(\.name))
+					GenerationWork.record(bound.count + edgeBindingParametersByVariant[Int(callee)].count, by: .foldingEdgeBindingParameters)
+					var takesNewPayload = false
+					for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) && (!runStructNames.contains(parameter.property.label) || namesReadByBindings[Int(callee)].contains(parameter.property.label)) {
+						edgeBindingParametersByVariant[Int(caller)].append(parameter)
+						takesNewPayload = true
+					}
+					if takesNewPayload {
+						calleesToPassOn.append(caller)
 					}
 				}
 			}
@@ -2015,9 +2136,19 @@ struct NodeRecords: Sendable {
 				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
 					let callee = cycleVariants[index]
-					if let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: edgeBindings(of: entry, inBodyOf: variant), readingInstancesOf: instancePropertiesInBody(of: variant)) {
-						for place in bindingPlaces {
-							children.append(.indented(place, by: indentation))
+					let makers = payloadMakersByVariant.isEmpty ? [] : payloadMakersByVariant[Int(variant)]
+					for binding in edgeBindings(of: entry, inBodyOf: variant) {
+						if let maker = makers.first(where: { $0.binding.bindingName == binding.bindingName }) {
+							children.append(.indented(maker.bindingPlace(readingInstancesOf: instancePropertiesInBody(of: variant)), by: indentation))
+						} else {
+							for place in HoleSitePlaces.valuesBindingPlaces(of: [binding], readingInstancesOf: instancePropertiesInBody(of: variant)) ?? [] {
+								children.append(.indented(place, by: indentation))
+							}
+						}
+					}
+					for maker in payloadMakersTaken(by: callee) {
+						if let makesFromBinding = makesFromBinding(maker, at: entry, inBodyOf: variant) {
+							children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
 						}
 					}
 					let record = try Self.callPlaceRecord(
@@ -2134,6 +2265,11 @@ struct NodeRecords: Sendable {
 					}
 					if payloadsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
 						for place in Self.payloadPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
+					}
+					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
+						for place in try Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 							children.append(.indented(place, by: indentation))
 						}
 					}
@@ -2415,7 +2551,6 @@ struct NodeRecords: Sendable {
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
-		self.writesSharedPlaceOnce = writesSharedPlaceOnce
 		self.functionParametersByVariant = functionParametersByVariant
 		self.records = records
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
@@ -2456,9 +2591,6 @@ struct NodeRecords: Sendable {
 	/// Whether a seam call of the world passes `nil` for a parameter its tier omits, or no tier takes, where the world holds
 	/// a value for it (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): the root's world is judged for the error.
 	let seamCallOmitsProvidedValue: Bool
-	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
-	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
-	let writesSharedPlaceOnce: Bool
 	/// The parameters each variant's function takes, by variant, as its record declares them: empty for a variant no call
 	/// closes a cycle on. The capture fold reads them (`WorldCaptureFold`), so a root laid out from its records solves its
 	/// cycle functions only as the records solve them.
@@ -2971,7 +3103,7 @@ extension NodeRecords {
 				let ownStructRoute = publicMockRootHoles == nil ? nil : PublicMockCallRoute(routes: seamCallRoutes, sitePath: sitePath)
 				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 				guard NodeRecords.fillsAPlace(declaration, in: wholeWorld) else {
-					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count))))
+					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count)), isInsideFillTree: FillInnerScopes.isInsideFill(declaration, in: wholeWorld)))
 				}
 				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld)
 				// The fills whose type another fill of the world builds, whose function calls the body they may share

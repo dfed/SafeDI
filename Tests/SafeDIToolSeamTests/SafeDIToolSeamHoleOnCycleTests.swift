@@ -1405,14 +1405,55 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [(false, false), (true, false), (false, true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamBuildsBothMembersOfBuilderLoopWithHoleBeneathOne(throughMiddleMember: Bool, seamBindsWideLevel: Bool) async throws {
+		// `Shell` builds a builder of each of `T` and `C`, which build each other, and `T` holds the hole. The `T` that `C`
+		// builds takes its payload from `C`'s where `Shell` built `C`, and is `T`'s own again where `T` built `C`, so `C`'s
+		// one function takes a closure that makes it, which each call makes from what it holds. Where `T` builds `C` through
+		// `D`, `D` holds neither payload and takes the closure from `T`. Where `Shell` binds more values before the loop than a
+		// carrier hands positionally and builds a `T` after it, each member's payload is made from a struct of the values
+		// before it, which the next run consumes, so no function of the loop takes that struct.
+		let tBuildsC = throughMiddleMember ? "@Instantiated public let dBuilder: Instantiator<D>" : "@Instantiated public let cBuilder: Instantiator<C>"
+		let cOfT = throughMiddleMember ? "t.dBuilder.instantiate().cBuilder.instantiate()" : "t.cBuilder.instantiate()"
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Pad", declarations: []),
+				seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: (seamBindsWideLevel ? ["@Instantiated public let mark: Mark"] + (1...8).map { "@Instantiated public let pad\($0): Pad" } : []) + ["@Instantiated public let tBuilder: Instantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"] + (seamBindsWideLevel ? ["@Instantiated public let tValue: T"] : [])),
+				seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: Reader", tBuildsC, "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "D", declarations: ["@Instantiated public let cBuilder: Instantiator<C>"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: Instantiator<T>"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"]),
+			probe: DifferentialValueProbe(
+				name: "which mark the api of each T holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let t = root.shell.tBuilder.instantiate()
+				    let c = \(cOfT)
+				    let tAgain = c.tBuilder.instantiate()
+				    let cFromShell = root.shell.cBuilder.instantiate()
+				    let tFromC = cFromShell.tBuilder.instantiate()
+				    func mark(of t: T) -> Mark? { (t.api as! LiveApi).mark }
+				    return ["\\(mark(of: t) == nil)", "\\(mark(of: tAgain) === c.mark)", "\\(mark(of: tFromC) === cFromShell.mark)", "\\(tFromC.reader.mark === cFromShell.mark)"]
+				}()
+				""",
+			),
+		)
+	}
+
 	// MARK: Laps around a ring
 
 	// Each test builds a ring a seam's place is on, walks several laps through every call that closes it, and pins which
 	// declaration each read gets, beside the inline build's. Every lap reads the declaration nearest on its run-time route,
 	// which the fold over (function, binding) that answers a place's re-entries assumes: a label a ring declares again is a
-	// parameter of each member's function that reads it (`ScopeGenerator.cycleParameterSearch`, over the labels
-	// `CycleClosingRedeclaredLabels` collects between a closed-on scope and its closing call), never a capture, and each
-	// closing call passes the labels its own scope binds.
+	// parameter of each member's function that reads it, never a capture, and each closing call passes the labels its own
+	// scope binds.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsNearestMarkOnEveryLap_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
