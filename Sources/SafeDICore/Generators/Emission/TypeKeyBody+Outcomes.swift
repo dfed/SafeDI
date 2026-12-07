@@ -349,13 +349,14 @@ extension TypeKeyLayout {
 								types.append(nil)
 								continue
 							}
-							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
-							if case .read = declaration, type(of: declaration, label: label) == nil {
+							let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+							let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
+							if case .read = declaration, type(of: declaration, label: name) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
 								// left out until it is known, so it never makes this parameter optional.
 								isComplete = false
 							} else {
-								types.append(type(of: declaration, label: label))
+								types.append(type(of: declaration, label: name))
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
@@ -388,7 +389,7 @@ extension TypeKeyLayout {
 						typesCycleParameter = true
 					} else if callSitesByClass[owner].allSatisfy({ site in
 						labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true
-							|| typeLookUp(label, inClass: site.owner, before: site.index) == .none
+							|| typeLookUp(nameRead(label, byCallInClass: site.owner, at: site.index), inClass: site.owner, before: site.index) == .none
 					}) {
 						outcomes[owner][label] = ReadOutcome.none
 						typesCycleParameter = true
