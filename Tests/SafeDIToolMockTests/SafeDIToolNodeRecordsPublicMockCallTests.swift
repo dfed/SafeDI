@@ -10780,7 +10780,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		#endif
-
 		""", "Unexpected output \(output ?? "")")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
