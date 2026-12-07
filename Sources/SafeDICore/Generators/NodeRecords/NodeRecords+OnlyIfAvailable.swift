@@ -68,7 +68,7 @@ extension NodeRecords {
 
 /// Which receives only if available each variant of a world is passed `nil` for: those whose label's nearest declaration
 /// on the variant's path provides no form the receive reads, is still being built there, or is built after the branch
-/// that leads to the variant (`TypeFactsEdge.buildPosition`), as `NearestDeclarations.resolvingBinding(of:)` and the
+/// that leads to the variant (`TypeFactsEdge.buildPosition`), as `Property.formsReadByOnlyIfAvailableReceive` and the
 /// `propertiesGeneratedLater` a scope's children are generated with find them for today's tree.
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be
@@ -103,7 +103,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
 	///   - seamTree: What the root, where it is a seam, is handed, with which a filled call's records are made
 	///     (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`); `nil` for any other root.
-	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) throws(NodeRecordRefusal) {
+	///   - madeFilledCalls: The records its kinds' claims made of the world's calls of other modules' public mocks, which the
+	///     answers read rather than make again; `nil` where none were made, and the answers make those they read.
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, madeFilledCalls: FilledCallRecordsMemo? = nil) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -161,6 +163,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// Per variant, the labels of its renames only if available that its calls answer apart in a production world: its
 		// function takes each as one optional parameter, which each call passes, `nil` where it sees no declaration.
 		var renamedLabelsAnsweredApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
+		// In a mock's world with a cycle, the labels a scope being built around one call of a variant hides whose calls answer
+		// each read of them only if available `nil` or a value: each call passes its own answer (`labelsAnsweredPerCall`).
+		var labelsAnsweredPerCall = Set<String>()
 		// Per variant of a rename only if available bound from a declaration, its caller's variant and its fulfilling label.
 		var renameCallerByVariant = [(caller: VariantID, label: String)?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
@@ -171,6 +176,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 			self.renameBindingByVariant = renameBindingByVariant
+			self.labelsAnsweredPerCall = labelsAnsweredPerCall
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
@@ -229,6 +235,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		// The records of the world's calls of other modules' public mocks, which its kinds' claims made where they were handed.
+		var publicMockCalls = madeFilledCalls ?? filledCalls
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
@@ -275,6 +283,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				records
 			} else {
 				nil
+			}
+			// A call of another module's public mock hands each fill what the called mock's places carry, which the fill's
+			// function takes as its parameters (`PublicMockFilledCallRecords`), as a seam call's fills are handed theirs.
+			let publicMockCallFills: [FilledCallRecords.Fill] = if world.isMockWorld, world.construction(of: declaration) == .publicMockCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = publicMockCalls.publicMockRecords(of: declaration, variant: variant, in: world) {
+				records.fills
+			} else {
+				[]
 			}
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
@@ -360,7 +375,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// The fills of one call that build one node are each a call of their own, by the fill argument its edge carries
 				// (`FillCallerSources.caseKey(ofFillEdge:of:in:)`): each answers the node's reads with its own declarations, and
 				// where two fills answer a read differently the merge below answers them apart, as it does any two calls.
-				let fillsOfCallee = (filledCallRecords?.fills ?? []).filter { $0.facts.declaration == world.declaration(of: callee) }
+				let fillsOfCallee = (filledCallRecords?.fills ?? publicMockCallFills).filter { $0.facts.declaration == world.declaration(of: callee) }
 				let edgeFill: FilledCallRecords.Fill? = world.fillIndices(ofEdgesIn: (edges.startIndex + edgeIndex)..<(edges.startIndex + edgeIndex + 1)).first.flatMap { fillIndex in
 					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
 					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
@@ -454,12 +469,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// (`TypeKeyLayout.resolution(of:atPlace:edge:)`), and the variant's function takes it as a parameter. In a
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
-						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
-						// label from its calls as a parameter, the world is refused. A callee whose tree reads no such label from
-						// above, which a place of its tree declares before any read, is passed none, so where its function is
-						// written does not matter (`takesAsParameters(_:_:in:)`).
-						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameters([$0], callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
-							throw .onlyIfAvailableAnsweredApart
+						// (corpus seed 21). There each such label is taken from the calls as a parameter: by the function, or the
+						// caller's function it is called in, or, where the calls of the callee answer each read of the label `nil`
+						// or a value (`answersPerCall(_:_:in:)`), by every function that reads it so, which each call passes its
+						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
+						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						if holdsCycle {
+							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) {
+								guard Self.answersPerCall(label, callee, in: world) else {
+									throw .onlyIfAvailableAnsweredApart
+								}
+								labelsAnsweredPerCall.insert(label)
+							}
 						}
 					}
 					// A rename only if available is bound where its scope is built, by one statement for every call of the
@@ -488,9 +509,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
-						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call.
+						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
+						// the parameter only hidden, behind a scope of the label being built around it, answers it with nothing, as the
+						// walk binds the rename `nil` there, so it passes `nil` as a call that sees no declaration does.
 						renamedLabelsAnsweredApart.allSatisfy { label in
-							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
+							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !Self.answersApartWithRootParameter(existingContext[label] ?? [], calleeContext[label] ?? [], rootParameterSet))
 						}
 					}
 					// In a production world, a rename only if available whose label one call answers with a declaration and another sees still being
@@ -641,14 +664,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
-				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance)
+				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance)
 			}
 		}
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 		self.renameBindingByVariant = renameBindingByVariant
+		self.labelsAnsweredPerCall = labelsAnsweredPerCall
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 		self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
@@ -716,6 +740,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// Whether the calls into `variant` answer each read only if available of `label` its function makes `nil` or a value,
+	/// so that the function takes the label as one optional parameter (`TypeFactsCallAnswers` holding `nilValue` and
+	/// another answer), which each call passes as its own answer spells it
+	/// (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`). A read that is not only if available has no call
+	/// answers, and reads what its nearest declaration binds. `false` where no read only if available of the label has
+	/// call answers, or one is answered `nil` alone.
+	private static func answersPerCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
+		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
+		return !answers.isEmpty && answers.allSatisfy { $0.contains(.nilValue) && $0 != .nilValue }
+	}
+
 	/// Whether anything the function of `variant` builds reads `label` from above the variant.
 	private static func readsFromAbove(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		world.reads(of: world.declaration(of: variant)).contains { world.text(ofLabel: world.read($0).label) == label }
@@ -742,8 +777,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
 		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
-		/// holds in a `LazilyInstantiated`, whose instance it reads.
-		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool)
+		/// holds in a `LazilyInstantiated`, whose instance it reads; where the variant's function takes that wrapper from its
+		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -958,6 +994,20 @@ struct OnlyIfAvailableAnswers: Sendable {
 		isHidden(bindings) != isHidden(otherBindings)
 	}
 
+	/// Whether one of two calls that see `bindings` and `otherBindings` of a label answers it with one of the root's
+	/// parameters (`rootParameters`), seen and not only hidden behind a scope being built around it, while the other sees
+	/// another declaration of the label: a call that sees the label only hidden behind a scope being built around it
+	/// answers it with nothing, and passes `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`).
+	private static func answersApartWithRootParameter(_ bindings: [Binding], _ otherBindings: [Binding], _ rootParameters: Set<Property>) -> Bool {
+		func answersWithRootParameter(_ bindings: [Binding]) -> Bool {
+			bindings.contains { rootParameters.contains($0.property) && $0.state != .hiddenAvailable }
+		}
+		func isHiddenByScopeBeingBuilt(_ bindings: [Binding]) -> Bool {
+			bindings.allSatisfy { $0.state == .hiddenAvailable && $0.isHiddenByScopeBeingBuilt }
+		}
+		return (answersWithRootParameter(bindings) && !isHiddenByScopeBeingBuilt(otherBindings)) || (answersWithRootParameter(otherBindings) && !isHiddenByScopeBeingBuilt(bindings))
+	}
+
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
 	/// (`nearestBindings`), which gives a read nothing.
 	private static func isHidden(_ bindings: [Binding]) -> Bool {
@@ -1112,6 +1162,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		unavailablePropertiesByVariant = []
 		unavailablePropertiesAnsweredByNothingByVariant = []
 		renameBindingByVariant = []
+		labelsAnsweredPerCall = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
 		optionalWrappersInstancesReadByVariant = []
@@ -1192,6 +1243,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private let optionalWrappersInstancesReadByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
+	/// In a mock's world with a cycle, the labels a scope being built around one call of a variant hides whose calls answer
+	/// each read of them only if available `nil` or a value (`answersPerCall(_:_:in:)`): the function of each variant that
+	/// reads one so takes it as one optional parameter, which each call passes as its own answer spells it, `nil` at a call
+	/// a scope being built hides it from (`NodeRecords.labelsPassedNil(byCallOf:from:in:amongLabels:)`). Empty in any other
+	/// world.
+	let labelsAnsweredPerCall: Set<String>
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]

@@ -853,12 +853,14 @@ struct FillFacts: Sendable {
 		let received = Set(boundFill.fields.map(\.property).filter { field in
 			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !memoFieldsNotRead.contains(field)
 		}).union(formsReceived.filter { labelsReadInCallersForm.contains($0.label) })
-		// A field the fill declares of a label its tree reads in none of the field's forms hides the caller's declaration
-		// there, as the fill's generator declares every field it binds, so the read sees the field, in no form it reads: a level
-		// of the called mock, not its root, binds the label again in another form (`mockBindsAgain`), which inline's read
-		// sees too. A call inside the fill's tree reads it in the field's form, and a root's field is the caller's own value.
+		// A field the fill declares of a label its tree reads only if available, in none of the field's forms, hides the
+		// caller's declaration there, as the fill's generator declares every field it binds, so the read sees the field, in no
+		// form it reads: a level of the called mock, not its root, binds the label again in another form (`mockBindsAgain`),
+		// which inline's read sees too. A required read looks past the field for a declaration of its own form, the caller's,
+		// as inline's does. A call inside the fill's tree reads it in the field's form, and a root's field is the caller's own
+		// value.
 		let labelsHiddenByFieldsOfOtherForms = Set(boundFill.fields.filter { field in
-			formsRead != nil && readLabels.contains(field.property.label) && !field.isBoundByPublicMockRoot
+			formsRead != nil && readLabels.contains(field.property.label) && !requiredLabels.contains(field.property.label) && !field.isBoundByPublicMockRoot
 				&& !labelsReadByPublicMockCalls.contains(field.property.label) && !received.contains { $0.label == field.property.label }
 		}.map(\.property.label))
 		let treeReads = FillTreeReadFacts(
@@ -1157,7 +1159,7 @@ struct FillCallerSources {
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call`, reached as `variant`, declares its fills, binds
-	/// `property` and is not being built, as `NearestDeclarations.binds(_:)` answers it in the tree: one of the call's own
+	/// `property` and is not being built, as `FillFacts.callerDeclarations(of:handing:in:)` answers it in the tree: one of the call's own
 	/// children, else the nearest declaration of the scopes that enclose it (a property one of them builds, else one its type
 	/// receives or forwards), where the declaration on the route to the call is being built. What the call's type receives
 	/// is what its caller hands it, not a declaration where it declares its fills.

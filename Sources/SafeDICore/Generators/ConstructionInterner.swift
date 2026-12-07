@@ -337,21 +337,6 @@ final class ConstructionInterner: Sendable {
 			}
 		}
 
-		/// The class of `type`, as a snapshot answers it.
-		func classID(of type: TypeID) -> TypeClassID {
-			typeClass[Int(type.raw)]
-		}
-
-		/// The class of `property`, as a snapshot answers it.
-		func classID(of property: PropertyID) -> PropertyClassID {
-			propertyClass[Int(property.raw)]
-		}
-
-		/// `Property.asValidatedForDependencyCycles` of `property`, as a snapshot answers it.
-		func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
-			propertyValidatedForDependencyCycles[Int(property.raw)]
-		}
-
 		/// The first module declaration ID no freeze or serial builder has reserved yet (`reservingModuleDeclarationIDs(_:)`).
 		/// Copied with the builder, so a task's space reserves after what its base reserved, which every map it reads holds.
 		private(set) var moduleDeclarationIDCount: Int32 = 0
@@ -614,21 +599,6 @@ final class ConstructionInternerSpace {
 		missBucket = bucket
 		defer { missBucket = enclosingBucket }
 		return body()
-	}
-
-	/// The class of `type`.
-	func classID(of type: TypeID) -> TypeClassID {
-		builder.classID(of: type)
-	}
-
-	/// The class of `property`.
-	func classID(of property: PropertyID) -> PropertyClassID {
-		builder.classID(of: property)
-	}
-
-	/// `Property.asValidatedForDependencyCycles` of `property`.
-	func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
-		builder.asValidatedForDependencyCycles(property)
 	}
 
 	/// The first of `count` module declaration IDs, reserved now (`TypeFactsModuleIDs`): a base freeze reserves its records'

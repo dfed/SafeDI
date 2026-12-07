@@ -29,6 +29,12 @@ extension NodeRecords {
 	static func readingInlinePlaceBuilder(_ record: BuiltPlaceRecord, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> BuiltPlaceRecord {
 		guard let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] else { return record }
 		var record = record
+		// The builder returns the place's type, as an erased node's override does, so the place's function returns that
+		// type too, its construction erased to it (`mockErasedDecoration(of:)`): a node a fill's tree builds by its
+		// initializer has no override to decorate it.
+		if record.hasFunction {
+			record.returnsPropertyType = true
+		}
 		let override = record.alternatives.last { $0.bindingName == ReservedName.configurationBuilderPropertyName }
 		record.alternatives.insert(ConstructionAlternative(
 			closure: .spliced([.text(builder.name)]),
