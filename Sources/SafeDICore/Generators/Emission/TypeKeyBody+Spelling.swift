@@ -652,13 +652,17 @@ extension TypeKeyLayout {
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
-		return Self.returnInsteadOfWrapper(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, handing: arguments, isErased: record.isErased && representative.functionReturnType == nil)
+		// The labels of what the call hands the function, each read by a name of its label, which the closure's parameter is
+		// named apart from.
+		let labelsHanded = Set(reads[membersByClass[callee][0]].filter { outcomes[callee][$0] == .passed })
+			.union(passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]).map(\.parameterName))
+		return Self.returnInsteadOfWrapper(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, handing: arguments, namesRead: labelsHanded, isErased: record.isErased && representative.functionReturnType == nil)
 	}
 
 	/// A fill's return of what `property`'s wrapper would wrap, built by a call of `functionName`, which takes
 	/// `forwardedProperties` and then `arguments`, each spelled with its label: a closure that hands the function what the
 	/// instantiator forwards, or the value a lazy wrapper's function builds, erased where `isErased`.
-	private static func returnInsteadOfWrapper(of property: Property, calling functionName: String, forwarding forwardedProperties: [Property], handing handedArguments: [String] = [], isErased: Bool) -> String {
+	private static func returnInsteadOfWrapper(of property: Property, calling functionName: String, forwarding forwardedProperties: [Property], handing handedArguments: [String] = [], namesRead: Set<String> = [], isErased: Bool) -> String {
 		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
@@ -667,9 +671,6 @@ extension TypeKeyLayout {
 			let isOnly = forwardedProperties.count == 1
 			// The closure's parameter is named apart from each name the arguments it hands read, such as a cycle parameter
 			// labeled as the value forwarded, which the closure would otherwise hide.
-			let namesRead = Set(handedArguments.flatMap { argument in
-				(argument.split(separator: ":", maxSplits: 1).last ?? "").split { !($0.isLetter || $0.isNumber || $0 == "_") }.map(String.init)
-			})
 			var spreadName = "forwarded"
 			while namesRead.contains(spreadName) {
 				spreadName += "_"
