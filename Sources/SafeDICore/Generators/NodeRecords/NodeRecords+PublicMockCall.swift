@@ -230,12 +230,19 @@ extension NodeRecords {
 		var pending = [node]
 		var seen: Set<DeclarationID> = [node]
 		while let declaration = pending.popLast() {
-			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node else { return false }
+			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node || readsInlinePlaceBuilderAlone(declaration, in: world) else { return false }
 			for child in world.edges(from: declaration) where seen.insert(child).inserted {
 				pending.append(child)
 			}
 		}
 		return true
+	}
+
+	/// Whether `declaration`, a node of a fill's tree, is a place of a public mock built inline that reads the builder
+	/// `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`) and builds no child: its `@Sendable` function reads
+	/// that builder, or builds the place by its initializer, and reads no override.
+	private static func readsInlinePlaceBuilderAlone(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.rootLevelNames.inlinePlaceBuilders[declaration] != nil && world.edges(from: declaration).isEmpty
 	}
 
 	/// Whether `node`, a call of another module's public mock, fills a builder it takes: the call has records of its own,
