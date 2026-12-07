@@ -28,7 +28,6 @@ extension ScopeGenerator {
 	typealias CodeGeneration = SafeDICore.CodeGeneration
 	typealias ConstructedType = SafeDICore.ConstructedType
 	typealias CycleEdge = SafeDICore.CycleEdge
-	typealias CycleParameterSearch = SafeDICore.CycleParameterSearch
 	typealias DeclaringModulesSight = SafeDICore.DeclaringModulesSight
 	typealias DefaultParameter = SafeDICore.DefaultParameter
 	typealias FillCallerReads = SafeDICore.FillCallerReads
