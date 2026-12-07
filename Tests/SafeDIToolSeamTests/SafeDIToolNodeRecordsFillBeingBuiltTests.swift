@@ -111,6 +111,32 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersEachFillByItsOwnEdge_whenFillsOfOneNodeBindDifferentFieldsTheirTreeReadsOnlyIfAvailable() async throws {
+		// `Desk` builds `token` before its hole `part` and `Owner` builds none, so the call fills `part` twice with
+		// `DefaultGadget`, one node of the world, whose `Kid` receives `token` only if available: the fill beneath `Desk`
+		// sees it and the fill beneath `Owner` sees none, each answering the read by its own edge. Each fill's call passes
+		// `token` as its caller sees it, `nil` beneath `Owner`, so the root is laid out from its records as its tree writes it.
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Owner", declarations: ["@Instantiated let part: any Gadget"]),
+				seamFixtureType(named: "Desk", declarations: ["@Instantiated let token: Token", "@Instantiated let part: any Gadget"]),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let owner: Owner", "@Instantiated let desk: Desk"]),
+			],
+			app: [
+				seamFixtureType(named: "Kid", declarations: ["@Received(onlyIfAvailable: true) let token: Token?"], conformances: ", @unchecked Sendable"),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Instantiated let kid: Kid"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

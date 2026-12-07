@@ -114,9 +114,6 @@ struct MockRootTreeChecks: Sendable {
 		// world answers the labels and the captures of every root.
 		needingTreeBesideFills = []
 		self.asksWorldForFills = asksWorldForFills
-		// A call whose fill reads a value of the caller’s own is refused by the root’s records, by the rule they read at its
-		// node (`LevelFunctionRecordsObservation.readsCallersOwnValue`).
-		recordsRefuseCallersOwnValue = holdings.callReadsCallersOwnValue
 		self.isPublicMock = isPublicMock
 		callsUnderOtherMockCondition = holdings.callUnderOtherMockCondition ? Self.callsUnderOtherMockCondition(inMockTreeOf: plan, rows: rows) : []
 		passedUpPlacesToCompare = !isPublicMock && holdings.passesUpHoleTypeOfTwoCalledTypes ? Self.placesPassedUp(inMockTreeOf: plan, rows: rows) : []
@@ -185,11 +182,6 @@ struct MockRootTreeChecks: Sendable {
 		!asksWorldForFills && (callsThatNeedTree || needingTree.contains(.fills))
 	}
 
-	/// Whether a call of another module's public mock in the tree, outside every fill, fills a place whose fill reads a
-	/// value of the caller's own, which the root's records refuse (`fillReadsCallersOwnValue`); `false` where the scopes are
-	/// not read.
-	let recordsRefuseCallersOwnValue: Bool
-
 	/// Each call of another module's public mock in the mock tree whose condition the calling module's mocks do not compile
 	/// under, with the dependency that leads to it, read from the records as
 	/// `ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)` reads them from the tree, which a root left
@@ -251,14 +243,6 @@ struct MockRootTreeChecks: Sendable {
 		/// A call's reference location; for any other record, the reference location of the fill it is inside, `nil`
 		/// outside every fill.
 		let location: Dependency.DeclarationLocation??
-	}
-
-	/// Whether the root's world is built at all: a root whose records refuse it builds none, as 2.4.5 built none, whether
-	/// or not it would ask its world for its fills (`asksWorldForFills`): its walk lays it out whatever the world answers, so
-	/// it keeps its tree (`UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(_:)`), its tree's checks walk its
-	/// tree, its world names nothing, and its walk lays out no records.
-	var buildsNoWorld: Bool {
-		recordsRefuseCallersOwnValue
 	}
 
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose fills only the tree's

@@ -534,6 +534,77 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 		#expect(failure.standardError.contains("Legacy.swift:5:22: error: missing argument for parameter 'analytics' in call"), "Unexpected compiler output \(failure.standardError)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootCallingSeam_whenSharedFunctionTakesOnlyIfAvailableLabelOptionallyAndCallerHoldsIt() async throws {
+		// `Seam` receives `thing` only if available. The function that builds `Panel` is shared by `Thing`, which `Root` builds
+		// before `thing` is declared, and `thingBuilder`'s `Thing`, built after, so the function takes `thing` as `Thing?`. Its
+		// call of `Seam` hands that parameter where the path key hands `Root`'s `thing`: the values are equal, and `Seam`
+		// declares the parameter optional, so the root is laid out, and its values are inline's.
+		let modules = [ModuleFixture(name: "App", packageName: "app", swiftFileContent: ["""
+		import SafeDI
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(thing: Thing, seamBuilder: Instantiator<Seam>, thingBuilder: Instantiator<Thing>) {
+		        self.thing = thing
+		        self.seamBuilder = seamBuilder
+		        self.thingBuilder = thingBuilder
+		    }
+
+		    @Instantiated let thing: Thing
+		    @Instantiated let seamBuilder: Instantiator<Seam>
+		    @Instantiated let thingBuilder: Instantiator<Thing>
+		}
+
+		@Instantiable
+		public final class Thing: Instantiable {
+		    public init(panelBuilder: Instantiator<Panel>) {
+		        self.panelBuilder = panelBuilder
+		    }
+
+		    @Instantiated let panelBuilder: Instantiator<Panel>
+		}
+
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init(seamBuilder: Instantiator<Seam>) {
+		        self.seamBuilder = seamBuilder
+		    }
+
+		    @Instantiated let seamBuilder: Instantiator<Seam>
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Seam: Instantiable {
+		    public init(gadgetBuilder: Instantiator<Gadget>, thing: Thing?) {
+		        self.gadgetBuilder = gadgetBuilder
+		        self.thing = thing
+		    }
+
+		    @Instantiated let gadgetBuilder: Instantiator<Gadget>
+		    @Received(onlyIfAvailable: true) let thing: Thing?
+		}
+
+		@Instantiable
+		public final class Gadget: Instantiable {
+		    public init() {}
+		}
+		"""], dependencies: [])]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules.map { module in
+			ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: inlineFixture(module.swiftFileContent), dependencies: module.dependencies)
+		}
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
