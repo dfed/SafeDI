@@ -1634,6 +1634,132 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachBodysEnteredPlacesToLoopMember_whenMockRootIsBuiltAgainBeneathItsLoop() async throws {
+		// `Screen` is the mock's root and a member of its own loop of builders: `Panel` builds it again, so the loop's members
+		// are built two ways, and `Row`'s `_received` function is written in the root's body and in `Panel`'s, each handing
+		// what its own body holds.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Screen", attributes: "(generateMock: true)", "@Received let rowBuilder: Instantiator<Row>", "@Instantiated let panelBuilder: Instantiator<Panel>"),
+			Self.type("Row", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Panel", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let rowBuilder: Instantiator<Row>"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles == [
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+			            rowBuilder: ((Instantiator<Screen>) -> Row)? = nil,
+			            screenBuilder: Screen.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panelBuilder: panelBuilder,
+			                rowBuilder: rowBuilder,
+			                screenBuilder: screenBuilder
+			            )
+			        }
+
+			        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+			        var rowBuilder: ((Instantiator<Screen>) -> Row)? { __safeDI_storage.rowBuilder }
+			        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panelBuilder: Panel.SafeDIMockConfiguration,
+			                rowBuilder: ((Instantiator<Screen>) -> Row)?,
+			                screenBuilder: Screen.SafeDIMockConfiguration
+			            ) {
+			                self.panelBuilder = panelBuilder
+			                self.rowBuilder = rowBuilder
+			                self.screenBuilder = screenBuilder
+			            }
+
+			            let panelBuilder: Panel.SafeDIMockConfiguration
+			            let rowBuilder: ((Instantiator<Screen>) -> Row)?
+			            let screenBuilder: Screen.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screenBuilder), __safeDI_Screen_loopConfiguration: .init(rowBuilder: __safeDI_entered.configuration.rowBuilder, screenBuilder: __safeDI_entered.configuration.screenBuilder))
+			            }
+			            let rowBuilder = Instantiator<Row> {
+			                __safeDI_rowBuilder_received(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.rowBuilder), __safeDI_Screen_loopConfiguration: .init(rowBuilder: __safeDI_entered.configuration.rowBuilder, screenBuilder: __safeDI_entered.configuration.screenBuilder))
+			            }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, rowBuilder) } else { Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder) }
+			        }
+			        func __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+			            __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+			        }
+			        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+			            let rowBuilder = Instantiator<Row> {
+			                __safeDI_rowBuilder_received(__safeDI_entered: __safeDI_entered.passing(__safeDI_Screen_loopConfiguration.rowBuilder), __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+			            }
+			            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, Panel.SafeDIMockConfiguration())) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rowBuilder, panelBuilder) } else { Screen(rowBuilder: rowBuilder, panelBuilder: panelBuilder) }
+			        }
+			        func __safeDI_rowBuilder(__safeDI_entered: __safeDI_Entered<((Instantiator<Screen>) -> Row)?>, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Row {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Screen_loopConfiguration.screenBuilder), __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+			            }
+			            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(screenBuilder) } else { Row(screenBuilder: screenBuilder) }
+			        }
+			        func __safeDI_rowBuilder_received(__safeDI_entered: __safeDI_Entered<((Instantiator<Screen>) -> Row)?>, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Row {
+			            __safeDI_rowBuilder(__safeDI_entered: __safeDI_entered, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+			        }
+			        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder)) }
+			        let rowBuilder = Instantiator<Row> {
+			            __safeDI_rowBuilder_received(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.rowBuilder), __safeDI_Screen_loopConfiguration: .init(rowBuilder: safeDIOverrides.rowBuilder, screenBuilder: safeDIOverrides.screenBuilder))
+			        }
+			        return Screen(rowBuilder: rowBuilder, panelBuilder: panelBuilder)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Screen {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            _ safeDIBuilder: ((Instantiator<Row>, Instantiator<Panel>) -> Screen)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Instantiator<Row>, Instantiator<Panel>) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                safeDIBuilder: ((Instantiator<Row>, Instantiator<Panel>) -> Screen)?
+			            ) {
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let safeDIBuilder: ((Instantiator<Row>, Instantiator<Panel>) -> Screen)?
+			        }
+			    }
+			}
+			#endif
+			""",
+		], "Unexpected output \(output.mockFiles)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsMatesThroughLevelsConfiguration_whenCycleParameterIsMemberOfSameLoop() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),

@@ -433,6 +433,83 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_reportsEachReceiveOfCycleParameterOnce_whenFunctionCycleClosesOnIsCalledInsideSendableBuilder() async {
+		// `Loop` and `Node` are a cycle that `Root` opens inside its `@Sendable` `anyLoopBuilder` and plainly through
+		// `nodeBuilder`, so each member's function takes `leafBuilder` as a parameter, which the call inside `anyLoopBuilder`
+		// passes `Root`'s `Instantiator`. Each receive of the parameter in the function's body reads that capture, so both
+		// `Loop`'s and `Node`'s are reported, each once, through its shortest chain, as 2.4.5 reported them.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Loop.swift"]):8:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too.
+				\(fixtures["Root.swift"]):7:5: note: `leafBuilder: Instantiator<Leaf>` is declared here
+				\(fixtures["Node.swift"]):9:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop -> Node. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too.
+				\(fixtures["Root.swift"]):7:5: note: `leafBuilder: Instantiator<Leaf>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>, anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>, nodeBuilder: Instantiator<Node>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
+					    @Instantiated(fulfilledByType: "Loop", erasedToConcreteExistential: true) let anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>
+					    @Instantiated let nodeBuilder: Instantiator<Node>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Loop: Instantiable {
+					    public init(nodeBuilder: Instantiator<Node>, leafBuilder: Instantiator<Leaf>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let nodeBuilder: Instantiator<Node>
+					    @Received let leafBuilder: Instantiator<Leaf>
+					}
+
+					public final class AnyLoop: Sendable {
+					    public init(_ loop: Loop) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Node: Instantiable {
+					    public init(nodeBuilder: Instantiator<Node>, anyLoopBuilder: ErasedInstantiator<(), AnyLoop>, leafBuilder: Instantiator<Leaf>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let nodeBuilder: Instantiator<Node>
+					    @Instantiated(fulfilledByType: "Loop", erasedToConcreteExistential: true) let anyLoopBuilder: ErasedInstantiator<(), AnyLoop>
+					    @Received let leafBuilder: Instantiator<Leaf>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(nodeBuilder: Instantiator<Node>?) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received(onlyIfAvailable: true) let nodeBuilder: Instantiator<Node>?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReadOfEachCallOfCycleParameter_whenCallsOfOneTypeOnCyclePassItApart() async {
 		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own. The records lay out
 		// the function `anySheetBuilder` closes on once, from `Root`'s path, so the read of `Root`'s side is reported, through
@@ -853,6 +930,97 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 					@Instantiable
 					public final class Detail: Instantiable, @unchecked Sendable {
 					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_namesRootsDeclarationOfWrapper_whenPlaceOutsideCycleOpenedInBothFamiliesIsHandedMateItMakesAgain() async {
+		// `Row`’s cycle is opened plainly (`Root`’s `rowBuilder`) and inside a `@Sendable` function (`Screen`’s), so the world
+		// is laid out one function per variant. `Screen`, outside the cycle, makes again the mate `anyPanelBuilder` of its loop
+		// of builders (`Panel` receives `screenBuilder`) and takes it as a parameter, which `Root` passes its own declaration
+		// of, not `nil`: the capture inside `detailBuilder` is of `Root`’s wrapper, as the tree reports it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Detail.swift"]):7:5: error: @Received property `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` on `Root`, because `ErasedInstantiator<(), AnyPanel>` is not `Sendable`. Declare `anyPanelBuilder` on `Root`, and this property, as `SendableErasedInstantiator<(), AnyPanel>` to fix. `SendableErasedInstantiator<(), AnyPanel>` builds `AnyPanel` in a `@Sendable` function, so what the tree of `AnyPanel` receives from outside that function must be `Sendable` too.
+				\(fixtures["Root.swift"]):8:5: note: `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(screenBuilder: Instantiator<Screen>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>, rowBuilder: Instantiator<Row>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					    @Instantiated let rowBuilder: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(screenBuilder: Instantiator<Screen>?) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+					}
+
+					public final class AnyPanel {
+					    public init(_ value: Panel) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(detailBuilder: SendableInstantiator<Detail>, rowBuilder: SendableInstantiator<Row>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+					    @Instantiated let rowBuilder: SendableInstantiator<Row>
+					    @Received let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init(anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Row: Instantiable, Sendable {
+					    public init(row: Row?, anyRowBuilder: SendableErasedInstantiator<Row?, AnyRow>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Forwarded let row: Row?
+					    @Instantiated(fulfilledByType: "Row", erasedToConcreteExistential: true) let anyRowBuilder: SendableErasedInstantiator<Row?, AnyRow>
+					}
+
+					public final class AnyRow: Sendable {
+					    public init(_ value: Row) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
 					}
 					""",
 				],

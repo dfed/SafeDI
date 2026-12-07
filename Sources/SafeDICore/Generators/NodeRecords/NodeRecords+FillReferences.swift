@@ -42,22 +42,18 @@ struct FillReferences: Sendable {
 	///   - call: The call whose fills and dispatchers these are.
 	///   - fills: The call's fills that emit code, each with its node and the labels of its case's payload.
 	///   - dispatchers: The call's dispatchers.
-	///   - callingTreeHoldsHoles: Whether the tree that makes the call holds holes, whose levels a seam's call inside a fill
-	///     would read to decide which of the enclosing call's dispatchers it reuses.
 	///   - memo: What earlier walks found for the calls inside their fills, to which this walk adds its own.
-	/// - Throws: Why node records leave a call inside a fill to the tree: it decides what it reuses from levels node records
-	///   do not hand it (`NodeRecordRefusal.fillSeamCallReadsCallingTreesLevels`), or reads a value of the fill's case
-	///   (`fillCallReadsCasePayload`).
+	/// - Throws: Why node records leave a call inside a fill to the tree: it reads a value of the fill's case
+	///   (`NodeRecordRefusal.fillCallReadsCasePayload`).
 	static func of(
 		call: DeclarationID,
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
-		callingTreeHoldsHoles: Bool,
 		memo: inout FillReferencesMemo,
 	) throws(NodeRecordRefusal) -> FillReferences {
 		let ownKeys = fills.map(\.key) + dispatchers.map(\.key)
-		let memoKey = FillReferencesMemo.Key(call: call, ownKeys: Set(ownKeys), callingTreeHoldsHoles: callingTreeHoldsHoles)
+		let memoKey = FillReferencesMemo.Key(call: call, ownKeys: Set(ownKeys))
 		if let found = memo.referencesByCall[memoKey] {
 			return found
 		} else {
@@ -65,7 +61,7 @@ struct FillReferences: Sendable {
 			_ = frames.add(ownKeys)
 			var references = FillReferences()
 			for fill in fills {
-				let calls = try referencesOfCalls(inTreeOf: fill.node, payloadLabels: fill.payloadLabels, frames: &frames, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles, memo: &memo)
+				let calls = try referencesOfCalls(inTreeOf: fill.node, payloadLabels: fill.payloadLabels, frames: &frames, in: world, memo: &memo)
 				references.referencedFromSendableFunctions.formUnion(calls.referencedFromSendableFunctions)
 				references.namedKeys.formUnion(calls.named)
 				if !calls.referenced.isEmpty {
@@ -128,7 +124,6 @@ struct FillReferences: Sendable {
 		payloadLabels: Set<String>,
 		frames: inout Frames,
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
-		callingTreeHoldsHoles: Bool,
 		memo: inout FillReferencesMemo,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
 		var referenced = Set<String>()
@@ -146,7 +141,7 @@ struct FillReferences: Sendable {
 			visits += 1
 			let scope = world.scope(of: node)
 			if isFirstVisit, scope.seamCall != nil || scope.publicMockCall != nil {
-				let call = try referencesOfCall(node, insideFillWithPayloadLabels: payloadLabels, frames: &frames, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles, memo: &memo)
+				let call = try referencesOfCall(node, insideFillWithPayloadLabels: payloadLabels, frames: &frames, in: world, memo: &memo)
 				shallowestRead = min(shallowestRead, call.shallowestRead)
 				referenced.formUnion(call.referenced)
 				referencedFromSendableFunctions.formUnion(insideSendableFunction ? call.referenced : call.referencedFromSendableFunctions)
@@ -169,7 +164,6 @@ struct FillReferences: Sendable {
 		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		frames: inout Frames,
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
-		callingTreeHoldsHoles: Bool,
 		memo: inout FillReferencesMemo,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>, shallowestRead: Int) {
 		let scope = world.scope(of: call)
@@ -183,15 +177,6 @@ struct FillReferences: Sendable {
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
 		var shallowestRead = Int.max
-		// Only a builder whose enclosing dispatcher the call can reuse, in either form, reads the calling tree's levels: a call
-		// none of whose builders has one declares its own dispatchers whatever those levels say.
-		if !isPublicMockCall, callingTreeHoldsHoles {
-			for builder in scope.calledBuilders?.builders ?? [] {
-				let reusesPlainForm = frames.declares(ScopeGenerator.FillDispatcher.key(of: builder.enumKey), shallowest: &shallowestRead)
-				let reusesStructForm = frames.declares(ScopeGenerator.FillDispatcher.key(of: builder.enumKey, returnsBuilderStruct: true), shallowest: &shallowestRead)
-				guard !reusesPlainForm, !reusesStructForm else { throw .fillSeamCallReadsCallingTreesLevels }
-			}
-		}
 		var ownFills = [String]()
 		var ownFillNodes = [(key: String, node: DeclarationID, payloadLabels: Set<String>)]()
 		var ownSendableKeys = Set<String>()
@@ -280,7 +265,7 @@ struct FillReferences: Sendable {
 		let addedKeys = frames.add(ownKeys)
 		defer { frames.remove(addedKeys) }
 		for ownFill in ownFillNodes {
-			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, frames: &frames, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles, memo: &memo)
+			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, frames: &frames, in: world, memo: &memo)
 			shallowestRead = min(shallowestRead, nested.shallowestRead)
 			let referencedOwnKeys = nested.referenced.intersection(ownKeys)
 			referenced.formUnion(nested.referenced.subtracting(ownKeys))
@@ -296,7 +281,7 @@ struct FillReferences: Sendable {
 			}
 		}
 		if shallowestRead >= ownDepth {
-			memo.keep(ownReferences, of: FillReferencesMemo.Key(call: call, ownKeys: ownKeys, callingTreeHoldsHoles: callingTreeHoldsHoles))
+			memo.keep(ownReferences, of: FillReferencesMemo.Key(call: call, ownKeys: ownKeys))
 		}
 		// The call's own `@Sendable` functions, as the tree's `sendableFills(of:referencedFromSendableFunctions:)` finds them:
 		// a fill of a `@Sendable` builder, a dispatcher of a `@Sendable` family, one a `@Sendable` function inside its fills
@@ -318,9 +303,8 @@ struct FillReferences: Sendable {
 	}
 }
 
-/// What walks of filled calls' fills found for the calls inside them (`FillReferences.of(call:fills:dispatchers:in:callingTreeHoldsHoles:memo:)`),
-/// each call's own answer, by the call, its own fills' and dispatchers' keys as the walk found them, and whether the tree
-/// that makes it holds holes: a call's records read the answer the walk of the call around it found, where that walk
+/// What walks of filled calls' fills found for the calls inside them (`FillReferences.of(call:fills:dispatchers:in:memo:)`),
+/// each call's own answer, by the call and its own fills' and dispatchers' keys as the walk found them: a call's records read the answer the walk of the call around it found, where that walk
 /// found the same fills and dispatchers, rather than walking its fills again.
 struct FillReferencesMemo: Sendable {
 	init() {}
@@ -328,7 +312,6 @@ struct FillReferencesMemo: Sendable {
 	struct Key: Hashable, Sendable {
 		let call: DeclarationID
 		let ownKeys: Set<String>
-		let callingTreeHoldsHoles: Bool
 	}
 
 	/// Each call's own answer, by its key.

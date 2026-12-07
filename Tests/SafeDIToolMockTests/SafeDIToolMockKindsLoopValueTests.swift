@@ -477,6 +477,38 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		], filesToDelete: &filesToDelete)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberAMateReceivesIsBuiltBeneathALevelThatDeclaresWhatItReceives(levelIsBuiltAgain: Bool) async throws {
+		// `Flow`, a level of `Screen` and `Step`'s loop, builds the `Session` `Screen` receives, and `Detail`, beneath `Screen`,
+		// receives `screenBuilder`: `Flow` binds `Screen` through its `_received` function, which takes `session` from `Flow`'s
+		// body. Where `Tail` builds `Flow` again, the level is entered again too.
+		var fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			"Flow.swift": Self.type("Flow", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"] + (levelIsBuiltAgain ? ["@Instantiated let tail: Tail"] : [])),
+			"Screen.swift": Self.type("Screen", properties: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+			"Step.swift": Self.type("Step", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			"Detail.swift": Self.type("Detail", properties: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			"Session.swift": Self.type("Session", properties: ["@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": Self.leaf,
+		]
+		if levelIsBuiltAgain {
+			fixtureFiles["Tail.swift"] = Self.type("Tail", properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"])
+		}
+		let root = "Root.mock(safeDIOverrides: .init(flowBuilder: .init(session: .init(leaf: .init(value: 7)), screenBuilder: .init(stepBuilder: .init(session: .init(leaf: .init(value: 5)))))))"
+		var probes = [
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+		]
+		if levelIsBuiltAgain {
+			probes.append(DifferentialValueProbe("\(root).flowBuilder.instantiate().tail.flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"))
+		}
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: probes, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenErasedLoopMemberTakesPlacesItsCycleEnters() async throws {

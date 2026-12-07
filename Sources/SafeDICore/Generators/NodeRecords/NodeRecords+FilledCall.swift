@@ -145,9 +145,6 @@ struct FilledCallRecords: Sendable {
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
 		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
-		// A caller's value a fill reads as the instance of a `LazilyInstantiated` through a function a lazy cycle closes on, which
-		// takes the value by value as a parameter, keeps the tree.
-		guard !allFacts.contains(where: { callerSources.readsLazyInstanceThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
@@ -221,7 +218,6 @@ struct FilledCallRecords: Sendable {
 				fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 				dispatchers: levels.dispatchers.map(\.dispatcher),
 				in: world,
-				callingTreeHoldsHoles: false,
 				memo: &fillReferences,
 			)
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
@@ -486,7 +482,7 @@ struct FilledCallRecords: Sendable {
 	}
 
 	/// The forms of `label` the tree beneath `fill` receives from above it, each with whether it is received only if available.
-	private static func receivedForms(ofLabel label: String, beneath fill: DeclarationID, in world: TypeFactsGraph) -> [(property: Property, isOnlyIfAvailable: Bool)] {
+	static func receivedForms(ofLabel label: String, beneath fill: DeclarationID, in world: TypeFactsGraph) -> [(property: Property, isOnlyIfAvailable: Bool)] {
 		var forms = [(property: Property, isOnlyIfAvailable: Bool)]()
 		var pending = [fill]
 		var visited: Set = [fill]
@@ -867,6 +863,13 @@ struct FilledCallRecordsMemo {
 		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
+	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value
+	/// (`FillCallerSources.fillBindsValue(ofLabel:above:)`), asked only of a declaration a fill's tree builds.
+	mutating func fillBindsValue(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return false }
+		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBindsValue(ofLabel: label, above: variant)
+	}
+
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk
 	/// down from its fills, the first time it is asked.
 	mutating func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
@@ -876,6 +879,28 @@ struct FilledCallRecordsMemo {
 			let isBeneathFill = Self.declarationsBuiltBeneathFill(in: world)
 			isBeneathFillByDeclaration = isBeneathFill
 			return isBeneathFill[Int(declaration)]
+		}
+	}
+
+	/// Whether every declaration of `world` on a cycle is built only inside fills' trees: the walk builds a fill's tree as
+	/// production builds it, so each cycle there closes as production's do, on the function of the declaration it closes
+	/// on, with no override and none of the places a mock's cycles enter (`MockEnteredSlots`). Found in one walk down from
+	/// the root that enters no fill, the first time it is asked. A world one of whose cycles is built outside a fill's
+	/// tree too keeps its refusal of a cycle inside one.
+	mutating func holdsCyclesOnlyInsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		if let holdsCyclesOnlyInsideFills {
+			return holdsCyclesOnlyInsideFills
+		} else {
+			var isReachedOutsideFills = Array(repeating: false, count: world.declarationCount)
+			var pending = [world.rootDeclaration]
+			while let node = pending.popLast() {
+				guard !isReachedOutsideFills[Int(node)] else { continue }
+				isReachedOutsideFills[Int(node)] = true
+				pending.append(contentsOf: world.edges(from: node).filter { world.construction(of: $0) != .fill })
+			}
+			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
+			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
+			return holdsCyclesOnlyInsideFills
 		}
 	}
 
@@ -937,6 +962,7 @@ struct FilledCallRecordsMemo {
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
+	private var holdsCyclesOnlyInsideFills: Bool?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()

@@ -200,16 +200,6 @@ extension MockLowering {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
 		}
 
-		/// Whether `mock()` binds apart from its label a builder that a root left unbuilt does not bind as the walk does: one
-		/// for places inside its calls' fills, or one only for the places its calls fill, whose label a fill's tree, an alias
-		/// or a promoted parameter of the mock's tree declares. A builder for places of its own, and one its calls also pass
-		/// up, are bound apart by both (`UnbuiltMockRoot`'s lowering binds it before its records' statements).
-		var bindsBuilderOfPlacesApart: Bool {
-			!seamMockBuilders.allSatisfy { builder in
-				builder.internalName == builder.label || builder.fillPlaces.isEmpty && (builder.filledCallBuilders.isEmpty || !builder.passedUpProperties.isEmpty)
-			}
-		}
-
 		/// The name each property a call's leaf receives a passed-up builder as reads it under.
 		var passedUpBuilderNames: [Property: String] {
 			var names = [Property: String]()
@@ -222,13 +212,6 @@ extension MockLowering {
 				}
 			}
 			return names
-		}
-
-		/// The wrappers `mock()` binds, in each form their receives read, which the tree's receives of them find in scope.
-		var lazilyInstantiatedProperties: Set<Property> {
-			Set(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in
-				names.keys.map { Property(label: label, typeDescription: $0) }
-			})
 		}
 
 		/// The lines that bind the wrappers around the instances `mock()` is passed, at `indent`.
@@ -345,13 +328,16 @@ extension MockLowering {
 				}
 			}
 			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
-			// that instantiates it, outside every `@Sendable` function, as the walk binds it (`FillPlaceBindings`). Where the mock
-			// also takes a flat parameter for the property, which its own tree reads outside its fills, the place has no binding,
-			// so that no node outside a fill binds it from the builder.
+			// that instantiates it, as the walk binds it (`FillPlaceBindings`). A place bound inside a `@Sendable` function is
+			// built by its family's `@Sendable` builder (`SeamMockBuilder.Family(of:)`), which the function captures; it is
+			// bound so only where no fill binds the property outside one, whose builder that function could not capture. Where
+			// the mock also takes a flat parameter for the property, which its own tree reads outside its fills, the place has
+			// no binding, so that no node outside a fill binds it from the builder.
 			let flatParameterProperties = Set(uncoveredRootParameters.map(\.property))
+			let propertiesBoundOutsideSendableFunctions = Set(seamMockBuilders.flatMap(\.fillPlaces).filter { !$0.isInsideSendableFunction }.map(\.dependency.property))
 			for builder in seamMockBuilders {
 				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
-				for place in builder.fillPlaces where !place.isInsideSendableFunction && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
+				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
 					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
 						dependency: place.dependency.property,
 						property: place.dependency.property,
