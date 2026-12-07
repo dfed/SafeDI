@@ -106,14 +106,15 @@ extension NodeRecords {
 	/// Whether `declaration`, or a node beneath it, is a place.
 	private static func buildsPlace(beneath declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var visited: Set<DeclarationID> = [declaration]
-		var pending = [declaration]
-		while let current = pending.popLast() {
-			guard world.kind(of: current) != .hole else { return true }
-			for child in world.edges(from: current) where visited.insert(child).inserted {
-				pending.append(child)
+		var reached = [declaration]
+		var next = 0
+		while next < reached.count {
+			for child in world.edges(from: reached[next]) where visited.insert(child).inserted {
+				reached.append(child)
 			}
+			next += 1
 		}
-		return false
+		return reached.contains { world.kind(of: $0) == .hole }
 	}
 
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function
