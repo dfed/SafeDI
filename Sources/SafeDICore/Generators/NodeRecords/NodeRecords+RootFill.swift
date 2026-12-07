@@ -146,41 +146,14 @@ struct FillFacts: Sendable {
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
 		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
-		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard).
-		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard). A fill holding a call that
+		// re-enters an enclosing call's levels is laid out whatever the nodes between are, lazily built or other wrappers
+		// included: the call inside names the enclosing call's functions as `EnclosingFilledCalls` hands them.
+		if fillNodeCallsPublicMock(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
 		}
-	}
-
-	/// Whether the tree beneath a fill `call` passes holds a seam call that re-enters the levels of an enclosing call
-	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
-	/// records make: some node from the fill down is a lazily built or other wrapper, whose reads the tree decides across the
-	/// calls. Such a fill's facts are the tree's, which records do not make yet. Every hole argument of the calls is of the
-	/// plain shape: a place a call passes up, whose struct is read where the tree builds the call once (`SeamCallRoutes`),
-	/// while a call reached on several routes that names an enclosing call's functions keeps its refusal
-	/// (`FilledCallRecords`), and a place's fill whatever the fields it is handed, deferred, memo-binding, `@Sendable` or
-	/// wrappers, which records hand it as the place's own fill facts say. A `@Sendable` function or wrapper on the way is of
-	/// the plain shape: the enclosing call makes `@Sendable` each function of its own that a call inside its fills names
-	/// from a `@Sendable` function (`FillReferences`), which the call inside checks (`EnclosingFilledCalls.sendableKeys`).
-	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
-		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
-		var visited = Set(pending)
-		var holdsReenteringCall = false
-		var isPlainShape = true
-		while let declaration = pending.popLast() {
-			if let propertyType = world.property(of: declaration)?.propertyType, !propertyType.isConstant, !propertyType.isAnyInstantiator {
-				isPlainShape = false
-			}
-			if world.scope(of: declaration).seamCall != nil {
-				holdsReenteringCall = holdsReenteringCall || FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
-			}
-			for target in world.edges(from: declaration) where visited.insert(target).inserted {
-				pending.append(target)
-			}
-		}
-		return holdsReenteringCall && !isPlainShape
 	}
 
 	/// Whether a fill `call` passes is itself a call of a public mock: the fill's node is then a filled call whose builders
@@ -430,7 +403,8 @@ struct FillFacts: Sendable {
 	/// form is the wrapper wherever any fill takes it, whatever order the fills come in. A node laid out as a variant per
 	/// case reads each case's own form, and keeps it, as does a node that holds no seam call, whose body reads each label
 	/// from its function's own parameter, and an optional wrapper, which an only-if-available read takes. `nil` where the node's fills take two wrappers of such a label, or the
-	/// call is built inside a `@Sendable` function, which node records refuse.
+	/// call is built inside a `@Sendable` function and the wrapper is a plain `LazilyInstantiated`, which that function
+	/// cannot capture: node records refuse both. A `SendableLazilyInstantiated` wrapper is captured there as any value is.
 	private static func takingOneFormOnEachNode(_ callFills: ScopeGeneratorUnderConstruction.CallFills, fillNodeByKey: [String: DeclarationID], call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills? {
 		var indicesByNode = [DeclarationID: [Int]]()
 		for index in callFills.fills.indices where callFills.fills[index].fill.emitsCode {
@@ -457,7 +431,7 @@ struct FillFacts: Sendable {
 				// label's wrapper in one type, so which one is read does not follow the fills' order.
 				guard Set(wrapperFields.map(\.property)).count == 1,
 				      let wrapperField = wrapperFields.min(by: { $0.declaringType.asSource < $1.declaringType.asSource }),
-				      !world.isBuiltInsideSendableFunction(call)
+				      wrapperField.property.propertyType == .sendableLazilyInstantiated || !world.isBuiltInsideSendableFunction(call)
 				else { return nil }
 				for (index, position) in valuePositions {
 					callFills.fills[index].fill.fields[position] = wrapperField
@@ -1193,6 +1167,13 @@ struct FillCallerSources {
 				nil
 			}
 		}.first ?? false
+	}
+
+	/// The variant that first calls `variant`, in variant order: the one the world's routes lead up through, on a cycle too,
+	/// which every reader of a variant's caller asks here, so a world maps its variants to their callers once.
+	/// `nil` for the root and a variant nothing calls.
+	func caller(of variant: VariantID) -> VariantID? {
+		callerByVariant[Int(variant)]?.caller
 	}
 
 	// MARK: Private
