@@ -146,14 +146,14 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> [BuiltPlaceRecord]? {
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
 		// A node of an extraction for an actor's argument reads locals its starting node's parent binds before it, as does an
 		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`).
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
-			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
+			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots, callsNothingConfigures: callsNothingConfigures).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
 		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local. Nor
 		// does any call of another module's public mock read a member of its field: it reads the field whole, the called
@@ -193,7 +193,7 @@ extension NodeRecords {
 	/// The member of a public configuration, or of a public mock's `SafeDIOverrides`, for each of `children`, the places a
 	/// body of a public mock's world holds, in order, as the walk spells it (`MockLowering.PublicConstructionRecord.ChildMember.init(of:)`):
 	/// a node it builds has its configuration where it is overridden by one, else the closure that overrides it, `@Sendable`
-	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
+	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:childrenNamedApartInOverrides:)`);
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
 	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills

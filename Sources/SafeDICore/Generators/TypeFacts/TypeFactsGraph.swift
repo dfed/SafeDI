@@ -2051,7 +2051,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 			let target = Int(edgeTargets[edge])
-			// A read only if available is answered none, where the tree passes `nil` (`NearestDeclarations.resolvingBinding(of:)`):
+			// A read only if available is answered none, where the tree passes `nil` (`Property.formsReadByOnlyIfAvailableReceive`):
 			// by the declaration being built, but an instantiator, which a loop of builders makes again at the top of the
 			// callee's function and so answers as the rebinding does (rule 2), and by a declaration that provides no form any
 			// receive of the label beneath reads, which hides every declaration farther up. A declaration bound after the edge

@@ -1369,14 +1369,23 @@ jobs:
   # to 27 minutes of a macOS runner, and ends the run as many minutes sooner
   # as its part's tests take.
   #
-  # When few checks have passed, the four parts are the seam tests
+  # When few checks have passed, the six parts are the seam tests
   # (`seams`), the mock tests (`mocks`), the differential value
-  # comparator's suite (`value-comparator`), and every other test
-  # (`the-rest`). With every check compiling, Verify's Linux
+  # comparator's suite (`value-comparator`), the graph fuzzer's seam smoke
+  # seeds (`fuzzer-seam-smoke`), every other test of the fuzzer's target
+  # (`fuzzer-rest`), and every other target (`other-targets`). The last
+  # three were one part, `the-rest`, which was the last job of a run to end:
+  # it tested for 46, 57 and 63 minutes in three runs in a row, the seams and
+  # the mocks for 7 to 29, and in the 46-minute one, which compiled no check
+  # (6,241 had passed), the seam smoke seeds ended 43.4 minutes into the
+  # step, the fuzzer's other smoke suites 32 to 35, and nearly every suite
+  # of the other targets within 12 (run 47878415353). The cut costs two more
+  # downloads of the build and is not measured yet; set these numbers from
+  # its first runs. With every check compiling, Verify's Linux
   # groups took 5.5 minutes for the seams and 5.0 for the mocks, 10.5 of the
   # 19.6 that all seven took (run 43766692766, which verify.yml describes).
   # The comparator's suite has its own part because, with every check
-  # compiling, `the-rest` held it and ran past the limit it then had twice on
+  # compiling, the old `the-rest` held it and ran past the limit it then had twice on
   # the same tree (runs 46282738294 and 46310627157, cut off at 65.2 and
   # 65.3 minutes), while the seams and mocks, then one part, took 37.9;
   # each of the comparator's tests ended about 49 minutes into the step, the
@@ -1386,7 +1395,7 @@ jobs:
   # thirds of the 6,595 checks a full run of a later stack made: about 75
   # minutes at the rate macOS compiled checks in that stack's cold run (job
   # 141676687914), against the 65 they were then allowed. Each part tests on a
-  # runner of its own, so a cold run holds four macOS runners, after the one
+  # runner of its own, so a cold run holds six macOS runners, after the one
   # "Build Tests on Xcode 26" built on.
   #
   # When most have passed, the time is in the graph fuzzer's test target,
@@ -1628,7 +1637,8 @@ jobs:
       # A part that fails says nothing about the other's tests.
       fail-fast: false
       matrix:
-        # `seams`, `mocks`, `value-comparator` and `the-rest`, or
+        # `seams`, `mocks`, `value-comparator`, `fuzzer-seam-smoke`,
+        # `fuzzer-rest` and `other-targets`, or
         # `fuzzer-without-seam-smoke` and `seam-smoke-and-other-targets`;
         # `all` only when no choice was made.
         part: ${{ fromJSON(needs.spm-plan.outputs.parts || '["all"]') }}
@@ -1664,7 +1674,7 @@ jobs:
           key: xcode-toolchain-v1-${{ steps.xcode-toolchain.outputs.hash }}
           lookup-only: true
       - name: Save Xcode's Compiler and SDK
-        if: ${{ steps.xcode-toolchain-cache.outputs.cache-hit != 'true' && matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        if: ${{ steps.xcode-toolchain-cache.outputs.cache-hit != 'true' && (matrix.part == 'all' || matrix.part == 'seams' || matrix.part == 'fuzzer-without-seam-smoke') }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -1674,7 +1684,7 @@ jobs:
       # in "Build and Test on Xcode 26", which reads this run's own answers,
       # so that it can check the computation on a run before any is saved.
       - name: Upload Xcode's Compiler and SDK
-        if: ${{ matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        if: ${{ (matrix.part == 'all' || matrix.part == 'seams' || matrix.part == 'fuzzer-without-seam-smoke') }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1708,20 +1718,30 @@ jobs:
               ;;
             seams)
               selection='--filter ^SafeDIToolSeamTests\.'
-              report_part='1 of 4'
+              report_part='1 of 6'
               ;;
             mocks)
               selection='--filter ^SafeDIToolMockTests\.'
-              report_part='2 of 4'
+              report_part='2 of 6'
               ;;
             value-comparator)
               selection='--filter ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='3 of 4'
+              report_part='3 of 6'
               ;;
-            # Skips what the three parts before it select.
-            the-rest)
-              selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='4 of 4'
+            # The fuzzer's target is three parts: the comparator's suite
+            # above, its seam smoke seeds, and here every other test of it.
+            fuzzer-seam-smoke)
+              selection='--filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
+              report_part='4 of 6'
+              ;;
+            fuzzer-rest)
+              selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
+              report_part='5 of 6'
+              ;;
+            # Skips the three targets the five parts before it select from.
+            other-targets)
+              selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolFuzzerTests\.'
+              report_part='6 of 6'
               ;;
             fuzzer-without-seam-smoke)
               selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
@@ -1848,13 +1868,14 @@ jobs:
       # The one run
       # that has measured the two with every check compiling took
       # 32.1 minutes for the seams and mocks, then one part, and
-      # 30.8 for the-rest
+      # 30.8 for every other test, then one part named the-rest
       # (run 45034492743), half each of the 62.7 the one job took then (run
       # 44843308363). The suite has grown since: the-rest ran past 65 twice
       # (the comment on "Build and Test on Xcode 26 (…)" has the runs), and
       # the comparator's suite left it for a part of its own,
       # as the seams and the mocks later left each other's
-      # part. The parts of the other cut, which runs
+      # part, and it became three parts when it was the last job of every
+      # run to end. The parts of the other cut, which runs
       # when most checks are skipped, are not
       # measured on macOS yet: the one job tested for 26.5 to 34.6 minutes
       # then, and neither part can take longer than the whole.
@@ -3083,8 +3104,8 @@ jobs:
           fi
           if [ "$passed" -lt "$FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME" ]; then
             echo "$passed compile checks have passed under macOS's identity, fewer than $FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: the Xcode 26 tests are cut by what compiles."
-            echo 'parts=["seams","mocks","value-comparator","the-rest"]' >> "$GITHUB_OUTPUT"
-            echo 'count=4' >> "$GITHUB_OUTPUT"
+            echo 'parts=["seams","mocks","value-comparator","fuzzer-seam-smoke","fuzzer-rest","other-targets"]' >> "$GITHUB_OUTPUT"
+            echo 'count=6' >> "$GITHUB_OUTPUT"
           else
             echo "$passed compile checks have passed under macOS's identity: the Xcode 26 tests are cut by how long the tests run."
             echo 'parts=["fuzzer-without-seam-smoke","seam-smoke-and-other-targets"]' >> "$GITHUB_OUTPUT"
@@ -4621,19 +4642,33 @@ jobs:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[1] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-second-part
       - name: Download the Xcode 26 Coverage Report of the Third Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '4' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[2] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-third-part
       - name: Download the Xcode 26 Coverage Report of the Fourth Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '4' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[3] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-fourth-part
+      - name: Download the Xcode 26 Coverage Report of the Fifth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[4] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-fifth-part
+      - name: Download the Xcode 26 Coverage Report of the Sixth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[5] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-sixth-part
       # When the Xcode 26 tests ran as several jobs, each uploaded the report
       # of its part, and the script sums them. It refuses a part without the
       # others, whichever directories this step names, since each report says
@@ -4646,8 +4681,8 @@ jobs:
           reports="$RUNNER_TEMP/line-coverage"
           if [ "$XCODE_TESTS_SPLIT" = true ]; then
             macos=(macos="$reports/line-coverage-macos-first-part" macos="$reports/line-coverage-macos-second-part")
-            if [ "$XCODE_TESTS_PARTS" = 4 ]; then
-              macos+=(macos="$reports/line-coverage-macos-third-part" macos="$reports/line-coverage-macos-fourth-part")
+            if [ "$XCODE_TESTS_PARTS" = 6 ]; then
+              macos+=(macos="$reports/line-coverage-macos-third-part" macos="$reports/line-coverage-macos-fourth-part" macos="$reports/line-coverage-macos-fifth-part" macos="$reports/line-coverage-macos-sixth-part")
             fi
           else
             macos=(macos="$reports/line-coverage-macos")

@@ -890,6 +890,191 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresSendablePlacesBesidePlainPlaces_whenPlainCycleFunctionBuildsSendableCycleFunction() async throws {
+		// `Outer` builds itself again outside every `@Sendable` function, and `First` and `Second` build each other
+		// inside one. `Outer`'s configuration is plain, so its function keeps plain places, and hands `First`'s
+		// `@Sendable` function the `Sendable` places with none entered and `First`'s configuration in a local.
+		let fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(outerBuilder: Instantiator<Outer>) {
+			        self.outerBuilder = outerBuilder
+			    }
+
+			    @Instantiated let outerBuilder: Instantiator<Outer>
+			}
+			""",
+			"Outer.swift": """
+			@Instantiable
+			public final class Outer: Instantiable {
+			    public init(outerBuilder: Instantiator<Outer>, firstBuilder: SendableInstantiator<First>) {
+			        self.outerBuilder = outerBuilder
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let outerBuilder: Instantiator<Outer>
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			}
+			""",
+			"First.swift": """
+			@Instantiable
+			public final class First: Instantiable, Sendable {
+			    public init(secondBuilder: SendableInstantiator<Second>) {
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			}
+			""",
+			"Second.swift": """
+			@Instantiable
+			public final class Second: Instantiable, Sendable {
+			    public init(firstBuilder: SendableInstantiator<First>) {
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            outerBuilder: Outer.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                outerBuilder: outerBuilder
+		            )
+		        }
+
+		        var outerBuilder: Outer.SafeDIMockConfiguration { __safeDI_storage.outerBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                outerBuilder: Outer.SafeDIMockConfiguration
+		            ) {
+		                self.outerBuilder = outerBuilder
+		            }
+
+		            let outerBuilder: Outer.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_SendablePlace: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_SendablePlace?
+		            let jump: __safeDI_SendablePlace?
+		            let nearestOfTypeAbove: __safeDI_SendablePlace?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_SendablePlace?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
+		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, Outer.SafeDIMockConfiguration())) }
+		            let __safeDI_firstBuilder__overrides = __safeDI_entered.configuration.firstBuilder
+		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, __safeDI_firstBuilder__overrides)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, firstBuilder) } else { Outer(outerBuilder: outerBuilder, firstBuilder: firstBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder(__safeDI_entered: __safeDI_SendableEntered<First.SafeDIMockConfiguration>) -> First {
+		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.secondBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder) } else { First(secondBuilder: secondBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_SendableEntered<Second.SafeDIMockConfiguration>) -> Second {
+		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(firstBuilder) } else { Second(firstBuilder: firstBuilder) }
+		        }
+		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder)) }
+		        return Root(outerBuilder: outerBuilder)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOverrideIntoLocalBeforeWrapper_whenActorAndClassBuildSameInstantiatorOfLeaf() async throws {
 		// The actor is sent the `Instantiator` it builds, so the instantiator's closure captures a local the override is read
 		// into, which is `Sendable`, and not the actor's configuration, which is not. The class's instantiator is the same
