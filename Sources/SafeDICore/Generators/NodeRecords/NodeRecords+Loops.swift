@@ -854,27 +854,21 @@ extension NodeRecords {
 				      carried[caller]?.parameterName != name
 				else { continue }
 				let handedOn = PassedArgument(parameterName: name, type: argument.type, value: .passedArgument(name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-				// Climb from the caller to the members that take the level, every path; any other end leaves the chain out.
+				// Climb from the caller to the members that take the level, every path; any other end (the root, a level, a
+				// declaration carrying another level) leaves the chain out.
 				var chain = [caller]
 				var visited: Set<DeclarationID> = [caller]
 				var index = 0
-				var reachesOnlyMembers = true
-				while index < chain.count, reachesOnlyMembers {
+				while index < chain.count {
 					let declaration = chain[index]
 					index += 1
-					let parents = world.parents(of: declaration)
-					reachesOnlyMembers = !parents.isEmpty
-					for parent in parents.map(\.parent) where !takesLevel(named: name, parent, in: world, levels: levels) {
-						guard parent != world.rootDeclaration, levels.parameterNameByLevel[parent] == nil, carried[parent]?.parameterName ?? name == name else {
-							reachesOnlyMembers = false
-							break
-						}
-						if visited.insert(parent).inserted {
-							chain.append(parent)
-						}
+					for parent in world.parents(of: declaration).map(\.parent) where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
+						chain.append(parent)
 					}
 				}
-				guard reachesOnlyMembers else { continue }
+				guard !chain.contains(where: { world.parents(of: $0).isEmpty }),
+				      !chain.dropFirst().contains(where: { levels.parameterNameByLevel[$0] != nil || carried[$0].map { $0.parameterName != name } == true })
+				else { continue }
 				for declaration in chain {
 					carried[declaration] = handedOn
 				}
