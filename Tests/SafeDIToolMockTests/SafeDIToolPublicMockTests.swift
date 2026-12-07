@@ -13932,6 +13932,76 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWithoutKeepingMocksTree_whenMocksCallFillsBuilderOfPublicMockGeneratedUnderAnotherMockCondition() async {
+		// `Root`'s mock calls `Screen.mock()`, which `Feed` generates under `TESTING`, and fills its builder of `Service`: the
+		// module reports the call before it checks any fill, so `Root`'s records list the error and it keeps no tree for its
+		// fill.
+		let modules = [
+			ModuleFixture(
+				name: "Feed",
+				packageName: "feedpkg",
+				swiftFileContentByFilePath: [
+					"Screen.swift": """
+					import SafeDI
+
+					public protocol Service {}
+
+					@Instantiable(generateMock: .public)
+					public final class Screen: Instantiable {
+					    init(service: Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated let service: Service
+					}
+					""",
+					"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
+				],
+				mockConditionalCompilation: "TESTING",
+			),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: modules,
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var rootsKeepingTree = [String]()
+		for await root in fallbackStream {
+			rootsKeepingTree.append(root)
+		}
+		#expect(rootsKeepingTree == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_callsPublicMock_whenPluginReadsDeclaringModulesConfigurationThatNamesTheSameMockCondition() async throws {
 		// M11.5b: under the plugin, the condition is read from the configuration in a file of `Core`, which names
 		// `TESTING`, as `App`'s does, so the call is generated under `TESTING`.
