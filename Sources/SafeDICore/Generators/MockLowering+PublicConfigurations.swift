@@ -21,28 +21,8 @@
 /// Stage D1, lane D: what a module's public mocks share, lowered from the public construction records of their roots'
 /// lowerings as `generateMockCode` generates it from the emitter's nodes: one module-level configuration per configured
 /// type, `__safeDI_<Module>_<Type>_MockConfiguration`, followed by the extension of the type that holds its construction
-/// functions; each public mock's `SafeDIOverrides`; and the call of a construction function, which lane C's walk spells.
+/// functions; and each public mock's `SafeDIOverrides`.
 extension MockLowering {
-	/// The call of `record`'s construction function, handed `arguments`, one per argument of the construction, and the
-	/// builder `builderRead` reads, or `nil`, wrapped in `erasedTo` where the node erases what it builds.
-	static func publicConstructionCall(
-		of record: PublicConstructionRecord,
-		arguments: [String],
-		builderRead: String?,
-		erasedTo: TypeDescription?,
-	) -> String {
-		var labeledArguments = zip(record.arguments, arguments).map { argument, value in
-			"\(argument.innerLabel.spelledAsArgumentLabel): \(value)"
-		}
-		labeledArguments.append("\(ReservedName.configurationBuilderPropertyName): \(builderRead ?? "nil")")
-		let call = "\(record.concreteType.asSource).\(record.functionName)(\(labeledArguments.joined(separator: ", ")))"
-		return if let erasedTo {
-			"\(erasedTo.asSource)(\(call))"
-		} else {
-			call
-		}
-	}
-
 	/// The value of the provider of `type`'s default of `label`, which evaluates the default where the type's declaration
 	/// resolves it.
 	static func publicProviderRead(of type: TypeDescription, label: String) -> String {
@@ -286,12 +266,6 @@ extension MockLowering {
 }
 
 extension MockLowering.PublicConstructionRecord {
-	/// The construction a public mock's `node`, whose children `children` are in inline order, builds its type with: its
-	/// initializer, or an extension's `instantiate(…)`.
-	init(of node: MockLowering.ConstantNode, children: [MockLowering.TreeNode]) {
-		self.init(building: node.instantiable, usesMockInitializer: node.usesMockInitializer, childMembers: children.compactMap(ChildMember.init(of:)), defaultFields: node.defaultFields)
-	}
-
 	/// The construction a public mock's node of `instantiable` builds its type with, with its hand-written mock where
 	/// `usesMockInitializer`, whose configuration holds `childMembers`, in inline order, and `defaultFields`: what the walk
 	/// records of a node (`init(of:children:)`) and node records of a declaration alike.
@@ -382,40 +356,4 @@ extension MockLowering.PublicConstructionRecord {
 	}
 }
 
-extension MockLowering.PublicConstructionRecord.ChildMember {
-	/// The member that configures `child`, or `nil` for an alias, which the overrides hold no member of.
-	init?(of child: MockLowering.TreeNode) {
-		switch child {
-		case let .built(node):
-			self.init(
-				name: node.bindingName,
-				concreteType: node.instantiable.concreteInstantiable,
-				source: .built(
-					isConfigured: node.hasConfiguration,
-					builderClosureType: node.builderClosureType,
-					requiresSendable: node.requiresSendable,
-					accessTypes: (node.instantiable.initializer?.arguments ?? []).map(\.typeDescription) + [node.property.typeDescription.asInstantiatedType],
-				),
-			)
-		case .alias:
-			return nil
-		case let .cycleClosing(_, bindingName, concreteType):
-			// A node that closes a cycle on a node of its type is configured by that type's configuration, as the emitter
-			// nests it (a property cycle needs one).
-			self.init(
-				name: bindingName,
-				concreteType: concreteType,
-				source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
-			)
-		case let .publicMockCall(call):
-			// A call whose override closure the calling mock cannot offer has no member.
-			let field: MockLowering.OverridesField? = call.overridesField
-			guard let field else { return nil }
-			self.init(
-				name: field.name,
-				concreteType: call.calledType,
-				source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: nil),
-			)
-		}
-	}
-}
+extension MockLowering.PublicConstructionRecord.ChildMember {}

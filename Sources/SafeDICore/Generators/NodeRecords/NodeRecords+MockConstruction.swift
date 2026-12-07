@@ -288,15 +288,19 @@ extension NodeRecords {
 			)]
 			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
-		if !readsConfigurationOfEnteredPlaces(declaration, slots: enteredSlots), let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+		if let start = publicMockActorExtractionStart(of: declaration, in: world), !readsConfigurationOfEnteredPlaces(declaration, inExtractionStartedBy: start, in: world, slots: enteredSlots), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
 			// which its function captures, and is handed nothing but the places its world's cycles enter, where its function
 			// takes them: a call inside it that closes a cycle hands them on (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 			// A node that takes the `Sendable` places its world's cycles enter, or is built beneath one, reads its
 			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
+			// A public configuration's local holds every field behind a closure, a function's too
+			// (`publicSendableMemberValueType(of:)`).
 			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
-				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+				record.argumentValues[position] = world.mockRootNames.publicMock == nil
+					? publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+					: .spliced([.value(.read(field.local)), .text("()")])
 			}
 			if isConfigured {
 				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))
@@ -323,7 +327,7 @@ extension NodeRecords {
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
-			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`). A function that
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
 			// takes the places its world's cycles enter reads its configuration there instead, which is `Sendable` where the
 			// places must be.
 			let sendableLocals = record.isSendable && !takesEnteredPlaces ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
@@ -371,7 +375,7 @@ extension NodeRecords {
 
 	/// The type of the override of `record`'s node, of `instantiable`'s type: its configuration where `isConfigured`, and
 	/// otherwise its override closure, as the configuration that holds it spells it
-	/// (`MockLowering.ConstantNode.builderClosureType`), `@Sendable` where `isSendable`: a `@Sendable` function captures it.
+	/// (the type 2.4.6's tree walk gave a node's override closure), `@Sendable` where `isSendable`: a `@Sendable` function captures it.
 	static func mockOverrideType(of record: BuiltPlaceRecord, usesHandWrittenMock: Bool, isConfigured: Bool, isSendable: Bool, instantiable: Instantiable) -> TypeDescription {
 		if isConfigured {
 			mockConfigurationType(of: instantiable)

@@ -3,7 +3,7 @@ paths:
   - "Sources/SafeDICore/Generators/{CLAUDE.md,ConfigurationStorage.swift,Construction*.swift,DependencyTreeGenerator.swift,Scope*.swift,ValidationWalkObservation.swift}"
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+{Constructions,CycleValidation,DeclarationValidation,Errors,FulfillmentValidation,MockRootPromotion,ScopeMapping,SeamDriver}.swift"
   - "Sources/SafeDICore/Generators/Seam{BuilderFamilies,BuilderParameters,DeclarationGraph,ScopeEnumsByType}.swift"
-  - "Sources/SafeDICore/Generators/Emission/{ArgumentSource,BindingDeclaration,BuilderBody,BuilderFunctionGraph,ConstructionTarget,Expression,FillInlining,GeneratedCode,LoopMemberNames}.swift"
+  - "Sources/SafeDICore/Generators/Emission/{ArgumentSource,BindingDeclaration,BuilderBody,BuilderFunctionGraph,ConstructionTarget,Expression,FillInlining,GeneratedCode}.swift"
   - "Sources/SafeDICore/Models/{Scope,Property,Dependency,CycleParameter}.swift"
   - "Sources/SafeDICore/Utilities/DeferredRelease.swift"
   - "Tests/**/*{Cycle,DeepTree,SendableBuilder,DiagnosticOrder,OnlyIfAvailable}*.swift"
@@ -25,7 +25,7 @@ Multiple cycle-related mechanisms coexist — keep them distinct:
 
 ## Eager instances at a lazy cycle's calls
 
-A deliberate gap, to be fixed, in a mock and in a production body the type key does not lay out (`isPlannedByTypeKey`): a call of the builder function a lazy cycle closes on passes a parameter taken by value from a `LazilyInstantiated` declaration as the wrapper's `instance` (`cycleParameterArguments`), so the instance is created at the call, even when nothing reads it. A body the type key lays out takes the wrapper (a call that holds a value passes `LazilyInstantiated<X> { x }`) and creates the instance at first read, as the Manual says. Receivers get one instance either way. Do not change the remaining timing piecemeal or pin it in a test.
+A deliberate gap, to be fixed, in a mock and in a production body the type key does not lay out (`isPlannedByTypeKey`): a call of the builder function a lazy cycle closes on passes a parameter taken by value from a `LazilyInstantiated` declaration as the wrapper's `instance` (`BuiltPlaceRecord.callCycleArguments`), so the instance is created at the call, even when nothing reads it. A body the type key lays out takes the wrapper (a call that holds a value passes `LazilyInstantiated<X> { x }`) and creates the instance at first read, as the Manual says. Receivers get one instance either way. Do not change the remaining timing piecemeal or pin it in a test.
 
 ## Walks
 

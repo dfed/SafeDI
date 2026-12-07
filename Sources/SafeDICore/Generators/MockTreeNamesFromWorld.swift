@@ -132,6 +132,10 @@ enum MockTreeNamesFromWorld {
 		/// The places, in the order the fills' trees are generated, each type's in its declaration order, each type once
 		/// inside and once outside a `@Sendable` function at most.
 		var places = [Place]()
+		/// The calls of other modules' public mocks inside the fills' trees that fill builders, in the order the walk meets
+		/// them, each with whether it is made inside a `@Sendable` function of the fill's: `mock()` takes an optional builder
+		/// for each family they fill, after the families of the call whose fills hold them, as the tree takes them.
+		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
 
 		/// The places as the tree lists them for a call made inside a `@Sendable` function where `isCallInsideSendableFunction`
 		/// is set, numbered on from `first`.
@@ -206,6 +210,9 @@ enum MockTreeNamesFromWorld {
 				if let property = world.property(of: declaration) {
 					names.labels.insert(property.label)
 				}
+				if isCallThatFillsEveryBuilder(declaration, in: world) || isCallThatFillsAndPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
+					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
+				}
 				for edge in world.edgeFacts(from: declaration).reversed() where edge.isFill {
 					pending.append((edge.child, true, isInsideSendableFunction || edge.opens.isSendable))
 				}
@@ -215,6 +222,9 @@ enum MockTreeNamesFromWorld {
 			if let property = world.property(of: declaration) {
 				names.labels.insert(property.label)
 			}
+			// A cycle's closing node calls the function of the declaration it closes on, which builds that declaration's
+			// children: it builds none, and its type's dependencies are no places.
+			guard world.kind(of: declaration) != .alias else { continue }
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
 			for edge in world.edgeFacts(from: declaration) {
@@ -373,7 +383,9 @@ enum MockTreeNamesFromWorld {
 			let isCallThatFillsAndPassesUpBuilders = Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world)
 			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
-				fillPlaces += reach.fillTreeNamesByCall[visit.declaration]?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
+				let fillTreeNames = reach.fillTreeNamesByCall[visit.declaration]
+				fillPlaces += fillTreeNames?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
+				filledCalls += (fillTreeNames?.filledCalls ?? []).map { ($0.call, $0.record, visit.isInside || $0.isInsideSendableFunction) }
 			}
 			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
@@ -1420,7 +1432,7 @@ public enum MockTreeNamesObservation {
 
 	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
 	/// same field of `world`, computed from its world with no tree
-	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:calls:filledFamilies:context:)`),
 	/// each projected to text: its guard, which hashes its signature, its tiers, each parameter with its access, and each
 	/// builder it takes optional for the places its calls fill with the name its body calls it by and the labels of the
 	/// called builders it fills (`PublicMockParameter.internalName`, `filledCallBuilders`), which no guard hashes.
