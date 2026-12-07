@@ -619,6 +619,21 @@ extension NodeRecords {
 /// world whose calls of one variant find different answers is refused. Records still carry today's `functionName`, which
 /// the engine's allocator names apart.
 struct NodeRecords: Sendable {
+	/// The last built record `code` places, which a mock's `_received` function's binding hands what it hands.
+	static func lastBuiltRecord(in code: GeneratedCode) -> BuiltPlaceRecord? {
+		switch code.node {
+		case let .place(plan):
+			guard case let .built(built) = plan.record else { return nil }
+			return built
+		case let .sequence(pieces), let .lines(pieces):
+			return pieces.reversed().lazy.compactMap { lastBuiltRecord(in: $0) }.first
+		case let .indented(inner, by: _):
+			return lastBuiltRecord(in: inner)
+		case .text, .rootFunction, .sendableFunction, .omittingRootFunctions:
+			return nil
+		}
+	}
+
 	/// What `body`, which makes records or lays a root out from them, returns, or the refusal it throws, which keeps the
 	/// world's tree. Anything else it throws, `NodeRecordRefusal.recordsThrew` among it, is an error the generation
 	/// reports, never a reason to keep the tree, so a defect of the records is seen where it happens.
@@ -804,6 +819,9 @@ struct NodeRecords: Sendable {
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
 		// in each body (`mockPlace(_:record:of:builtBy:in:slots:)`) leaves out: each body writes it after that place.
 		var mockReceivedFunctionPlaces = [DeclarationID: GeneratedCode]()
+		// What each mock member's `_received` function is made of, so that each body that places the member binds it with
+		// the arguments that body hands the member's place (`receivedFunctionPlace(of:property:named:callingFunctionNamed:arguments:passedArguments:rebindings:isSendable:typesDeclaredEscaping:in:)`).
+		var mockReceivedFunctionInputs = [DeclarationID: (property: Property, name: String, functionName: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord], isSendable: Bool, escaping: Set<TypeDescription>)]()
 		func makePlace(
 			of variant: VariantID,
 			declaration: DeclarationID,
@@ -870,6 +888,14 @@ struct NodeRecords: Sendable {
 			if let receivedFunction {
 				guard case var .built(built) = record else { throw NodeRecordRefusal.builderLoopTakesCycleParameters }
 				built.declaresOnlyItsFunction = true
+				// A mock's member wrapped through a `_received` function is called through that one function from every
+				// level, so it takes its level's overrides on every variant, as the function it calls does.
+				if world.isMockWorld,
+				   let level = Self.mockLoopLevelArgument(of: declaration, variant: nil, in: world, levels: mockLoopLevels),
+				   !built.passedArguments.contains(where: { $0.parameterName == level.parameterName })
+				{
+					built.passedArguments.append(level)
+				}
 				record = .built(built)
 				receivedFunctionPlace = Self.receivedFunctionPlace(
 					of: declaration,
@@ -947,6 +973,9 @@ struct NodeRecords: Sendable {
 			let place: GeneratedCode
 			if world.isMockWorld, let receivedFunctionPlace {
 				mockReceivedFunctionPlaces[declaration] = receivedFunctionPlace
+				if let receivedFunction, case let .built(built) = record {
+					mockReceivedFunctionInputs[declaration] = (built.property, receivedFunction.name, built.functionName, receivedFunction.arguments, receivedFunction.rebindings, built.isSendable || built.property.propertyType.isSendable, escaping)
+				}
 				place = recordPlace
 			} else {
 				place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
@@ -2034,7 +2063,15 @@ struct NodeRecords: Sendable {
 			}
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = try Self.receivedFunctionRebindings(of: call.madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				var rebindings = try Self.receivedFunctionRebindings(of: call.madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it, as
+				// a closer's `_received` function's rebindings do.
+				if let enteredSlots {
+					for (index, (member, _)) in call.madeAgain.enumerated() {
+						rebindings[index].passedArguments = Self.mockArgumentsOfCallClosingOn(member, labeled: rebindings[index].property.label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+					}
+				}
+				receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = rebindings
 			}
 		}
 		// What the body of `variant` reads as a wrapper's instance, where a call in it closes a cycle: its function's, but for
@@ -2167,7 +2204,15 @@ struct NodeRecords: Sendable {
 					case let .place(placed): world.declaration(of: placed)
 					case let .closer(closingOn: _, building: declaration): declaration
 					}
-					if case let .closer(call) = record, let rebindings = receivedFunctionRebindingsByBody[variant]?[calledDeclaration], let name = receivedFunctionNames[variant]?[calledDeclaration] {
+					if case var .closer(call) = record, let rebindings = receivedFunctionRebindingsByBody[variant]?[calledDeclaration], let name = receivedFunctionNames[variant]?[calledDeclaration] {
+						// A mock's `_received` function is one for every level, so each call hands it the level's overrides as
+						// its place does (`mockCloserLevelArgument(closingOn:from:in:levels:slots:)`).
+						if world.isMockWorld, !call.passedArguments.isEmpty,
+						   let level = Self.mockCloserLevelArgument(closingOn: calledDeclaration, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots),
+						   !call.passedArguments.contains(where: { $0.parameterName == level.parameterName })
+						{
+							call.passedArguments.append(level)
+						}
 						children.append(.indented(Self.receivedFunctionPlace(
 							of: calledDeclaration,
 							property: call.property,
@@ -2307,17 +2352,46 @@ struct NodeRecords: Sendable {
 					if let levelValue {
 						record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
 					}
+					// A `@Sendable` member placed by a level of another type than its home, which binds no struct of the home's
+					// loop, is handed one made of the fields that level holds, as a call there that closes on it is.
+					var handsSendableLevelOfItsOwn = false
+					if world.isMockWorld, case var .built(built) = record,
+					   let sendableLevel = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots),
+					   let index = built.passedArguments.firstIndex(where: { $0.parameterName == sendableLevel.parameterName }),
+					   case .spliced = sendableLevel.value
+					{
+						built.passedArguments[index] = sendableLevel
+						record = .built(built)
+						handsSendableLevelOfItsOwn = true
+					}
 					// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
 					// level that builds it, as the walk binds it there.
 					var bindsMemberTheRootBindsNowhere = false
-					if variant != world.rootVariant, case var .built(built) = record, built.declaresOnlyItsFunction {
+					if variant != world.rootVariant, mockReceivedFunctionPlaces[world.declaration(of: callee)] == nil, case var .built(built) = record, built.declaresOnlyItsFunction {
 						built.declaresOnlyItsFunction = false
 						record = .built(built)
 						bindsMemberTheRootBindsNowhere = true
 					}
-					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
+					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere || handsSendableLevelOfItsOwn) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
-					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
+					let calleeDeclaration = world.declaration(of: callee)
+					let receivedPlaceInBody: GeneratedCode? = if let inputs = mockReceivedFunctionInputs[calleeDeclaration], let placed = Self.lastBuiltRecord(in: builtPlace) {
+						Self.receivedFunctionPlace(
+							of: calleeDeclaration,
+							property: inputs.property,
+							named: inputs.name,
+							callingFunctionNamed: inputs.functionName,
+							arguments: inputs.arguments,
+							passedArguments: placed.passedArguments,
+							rebindings: inputs.rebindings,
+							isSendable: inputs.isSendable,
+							typesDeclaredEscaping: inputs.escaping,
+							in: world,
+						)
+					} else {
+						mockReceivedFunctionPlaces[calleeDeclaration]
+					}
+					let placeWithReceivedFunction = receivedPlaceInBody.map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
@@ -2329,8 +2403,9 @@ struct NodeRecords: Sendable {
 			if let loopBindingsIndex {
 				// After the locals, the struct a loop of `@Sendable` members is handed is made of them (`NodeRecords+Loops.swift`).
 				let declaration = world.declaration(of: variant)
-				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels).map { binding in
-					.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation)
+				let membersReadOfOverrides = variant == world.rootVariant ? Set(world.rootLevelNames.loopMembersBoundNowhere.map(\.label)) : []
+				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, membersReadOfOverrides: membersReadOfOverrides).map { binding in
+					.indented(.place(PlacePlan(code: .empty, record: .built(membersReadOfOverrides.isEmpty ? binding : binding.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: declaration, in: world, slots: enteredSlots))))), by: indentation)
 				}
 				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)
 			}

@@ -481,13 +481,17 @@ extension NodeRecords {
 		      levels.sendableStructByLevel[home] != nil,
 		      takesMockEnteredPlaces(member, in: slots)
 		else { return nil }
-		return mockEnteredConfigurationBinding(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots)
+		guard let type = mockLoopOverridesType(of: member, in: world), mockEnteredConfigurationLocal(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots) != nil else { return nil }
+		// The struct reads the member's local in the form its field takes (`mockLoopSendableStructBindings(atLevel:in:levels:)`),
+		// a closure for a member a closure overrides.
+		let local = mockOverridesLocal(of: member, labeled: built.property.label, typed: type, isConfigured: isConfigured(member, in: world), in: world)
+		return mockOverridesBinding(of: local, to: .member(built.property.label, of: mockOverridesOfChildren(of: level, in: world, slots: slots)))
 	}
 
 	/// The places `level` binds, after the locals of its loop members' overrides, the struct of each loop of `@Sendable`
 	/// members it builds to (`MockLoopLevels.sendableStructByLevel`): `<Struct>(<label>: <the member's local>, …)`, read once
 	/// and handed to every member's function, so that the level spells each member's override once.
-	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [BuiltPlaceRecord] {
+	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, membersReadOfOverrides: Set<String> = []) -> [BuiltPlaceRecord] {
 		var homes = Set<DeclarationID>()
 		var structs = [SendableLoopStruct]()
 		// A level that builds a member beside no other member of its loop builds a variant that takes no level's overrides.
@@ -500,7 +504,13 @@ extension NodeRecords {
 			var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 			for (index, field) in sendableStruct.fields.enumerated() {
 				segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-				segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+				// A member the root binds nowhere has its local bound with its function's other reads, after the struct, so the
+				// struct reads its field of the overrides the level hands its children.
+				if membersReadOfOverrides.contains(field.label) {
+					segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
+				} else {
+					segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+				}
 			}
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)

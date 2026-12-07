@@ -168,7 +168,16 @@ extension NodeRecords {
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
 		guard isBuiltInSendableFunction(declaration, in: world), !takesMockEnteredPlaces(parent, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world) else { return nil }
-		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
+		// A node a closure overrides is handed that closure, which the local holds in its own form.
+		let isConfigured = isConfigured(declaration, in: world)
+		let type: TypeDescription = if isConfigured {
+			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		} else if let property = world.property(of: declaration) {
+			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
+		} else {
+			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		}
+		let local = mockOverridesLocal(of: declaration, labeled: label, typed: type, isConfigured: isConfigured, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
 		guard isBuiltInSendableFunction(parent, in: world), let parentLabel = world.property(of: parent)?.label, parentLabel == label else { return local }
