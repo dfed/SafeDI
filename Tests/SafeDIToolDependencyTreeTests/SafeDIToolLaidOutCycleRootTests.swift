@@ -99,6 +99,59 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNothingForLabelOnlyIfAvailable_whenRootBuildsTypeOnCycleTwiceBeneathDeclarationOfLabelsOtherType() async throws {
+		// `Root` builds `Middle` as `t0` and again as `t1`, and `Loop`, on `Middle`'s cycle, receives a `Loop` named `t0` only
+		// if available: `Root`'s `t0` is a `Middle`, so every read of it is `nil`. The `Middle` that `Loop`'s function builds
+		// again beneath `t1` reads no `t0` itself, its `Loop` a call of the function declared above: what `t0` resolves to
+		// there, `Root`'s, is handed to no read, so `Middle`'s function takes no `t0`, and the root is laid out.
+		try await generate(of: """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let t0: Middle
+		    @Instantiated let t1: Middle
+		    public init(t0: Middle, t1: Middle) { self.t0 = t0; self.t1 = t1 }
+		}
+
+		@Instantiable public final class Middle: Instantiable {
+		    @Instantiated(fulfilledByType: "Loop", erasedToConcreteExistential: true) let anyLoopBuilder: ErasedInstantiator<(), AnyLoop>
+		    public init(anyLoopBuilder: ErasedInstantiator<(), AnyLoop>) { self.anyLoopBuilder = anyLoopBuilder }
+		}
+
+		@Instantiable public final class Loop: Instantiable {
+		    @Instantiated(fulfilledByType: "Middle", erasedToConcreteExistential: true) let anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>
+		    @Received(onlyIfAvailable: true) let t0: Loop?
+		    public init(anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>, t0: Loop?) { self.anyMiddleBuilder = anyMiddleBuilder; self.t0 = t0 }
+		}
+
+		public final class AnyLoop: Sendable { public init(_ loop: Loop) { fatalError("SafeDI doesn't inspect the initializer body") } }
+
+		public final class AnyMiddle: Sendable { public init(_ middle: Middle) { fatalError("SafeDI doesn't inspect the initializer body") } }
+		""")
+
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t0() -> Middle {
+		            let anyLoopBuilder = ErasedInstantiator<(), AnyLoop> {
+		                AnyLoop(__safeDI_anyLoopBuilder())
+		            }
+		            return Middle(anyLoopBuilder: anyLoopBuilder)
+		        }
+		        func __safeDI_anyLoopBuilder() -> Loop {
+		            let anyMiddleBuilder = ErasedInstantiator<(), AnyMiddle> {
+		                AnyMiddle(__safeDI_t0())
+		            }
+		            return Loop(anyMiddleBuilder: anyMiddleBuilder, t0: nil)
+		        }
+		        let t0: Middle = __safeDI_t0()
+		        let t1: Middle = __safeDI_t0()
+		        self.init(t0: t0, t1: t1)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_marksFunctionSendable_whenItIsCalledInsideSendableFunction() async throws {
 		// `Next` is built in a `@Sendable` function, from which its body calls `Screen`'s: both functions are `@Sendable`,
 		// and `Shell`'s, which calls `Screen`'s outside every `@Sendable` function, is not.
