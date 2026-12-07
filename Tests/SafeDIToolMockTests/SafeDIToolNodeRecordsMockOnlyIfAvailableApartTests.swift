@@ -54,6 +54,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.requiredReceiveAbovePins,
 		Self.renameOfRenameBuiltBesideAndBeneathItsFulfillingRename,
 		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
+		Self.instantiatedBuilderBesideAliasReadingOverride,
 		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -66,7 +67,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: (["\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
+			probes: ([shape.mockCall ?? "\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.
@@ -567,6 +568,54 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		],
 	)
 
+	/// The mocked type receives a label in one form and instantiates a builder whose tree receives it only if available in
+	/// another, which the mock root binds from its override; a received alias of that builder reads the override. The
+	/// instantiated builder’s call passes `nil`, since the type’s own receive hides the override, and the alias’s call
+	/// passes the override, though one function serves both.
+	private static let instantiatedBuilderBesideAliasReadingOverride: OnlyIfAvailableApartShape = .init(
+		name: "instantiatedBuilderBesideAliasReadingOverride",
+		mockRoot: "Panel",
+		mockCall: "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() }))",
+		laterProbes: ["Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilder.instantiate()", "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilderAlias?.instantiate()"],
+		files: [
+			"Value.swift": """
+			public final class Value {}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, pageBuilderAlias: Instantiator<Page>?, items: LazilyInstantiated<Value>) {
+			        self.pageBuilder = pageBuilder
+			        self.pageBuilderAlias = pageBuilderAlias
+			        self.items = items
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Received let pageBuilderAlias: Instantiator<Page>?
+			    @Received let items: LazilyInstantiated<Value>
+			}
+			""",
+			"Page.swift": """
+			@Instantiable(generateMock: true)
+			public final class Page: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>, items: Instantiator<Value>?) {
+			        self.leafBuilder = leafBuilder
+			        self.items = items
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			    @Received(onlyIfAvailable: true) let items: Instantiator<Value>?
+			}
+			""",
+		],
+	)
+
 	/// The mock root’s own call of a member of a builder loop comes after the root binds the label the member receives only
 	/// if available, while the variant’s first call, beneath a lazy instance the root binds before that label, passes `nil`:
 	/// the root’s call passes the root’s binding, as the walk does.
@@ -592,6 +641,8 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 			"Hub.swift": """
+	/// The call of the mock root’s `mock()`, where it takes a parameter.
+	var mockCall: String?
 			@Instantiable
 			public final class Hub: Instantiable {
 			    public init(cardBuilder: Instantiator<Card>, lazyShelf: LazilyInstantiated<Shelf>?) {
