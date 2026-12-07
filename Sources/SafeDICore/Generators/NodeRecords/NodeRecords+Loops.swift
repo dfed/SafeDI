@@ -768,6 +768,12 @@ extension NodeRecords {
 			}
 		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
+		// The function makes the mates again before its returned call, which passes each such label what the function binds
+		// rather than what the body held at the call, `nil` before a mate placed after it.
+		call.cycleArguments = call.cycleArguments.map { argument in
+			guard reboundLabels.contains(argument.label) else { return argument }
+			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .binding(label: argument.label), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		}
 		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })
 		record.declaredFunctionNames = [name]

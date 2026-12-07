@@ -981,6 +981,95 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesMateMadeAgainToReturnedCall_whenLoopMemberReceivesItsMateOnlyIfAvailable() async throws {
+		// `First` receives `secondBuilder` only if available, and `Third`, inside `First`, makes both again. `First`'s
+		// `_received` function makes `Second` again before its returned call, so that call passes the builder it binds,
+		// as the tree does, not the `nil` the root's body holds before `Second` is placed after it.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+					        self.firstBuilder = firstBuilder
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+
+					@Instantiable
+					public final class First: Instantiable {
+					    public init(secondBuilder: Instantiator<Second>?, thirdBuilder: Instantiator<Third>) {
+					        self.secondBuilder = secondBuilder
+					        self.thirdBuilder = thirdBuilder
+					    }
+
+					    @Received(onlyIfAvailable: true) let secondBuilder: Instantiator<Second>?
+					    @Instantiated let thirdBuilder: Instantiator<Third>
+					}
+
+					@Instantiable
+					public final class Second: Instantiable {
+					    public init(firstBuilder: Instantiator<First>) {
+					        self.firstBuilder = firstBuilder
+					    }
+
+					    @Received let firstBuilder: Instantiator<First>
+					}
+
+					@Instantiable
+					public final class Third: Instantiable {
+					    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+					        self.firstBuilder = firstBuilder
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_firstBuilder(secondBuilder: Instantiator<Second>?) -> First {
+			            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
+			            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
+			        }
+			        func __safeDI_thirdBuilder() -> Third {
+			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_firstBuilder_received() -> First {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_secondBuilder() -> Second {
+			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			            return Second(firstBuilder: firstBuilder)
+			        }
+			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        self.init(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenLoopMemberWhoseFunctionTakesCycleParameterIsBuiltInsideAnotherFunction() async throws {
 		// `Flow`, which the root builds behind an instantiator, holds `Screen`'s loop of one, whose function takes `session`:
 		// `Flow`'s function declares `__safeDI_screenBuilder_received` after `Screen`'s function, as the tree does.
