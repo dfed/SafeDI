@@ -53,6 +53,11 @@ enum TypeKeyBody {
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
 	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
 	///   in the root's body, as the path key declares a root's.
+	/// - Parameter nestsLoopMembersWhereReadsResolveOtherwise: Whether a layout that lays out every loop and finds a read
+	///   resolving otherwise lays the body out again with each function declared as the path key nests it, loops included: a
+	///   loop member that makes a mate again at the top of its function, before its own declaration of a label the mate's
+	///   function reads, then calls that function where it captures the value the path key's does, which no argument named
+	///   in the member's function could pass. A mock's layout sets it.
 	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
 	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
 	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
@@ -65,6 +70,7 @@ enum TypeKeyBody {
 		hidesDeclarationsAboveLaterOnes: Bool = false,
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
 		nestsFunctionsWhereNoLoopIs: Bool = false,
+		nestsLoopMembersWhereReadsResolveOtherwise: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 		variants: [CycleVariantRecord] = [],
@@ -81,9 +87,19 @@ enum TypeKeyBody {
 		layout.functionsDeclaredOutside = functionsDeclaredOutside
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.variants = variants
+		let given = layout
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-		guard case let .success(statements) = result else { return nil }
-		return statements
+		switch result {
+		case let .success(statements):
+			return statements
+		case .failure(.readResolvesOtherwise) where nestsLoopMembersWhereReadsResolveOtherwise && laysOutEveryLoop:
+			var nested = given
+			nested.nestsEveryFunctionAsThePathKeyDoes = true
+			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
+			return statements
+		case .failure:
+			return nil
+		}
 	}
 
 	/// Whether two root bodies of one mock, `lhs` and `rhs`, lay out to the same text, each as
@@ -168,7 +184,7 @@ enum TypeKeyBody {
 		let laysOutLoops = layout.laysOutLoops()
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
-		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
+		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty || layout.nestsEveryFunctionAsThePathKeyDoes)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
@@ -478,6 +494,9 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
+	/// Whether the layout declares every function as the path key nests it, loops included, whatever loops it lays out
+	/// (`TypeKeyBody.statements(ofRootBody:…)`'s `nestsLoopMembersWhereReadsResolveOtherwise`).
+	var nestsEveryFunctionAsThePathKeyDoes = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one

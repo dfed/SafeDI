@@ -290,6 +290,91 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberMadeAgainInsideLazyValueReadsLabelItsTypeDeclaresAfterRebindingIt() async throws {
+		// `T3`'s mock builds `T0` again in `T4`'s `t9Builder`, beneath `lazyT5`, and that `T0` rebinds `t6Builder` before
+		// its own `t7`. `T4`'s `T3` reads the `t7` of the `T0` it is built beneath, so `__safeDI_t6Builder` is nested
+		// where that `t7` is in scope, as the walk nests it, rather than declared at the root and handed a `t7` the later
+		// one hides.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t7: T2, lazyT5: LazilyInstantiated<T4>, t6Builder: Instantiator<T3>?, t8: Unbuildable) {
+			        self.t7 = t7
+			        self.lazyT5 = lazyT5
+			        self.t6Builder = t6Builder
+			        self.t8 = t8
+			    }
+
+			    @Instantiated let t7: T2
+			    @Instantiated let lazyT5: LazilyInstantiated<T4>
+			    @Received(onlyIfAvailable: true) let t6Builder: Instantiator<T3>?
+			    @Received let t8: Unbuildable
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t9BuilderAlias: Instantiator<T0>, t7: T2) {
+			        self.t9BuilderAlias = t9BuilderAlias
+			        self.t7 = t7
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "t9Builder", ofType: Instantiator<T0>.self) let t9BuilderAlias: Instantiator<T0>
+			    @Received let t7: T2
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T3: Instantiable {
+			    public init(t8Builder: Instantiator<T1>, t7: T2?) {
+			        self.t8Builder = t8Builder
+			        self.t7 = t7
+			    }
+
+			    @Instantiated let t8Builder: Instantiator<T1>
+			    @Received(onlyIfAvailable: true) let t7: T2?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t9Builder: Instantiator<T0>, t6Builder: Instantiator<T3>, t8: Unbuildable) {
+			        self.t9Builder = t9Builder
+			        self.t6Builder = t6Builder
+			        self.t8 = t8
+			    }
+
+			    @Instantiated let t9Builder: Instantiator<T0>
+			    @Instantiated let t6Builder: Instantiator<T3>
+			    @Instantiated let t8: Unbuildable
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init() {}
+			}
+
+			public final class Unbuildable {
+			    public init(number: Int) {
+			        self.number = number
+			    }
+
+			    let number: Int
+			}
+			""",
+		]
+		let built = "T3.mock(t8: Unbuildable(number: 1), t8_Unbuildable: Unbuildable(number: 2))"
+		let t0 = "\(built).t8Builder.instantiate().t9BuilderAlias.instantiate()"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(t0).t8.number"),
+			DifferentialValueProbe("\(t0).lazyT5.instance.t8.number"),
+			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t6Builder.instantiate().t7 === t0.t7 }()"),
+			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t9Builder.instantiate().t6Builder?.instantiate().t8Builder.instantiate().t9BuilderAlias.instantiate().t8.number }()"),
+			DifferentialValueProbe("{ let t0 = \(t0).lazyT5.instance.t9Builder.instantiate(); return t0.t6Builder?.instantiate().t7 === t0.t7 }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRootsCallOfSharedFunctionHandsValueItsFirstCallLacks() async throws {
 		// `T2`'s mock builds `T3` beneath its `lazyT4`, before any `t1` is built, and in its own `t3Builder`, beside the
 		// `t1` it promotes: one function builds both, and the root's call hands it the root's `t1` while the call beneath
