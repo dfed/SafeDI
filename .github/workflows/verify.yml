@@ -121,7 +121,7 @@ concurrency:
 
 env:
   # The same arguments as "Build and Test on Linux", so main's caches apply.
-  RELEASE_SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+  RELEASE_SWIFT_TEST_ARGUMENTS: -c release -Xswiftc -no-whole-module-optimization --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
   # Fast mode's arguments, which the warming job builds with too.
   FAST_SWIFT_TEST_ARGUMENTS: --traits sourceBuild
 
