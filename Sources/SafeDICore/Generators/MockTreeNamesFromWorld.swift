@@ -205,6 +205,17 @@ enum MockTreeNamesFromWorld {
 		while let (declaration, isFill, isInsideSendableFunction) = pending.popLast() {
 			guard visits.visit(declaration, isInsideSendableFunction: isInsideSendableFunction) else { continue }
 			declarationVisits += 1
+			if !isFill, case .publicMockCall = world.construction(of: declaration) {
+				// A call of a public mock inside a fill's tree is a leaf of the names, as a call in the tree is: what its fills'
+				// trees declare is read on, each fill once, so a fill that builds the called type again ends where it was read.
+				if let property = world.property(of: declaration) {
+					names.labels.insert(property.label)
+				}
+				for edge in world.edgeFacts(from: declaration).reversed() where edge.isFill {
+					pending.append((edge.child, true, isInsideSendableFunction || edge.opens.isSendable))
+				}
+				continue
+			}
 			guard isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return nil }
 			if let property = world.property(of: declaration) {
 				names.labels.insert(property.label)
