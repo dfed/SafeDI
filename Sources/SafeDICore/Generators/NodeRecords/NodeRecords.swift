@@ -2316,7 +2316,7 @@ struct NodeRecords: Sendable {
 			if let loopBindingsIndex {
 				// After the locals, the struct a loop of `@Sendable` members is handed is made of them (`NodeRecords+Loops.swift`).
 				let declaration = world.declaration(of: variant)
-				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels).map { binding in
+				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots).map { binding in
 					.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation)
 				}
 				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)

@@ -233,7 +233,7 @@ extension NodeRecords {
 
 	/// A `Sendable` struct `mock()` declares for a loop of `@Sendable` members: each member's override, a `@Sendable`
 	/// closure or a configuration of the `Sendable` form, under the member's label. Every level that builds the members
-	/// binds one, made of the locals it reads the members' overrides into (`mockLoopSendableStructBindings(atLevel:in:levels:)`),
+	/// binds one, made of the locals it reads the members' overrides into (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`),
 	/// and hands it to each member's function, which hands it on.
 	struct SendableLoopStruct: Sendable {
 		/// The struct's name, claimed apart from every builder function name of the world and every level's argument.
@@ -354,7 +354,7 @@ extension NodeRecords {
 		      let home = levels.homeLevelByMember[member],
 		      let parameterName = levels.parameterNameByLevel[home]
 		else { return nil }
-		// `@Sendable` members are handed the struct their level binds (`mockLoopSendableStructBindings(atLevel:in:levels:)`).
+		// `@Sendable` members are handed the struct their level binds (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`).
 		if let sendableStruct = levels.sendableStructByLevel[home], world.property(of: member)?.propertyType.isSendable == true {
 			return PassedArgument(parameterName: sendableStruct.parameterName, type: sendableStruct.type, value: .read(sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)), staysOutsideSendableFunctions: false)
 		}
@@ -471,7 +471,7 @@ extension NodeRecords {
 	/// The binding of the local the body of `level`'s place reads the configuration it hands `member`'s function from,
 	/// where `member` is a `@Sendable` member of a loop `level` builds it in and the body binds one
 	/// (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`): the struct the level hands the loop's members is
-	/// made of that local (`mockLoopSendableStructBindings(atLevel:in:levels:)`), so the level binds it with the loop's
+	/// made of that local (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`), so the level binds it with the loop's
 	/// other locals, ahead of the struct and of every member's place. `nil` for every other place.
 	static func mockLoopEnteredConfigurationBinding(of member: DeclarationID, atLevel level: DeclarationID, record: PlaceRecord?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
 		guard case let .built(built) = record,
@@ -487,7 +487,7 @@ extension NodeRecords {
 	/// The places `level` binds, after the locals of its loop members' overrides, the struct of each loop of `@Sendable`
 	/// members it builds to (`MockLoopLevels.sendableStructByLevel`): `<Struct>(<label>: <the member's local>, …)`, read once
 	/// and handed to every member's function, so that the level spells each member's override once.
-	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [BuiltPlaceRecord] {
+	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [BuiltPlaceRecord] {
 		var homes = Set<DeclarationID>()
 		var structs = [SendableLoopStruct]()
 		// A level that builds a member beside no other member of its loop builds a variant that takes no level's overrides.
@@ -500,7 +500,13 @@ extension NodeRecords {
 			var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 			for (index, field) in sendableStruct.fields.enumerated() {
 				segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-				segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+				// A member whose function takes the places entered reads its configuration from the local the level binds it to
+				// (`mockLoopEnteredConfigurationBinding(of:atLevel:record:in:levels:slots:)`), named as a configured node's.
+				let member = world.edges(from: level).first { world.property(of: $0)?.label == field.label } ?? field.member
+				let enteredConfiguration = slots.flatMap { slots in
+					takesMockEnteredPlaces(member, in: slots) ? mockEnteredConfigurationLocal(of: member, labeled: field.label, handedBy: level, in: world, slots: slots) : nil
+				}
+				segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
 			}
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)
