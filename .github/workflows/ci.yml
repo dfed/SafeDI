@@ -1965,13 +1965,30 @@ jobs:
           include-hidden-files: true
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
+      # `swift test` merges the profiles its tests wrote only when every test
+      # passed. After tests that ran and failed this merges them, so that
+      # the three steps below still report the part's coverage to "Check Line
+      # Coverage on Linux".
+      - name: Merge the Coverage Profiles Failed Tests Left
+        if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for directory in .build/*/*/codecov; do
+            profiles=("$directory"/*.profraw)
+            if [ ${#profiles[@]} -gt 0 ] && [ ! -f "$directory/default.profdata" ]; then
+              xcrun llvm-profdata merge -sparse "${profiles[@]}" -o "$directory/default.profdata"
+            fi
+          done
       - name: Prepare Coverage Reports
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         run: ./Scripts/prepare-coverage-reports.sh
       # "Check Line Coverage on Linux" unions this report with the Linux
       # job's. It is uploaded before the Codecov upload, so that the check
       # never depends on Codecov, and with the root its paths start with,
       # the commit it measured and the platform it ran on.
       - name: Stage Coverage Report for the Line Coverage Check
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         env:
           REPORT_PART: ${{ steps.part.outputs.report-part }}
         run: |
@@ -1982,6 +1999,7 @@ jobs:
           echo macos > line-coverage/platform.txt
           echo "$REPORT_PART" > line-coverage/part.txt
       - name: Upload Coverage Report for the Line Coverage Check
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: line-coverage-macos${{ matrix.part != 'all' && format('-{0}', matrix.part) || '' }}
@@ -2595,8 +2613,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
       # A part whose tests wrote no profile fails here, as the one process
-      # did: "Build and Test on Linux" merges exactly five.
+      # did: "Build and Test on Linux" merges exactly five. This and the
+      # upload also run after tests that ran and failed, so that "Check Line
+      # Coverage on Linux" still has a report to read while a test fails:
+      # with every part red it had none, and judged no line.
       - name: Merge the Part's Coverage Profile
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         shell: bash
         env:
           PART: ${{ matrix.part }}
@@ -2610,6 +2632,7 @@ jobs:
           mkdir -p linux-test-profile
           llvm-profdata merge -sparse "${profiles[@]}" -o "linux-test-profile/$PART.profdata"
       - name: Upload the Part's Coverage Profile
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: linux-test-profile-${{ matrix.part }}
@@ -2769,13 +2792,20 @@ jobs:
           echo "The $parts parts ran $sum tests; the bundle lists $BUNDLE_TESTS."
           test "$parts" -eq "$EXPECTED_PARTS"
           test "$sum" -eq "$BUNDLE_TESTS"
+      # From here to the report's upload the steps also run when a part's
+      # tests failed, so that the coverage of a run with a failing test is
+      # still reported to "Check Line Coverage on Linux". The job stays
+      # failed, and nothing after the upload runs then.
       - name: Download Test Bundle
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         uses: ./.github/actions/download-artifact
         with:
           name: graph-fuzzer-test-bundle
       - name: Unpack Test Bundle
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         run: tar -xzf graph-fuzzer-test-bundle.tar.gz
       - name: Download the Parts' Coverage Profiles
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         uses: ./.github/actions/download-artifact
         with:
           pattern: linux-test-profile-*
@@ -2786,6 +2816,7 @@ jobs:
       # fails here and no report is uploaded, which fails "Check Line
       # Coverage on Linux" too.
       - name: Merge Coverage Profile
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         shell: bash
         env:
           # The count of parts in "Build and Test on Linux (…)"'s matrix.
@@ -2801,11 +2832,13 @@ jobs:
           mkdir -p .build/x86_64-unknown-linux-gnu/release/codecov
           llvm-profdata merge -sparse "${profiles[@]}" -o .build/x86_64-unknown-linux-gnu/release/codecov/default.profdata
       - name: Prepare Coverage Reports
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         run: |
           llvm-cov export -format="lcov" .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest -instr-profile .build/x86_64-unknown-linux-gnu/release/codecov/default.profdata > coverage.lcov
       # Staged, uploaded and removed as in the macOS job, for the same
       # reasons, before curl is installed for Codecov.
       - name: Stage Coverage Report for the Line Coverage Check
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         run: |
           mkdir line-coverage
           cp coverage.lcov line-coverage/coverage.lcov
@@ -2813,6 +2846,7 @@ jobs:
           echo "$GITHUB_SHA" > line-coverage/commit.txt
           echo linux > line-coverage/platform.txt
       - name: Upload Coverage Report for the Line Coverage Check
+        if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: line-coverage-linux

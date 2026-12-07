@@ -156,12 +156,6 @@ actor TypeFactsModuleSet {
 			viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.readers.insert(reader)
 		}
 
-		/// Counts `reader` among the readers of the world `scope` roots after the set freezes where the builder holds that
-		/// world, and builds none: a reader that reads a world only where a step before it built one.
-		mutating func readIfHeld(rootedAt scope: ConstructionScope, forMockGeneration: Bool, by reader: Reader) {
-			viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.readers.insert(reader)
-		}
-
 		/// The set, which takes no more worlds and holds only those a reader is counted for.
 		func frozen() -> TypeFactsModuleSet {
 			let read = viewsByRoot.filter { !$0.value.readers.isEmpty }

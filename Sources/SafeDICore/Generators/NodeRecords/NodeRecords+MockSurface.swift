@@ -215,7 +215,7 @@ extension NodeRecords {
 
 	/// The member that configures `declaration`, a call of another module's public mock in a mock root's world, under its
 	/// label: the called mock's own overrides where it takes them, else the closure that builds the called type
-	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:)`), as its own record reads it, never `@Sendable`;
+	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:isSendable:)`), as its own record reads it;
 	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`),
 	/// as it is in every configuration where a `@Sendable` function of the call's own builds it, which captures its override
 	/// (`publicMockCallSendableOverrideType(of:in:)`).
@@ -223,7 +223,7 @@ extension NodeRecords {
 		let scope = world.scope(of: declaration)
 		guard let property = world.property(of: declaration), let call = scope.publicMockCall, let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
 		let calledType = scope.instantiable.concreteInstantiable
-		let isSendable = !call.takesOverrides && isBuiltInSendableFunction(declaration, in: world)
+		let isSendable = isBuiltInSendableFunction(declaration, in: world)
 		let type = publicMockCallOverrideType(of: call, calledType: calledType, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: isSendable)
 		let sendableTypeSource = call.takesOverrides
 			? "(@Sendable () -> \(calledType.asSource).\(ReservedName.mockOverridesTypeName))?"
@@ -231,7 +231,7 @@ extension NodeRecords {
 		return .init(
 			name: property.label,
 			typeSource: type.asSource,
-			defaultValue: call.takesOverrides ? ".init()" : "nil",
+			defaultValue: call.takesOverrides && !isSendable ? ".init()" : "nil",
 			sendableForm: .init(typeSource: sendableTypeSource, defaultValue: "nil", configuredTypeName: nil),
 			isSendable: isSendable,
 		)

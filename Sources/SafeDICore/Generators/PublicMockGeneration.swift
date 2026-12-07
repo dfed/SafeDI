@@ -848,13 +848,6 @@ extension ScopeGenerator {
 		return context.access(ofTypes: [type], admittedModules: admittedModules)
 	}
 
-	/// The modules that declare a receiver of each label in the tree of `nodes` (`MockTreeNames.propertyNodes`): a type
-	/// whose declaration receives a dependency of that label, required or only if available. A type with no entry is
-	/// proven by the mentions of the mocked type's module and of these modules.
-	static func receiverModules(in nodes: [MockTreeNames.PropertyNode], context: PublicMockContext) -> [String: Set<String?>] {
-		receiverModules(ofTypesBuiltFrom: nodes.map(\.instantiable), context: context)
-	}
-
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
 	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
 	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
@@ -1077,38 +1070,6 @@ struct PublicMockFinding: Hashable, Sendable {
 		])
 	}
 
-	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
-	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
-	/// the label (`ScopeGenerator.publicMockHoleSiteBoundApartFinding`). Reported at the hole's declaration, with a note at
-	/// the receive. The one remedy renames the hole, which is local to `instantiable`: renaming the receive would
-	/// mean renaming the declaration that production hands it too.
-	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: (receivingType: TypeDescription, receivedProperty: Property, declarationLocation: Dependency.DeclarationLocation?), of instantiable: Instantiable) -> PublicMockFinding {
-		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
-		let hole = "`\(holeDependency.property.asSource)`"
-		let receivedProperty = "`\(receive.receivedProperty.asSource)`"
-		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and `\(receive.receivingType.asSource)` receives \(receivedProperty) with the same label, so the mock holds two values labeled `\(holeDependency.property.label)` and cannot hand `\(holeDependency.property.label)` to the builder `mock()` is passed. Declare \(hole) on \(typeName) under another label to fix."
-		return PublicMockFinding(sourceDiagnostics: [
-			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
-			SourceDiagnostic(severity: .note, location: receive.declarationLocation, message: "\(receivedProperty) is received here"),
-		])
-	}
-
-	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, has a label that no type in
-	/// the mock's tree receives but that equals a name SafeDI generates for another value of the mock (a sibling or a flat
-	/// parameter named apart, the binding of a `LazilyInstantiated` the mock wraps), which the mock binds beside it, so it
-	/// cannot hand the builders `mock()` is passed the hole's value under its label
-	/// (`ScopeGenerator.publicMockHoleSiteBoundApartFinding`). Reported at the hole's declaration, with no note, since no
-	/// declaration receives the label. The one remedy renames the hole, as `holeSiteBoundApart`'s does.
-	static func holeSiteBoundApartFromGeneratedName(_ holeDependency: Dependency, of instantiable: Instantiable) -> PublicMockFinding {
-		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
-		let hole = "`\(holeDependency.property.asSource)`"
-		let label = "`\(holeDependency.property.label)`"
-		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and cannot hand \(label) to the builder `mock()` is passed, because SafeDI names another value of the mock \(label). Declare \(hole) on \(typeName) under another label to fix."
-		return PublicMockFinding(sourceDiagnostics: [
-			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
-		])
-	}
-
 	/// `publicTierOmitsRequiredParameter`: the `public` tier the mock requires cannot take `parameter`.
 	static func omittedRequiredParameter(_ parameter: OmittedRequiredParameter, of instantiable: Instantiable) -> PublicMockFinding {
 		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
@@ -1265,21 +1226,6 @@ extension ScopeGenerator {
 			))
 		}
 		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-	}
-
-	/// The declarations in the tree of `nodes` (`MockTreeNames.propertyNodes`) that receive or instantiate a dependency, by
-	/// its label, in tree order: the mocked type's own first.
-	static func receivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [String: [(declaringType: TypeDescription, dependency: Dependency)]] {
-		Dictionary(grouping: treeReceivers(in: nodes, mockedType: mockedType)) { $0.dependency.property.label }
-	}
-
-	/// Each dependency a declaration in the tree of `nodes` (`MockTreeNames.propertyNodes`, each before its children)
-	/// declares, with that declaration, in tree order: the mocked type's own first. A tree has a node per path, each of
-	/// which lists its type's dependencies again, so each declaration is kept once, where the tree first reaches it, as a
-	/// seam's receivers are (`DependencyTreeGenerator.receivers(in:of:instantiables:)`): a diagnostic names it once, and
-	/// the list never follows the number of paths.
-	static func treeReceivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
-		treeReceivers(ofTypesBuiltFrom: nodes.map(\.instantiable), mockedType: mockedType)
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
@@ -1594,12 +1540,6 @@ extension PublicMockCall {
 		var builtWrapper: Property?
 		/// For a builder, the builder (`PublicMockParameter.builder`).
 		let builder: SeamSignature.Builder?
-	}
-
-	/// The line before the call that names the mock's guard enum, so that a call generated from another signature
-	/// than the mock's fails to compile there, with a comment saying what to do then.
-	func guardLine(for concreteType: TypeDescription) -> String {
-		"_ = \(concreteType.asSource).\(guardTypeName).self\(comment.lineEnd(for: concreteType))"
 	}
 }
 

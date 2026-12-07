@@ -1550,14 +1550,14 @@ def shape_roots_over_tree(roots, types=1000, fan=3):
     return [("App", [], source)]
 
 
-def shape_ring(screens):
+def shape_ring(screens, mock=False):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
-    last one's of the first."""
+    last one's of the first. The root has a generated mock where `mock` is true, and is the module's root otherwise."""
     source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
     for screen in range(screens):
         source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
-    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
     return [("App", [], source)]
 
 
@@ -1803,6 +1803,8 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
+    "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
     # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to
