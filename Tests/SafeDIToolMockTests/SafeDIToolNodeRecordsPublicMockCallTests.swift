@@ -343,6 +343,153 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRoot_whenChildWithDefaultValuedParameterReceivesInstanceMockTakesAndWraps() async throws {
+		// `Root`’s mock takes the instance `session` and wraps it in `session_lazilyInstantiated`, so `Detail` reads
+		// `session` by name: no child the root promotes holds the label, and binding the wrapper again under it is a binding
+		// the walk does not make, which the records cannot lay out beside `Detail`’s default-valued parameter (graph fuzzer
+		// public mock corpus, seeds 6, 382, 598 and 651, with the value kit’s default-valued parameters).
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session: Sendable {
+			    public init() {}
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: LazilyInstantiated<Session>, detail: Detail, list: List) {
+			        self.session = session
+			        self.detail = detail
+			        self.list = list
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			    @Instantiated let detail: Detail
+			    @Instantiated let list: List
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(session: Session, stamp: Int = 1) {
+			        self.session = session
+			        self.stamp = stamp
+			    }
+
+			    @Received let session: Session
+			    let stamp: Int
+			}
+
+			@Instantiable
+			public final class List: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            detail: Detail.SafeDIMockConfiguration = .init(),
+		            list: ((LazilyInstantiated<Session>?) -> List)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                detail: detail,
+		                list: list
+		            )
+		        }
+
+		        var detail: Detail.SafeDIMockConfiguration { __safeDI_storage.detail }
+		        var list: ((LazilyInstantiated<Session>?) -> List)? { __safeDI_storage.list }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                detail: Detail.SafeDIMockConfiguration,
+		                list: ((LazilyInstantiated<Session>?) -> List)?
+		            ) {
+		                self.detail = detail
+		                self.list = list
+		            }
+
+		            let detail: Detail.SafeDIMockConfiguration
+		            let list: ((LazilyInstantiated<Session>?) -> List)?
+		        }
+		    }
+
+		    static func mock(
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
+		        func __safeDI_detail() -> Detail {
+		            return if let safeDIBuilder = safeDIOverrides.detail.safeDIBuilder { safeDIBuilder(session, safeDIOverrides.detail.stamp) } else { Detail(session: session, stamp: safeDIOverrides.detail.stamp) }
+		        }
+		        let detail: Detail = __safeDI_detail()
+		        let list = if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_lazilyInstantiated) } else { List(session: session_lazilyInstantiated) }
+		        return Root(session: session_lazilyInstantiated, detail: detail, list: list)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Detail {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: Int = 1,
+		            _ safeDIBuilder: ((Session, Int) -> Detail)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: Int { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Session, Int) -> Detail)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: Int,
+		                safeDIBuilder: ((Session, Int) -> Detail)?
+		            ) {
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: Int
+		            let safeDIBuilder: ((Session, Int) -> Detail)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenChildReceivesInstanceOfWrapperPublicMockTakesBesidePromotedValueOfLabel() async throws {
 		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` its tree receives, named apart from the
 		// `session: Mark` it promotes, and `Detail` receives the wrapper’s instance only if available: the records bind the

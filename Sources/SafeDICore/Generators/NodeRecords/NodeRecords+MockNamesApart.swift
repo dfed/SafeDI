@@ -194,6 +194,9 @@ extension NodeRecords {
 		// it, never the instance of a lazy wrapper of its label the mock names apart beside it, as the walk reads it
 		// (`lazilyInstantiatedPropertyByInstanceBesideForwardedProperty`).
 		let rootForwardedProperties = Set(world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
+		// The labels of the children the root promotes, under which the root binds a value of the child's type rather than
+		// the instance a wrapper of that label holds.
+		let rootChildrenHoldingLabelApart = Set(world.edges(from: world.rootDeclaration).compactMap { world.property(of: $0)?.label })
 		// Which variants have beneath them a read of a label by name, by label and its names apart: one pass over the
 		// world per label and names a receive meets, made where first asked (`variantsReadingLabelByNameBeneath`).
 		var readsByNameBeneath = [LabelNamesApart: [Bool]]()
@@ -285,10 +288,12 @@ extension NodeRecords {
 						continue
 					}
 					guard let names = namesApart[dependency.property.label] else {
-						// A receive by value of the instance of a wrapper `mock()` takes apart from its label, which no name apart
-						// holds by value (a public mock takes the wrapper its tree receives), binds the wrapper again under its label,
-						// whose instance its construction reads, as the walk reads it.
-						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
+						// A receive by value of the instance of a wrapper `mock()` takes apart from its label, because a child the
+						// root promotes of another type holds the label, which no name apart holds by value (a public mock takes the
+						// wrapper its tree receives), binds the wrapper again under its label, whose instance its construction reads,
+						// as the walk reads it. Where no such child holds the label, the label is the instance `mock()` takes, which
+						// the receive reads by name.
+						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), rootChildrenHoldingLabelApart.contains(dependency.property.label), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
 						}
 						continue
