@@ -1522,11 +1522,6 @@ struct SeamHoles: Sendable {
 	/// payloads' names grow with the tree, so a join for each scope grew with the square of the tree.
 	let namesBoundBySeam: GenerationWork.Shared<Set<String>>
 
-	/// Whether the seam has no hole.
-	var isEmpty: Bool {
-		sitesByPath.isEmpty && passedUpHolesBySite.isEmpty
-	}
-
 	/// The hole whose site is the property at the end of `sitePath`, or `nil` when the signature holds none: a tree
 	/// built to compute the signature, which generates nothing.
 	func site(at sitePath: [Property]) -> SeamSignature.Hole? {

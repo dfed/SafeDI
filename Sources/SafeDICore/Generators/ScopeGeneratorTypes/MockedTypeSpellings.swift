@@ -30,7 +30,7 @@ import SwiftSyntax
 /// or through an alias, takes the mocked type's spelling; any other takes the most explicit of its receivers' spellings
 /// in the tree (`ValueSpellings`), which the sets of received properties keep (`insertKeepingMostExplicitSpelling(_:)`).
 ///
-/// A deliberate gap, commented where the closure types are built (`MockLowering.ConstantNode.builderClosureType`) and where the arguments are
+/// A deliberate gap, commented where the arguments are
 /// bound (`emitReceiverBindings`): the override closure of a type the mock builds, and the bindings of its arguments in
 /// that type's builder function, take that type's initializer's parameters as they are declared.
 struct MockedTypeSpellings {

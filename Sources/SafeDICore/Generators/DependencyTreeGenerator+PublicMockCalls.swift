@@ -591,7 +591,6 @@ extension DependencyTreeGenerator {
 			parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
 			rootLevelProperties: rootLevelProperties,
 			builtInstantiables: builtInstantiables,
-			treePropertyNodes: [],
 			calls: PublicMockPlanCalls(world: world),
 			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
 				(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
