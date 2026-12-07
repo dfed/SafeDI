@@ -12933,12 +12933,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesSendable_whenNodeReadingExtractionLocalsThatBuildsChildIsAlsoBuiltByParentTakingPlaces() async {
-		// `Screen` builds `Panel`, so it has one function. `First`’s `@Sendable` function starts an extraction that takes no
-		// places, so `Screen` beneath it reads the extraction’s locals, while `Second`, which the cycle `Second` → `Model` →
-		// `Second` enters, builds `Screen` too and hands it its configuration of the places. The one function cannot read
-		// its overrides from both, so the world stays refused.
-		let messages = await errorMessagesOfMockOfRoot(
+	mutating func mock_handsPageItsConfigurationLocal_whenNodeReadingExtractionLocalsThatBuildsChildIsAlsoBuiltByParentTakingPlaces() async throws {
+		// `Page` builds `Panel`, so it has a function. `First`’s `@Sendable` function starts an extraction that takes no
+		// places, while `Second`, which the cycle `Second` → `Model` → `Second` enters, builds `Page` too and hands it its
+		// configuration of the places. `Page`’s function reads the configuration each parent hands it: the extraction
+		// binds `Page`’s configuration whole, as it binds `Model`’s, and `First`’s function hands that local.
+		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -13004,7 +13004,336 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            secondBuilder: __safeDI_App_Second_MockConfiguration = .init(),
+		            firstBuilder: __safeDI_App_First_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                secondBuilder: secondBuilder,
+		                firstBuilder: firstBuilder
+		            )
+		        }
+
+		        public var secondBuilder: __safeDI_App_Second_MockConfiguration { __safeDI_storage.secondBuilder }
+		        public var firstBuilder: __safeDI_App_First_MockConfiguration { __safeDI_storage.firstBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                secondBuilder: __safeDI_App_Second_MockConfiguration,
+		                firstBuilder: __safeDI_App_First_MockConfiguration
+		            ) {
+		                self.secondBuilder = secondBuilder
+		                self.firstBuilder = firstBuilder
+		            }
+
+		            let secondBuilder: __safeDI_App_Second_MockConfiguration
+		            let firstBuilder: __safeDI_App_First_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_secondBuilder__overrides = safeDIOverrides.secondBuilder
+		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Second_MockConfiguration>) -> Second {
+		            let model = SendableLazilyInstantiated<Model> { __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Model_MockConfiguration())) }
+		            let page: Page = __safeDI_page(model: model, safeDIOverrides: __safeDI_entered.configuration.page)
+		            return Second.__safeDI_init(page: page, model: model, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_model(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
+		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
+		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_page(model: SendableLazilyInstantiated<Model>, safeDIOverrides: __safeDI_App_Page_MockConfiguration) -> Page {
+		            let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(model.instance) } else { Panel(model: model.instance) }
+		            return Page.__safeDI_init(panel: panel, model: model.instance, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_secondBuilder__overrides)) }
+		        let __safeDI_firstBuilder__firstBuilder_page = safeDIOverrides.firstBuilder.page
+		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
+		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
+		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
+		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_page_(model: Model, safeDIOverrides: __safeDI_App_Page_MockConfiguration) -> Page {
+		            let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(model) } else { Panel(model: model) }
+		            return Page.__safeDI_init(panel: panel, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
+		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
+		            let page: Page = __safeDI_page_(model: model, safeDIOverrides: __safeDI_firstBuilder__firstBuilder_page)
+		            return First.__safeDI_init(page: page, model: model, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
+		        }
+		        let firstBuilder = SendableInstantiator<First>(__safeDI_firstBuilder)
+		        return Root(secondBuilder: secondBuilder, firstBuilder: firstBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Model` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Model_MockConfiguration: Sendable {
+		    public init(
+		        secondBuilder: __safeDI_App_Second_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Second>) -> Model)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            secondBuilder: secondBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var secondBuilder: __safeDI_App_Second_MockConfiguration { __safeDI_storage.secondBuilder }
+		    /// Overrides how `Model` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Second>) -> Model)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            secondBuilder: __safeDI_App_Second_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Second>) -> Model)?
+		        ) {
+		            self.secondBuilder = secondBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let secondBuilder: __safeDI_App_Second_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Second>) -> Model)?
+		    }
+		}
+
+		extension Model {
+		    static func __safeDI_init(secondBuilder: SendableInstantiator<Second>, safeDIBuilder: (@Sendable (SendableInstantiator<Second>) -> Model)?) -> Model {
+		        if let safeDIBuilder { safeDIBuilder(secondBuilder) } else { Model(secondBuilder: secondBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration: Sendable {
+		    public init(
+		        panel: (@Sendable (Model) -> Panel)? = nil,
+		        _ safeDIBuilder: (@Sendable (Panel, Model) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            panel: panel,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var panel: (@Sendable (Model) -> Panel)? { __safeDI_storage.panel }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Panel, Model) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            panel: (@Sendable (Model) -> Panel)?,
+		            safeDIBuilder: (@Sendable (Panel, Model) -> Page)?
+		        ) {
+		            self.panel = panel
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let panel: (@Sendable (Model) -> Panel)?
+		        let safeDIBuilder: (@Sendable (Panel, Model) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(panel: Panel, model: Model, safeDIBuilder: (@Sendable (Panel, Model) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(panel, model) } else { Page(panel: panel, model: model) }
+		    }
+		}
+
+		/// Configuration for how `Second` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Second_MockConfiguration: Sendable {
+		    public init(
+		        page: __safeDI_App_Page_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (Page, SendableLazilyInstantiated<Model>) -> Second)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            page: page,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var page: __safeDI_App_Page_MockConfiguration { __safeDI_storage.page }
+		    /// Overrides how `Second` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Page, SendableLazilyInstantiated<Model>) -> Second)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            page: __safeDI_App_Page_MockConfiguration,
+		            safeDIBuilder: (@Sendable (Page, SendableLazilyInstantiated<Model>) -> Second)?
+		        ) {
+		            self.page = page
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let page: __safeDI_App_Page_MockConfiguration
+		        let safeDIBuilder: (@Sendable (Page, SendableLazilyInstantiated<Model>) -> Second)?
+		    }
+		}
+
+		extension Second {
+		    static func __safeDI_init(page: Page, model: SendableLazilyInstantiated<Model>, safeDIBuilder: (@Sendable (Page, SendableLazilyInstantiated<Model>) -> Second)?) -> Second {
+		        if let safeDIBuilder { safeDIBuilder(page, model) } else { Second(page: page, model: model) }
+		    }
+		}
+
+		/// Configuration for how `First` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_First_MockConfiguration: Sendable {
+		    public init(
+		        model: __safeDI_App_Model_MockConfiguration = .init(),
+		        page: __safeDI_App_Page_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (Page, Model) -> First)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            model: model,
+		            page: page,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var model: __safeDI_App_Model_MockConfiguration { __safeDI_storage.model }
+		    public var page: __safeDI_App_Page_MockConfiguration { __safeDI_storage.page }
+		    /// Overrides how `First` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Page, Model) -> First)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            model: __safeDI_App_Model_MockConfiguration,
+		            page: __safeDI_App_Page_MockConfiguration,
+		            safeDIBuilder: (@Sendable (Page, Model) -> First)?
+		        ) {
+		            self.model = model
+		            self.page = page
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let model: __safeDI_App_Model_MockConfiguration
+		        let page: __safeDI_App_Page_MockConfiguration
+		        let safeDIBuilder: (@Sendable (Page, Model) -> First)?
+		    }
+		}
+
+		extension First {
+		    static func __safeDI_init(page: Page, model: Model, safeDIBuilder: (@Sendable (Page, Model) -> First)?) -> First {
+		        if let safeDIBuilder { safeDIBuilder(page, model) } else { First(page: page, model: model) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
