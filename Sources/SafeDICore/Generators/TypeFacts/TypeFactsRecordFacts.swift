@@ -597,6 +597,7 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 				return id
 			}
 		}
+		makeRoomIfEmpty()
 		let id = Int32(values.count)
 		idByClass[classID] = id
 		idByValue?[value] = id
@@ -624,6 +625,7 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		if let id = existingID(ofValue: value, hashed: &hashed) {
 			return id
 		}
+		makeRoomIfEmpty()
 		let id = Int32(values.count)
 		idByValue?[value] = id
 		values.append(value)
@@ -633,7 +635,7 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 
 	mutating func existingID(ofValue value: Value, hashed: inout Int) -> Int32? {
 		if idByValue == nil {
-			var idByValue = [Value: Int32]()
+			var idByValue = [Value: Int32](minimumCapacity: values.count + Self.firstCapacity)
 			for (id, value) in values.enumerated() {
 				idByValue[value] = Int32(id)
 			}
@@ -642,6 +644,19 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		}
 		hashed += 1
 		return idByValue?[value]
+	}
+
+	/// Makes room for the first few values before the first is given: a world's own tables start empty and most hold a few
+	/// values of each kind, which would otherwise grow each column several times.
+	private mutating func makeRoomIfEmpty() {
+		guard values.isEmpty else { return }
+		values.reserveCapacity(Self.firstCapacity)
+		globalIDs.reserveCapacity(Self.firstCapacity)
+		idByClass.reserveCapacity(Self.firstCapacity)
+	}
+
+	private static var firstCapacity: Int {
+		8
 	}
 
 	private(set) var values = [Value]()

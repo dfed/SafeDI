@@ -76,15 +76,16 @@ struct SafeDIToolGraphFuzzerBuilderSurfaceTests {
 	private static func generatedFilesOfSeamCorpusGraphWithHole() async throws -> [String: String] {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 18, features: [.generateDependencyTree])
 		try #require(fixture.drawsHole, "Seam corpus seed 18 no longer draws a hole")
-		guard case let .accepted(generatedFiles, _) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
-			throw GraphFuzzerBuilderSurfaceTestError.seamCorpusSeedIsNoLongerAccepted
+		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
+		guard case let .accepted(generatedFiles, _) = outcome else {
+			throw GraphFuzzerBuilderSurfaceTestError.seamCorpusSeedIsNoLongerAccepted(String(describing: outcome))
 		}
 		try #require(generatedFiles.values.contains { $0.contains("Builder: @escaping () -> ") }, "No readable initializer of seam corpus seed 18 takes a builder `@escaping () -> …`")
 		return generatedFiles
 	}
 
 	private enum GraphFuzzerBuilderSurfaceTestError: Error {
-		case seamCorpusSeedIsNoLongerAccepted
+		case seamCorpusSeedIsNoLongerAccepted(String)
 	}
 
 	@Test
@@ -869,9 +870,8 @@ struct SafeDIToolGraphFuzzerBuilderSurfaceTests {
 	func fixture_drawsEditTheToolAccepts_whenEditAppliesToGraph(edit: GraphFuzzerBuilderSurfaceEdit, feature: GraphFuzzerGeneratorFeature, seed: UInt64) async throws {
 		let fixture = try #require(GraphFuzzerGenerator.fixture(forSeed: seed, features: [feature], builderSurfaceEdit: edit))
 		#expect(fixture.swiftFileContent != GraphFuzzerGenerator.fixture(forSeed: seed, features: [feature]).swiftFileContent)
-		guard case .accepted = try await GraphFuzzerOracle.toolOutcome(of: fixture, listsTransitiveDependencies: edit.listsTransitiveDependencies) else {
-			Issue.record("The tool rejects seed \(seed)'s \(edit.rawValue) edit")
-			return
+		if case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture, listsTransitiveDependencies: edit.listsTransitiveDependencies) {
+			Issue.record("The tool rejects seed \(seed)'s \(edit.rawValue) edit: \(diagnostics)")
 		}
 	}
 

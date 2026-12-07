@@ -25,7 +25,9 @@ import Testing
 
 /// The oracle of the skipped confirming pass: every seam the tool settles after its first signature pass is computed
 /// once more by the pass the tool skips (`SeamSignatureObservation.confirmsSkippedPasses`), and the two signatures must
-/// be written as the same bytes, `nil` included.
+/// encode to the same bytes, `nil` included. They are compared as a module info file writes them
+/// (`StoredSeamSignature.moduleInfoBytes`), each repeated value once; the JSON that spells out every repeat, which grows
+/// far faster than the signature, is made only for the message of a difference.
 enum SkippedConfirmingPassChecks {
 	/// An observer that records an issue for each skipped pass whose confirming pass threw or found another signature, then
 	/// hands the pass to `enclosingObserver`.
@@ -44,14 +46,13 @@ enum SkippedConfirmingPassChecks {
 		guard !skippedPass.confirmingPassThrew else {
 			return "The confirming signature pass the tool skipped for \(seam) threw."
 		}
-		// The signatures compare as the bytes a module info file holds of them (`writtenForComparison`): a seam with hundreds
-		// of holes encodes to more JSON than a test process can hold (gigabytes for twenty-four screens of layers), so JSON is
-		// written only to show a difference.
-		guard skippedPass.skipped.writtenForComparison != skippedPass.confirmed.writtenForComparison else { return nil }
+		guard skippedPass.skipped.moduleInfoBytes != skippedPass.confirmed.moduleInfoBytes else { return nil }
+		let skipped = encoded(skippedPass.skipped)
+		let confirmed = encoded(skippedPass.confirmed)
 		return """
 		The confirming signature pass the tool skipped for \(seam) found another signature:
-		first pass:      \(encoded(skippedPass.skipped))
-		confirming pass: \(encoded(skippedPass.confirmed))
+		first pass:      \(skipped)
+		confirming pass: \(confirmed)
 		"""
 	}
 
