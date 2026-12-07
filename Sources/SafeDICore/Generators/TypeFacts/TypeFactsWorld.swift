@@ -804,7 +804,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	/// The labels a declaration between the function of `declaration` and a call that closes a cycle on it declares: those
 	/// of the children of the other declarations of its component, each of which the function reaches and which reaches
 	/// the function.
-	private func labelsDeclaredBetweenFunctionAndItsClosers(of declaration: DeclarationID) -> Set<String> {
+	func labelsDeclaredBetweenFunctionAndItsClosers(of declaration: DeclarationID) -> Set<String> {
 		var labels = Set<String>()
 		for other in 0..<Int32(declarationCount) where other != declaration && isOnCycle(other) && component(of: other) == component(of: declaration) {
 			for child in edges(from: other) {
