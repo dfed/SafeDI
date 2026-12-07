@@ -58,8 +58,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case uncoveredDependency
 	/// The node's call passes fills, which no record makes yet.
 	case fill
-	/// A fill of the node's call reads a value from above it through a function a lazy cycle closes on.
-	case fillCycleMember
 	/// A fill of the node's call is, or makes, a call of a seam or a public mock whose fills records do not make yet, or the
 	/// call is inside a fill of a call that declares a function in its body, which a fill declared at the root's top cannot name.
 	case fillHoldsCall
