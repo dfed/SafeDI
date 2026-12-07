@@ -449,6 +449,32 @@ extension NodeRecords {
 		return .spliced(segments)
 	}
 
+	/// The struct the place of `member`, a `@Sendable` member of a loop of builders in a mock root's world, hands the
+	/// member's function where `level` builds it as a member of the loop and is of another type than the home: made of the
+	/// overrides `level`'s body hands its children, as a call there that closes a cycle on a member hands
+	/// (`mockLoopSendableCloserLevelValue(of:closedFrom:sendableStruct:in:levels:)`), rather than the struct the function
+	/// `level`'s place is built in took. `nil` for every other place.
+	static func mockLoopSendablePlaceLevelValue(of member: DeclarationID, placedBy level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath? {
+		guard world.property(of: member)?.propertyType.isSendable == true,
+		      levels.loopLevelsByMember[member]?.contains(level) == true,
+		      let home = levels.homeLevelByMember[member],
+		      let sendableStruct = levels.sendableStructByLevel[home]
+		else { return nil }
+		return mockLoopSendableCloserLevelValue(of: member, closedFrom: level, sendableStruct: sendableStruct, in: world, levels: levels)
+	}
+
+	/// `record`, the record of `member`, a `@Sendable` member of a loop of builders in a mock root's world, handing `value`
+	/// as the struct of its level (`mockLoopSendablePlaceLevelValue(of:placedBy:in:levels:)`).
+	static func mockLoopRecord(_ record: PlaceRecord?, handingSendableLevelValue value: ValuePath, of member: DeclarationID, levels: MockLoopLevels) -> PlaceRecord? {
+		guard case var .built(built) = record,
+		      let parameterName = levels.homeLevelByMember[member].flatMap({ levels.sendableStructByLevel[$0]?.parameterName }),
+		      let index = built.passedArguments.firstIndex(where: { $0.parameterName == parameterName })
+		else { return record }
+		let argument = built.passedArguments[index]
+		built.passedArguments[index] = PassedArgument(parameterName: parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		return .built(built)
+	}
+
 	/// `record`, the record of `member`, a member of a loop of builders in a mock root's world, handing `value` as its level
 	/// argument (`mockLoopLevelValue(of:placedBy:in:levels:)`). A `@Sendable` member is handed the struct its level binds
 	/// instead, whose fields that level reads.
