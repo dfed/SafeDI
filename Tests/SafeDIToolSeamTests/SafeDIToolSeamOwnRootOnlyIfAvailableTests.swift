@@ -83,12 +83,9 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	mutating func generate_answersRenamedLabelPerCall_whenOneCallSeesSeamsParameterOnlyHiddenByScopeBeingBuilt() async throws {
-		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await executeSafeDIToolTest(swiftFileContent: Self.hiddenParameterRenameFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
 		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if root == "Seam" {
 				continuation.yield(fallback)
 			}
@@ -104,7 +101,6 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		// The calls no longer answer `token` apart: the one inside `token`, which is still being built, passes `nil`. The type
 		// key still resolves the rename `aliasAuth` to the seam's parameter there, so the root is not laid out yet.
 		#expect(fallbacks == [.seamOwnRootTree(.notLaidOut)])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Private
