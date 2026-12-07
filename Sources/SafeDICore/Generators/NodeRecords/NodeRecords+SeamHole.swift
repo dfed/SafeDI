@@ -258,80 +258,7 @@ struct HeldInstanceProperties {
 	}
 }
 
-extension NodeRecords {
-	/// The label of each hole of `world` that its root reaches along more than one route of calls, but those in
-	/// `placedPerPath`, sorted: empty wherever node records accept the world, which places a hole on several paths once for
-	/// each path (`placesOfHolesOnSeveralPaths`). A hole's leaf
-	/// reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could stand for routes
-	/// whose places hand its fill different forms; a single route, or a place for each, is what lets the hole's records
-	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).
-	/// - Parameter isPlaced: Whether the records place a variant. Only a placed variant's calls are routes: a variant the
-	///   records fold into another, closing a cycle on that one's function where the tree builds the type again (a call
-	///   in two ways that cycle facts fold), has no place of its own, and its calls are the function's.
-	static func holesReachedOnSeveralRoutes(in world: some NodeRecordWholeWorld, placedPerPath: Set<DeclarationID>, isPlaced: (VariantID) -> Bool) -> [String] {
-		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
-		// variant above it is called once. A call into a variant the walk from the root is inside closes a cycle on it: it
-		// calls the function of that variant's place, whose text every level of the cycle shares, so it is no other route.
-		let root = world.rootVariant(0)
-		var callCounts = [Int](repeating: 0, count: world.variantCount)
-		var callers = [VariantID](repeating: -1, count: world.variantCount)
-		var isInside = [Bool](repeating: false, count: world.variantCount)
-		var isVisited = [Bool](repeating: false, count: world.variantCount)
-		// A member of a loop of builders made again calls the one function its parent's body declares for it, so a variant a
-		// call already reaches is reached on no other route by being made again.
-		var isCalled = [Bool](repeating: false, count: world.variantCount)
-		for caller in 0..<VariantID(world.variantCount) {
-			for callee in world.calls(of: caller) {
-				isCalled[Int(callee)] = true
-			}
-		}
-		func count(callsOf caller: VariantID) {
-			guard caller == root || isPlaced(caller) else { return }
-			for callee in world.calls(of: caller) where !isInside[Int(callee)] {
-				callCounts[Int(callee)] += 1
-				callers[Int(callee)] = caller
-			}
-			for callee in world.madeAgainCalls(of: caller) where !isCalled[Int(callee)] {
-				callCounts[Int(callee)] += 1
-				callers[Int(callee)] = caller
-			}
-		}
-		// The walk from the root, each variant entered once, with the next of its calls to follow.
-		var stack = [(variant: root, next: 0)]
-		isInside[Int(root)] = true
-		isVisited[Int(root)] = true
-		count(callsOf: root)
-		while let top = stack.last {
-			let calls = world.calls(of: top.variant)
-			guard top.next < calls.count else {
-				isInside[Int(top.variant)] = false
-				stack.removeLast()
-				continue
-			}
-			stack[stack.count - 1].next += 1
-			let callee = calls[calls.startIndex + top.next]
-			guard !isVisited[Int(callee)] else { continue }
-			isVisited[Int(callee)] = true
-			isInside[Int(callee)] = true
-			count(callsOf: callee)
-			stack.append((callee, 0))
-		}
-		// The calls of a variant the walk does not reach count too.
-		for caller in 0..<VariantID(world.variantCount) where !isVisited[Int(caller)] {
-			count(callsOf: caller)
-		}
-		return (0..<VariantID(world.variantCount)).filter { variant in
-			guard world.kind(of: world.declaration(of: variant)) == .hole, !placedPerPath.contains(world.declaration(of: variant)) else { return false }
-			// At most one step a variant: a cycle of variants each called once is reached from no root. A variant no placed
-			// variant calls is on no route: a call that closes a cycle builds no place of it, and nothing writes its hole.
-			var node = variant
-			for _ in 0..<world.variantCount where node != root && node >= 0 && callCounts[Int(node)] == 1 {
-				node = callers[Int(node)]
-			}
-			return node != root && callCounts[Int(node)] != 0
-		}.compactMap { world.property(of: world.declaration(of: $0))?.label }.sorted()
-	}
-}
+extension NodeRecords {}
 
 /// How a seam's own tree binds the payloads of the members of its loops of builders (`ScopeGenerator`'s
 /// `valuesBindingPlacesByLoop`): every member's before the loop's first member, since any member's function can call
@@ -445,5 +372,65 @@ extension NodeRecords {
 			}
 		}
 		return payloads
+	}
+}
+
+extension NodeRecords {
+	/// A payload a function of a seam's builder loop makes through a closure it takes, where the payload is made from one
+	/// that only some calls of the function bind: the function of `C` in a loop of `T` and `C` with a hole beneath `T`,
+	/// which the root calls having bound `C`'s payload, and `T` calls having bound none, makes `T`'s payload for its call of
+	/// `T` from `C`'s where the root calls it, and hands on `T`'s own where `T` calls it, as today's tree, whose `C` beneath
+	/// `T` closes on the `T` above it. Both are values of the one scope type of `T`'s level, so the function takes one
+	/// closure from what it holds to that type, and each call makes the closure from what it holds: from the payload its
+	/// edge binds, or from the payload it holds itself. A call that holds neither takes the closure from its own callers
+	/// (`edgeBindingParametersByVariant`'s fold).
+	struct SeamPayloadMaker {
+		/// The binding of the payload the function makes, as its tree binds it on the edge to the call.
+		let binding: SeamHoles.ValuesBinding
+		/// The closure the function takes.
+		let parameter: TypeFactsParameter
+
+		/// The maker of `binding`'s payload; `nil` where the binding reads a struct the function binds besides the payload
+		/// it is made from, which the closure does not take.
+		init?(binding: SeamHoles.ValuesBinding) {
+			guard binding.formsRunAfter == nil, !binding.isLetChild, binding.carrierUse?.structBindingName == nil else { return nil }
+			self.binding = binding
+			parameter = TypeFactsParameter(
+				property: Property(
+					label: ReservedName.seamPayloadMakerName(of: binding.bindingName),
+					typeDescription: .closure(arguments: binding.fields.map(\.property.typeDescription), isAsync: false, doesThrow: false, returnType: binding.boundType),
+				),
+				readsInstanceOfWrapper: false,
+			)
+		}
+
+		/// The name of the closure.
+		var name: String {
+			parameter.property.label
+		}
+
+		/// The name of the payload the payload is made from, which only some calls bind.
+		var madeFromName: String {
+			binding.memberCall.parentName
+		}
+
+		/// The place in the function's body that binds the payload: the closure called with the values the body holds.
+		func bindingPlace(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> GeneratedCode {
+			let line = "let \(binding.bindingName) = \(name)(\(SeamHoles.valuesArguments(of: binding.fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, labeled: false)))"
+			let reads = [PlaceRead(argumentLabel: name, label: name, property: parameter.property, source: .binding(label: name))]
+				+ binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties).filter { $0.label != madeFromName }
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: Property(label: binding.bindingName, typeDescription: binding.boundType), fulfillingProperty: nil, text: line, reads: reads))))
+		}
+
+		/// The place in a calling body that binds the closure before the call: making the payload from the payload the call
+		/// binds where `makesFromBinding`, and otherwise handing on the payload the body holds.
+		func closurePlace(makesFromBinding: Bool) -> GeneratedCode {
+			let read = makesFromBinding ? madeFromName : binding.bindingName
+			let parameters = binding.fields.map { makesFromBinding ? $0.property.asSource : "_: \($0.property.typeDescription.asSource)" }
+			let made = makesFromBinding ? binding.expression(readingInstancesOf: []) : binding.bindingName
+			let line = "let \(name): \(parameter.property.typeDescription.asSource) = { (\(parameters.joined(separator: ", "))) in \(made) }"
+			let reads = [PlaceRead(argumentLabel: read, label: read, property: Property(label: read, typeDescription: .simple(name: read)), source: .binding(label: read))]
+			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(AliasPlaceRecord(property: parameter.property, fulfillingProperty: nil, text: line, reads: reads))))
+		}
 	}
 }

@@ -457,13 +457,6 @@ actor ScopeGenerator: Sendable {
 		return declaredProperties
 	}
 
-	/// The extension a root of the dependency tree declares around `statements`, the body the type key laid out; nothing
-	/// for a root without dependencies.
-	@inline(never)
-	static func rootCode(of instantiable: Instantiable, writing statements: [GeneratedCode]) throws -> GeneratedCode {
-		try rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
-	}
-
 	/// The same for the mock of `instantiable`, whose parameters with the defaults it is handed `parameters` classifies.
 	static func fulfillersOfMockOutsideTree(
 		of instantiable: Instantiable,
@@ -590,15 +583,6 @@ actor ScopeGenerator: Sendable {
 		return fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: providedForms.contains)
 	}
 
-	/// The arguments a builder function of a type whose `@Forwarded` properties are `forwardedProperties`, in their order,
-	/// is passed from `forwardedValue`: the value itself for one property, and its elements by label for several.
-	private static func forwardedArguments(of forwardedProperties: [Property], spreading forwardedValue: String) -> [String] {
-		let isOnly = forwardedProperties.count == 1
-		return forwardedProperties.map {
-			CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: forwardedValue)).spelled
-		}
-	}
-
 	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
 	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
 	/// `isErased` is set, and read through `inlinePlaceBuilder` where it is set
@@ -650,10 +634,6 @@ actor ScopeGenerator: Sendable {
 		}
 	}
 
-	private static func functionName(toBuild property: Property) -> String {
-		functionName(toBuildPropertyNamed: property.label)
-	}
-
 	/// The name of the builder function for a property bound as `name`, which in a mock is the
 	/// property's sibling-disambiguated label.
 	static func functionName(toBuildPropertyNamed name: String) -> String {
@@ -691,18 +671,6 @@ actor ScopeGenerator: Sendable {
 	@inline(never)
 	static func rootInitializer(of instantiable: Instantiable) throws -> RootInitializer? {
 		try RootInitializer(of: instantiable, argumentList: instantiable.generateArgumentList())
-	}
-
-	/// The extension `rootInitializer` declares, writing `childCode`, the code of the root's children.
-	@inline(never)
-	private static func rootCode(of rootInitializer: RootInitializer, writing childCode: consuming [GeneratedCode]) -> GeneratedCode {
-		// The type key lays the body out again from the path key's plan, or keeps the path key's body where it cannot.
-		// A root the type key leaves on the path layout still declares its root functions once, at its top.
-		let hoisting = RootFunctionHoisting.hoisting(childCode, indentation: TypeKeyBody.rootStatementIndentation)
-		guard let statements = TypeKeyBody.statements(ofRootBody: childCode, hoisting: hoisting) else {
-			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: hoisting.hoistedStatements.map(Statement.verbatim)))
-		}
-		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 
 	static func lazilyInstantiatedInstantiation(
@@ -2585,13 +2553,6 @@ extension SeamSignature.Hole.Field {
 }
 
 extension SeamCall {
-	/// The line before a call of the seam's generated initializer that names the seam's guard enum, so that a call generated
-	/// from another signature fails to compile there rather than pass `nil` where the initializer expects a value, with a
-	/// comment saying what to do then.
-	func guardLine(for concreteType: TypeDescription) -> String {
-		callGuard(for: concreteType).spelled
-	}
-
 	/// The guard line's record, of a call of `concreteType`.
 	func callGuard(for concreteType: TypeDescription) -> CallGuard {
 		CallGuard(calledType: concreteType, guardTypeName: guardTypeName, comment: comment)
