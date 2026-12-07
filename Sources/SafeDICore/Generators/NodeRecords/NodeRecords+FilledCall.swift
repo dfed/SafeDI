@@ -75,11 +75,15 @@ struct FilledCallRecords: Sendable {
 	let spelledClosureArguments: [String]
 
 	/// The keys of the call's fills and dispatchers whose function is `@Sendable`, as the call declares them: those its
-	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls.
+	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
+	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
+	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
 	var sendableKeys: Set<String> {
-		decisions.sendableKeys
+		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
+		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
+		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
