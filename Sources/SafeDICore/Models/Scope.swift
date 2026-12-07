@@ -1041,17 +1041,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		})
 	}
-
-	/// The depth a read of the stack or of the cycle parameter contexts is logged at, given `answerDepth`, the depth of the
-	/// scope that put the answer there, or `nil` for a miss. Outside a fill, a miss and the path of a seam whose hole is filled
-	/// (-1) are the tree's. Inside a fill, the stack holds only the fill's path (`SeamSignature.Hole.fillPropertyStack`) and
-	/// what the fill's own scopes push, and the contexts only what they set: the fill path comes from the hole the call fills,
-	/// a function of the call's scope, which its construction memo key names, so a miss or a fill path entry is answered at the
-	/// call's depth, inside any entry of the call's place, and is never asked of the context of another place the call is
-	/// reused at, whose stack the fill does not read.
-	private static func depth(ofAnswerAt answerDepth: Int?, insideFillOfCallAt fillCallDepth: Int?) -> Int {
-		max(answerDepth ?? -1, fillCallDepth ?? -1)
-	}
 }
 
 extension Instantiable {
@@ -1649,17 +1638,6 @@ struct SeamHoles: Sendable {
 		routeMembersByPath[sitePath] ?? []
 	}
 
-	/// The hole of this seam that takes the builder for `hole`'s site, which a call its tree makes presents: a site of
-	/// its own tree, which a call of the seam itself or of a seam that passes the site back presents, or a site it passes
-	/// up. `nil` when the signature holds none: a tree built to compute the signature, which generates nothing.
-	func hole(taking hole: SeamSignature.Hole) -> SeamSignature.Hole? {
-		if hole.scopeSeamType == seamType {
-			sitesByPath[hole.sitePath]
-		} else {
-			passedUpHolesBySite[hole.site]
-		}
-	}
-
 	/// The builder of this seam that takes an inner seam's enum `innerKey` from the call at the end of `sitePath`, and the
 	/// case that carries it. `nil` when the signature holds none: a tree built to compute the signature, which generates
 	/// nothing.
@@ -1739,12 +1717,6 @@ struct SeamHoles: Sendable {
 
 	/// The seam whose tree is generated, or `nil` for a tree that is no seam's.
 	private let seamType: TypeDescription?
-
-	/// Whether the tree takes builders for its holes: a seam's or a public mock's, never a root's, which has no caller to
-	/// take one from.
-	var takesBuilders: Bool {
-		seamType != nil
-	}
 
 	/// A call case of the seam's place graph: the level its case is in (`CallRoute.callLevel`), the family whose builder
 	/// reaches it, and the builder it calls. Each call case has one call route: over the seam corpus no two call routes
@@ -1940,14 +1912,6 @@ struct NearestDeclarations: Sendable {
 		return sharing
 	}
 
-	/// These declarations, as the scope at `depth` in the tree starts to change them: each change it makes is recorded as
-	/// made at its depth, and the changes made before are kept at the depth that made them.
-	func changed(atDepth depth: Int) -> Self {
-		var changing = sharingDeclarations()
-		changing.changedDepth = depth
-		return changing
-	}
-
 	/// The declarations a scope changed, which hide those of their labels in the layers it is enclosed by. A chain of
 	/// layers can be as long as a tree is deep, which can be as deep as the module has types, so each layer releases
 	/// the one it is enclosed by after the release that freed it returns, rather than within it.
@@ -1987,23 +1951,6 @@ struct NearestDeclarations: Sendable {
 	/// `MockReceivesPassedNil.promotedProperties`).
 	private var mockRootPromotedProperties = Set<Property>()
 
-	/// The nearest declarations of `labels` alone, as declarations a tree is given: what a body keyed by the answers to
-	/// those labels is built beneath, whatever else its path declares.
-	func keeping(labels: [String]) -> NearestDeclarations {
-		var kept = NearestDeclarations()
-		for label in labels {
-			if let nearestDeclaration = self[label] {
-				kept.set(nearestDeclaration, for: label)
-			}
-		}
-		// A mock root's declarations pass `nil` to the receives its bindings say production passes `nil`, wherever they
-		// are kept. A production root's declarations hold none of the three, so nothing kept of them moves.
-		kept.holdsReceivesPassedNil = holdsReceivesPassedNil
-		kept.judgesPlacesPinnedFromAbove = judgesPlacesPinnedFromAbove
-		kept.mockRootPromotedProperties = mockRootPromotedProperties
-		return kept
-	}
-
 	/// Makes `nearestDeclaration` the nearest declaration of `label`.
 	private mutating func set(_ nearestDeclaration: NearestDeclaration, for label: String) {
 		changedDeclarations[label] = nearestDeclaration
@@ -2042,61 +1989,6 @@ extension NearestDeclarations {
 		return nearestDeclarations.sharingDeclarations()
 	}
 
-	/// Whether a declaration enclosing the whole tree holds `NearestDeclaration.receivesPassedNil` or
-	/// `NearestDeclaration.judgesPlacesPinnedFromAbove`: `false` in every tree but a mock root's, where
-	/// `resolvingPassesNil(to:receivedBy:on:)` answers `false` for every receive.
-	var mayPassNil: Bool {
-		holdsReceivesPassedNil
-	}
-
-	/// Whether a receive of `property` only if available, by `dependency` on `receivingType`, reads none of the forms
-	/// the nearest declaration of its label binds in this place, which a mock passes `nil` as production does: wherever
-	/// its type is built, or beneath a required receive of its label that pins the declaration to a form it cannot read;
-	/// with the depth of the scope that made the nearest declaration of `property`'s label the nearest (see
-	/// `resolving(_:)`). The answer reads that declaration alone, so a construction memo that asks it again at that depth
-	/// asks it of the declaration whole. Asked only where `mayPassNil`.
-	func resolvingPassesNil(to property: Property, receivedBy dependency: Dependency, on receivingType: TypeDescription) -> (passesNil: Bool, depth: Int) {
-		let (nearestDeclaration, depth) = resolving(property.label)
-		guard holdsReceivesPassedNil, let nearestDeclaration else { return (false, depth) }
-		return (
-			nearestDeclaration.receivesPassedNil[receivingType]?.contains(property) == true
-				|| nearestDeclaration.propertiesReadByRequiredReceivesAbove.contains {
-					DependencyTreeGenerator.requiredReceive(reading: $0, pinsReceiveOf: dependency)
-				},
-			depth,
-		)
-	}
-
-	/// Records what each required receive of the type of `scope` reads, of a label whose nearest declaration
-	/// `judgesPlacesPinnedFromAbove`, for the scopes beneath it: each pins that declaration to its form. Calls `reading` with
-	/// each label it reads the nearest declaration of, that declaration, and the depth of the scope that made it the nearest,
-	/// before any change: a construction memo logs each, since a declaration this changes is made at the scope's depth, inside
-	/// its subtree, from one above it.
-	mutating func recordRequiredReceives(of scope: ConstructionScope, reading: (_ label: String, _ declaration: NearestDeclaration?, _ depth: Int) -> Void) {
-		recordRequiredReceives(of: scope.instantiable, publicMockCall: scope.publicMockCall, reading: reading)
-	}
-
-	/// Records what each required receive of `instantiable`, built as `publicMockCall` where it is one, reads, as
-	/// `recordRequiredReceives(of:reading:)` does for a scope of a frozen table.
-	mutating func recordRequiredReceives(of instantiable: Instantiable, publicMockCall: PublicMockCall?, reading: (_ label: String, _ declaration: NearestDeclaration?, _ depth: Int) -> Void = { _, _, _ in }) {
-		for (label, propertiesRead) in DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: instantiable, publicMockCall: publicMockCall) {
-			let (declaration, depth) = resolving(label)
-			reading(label, declaration, depth)
-			if var nearestDeclaration = declaration,
-			   nearestDeclaration.judgesPlacesPinnedFromAbove,
-			   !nearestDeclaration.propertiesReadByRequiredReceivesAbove.contains(propertiesRead)
-			{
-				nearestDeclaration.propertiesReadByRequiredReceivesAbove.append(propertiesRead)
-				set(nearestDeclaration, for: label)
-			}
-		}
-	}
-
-	/// Whether `property` is that of a child a mock root promotes, whose tree production builds above the mocked type.
-	func isPromotedByMockRoot(_ property: Property) -> Bool {
-		mockRootPromotedProperties.contains(property)
-	}
-
 	/// The binding a receive of `property` only if available reads, or `nil` when the property is unavailable: the
 	/// first of `property.formsReadByOnlyIfAvailableReceive` that the nearest declaration of its label binds, unless a
 	/// form it reads is still being built between that declaration and the receiver; with the depth of the scope that
@@ -2129,18 +2021,6 @@ extension NearestDeclarations {
 		set(nearestDeclaration, for: property.label)
 	}
 
-	/// Makes `properties`, the declarations of one scope that is no root, each with the forms it provides, the nearest
-	/// declarations of their labels, each hiding every declaration of its label above the scope. Their labels are
-	/// distinct: they are the dependencies of the scope's type, which
-	/// `DependencyTreeGenerator.validateDependencyLabelsAreDistinct` rejects before a tree that builds it is created when
-	/// two share a label. A root's declarations, among which a mock root's forms of one label repeat it, join the
-	/// bindings the tree is given instead (`join(_:providing:)`).
-	mutating func replaceLabels(of properties: [(property: Property, forms: Set<Property>)]) {
-		for (property, forms) in properties {
-			replace(property, providing: forms)
-		}
-	}
-
 	/// Adds `property`, which provides `forms`, to the nearest declaration of its label, keeping each form already bound.
 	mutating func join(_ property: Property, providing forms: Set<Property>) {
 		var nearestDeclaration = self[property.label] ?? NearestDeclaration()
@@ -2154,20 +2034,6 @@ extension NearestDeclarations {
 	private mutating func markBoundByMockRoot(_ label: String) {
 		var nearestDeclaration = self[label] ?? NearestDeclaration()
 		nearestDeclaration.isBoundByMockRoot = true
-		set(nearestDeclaration, for: label)
-	}
-
-	/// Records that a root's declaration of `label`, which provides `forms`, is bound under the label. Where a mock root binds
-	/// `label` from a value its tree receives and every form the nearest declaration binds is among `forms` – so no other
-	/// declaration of the root, nor a value `mock()` takes, has another form of the label – the mock binds them all as that
-	/// child of the root, and the nearest declaration is no longer one the mock can name apart
-	/// (`NearestDeclaration.isBoundByMockRoot`).
-	mutating func markBoundUnderLabelByRoot(_ label: String, providing forms: Set<Property>) {
-		guard var nearestDeclaration = self[label],
-		      nearestDeclaration.isBoundByMockRoot,
-		      nearestDeclaration.bindings.keys.allSatisfy(forms.contains)
-		else { return }
-		nearestDeclaration.isBoundByMockRoot = false
 		set(nearestDeclaration, for: label)
 	}
 

@@ -359,9 +359,7 @@ extension DependencyTreeGenerator {
 			let root = rootInfo.instantiable.concreteInstantiable.asSource
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
 			if let observer = NodeRecordsObservation.observer {
-				var report = NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: [])
-				report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
-				observer(report)
+				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: []))
 			}
 			return layout.code
 		}
@@ -414,12 +412,6 @@ extension DependencyTreeGenerator {
 		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
-	}
-
-	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
-	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
-	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
-		ownSeamRootWorld(rootScope: rootScope, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
 	}
 
 	/// The world of a seam's own root, `rootScope`, whose root is handed `rootDeclarations` (`RootScopeInfo.SeamTree.rootDeclarations`).

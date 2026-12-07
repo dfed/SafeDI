@@ -78,11 +78,6 @@ enum MockTreeNamesFromWorld {
 		/// (`filledFamilies`), with the places inside its fills (`FillTreeNames`), and so is one that passes builders up
 		/// (`passedUpBuilderFamilies`), and one that does both; but not a public mock whose calls pass a builder up to a leaf that receives it, whose builders for those places only its tree shapes.
 		case callOrPlace
-		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
-		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
-		/// reads beneath it: an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable`
-		/// function, or a call that fills builders.
-		case twin
 		/// A `Sendable` wrapper on a cycle whose component also holds a cycle that passes no `Sendable` wrapper: a
 		/// cycle-closing node beneath the wrapper makes the builder functions it refers to `@Sendable` on some paths and not
 		/// on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which: an uncovered dependency beneath
@@ -440,18 +435,15 @@ enum MockTreeNamesFromWorld {
 				|| !childrenOf(declaration).unavailable.isEmpty
 				|| world.frontierTreeNames(of: declaration)?.unavailablePropertiesOutsideSendableFunctions.isEmpty == false
 		}
-		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`, and a twin leaves to it
-		// where it closes a cycle on the other twin. The names read either only for an uncovered dependency beneath the root, a
-		// property bound to `nil` inside a `@Sendable` function, and a call that fills builders (a call that passes one up is
-		// refused already, `Refusal.callOrPlace`): each other name is a label or a builder function name of a type the tree
-		// builds, which a twin's type builds again beneath the other twin. A root whose world holds none of them names the
-		// same whatever the tree makes `@Sendable` or closes.
+		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`. The names read it only
+		// for an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable` function, and a call
+		// that fills builders (a call that passes one up is refused already, `Refusal.callOrPlace`): each other name is a
+		// label or a builder function name of a type the tree builds. A root whose world holds none of them names the same
+		// whatever the tree makes `@Sendable`. A twin (a value and a lazy wrapper of one label and type) closes no cycle the
+		// records do not lay out, so its names are read as any other's.
 		let namesReadPaths = !uncoveredLabels.isEmpty || bindsUnavailableProperty || !filledCalls.isEmpty
 		if reach.holdsSendableWrapperOnCycle, namesReadPaths {
 			return .refused(.sendableCycle)
-		}
-		if reach.holdsTwin, namesReadPaths {
-			return .refused(.twin)
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
@@ -1413,16 +1405,6 @@ public enum MockTreeNamesObservation {
 		return projections.map { MockTreeNamesReport.Field(field: $0.field, tree: $0.tree, world: $0.world) }
 	}
 
-	/// What the mock root of `instantiable`, whose `mock()` takes `signature` and whose level's nodes are `rootLevelNodes` in
-	/// build order, binds, by the one rule the walk and node records' acceptance read
-	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`,
-	/// `MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): a root the world answers makes no call, so
-	/// its calls bind nothing.
-	static func rootLevel(of instantiable: Instantiable, signature: MockLowering.RootSignature, rootLevelNodes: [MockLowering.LevelNode]) -> (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool) {
-		let names = MockLowering.rootLevelNames(of: rootLevelNodes, besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature), renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature))
-		return (names, MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true))
-	}
-
 	/// Every field of what the root's level binds in the tree, `tree`, beside the same field read from the world, `world`
 	/// (`rootLevel(of:signature:rootLevelNodes:)`), each projected to text.
 	static func fields(of tree: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool), besideThoseOf world: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool)) -> [MockTreeNamesReport.Field] {
@@ -1458,28 +1440,6 @@ public enum MockTreeNamesObservation {
 			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
 			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
 			MockTreeNamesReport.Field(field: "publicMockOptionalBuilders", tree: optionalBuilders(tree.parameters), world: optionalBuilders(world.parameters)),
-		]
-	}
-
-	/// What the public mock of `instantiable` reads of the declarations its tree builds its types from, from the tree's
-	/// nodes, `tree`, beside the same read from the world's, `world`, each projected to text: the modules of each label's
-	/// receivers, which its plan admits (`ScopeGenerator.receiverModules(ofTypesBuiltFrom:context:)`), and its receivers in
-	/// tree order, which its findings name (`ScopeGenerator.treeReceivers(ofTypesBuiltFrom:mockedType:)`).
-	static func fields(ofPublicMock instantiable: Instantiable, treeBuiltFrom tree: [Instantiable], worldBuiltFrom world: [Instantiable], context: PublicMockContext) -> [MockTreeNamesReport.Field] {
-		func receiverModules(_ instantiables: [Instantiable]) -> String {
-			ScopeGenerator.receiverModules(ofTypesBuiltFrom: instantiables, context: context)
-				.map { label, modules in "\(label): \(modules.map { $0 ?? "none" }.sorted().joined(separator: ", "))" }
-				.sorted()
-				.joined(separator: "; ")
-		}
-		func receivers(_ instantiables: [Instantiable]) -> String {
-			ScopeGenerator.treeReceivers(ofTypesBuiltFrom: instantiables, mockedType: instantiable)
-				.map { "\($0.declaringType.asSource) \($0.dependency.property.asSource)" }
-				.joined(separator: "; ")
-		}
-		return [
-			MockTreeNamesReport.Field(field: "publicMockReceiverModules", tree: receiverModules(tree), world: receiverModules(world)),
-			MockTreeNamesReport.Field(field: "publicMockTreeReceivers", tree: receivers(tree), world: receivers(world)),
 		]
 	}
 

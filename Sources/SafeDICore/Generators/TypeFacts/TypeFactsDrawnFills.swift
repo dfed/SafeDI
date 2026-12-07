@@ -42,11 +42,6 @@ struct TypeFactsDrawnFills: Sendable {
 	/// has: a flat column, as every column of the graph is, since the keys are dense IDs.
 	let fillByKey: [Int32]
 
-	/// Whether the fill at `fill` among the world's fills is in the set.
-	func contains(fill: Int32) -> Bool {
-		isDrawn[Int(fill)]
-	}
-
 	/// Each of the world's fills, whether it is in the set.
 	private let isDrawn: [Bool]
 

@@ -87,6 +87,14 @@ extension NodeRecords {
 		// level of cycles.
 		var walkedSubtrees = [MockConfigurationSubtreeKey: WalkedMockConfigurationSubtree]()
 		var typesBeneathByVariant = [Set<String>?](repeating: nil, count: bodyEntries.count)
+		// A type configured above a place is entered beneath it only where two variants build it, since a place's children
+		// are never above it: the sets of types beneath keep only those types, so that a chain's sets stay empty rather
+		// than hold every type beneath each place.
+		var variantCountByType = [String: Int]()
+		for variant in bodyEntries.indices {
+			variantCountByType[world.scope(of: declarationByVariant[variant]).instantiable.concreteInstantiable.asSource, default: 0] += 1
+		}
+		let typesOfTwoVariants = Set(variantCountByType.compactMap { $0.value > 1 ? $0.key : nil })
 		// The places entered, which `GenerationWork` counts.
 		var enteredCount = 0
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
@@ -115,7 +123,7 @@ extension NodeRecords {
 					childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument,
 					isReachable: isReachable,
 					isBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
-					ancestorTypesEntered: configuredAncestorTypes.intersection(mockConfiguredTypes(beneath: child, frontier: frontier, in: world, memo: &typesBeneathByVariant).union([concreteType])),
+					ancestorTypesEntered: configuredAncestorTypes.intersection(mockConfiguredTypes(beneath: child, frontier: frontier, keeping: typesOfTwoVariants, in: world, memo: &typesBeneathByVariant).union([concreteType])),
 				)
 				if let frontier, let row = frontier.rowByVariant[Int(child)] {
 					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
@@ -237,12 +245,13 @@ extension NodeRecords {
 		return (items: items, pairsByFrontierVariant: pairsByFrontierVariant)
 	}
 
-	/// The concrete types of the places the walk of `mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`
+	/// The concrete types among `keptTypes` of the places the walk of `mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`
 	/// enters beneath `variant`, itself left out, stopping at a variant `frontier` gives a row; each variant's kept in `memo`.
 	/// A place's children are other places or closers, never a place above it, so the walk ends.
 	private func mockConfiguredTypes(
 		beneath variant: VariantID,
 		frontier: MockConfigurationFrontier?,
+		keeping keptTypes: Set<String>,
 		in world: some NodeRecordVariantFacts,
 		memo: inout [Set<String>?],
 	) -> Set<String> {
@@ -264,7 +273,10 @@ extension NodeRecords {
 			}
 			var types = Set<String>()
 			for child in children {
-				types.insert(world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable.asSource)
+				let childType = world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable.asSource
+				if keptTypes.contains(childType) {
+					types.insert(childType)
+				}
 				types.formUnion(memo[Int(child)] ?? [])
 			}
 			memo[Int(top)] = types
