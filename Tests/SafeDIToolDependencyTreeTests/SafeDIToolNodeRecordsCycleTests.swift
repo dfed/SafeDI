@@ -3465,6 +3465,19 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(pageBuilder: Instantiator<Page>, cardBuilder: Instantiator<Card>, shelfBuilder: Instantiator<Shelf>) {
+					        self.pageBuilder = pageBuilder
+					        self.cardBuilder = cardBuilder
+					        self.shelfBuilder = shelfBuilder
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let cardBuilder: Instantiator<Card>
+					    @Instantiated let shelfBuilder: Instantiator<Shelf>
+					}
+
 					@Instantiable
 					public final class Card: Instantiable, CardProtocol {
 					    public init(pageBuilderAlias: Instantiator<Page>?) {
@@ -3524,18 +3537,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 					public protocol HubProtocol: AnyObject {}
 
-					@Instantiable(isRoot: true)
-					public final class Root: Instantiable {
-					    public init(pageBuilder: Instantiator<Page>, cardBuilder: Instantiator<Card>, shelfBuilder: Instantiator<Shelf>) {
-					        self.pageBuilder = pageBuilder
-					        self.cardBuilder = cardBuilder
-					        self.shelfBuilder = shelfBuilder
-					    }
-
-					    @Instantiated let pageBuilder: Instantiator<Page>
-					    @Instantiated let cardBuilder: Instantiator<Card>
-					    @Instantiated let shelfBuilder: Instantiator<Shelf>
-					}
 
 					public final class AnyPanel {
 					    public init(_ value: Panel) {
@@ -3554,6 +3555,18 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_pageBuilder_received() -> Page {
+			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
+			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			        }
+			        func __safeDI_cardBuilder() -> Card {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
+			            return Card(pageBuilderAlias: pageBuilderAlias)
+			        }
+			        func __safeDI_cardBuilder_received() -> Card {
+			            __safeDI_cardBuilder()
+			        }
 			        func __safeDI_pageBuilder(cardBuilder: Instantiator<Card>) -> Page {
 			            let pageBuilder = Instantiator<Page> {
 			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
@@ -3582,19 +3595,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
 			            return Card(pageBuilderAlias: pageBuilderAlias)
 			        }
-			        func __safeDI_pageBuilder_received() -> Page {
-			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
-			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
-			        }
 			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
-			        func __safeDI_cardBuilder() -> Card {
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
-			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
-			            return Card(pageBuilderAlias: pageBuilderAlias)
-			        }
-			        func __safeDI_cardBuilder_received() -> Card {
-			            __safeDI_cardBuilder()
-			        }
 			        let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
 			        func __safeDI_shelfBuilder() -> Shelf {
 			            let panelBuilder = Instantiator<Panel> {
