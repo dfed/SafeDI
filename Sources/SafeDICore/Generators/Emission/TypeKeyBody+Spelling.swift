@@ -497,6 +497,10 @@ extension TypeKeyLayout {
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
+				// A struct a member call at the top of the function binds is the nearest declaration of its name there.
+				if case let .alias(binding)? = code.placeRecord {
+					reboundTypes[binding.property.label] = binding.property.typeDescription
+				}
 				// A root function the statement holds that the root declares at its top, such as a fill's shared body two calls
 				// call, is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
 				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.names(in: [code]))
