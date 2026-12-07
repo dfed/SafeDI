@@ -3476,11 +3476,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
 		        _ = FormCache.__safeDI_FormCache_mock_7E92C54F5B61A459.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let formCache = FormCache.__safeDI_mock(formSession: formSession_FormSession.instance, safeDIOverrides: safeDIOverrides.formCache)
+		        func __safeDI_formCache() -> FormCache {
+		            let formSession: LazilyInstantiated<FormSession> = formSession_FormSession
+		            return FormCache.__safeDI_mock(formSession: formSession.instance, safeDIOverrides: safeDIOverrides.formCache)
+		        }
+		        let formCache: FormCache = __safeDI_formCache()
 		        let formSession = if let formSession { formSession } else if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() }
 		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
-		        let formFeed3 = if let safeDIBuilder = safeDIOverrides.formFeed3 { safeDIBuilder(formSession_FormSession.instance) } else { FormFeed3(formSession: formSession_FormSession.instance) }
+		        func __safeDI_formFeed3() -> FormFeed3 {
+		            let formSession: LazilyInstantiated<FormSession> = formSession_FormSession
+		            return if let safeDIBuilder = safeDIOverrides.formFeed3 { safeDIBuilder(formSession.instance) } else { FormFeed3(formSession: formSession.instance) }
+		        }
+		        let formFeed3: FormFeed3 = __safeDI_formFeed3()
 		        func __safeDI_formFeed4() -> FormFeed4 {
 		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
 		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
