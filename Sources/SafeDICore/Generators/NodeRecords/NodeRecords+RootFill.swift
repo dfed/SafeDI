@@ -398,7 +398,7 @@ struct FillFacts: Sendable {
 			}
 			guard answered else { continue }
 			if declared.isEmpty, !declaredByMockRoot.isEmpty {
-				declarations.replace(eachOf: declaredByMockRoot)
+				declarations.replace(eachOf: declaredByMockRoot, ofLabel: label)
 			} else if declaredByMockRoot.isEmpty, declared.count == 1, let property = declared.first {
 				declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
 			}
