@@ -43,8 +43,4 @@ struct FillCallerReads: Sendable {
 	/// carries (`SeamHoles.innerScope(at:innerKey:)`): the fill takes it as a parameter, and each dispatcher that leads to
 	/// it passes it on from the root dispatcher's own parameter.
 	var innerScopeParameters = [SeamSignature.Hole.Field]()
-	/// The property the caller's mock root binds for each caller's own value the fill reads from that binding, by label
-	/// (`Scope.Fill.mockRootBindingByLabel`): the fill binds the label to the name the mock spells for the property
-	/// (`FillPlaceBindings.rootBindingNames`).
-	var mockRootBindingByLabel = [String: Property]()
 }

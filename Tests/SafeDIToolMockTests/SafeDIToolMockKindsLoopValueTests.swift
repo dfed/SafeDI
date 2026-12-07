@@ -360,6 +360,53 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenCycleClosesOnLoopMemberBeneathTwoOtherFunctions() async throws {
+		// `A`'s `X` builds `Y`, which builds `A` again: `X`'s and `Y`'s functions each take `A`'s level to hand on.
+		var fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: "Instantiator", levelIsRoot: true, closesThroughChild: true)
+		fixtureFiles["X.swift"] = Self.type("X", properties: ["@Instantiated let y: Y"])
+		fixtureFiles["Y.swift"] = Self.type("Y", properties: ["@Instantiated let aBuilder: Instantiator<A>"])
+		let level = "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: .init(value: 7))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(level).aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).aBuilder.instantiate().x.y.aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).bBuilder.instantiate().aBuilder.instantiate().x.y.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberAMateReceivesIsBuiltBeneathALevelThatDeclaresWhatItReceives(levelIsBuiltAgain: Bool) async throws {
+		// `Flow`, a level of `Screen` and `Step`'s loop, builds the `Session` `Screen` receives, and `Detail`, beneath `Screen`,
+		// receives `screenBuilder`: `Flow` binds `Screen` through its `_received` function, which takes `session` from `Flow`'s
+		// body. Where `Tail` builds `Flow` again, the level is entered again too.
+		var fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			"Flow.swift": Self.type("Flow", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"] + (levelIsBuiltAgain ? ["@Instantiated let tail: Tail"] : [])),
+			"Screen.swift": Self.type("Screen", properties: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+			"Step.swift": Self.type("Step", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			"Detail.swift": Self.type("Detail", properties: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			"Session.swift": Self.type("Session", properties: ["@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": Self.leaf,
+		]
+		if levelIsBuiltAgain {
+			fixtureFiles["Tail.swift"] = Self.type("Tail", properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"])
+		}
+		let root = "Root.mock(safeDIOverrides: .init(flowBuilder: .init(session: .init(leaf: .init(value: 7)), screenBuilder: .init(stepBuilder: .init(session: .init(leaf: .init(value: 5)))))))"
+		var probes = [
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+		]
+		if levelIsBuiltAgain {
+			probes.append(DifferentialValueProbe("\(root).flowBuilder.instantiate().tail.flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"))
+		}
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: probes, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenErasedLoopMemberTakesPlacesItsCycleEnters() async throws {
 		// Graph fuzzer seed 742: `Root`'s `anyT2Builder` and `t0Builder` receive each other, and `T2` builds `T3`, which builds
 		// `T1`, which builds `T2` again: `T2`'s function takes the places its cycle enters, so `t0Builder`'s rebinding of

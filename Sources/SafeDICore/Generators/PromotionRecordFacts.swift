@@ -185,8 +185,8 @@ struct PromotionRecordFacts: Sendable {
 	/// What a walk of one record's tree first meets, in order, each once: the properties it receives and the fills its calls
 	/// pass, with the entries the walk read to list them, none where the lists were already made.
 	struct TreeOrder: Sendable {
-		var receives = [Property]()
-		var fills = [ScopeRecord]()
+		var receives: [Property]
+		var fills: [ScopeRecord]
 		var walked = 0
 	}
 

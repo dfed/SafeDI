@@ -217,13 +217,19 @@ extension TypeKeyLayout {
 						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return false }
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
-						// A body laid out on its own closes on a place above it by name: the function declared around it for that
-						// place (`functionsDeclaredOutside`), handing its cycle parameters what the closer reads where it is, as the
-						// place's own call hands them its declarations. The reads are the statement's, so two closers alike in text
-						// that read other declarations stay apart.
-						guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
-						let arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
-						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
+						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
+						// (`reenteredCalls`), where no function declared around it builds the call.
+						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty {
+							statement = .alias(call)
+						} else {
+							// A body laid out on its own closes on a place above it by name: the function declared around it for that
+							// place (`functionsDeclaredOutside`), handing its cycle parameters what the closer reads where it is, as the
+							// place's own call hands them its declarations. The reads are the statement's, so two closers alike in text
+							// that read other declarations stay apart.
+							guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
+							let arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
+							statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
+						}
 					}
 				}
 			case let .alias(alias):
@@ -761,7 +767,7 @@ extension TypeKeyLayout {
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
 			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
-			// it is being built: the walk passes `nil` to a read beneath it (`NearestDeclarations.build(_:)`).
+			// it is being built: the walk passes `nil` to a read beneath it.
 			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
@@ -817,7 +823,8 @@ extension TypeKeyLayout {
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
 		if bodies[body].cycleParameterLabels.contains(label) {
-			bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
+			// A call that passes a name apart for the parameter (`namesRead(byCallOf:)`) names the parameter by its argument label.
+			bodies[body].record.flatMap { record in record.callCycleArguments.first(where: { $0.label == label }) ?? record.callCycleArguments.first(where: { $0.argumentLabel == label }) }.map {
 				cycleArgumentValue(of: $0, atEdge: edge)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
