@@ -1019,10 +1019,10 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesOptionalLazyFillParametersInstanceToCycle_whenLoopInFillDeclaresTokenAgain() async throws {
+	mutating func generate_passesOptionalLazyFillParameterToCycle_whenLoopInFillDeclaresTokenAgain() async throws {
 		// `DefaultUserService` builds a loop of instantiators, `LoopA` reading `token` only if available and `LoopB`
-		// declaring its own before it builds `LoopA` again: the function the loop closes on takes `token`, and its first call,
-		// in the fill, hands it the instance of the wrapper the fill takes optionally.
+		// declaring its own before it builds `LoopA` again: the function the loop closes on takes `token`'s wrapper optionally,
+		// as the fill takes it, which its first call, in the fill, hands it, and `LoopB`'s call wraps its own value.
 		try await expectFill(
 			feature: Self.lazyRouteFeature(),
 			fulfillers: [
@@ -1045,19 +1045,19 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    public init() {
 			        func __safeDI_userServiceBuilder_Office_Model_Scope_userService(token: LazilyInstantiated<Token>?) -> any UserService {
 			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_loopABuilder(token: Token?) -> LoopA {
-			                    func __safeDI_loopBBuilder() -> LoopB {
-			                        let token = Token()
-			                        let loopABuilder = Instantiator<LoopA> {
-			                            __safeDI_loopABuilder(token: token)
-			                        }
-			                        return LoopB(token: token, loopABuilder: loopABuilder)
-			                    }
+			                func __safeDI_loopABuilder(token: LazilyInstantiated<Token>?) -> LoopA {
 			                    let loopBBuilder = Instantiator<LoopB>(__safeDI_loopBBuilder)
-			                    return LoopA(token: token, loopBBuilder: loopBBuilder)
+			                    return LoopA(token: token?.instance, loopBBuilder: loopBBuilder)
+			                }
+			                func __safeDI_loopBBuilder() -> LoopB {
+			                    let token = Token()
+			                    let loopABuilder = Instantiator<LoopA> {
+			                        __safeDI_loopABuilder(token: LazilyInstantiated<Token> { token })
+			                    }
+			                    return LoopB(token: token, loopABuilder: loopABuilder)
 			                }
 			                let loopABuilder = Instantiator<LoopA> {
-			                    __safeDI_loopABuilder(token: token?.instance)
+			                    __safeDI_loopABuilder(token: token)
 			                }
 			                return DefaultUserService(loopABuilder: loopABuilder)
 			            }
