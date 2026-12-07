@@ -386,9 +386,8 @@ extension DependencyTreeGenerator {
 			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
 			differences += drafts.closedOnDifferences(from: places)
 			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
-			differences += drafts.levelFieldDifferences(from: places)
 			differences += assembly.differences(from: places)
-			differences += assembly.caseDifferences(of: drafts, from: places)
+			differences += assembly.caseReport(of: drafts)
 			differences += assembly.placesInTreeDifferences(of: drafts, from: places)
 			return differences
 		}
