@@ -75,8 +75,7 @@ extension DependencyTreeGenerator {
 			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
 			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
 			guard drawsGraph else { return (layout, [], walk, unpassableCycleLabels, world, nil) }
-			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], walk, unpassableCycleLabels, world, nil) }
-			return (layout, [], walk, unpassableCycleLabels, world, dotGraph)
+			return (layout, [], walk, unpassableCycleLabels, world, TypeFactsDOT(graph: world).unfolded)
 		case let .failure(refusal):
 			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, world, nil)
 		}
@@ -163,7 +162,7 @@ extension DependencyTreeGenerator {
 		}
 		// A world laid out was built for its records, so its drawing reads the world they read.
 		guard drawsDOTGraph, case .success = outcome else { return (outcome, unpassableCycleLabels, nil) }
-		guard let dotGraph = builtWorld.flatMap({ TypeFactsDOT(graph: $0)?.unfolded }) else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
+		guard let dotGraph = builtWorld.map({ TypeFactsDOT(graph: $0).unfolded }) else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
 		return (outcome, unpassableCycleLabels, dotGraph)
 	}
 
@@ -296,8 +295,7 @@ extension DependencyTreeGenerator {
 			// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without
 			// seams does (`nodeRecordsLayout`).
 			guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, nil) }
-			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], passesFill, unpassableCycleLabels, world, nil, nil) }
-			return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, dotGraph)
+			return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, TypeFactsDOT(graph: world).unfolded)
 		}
 	}
 
