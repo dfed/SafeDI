@@ -45,7 +45,7 @@ struct FillReferences: Sendable {
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
-		in world: TypeFactsGraph,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> FillReferences {
 		let enclosingKeys = Set(fills.map(\.key) + dispatchers.map(\.key))
@@ -68,7 +68,7 @@ struct FillReferences: Sendable {
 		inTreeOf fillNode: DeclarationID,
 		payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
-		in world: TypeFactsGraph,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		var referenced = Set<String>()
@@ -101,7 +101,7 @@ struct FillReferences: Sendable {
 		_ call: DeclarationID,
 		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
-		in world: TypeFactsGraph,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		let scope = world.scope(of: call)
@@ -116,7 +116,7 @@ struct FillReferences: Sendable {
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
 		var ownFills = [String]()
-		var ownFillNodes = [(node: DeclarationID, payloadLabels: Set<String>)]()
+		var ownFillNodes = [(node: DeclarationID, payloadLabels: Set<String>, isSendable: Bool)]()
 		var filledSites = Set<SeamSignature.Hole.Site>()
 		// The fill nodes the call passes, one per fill argument, in their order: `TypeFactsGraph`'s graph adds a scope's fill
 		// edges after its properties', in the order of its `holeArguments`.
@@ -137,13 +137,9 @@ struct FillReferences: Sendable {
 				referenced.insert(key)
 			} else {
 				ownFills.append(key)
-				ownFillNodes.append((fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
+				ownFillNodes.append((fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? []), hole.isSendable))
 			}
 		}
-		// A call that passes a fill of the enclosing call re-enters that call's levels, and may name any of its fills and
-		// dispatchers (`FilledCallRecords`'s `keysNamedOfEnclosing`). Built inside a `@Sendable` function, it names each from
-		// there, as the tree's call inside a fill of its seam's call does, so each it passes is `@Sendable`.
-		let reentersEnclosingCall = !referenced.isEmpty
 		let calledBuilders = scope.calledBuilders
 		// The call passes the enclosing call's dispatcher of a builder's enum by name. A seam's builder that takes a builder
 		// struct is handed the struct its root level returns, unless the enclosing call declares a dispatcher of the hole
@@ -176,10 +172,6 @@ struct FillReferences: Sendable {
 		} ?? []
 		let ownKeys = Set(ownFills + dispatchers.map(\.key))
 		let sendableDispatcherKeys = Set(dispatchers.filter(\.isSendableFamily).map(\.key))
-		if reentersEnclosingCall, !isPublicMockCall, world.isBuiltInsideSendableFunction(call) {
-			referencedFromSendableFunctions.formUnion(referenced)
-		}
-
 		for dispatcher in dispatchers {
 			let targetKeys = dispatcher.cases.compactMap(\.target?.key)
 			named.formUnion(targetKeys)
@@ -192,7 +184,9 @@ struct FillReferences: Sendable {
 		for ownFill in ownFillNodes {
 			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, enclosingKeys: enclosingKeys.union(ownKeys), in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
 			referenced.formUnion(nested.referenced.subtracting(ownKeys))
-			referencedFromSendableFunctions.formUnion(nested.referencedFromSendableFunctions.subtracting(ownKeys))
+			// A `@Sendable` fill of the call is a `@Sendable` function between the enclosing call's fill and each call inside it,
+			// which refers to all it refers to from there.
+			referencedFromSendableFunctions.formUnion((ownFill.isSendable ? nested.referenced : nested.referencedFromSendableFunctions).subtracting(ownKeys))
 			named.formUnion(nested.named)
 		}
 		return (referenced, referencedFromSendableFunctions, named.subtracting(ownKeys))
