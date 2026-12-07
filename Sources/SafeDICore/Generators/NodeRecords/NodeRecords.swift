@@ -726,7 +726,12 @@ struct NodeRecords: Sendable {
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
 		let order: NodeBuildOrder? = holdsCycle ? nil : try NodeBuildOrder(world: world)
 		// A mock root's functions on a cycle are handed the places entered above them (`NodeRecords+MockCycle.swift`).
-		let enteredSlots = holdsCycle && world.isMockWorld ? MockEnteredSlots(world: world) : nil
+		var madeEnteredSlots = holdsCycle && world.isMockWorld ? MockEnteredSlots(world: world) : nil
+		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
+		if let seamHoles, let slots = madeEnteredSlots {
+			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+		}
+		let enteredSlots = madeEnteredSlots
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
 			// A loop member's function that takes the places entered above it is handed them only where its level hands its
@@ -846,7 +851,9 @@ struct NodeRecords: Sendable {
 				return (holePlace, nil, [], nil)
 			}
 			let memberCallPlaces: [GeneratedCode]
-			if let path, let seamHoles {
+			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+				memberCallPlaces = readingRoutes
+			} else if let path, let seamHoles {
 				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
 			} else if let seamHoles {
 				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
