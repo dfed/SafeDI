@@ -100,26 +100,6 @@ enum MockTreeNamesFromWorld {
 		case refused(Refusal)
 	}
 
-	/// The world's answer for one mock root with the inputs of its signature (`rootInputs(ofWorld:spelledAs:)`), or why it
-	/// refuses.
-	enum AnswerWithInputs {
-		case answered(names: ScopeGenerator.TreeNames, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])
-		case refused(Refusal)
-	}
-
-	/// The names of `instantiable`'s tree and its signature's inputs, read from `world`, its received properties spelled as
-	/// the root binds them (`received`), for the comparison only (`MockTreeNamesObservation`), which answers a public mock.
-	static func answerWithInputs(of instantiable: Instantiable, world: TypeFactsGraph, spelledAs received: Set<Property>, declarationVisits: inout Int) -> AnswerWithInputs {
-		var noNameListReader: MockWorldsTreeNameListReader?
-		switch treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader, answersPublicMockRoot: true) {
-		case let .names(names):
-			let inputs = rootInputs(ofWorld: world, spelledAs: received, surfacedByPublicMockCalls: nil)
-			return .answered(names: names, inputs: inputs.inputs, childrenInBuildOrder: inputs.childrenInBuildOrder)
-		case let .refused(refusal):
-			return .refused(refusal)
-		}
-	}
-
 	/// The children a declaration's type builds, in generation order: those that build a type, each property once, and
 	/// those instantiated only if available that nothing fulfills, which bind `nil`.
 	private struct Children {
