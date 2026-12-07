@@ -3381,6 +3381,96 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// `Outer` and `Inner` open each other, and `Root` holds a lazy `Outer`; each `Outer` declares its own `feedBuilder`,
+	/// which `Inner` receives, so `Inner`'s function takes it as a parameter that each call passes from the `Outer` above it,
+	/// whose builders all of one type the type key would otherwise capture as one declaration.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenEachPlaceOfCycleIsPassedItsOwnEnclosingDeclaration() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "Feed", erasedToConcreteExistential: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let outer: LazilyInstantiated<Outer>
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>, pageBuilder: Instantiator<Page>, outer: LazilyInstantiated<Outer>) { self.anyFeedBuilder = anyFeedBuilder; self.pageBuilder = pageBuilder; self.outer = outer }
+					}
+
+					@Instantiable public final class Feed: Instantiable {
+					    @Received(onlyIfAvailable: true) let pageBuilder: Instantiator<Page>?
+					    public init(pageBuilder: Instantiator<Page>?) { self.pageBuilder = pageBuilder }
+					}
+
+					public final class AnyFeed {
+					    public init(_ value: Feed) { self.value = value }
+					    public let value: Feed
+					}
+
+					@Instantiable public final class Page: Instantiable {
+					    @Received(onlyIfAvailable: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?) { self.anyFeedBuilder = anyFeedBuilder }
+					}
+
+					@Instantiable public final class Outer: Instantiable {
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    @Instantiated let feedBuilder: Instantiator<Feed>
+					    public init(innerBuilder: Instantiator<Inner>, feedBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder; self.feedBuilder = feedBuilder }
+					}
+
+					@Instantiable public final class Inner: Instantiable {
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Received let feedBuilder: Instantiator<Feed>
+					    public init(outerBuilder: Instantiator<Outer>, feedBuilder: Instantiator<Feed>) { self.outerBuilder = outerBuilder; self.feedBuilder = feedBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_anyFeedBuilder() -> Feed {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			            return Feed(pageBuilder: pageBuilder)
+			        }
+			        let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			            AnyFeed(__safeDI_anyFeedBuilder())
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			                AnyFeed(__safeDI_anyFeedBuilder())
+			            }
+			            return Page(anyFeedBuilder: anyFeedBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        func __safeDI_outer() -> Outer {
+			            func __safeDI_feedBuilder() -> Feed {
+			                Feed(pageBuilder: pageBuilder)
+			            }
+			            let feedBuilder = Instantiator<Feed>(__safeDI_feedBuilder)
+			            func __safeDI_innerBuilder(feedBuilder: Instantiator<Feed>) -> Inner {
+			                let outerBuilder = Instantiator<Outer>(__safeDI_outer)
+			                return Inner(outerBuilder: outerBuilder, feedBuilder: feedBuilder)
+			            }
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(feedBuilder: feedBuilder)
+			            }
+			            return Outer(innerBuilder: innerBuilder, feedBuilder: feedBuilder)
+			        }
+			        let outer = LazilyInstantiated<Outer>(__safeDI_outer)
+			        self.init(anyFeedBuilder: anyFeedBuilder, pageBuilder: pageBuilder, outer: outer)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

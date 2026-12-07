@@ -170,10 +170,14 @@ extension TypeKeyLayout {
 						declarations.append(typeDeclaration(for: closerValue(of: label, closing: closer, onPlace: member)))
 					}
 				}
+				// A label a member's function takes as a cycle parameter is passed: its calls each pass their own nearest
+				// declaration, which may be a statement of another place of one class (an outer and an inner place of a cycle
+				// member each declaring it), one declaration to the type key but not to the path key.
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
+				          !membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) }),
 				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
