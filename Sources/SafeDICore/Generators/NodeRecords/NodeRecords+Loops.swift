@@ -517,7 +517,7 @@ extension NodeRecords {
 	/// The places `level` binds, after the locals of its loop members' overrides, the struct of each loop of `@Sendable`
 	/// members it builds to (`MockLoopLevels.sendableStructByLevel`): `<Struct>(<label>: <the member's local>, …)`, read once
 	/// and handed to every member's function, so that the level spells each member's override once.
-	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [BuiltPlaceRecord] {
+	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?, membersReadOfOverrides: Set<String> = []) -> [BuiltPlaceRecord] {
 		var homes = Set<DeclarationID>()
 		var structs = [SendableLoopStruct]()
 		// A level that builds a member beside no other member of its loop builds a variant that takes no level's overrides.
@@ -536,7 +536,13 @@ extension NodeRecords {
 				let enteredConfiguration = slots.flatMap { slots in
 					takesMockEnteredPlaces(member, in: slots) ? mockEnteredConfigurationLocal(of: member, labeled: field.label, handedBy: level, in: world, slots: slots) : nil
 				}
-				segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+				// A member the root binds nowhere has its local bound with its function's other reads, after the struct, so the
+				// struct reads its field of the overrides the level hands its children.
+				if membersReadOfOverrides.contains(field.label) {
+					segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
+				} else {
+					segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
+				}
 			}
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)
