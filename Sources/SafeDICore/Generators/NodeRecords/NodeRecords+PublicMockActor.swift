@@ -555,6 +555,10 @@ extension NodeRecords {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
+			// A call of another module's public mock is handed its own configuration whole, which no field of the start's
+			// configuration holds, so the nodes beneath it, its holes' fills among them, read none of the extraction's
+			// locals (public seed 1479: `t9Builder.t6.hole` named a fill of `t6`'s hole).
+			guard world.scope(of: node).publicMockCall == nil else { continue }
 			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
