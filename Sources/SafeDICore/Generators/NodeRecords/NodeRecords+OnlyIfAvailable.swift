@@ -114,12 +114,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var readersByDeclaration = [[String: Set<Property>]](repeating: [:], count: world.declarationCount)
 		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
 		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
-		// Whether the world holds a place whose code its site writes: a hole, or, in a mock's world, a fill
-		// (`writesPlacesFromSitesCode`, below). A production fill's body is laid out by the engine from records of its call
-		// (`FilledCallRecords`), as any other place is.
-		let writesPlacesFromSitesCode = (0..<Int32(world.declarationCount)).contains { declaration in
-			world.kind(of: declaration) == .hole || world.isMockWorld && world.edgeFacts(from: declaration).contains(where: \.isFill)
-		}
 		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				switch dependency.source {
@@ -481,7 +475,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
-					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
 					let renamedLabelsAnsweredApart = labelsOneCallAnswers.intersection(renamedLabels)
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
 						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world) || !holdsCycle
@@ -854,10 +847,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// Whether one of two calls of a variant sees a declaration of a label that gives a rename of it (`readers`, the forms its
-	/// renames read) a value and the other sees none that does: declarations only being built around it, built after it, or
-	/// of no form the rename reads, none of them only hidden (`isHidden(atOneCallOf:_:)` judges those).
+	/// renames read) a value and the other sees none at all: declarations only being built around it or built after it, none
+	/// of them only hidden (`isHidden(atOneCallOf:_:)` judges those). A call that sees an available declaration of no form
+	/// the rename reads, another type under the label, answers it otherwise, which the merge refuses: the parameter each call
+	/// passes would be of that other type.
 	private static func answersRenameApart(_ bindings: [Binding], _ otherBindings: [Binding], readers: Set<Property>?) -> Bool {
-		!isHidden(bindings) && !isHidden(otherBindings) && readable(bindings, by: readers).isEmpty != readable(otherBindings, by: readers).isEmpty
+		guard !isHidden(bindings), !isHidden(otherBindings) else { return false }
+		let readableBindings = readable(bindings, by: readers)
+		let otherReadableBindings = readable(otherBindings, by: readers)
+		guard readableBindings.isEmpty != otherReadableBindings.isEmpty else { return false }
+		let bindingsSeeingNone = readableBindings.isEmpty ? bindings : otherBindings
+		return !bindingsSeeingNone.contains { $0.state == .available }
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads
@@ -979,7 +979,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let otherSharedInExistingOrder = mergesDeclarationsOneCallLacks && existingShared.count == otherShared.count && Self.providesDisjointForms(existingShared)
 			? existingShared.compactMap { existingBinding in otherShared.first { $0.unwrapped.comparedForMerging.property == existingBinding.unwrapped.comparedForMerging.property } }
 			: otherShared
-		_ = lazilyInstantiatedInstanceTypes
+		guard existingShared.map(\.unwrapped.comparedForMerging) == otherSharedInExistingOrder.map(\.unwrapped.comparedForMerging),
+		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
+		      	let type = binding.property.typeDescription.unwrapped
+		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
+		      })
+		else { throw .onlyIfAvailableAnsweredApart }
 		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
 			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
