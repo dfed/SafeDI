@@ -43,6 +43,9 @@ struct PromotionRecordFacts: Sendable {
 	/// The fills the calls of other modules' public mocks in the tree of each record pass, in the order the same walk meets
 	/// the calls, each once, by record.
 	fileprivate(set) var fillsInTreeOrderByRecord = [ObjectIdentifier: [ScopeRecord]]()
+	/// The walk of its cycle each record of a cycle whose lists the fold left unmade starts from, by record: its lists are
+	/// made when a mock root's promotion asks for them (`treeOrder(of:)`).
+	fileprivate(set) var cycleTreeWalkByRecord = [ObjectIdentifier: (walk: CycleTreeWalk, member: Int)]()
 	/// Whether the module the mocks compile in can construct everything the tree of a record a call builds when passed
 	/// `nil` constructs, by record and by whether the record's root is built with its hand-written mock. Only those
 	/// records are asked; empty where no module's access is checked.
@@ -179,12 +182,79 @@ struct PromotionRecordFacts: Sendable {
 		receivedPropertiesByRecord[ObjectIdentifier(record)]
 	}
 
-	func receivesInTreeOrder(of record: ScopeRecord) -> [Property] {
-		receivesInTreeOrderByRecord[ObjectIdentifier(record), default: []]
+	/// The properties the tree of `record` receives and the fills its calls pass, each in the order a walk of the tree first
+	/// meets it (`receivesInTreeOrderByRecord`, `fillsInTreeOrderByRecord`), walking its cycle for a record of a cycle the
+	/// fold left unmade.
+	func treeOrder(of record: ScopeRecord) -> TreeOrder {
+		if let pending = cycleTreeWalkByRecord[ObjectIdentifier(record)] {
+			pending.walk.treeOrder(from: pending.member)
+		} else {
+			TreeOrder(receives: receivesInTreeOrderByRecord[ObjectIdentifier(record), default: []], fills: fillsInTreeOrderByRecord[ObjectIdentifier(record), default: []])
+		}
 	}
 
-	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord] {
-		fillsInTreeOrderByRecord[ObjectIdentifier(record), default: []]
+	/// What a walk of one record's tree first meets, in order, each once: the properties it receives and the fills its calls
+	/// pass, with the entries the walk read to list them, none where the lists were already made.
+	struct TreeOrder: Sendable {
+		var receives = [Property]()
+		var fills = [ScopeRecord]()
+		var walked = 0
+	}
+
+	/// One record's lists as they are made: each property and fill once, in the order first added.
+	fileprivate struct Lists {
+		var receives = [Property]()
+		var fills = [ScopeRecord]()
+		var listedReceives = Set<Property>()
+		var listedFills = Set<ObjectIdentifier>()
+
+		mutating func add(receives receivesToAdd: [Property], fills fillsToAdd: [ScopeRecord]) {
+			for receive in receivesToAdd where listedReceives.insert(receive).inserted {
+				receives.append(receive)
+			}
+			for fill in fillsToAdd where listedFills.insert(ObjectIdentifier(fill)).inserted {
+				fills.append(fill)
+			}
+		}
+	}
+
+	/// The records of one cycle of a map's records, each with what its record lists itself and its instantiated children
+	/// in order, a child outside the cycle with its tree's lists: a walk from any record of the cycle visits it, then each
+	/// child's tree in order, and skips a record it already visited, as `foldTreeOrders(of:table:into:)` describes.
+	struct CycleTreeWalk: Sendable {
+		enum Step: Sendable {
+			/// A record of the cycle, by its position among the cycle's records.
+			case member(Int)
+			/// A record outside the cycle, by its index among the map's records, with its tree's lists.
+			case outside(index: Int, receives: [Property], fills: [ScopeRecord])
+		}
+
+		var ownReceives = [[Property]]()
+		var ownFills = [[ScopeRecord]]()
+		var steps = [[Step]]()
+
+		func treeOrder(from start: Int) -> TreeOrder {
+			var lists = Lists()
+			var visitedMembers = Set<Int>()
+			var visitedOutside = Set<Int>()
+			var walked = 0
+			var stepsToWalk = [Step.member(start)]
+			while let step = stepsToWalk.popLast() {
+				switch step {
+				case let .member(member):
+					guard visitedMembers.insert(member).inserted else { continue }
+					walked += ownReceives[member].count + ownFills[member].count + steps[member].count
+					lists.add(receives: ownReceives[member], fills: ownFills[member])
+					// The step walked next is the last one on the stack, so the first child goes last.
+					stepsToWalk.append(contentsOf: steps[member].reversed())
+				case let .outside(index, receives, fills):
+					guard visitedOutside.insert(index).inserted else { continue }
+					walked += receives.count + fills.count
+					lists.add(receives: receives, fills: fills)
+				}
+			}
+			return TreeOrder(receives: lists.receives, fills: lists.fills, walked: walked)
+		}
 	}
 
 	func treeHoldings(of record: ScopeRecord) -> TreeHoldings {
@@ -305,8 +375,11 @@ extension DependencyTreeGenerator {
 	/// visited by an earlier child's walk, with every record it reaches, so it adds nothing. A record of a cycle walks its
 	/// cycle's records from itself, taking the list of each record outside the cycle it meets whole, by the same argument.
 	/// The cycles are the strongly connected components of the records and their instantiated children, which Tarjan's
-	/// algorithm finds, on an explicit stack, each before every component that reaches it. Listed debt: a cycle of k
-	/// records walks it once from each, k² visits.
+	/// algorithm finds, on an explicit stack, each before every component that reaches it. A record of a cycle walks it
+	/// only when asked (`PromotionRecordFacts.CycleTreeWalk`): when a record outside the cycle builds it, once, and
+	/// otherwise when a mock root's promotion reads its lists, so that a ring of k records that one mock root builds is
+	/// walked once rather than once from each record, k² visits. Listed debt: a cycle of k records that k records outside
+	/// it each enter at another record is still walked from each.
 	/// The one index among `indices` that `predicate` holds for, listed once or more, or `nil` where it holds for none or for
 	/// two different ones.
 	private static func soleIndex(among indices: [Int], where predicate: (Int) -> Bool) -> Int? {
@@ -362,21 +435,16 @@ extension DependencyTreeGenerator {
 		var receivesByIndex = [[Property]](repeating: [], count: records.count)
 		var fillsByIndex = [[ScopeRecord]](repeating: [], count: records.count)
 		var holdingsByIndex = [PromotionRecordFacts.TreeHoldings](repeating: PromotionRecordFacts.TreeHoldings(), count: records.count)
-		/// One record's lists as they are made: each property and fill once, in the order first added.
-		struct Lists {
-			var receives = [Property]()
-			var fills = [ScopeRecord]()
-			var listedReceives = Set<Property>()
-			var listedFills = Set<ObjectIdentifier>()
-
-			mutating func add(receives receivesToAdd: [Property], fills fillsToAdd: [ScopeRecord]) {
-				for receive in receivesToAdd where listedReceives.insert(receive).inserted {
-					receives.append(receive)
-				}
-				for fill in fillsToAdd where listedFills.insert(ObjectIdentifier(fill)).inserted {
-					fills.append(fill)
-				}
-			}
+		/// The walk each record of a cycle whose lists are not made yet starts from, by index.
+		var pendingWalkByIndex = [(walk: PromotionRecordFacts.CycleTreeWalk, member: Int)?](repeating: nil, count: records.count)
+		/// Makes the lists of the record at `index`, a finished record, where they wait on a walk of its cycle.
+		func makeLists(of index: Int) {
+			guard let pending = pendingWalkByIndex[index] else { return }
+			let order = pending.walk.treeOrder(from: pending.member)
+			work += order.walked
+			receivesByIndex[index] = order.receives
+			fillsByIndex[index] = order.fills
+			pendingWalkByIndex[index] = nil
 		}
 		func finish(_ component: [Int]) {
 			// What a tree holds is what its component's records hold, joined with what the trees of their children outside
@@ -397,12 +465,15 @@ extension DependencyTreeGenerator {
 				let index = component[0]
 				// A record that instantiates itself has visited itself.
 				let children = childIndices[index].filter { $0 != index }
+				for childIndex in children {
+					makeLists(of: childIndex)
+				}
 				// Where the record's own list of a kind is empty and one child alone has any, the record's list is that child's,
 				// shared, not copied: so the mock roots of a module, each of which builds a call or a subtree the others build too,
 				// do not each copy what that call or subtree holds, which made the fold grow with the roots times what they share.
 				let soleReceivesChild = ownReceives[index].isEmpty ? Self.soleIndex(among: children, where: { !receivesByIndex[$0].isEmpty }) : nil
 				let soleFillsChild = ownFills[index].isEmpty ? Self.soleIndex(among: children, where: { !fillsByIndex[$0].isEmpty }) : nil
-				var lists = Lists()
+				var lists = PromotionRecordFacts.Lists()
 				lists.add(receives: soleReceivesChild == nil ? ownReceives[index] : [], fills: soleFillsChild == nil ? ownFills[index] : [])
 				for childIndex in children {
 					let receives = soleReceivesChild == nil ? receivesByIndex[childIndex] : []
@@ -413,24 +484,27 @@ extension DependencyTreeGenerator {
 				receivesByIndex[index] = soleReceivesChild.map { receivesByIndex[$0] } ?? lists.receives
 				fillsByIndex[index] = soleFillsChild.map { fillsByIndex[$0] } ?? lists.fills
 			} else {
-				for start in component {
-					var lists = Lists()
-					var visited = Set<Int>()
-					var indicesToWalk = [start]
-					while let index = indicesToWalk.popLast() {
-						guard visited.insert(index).inserted else { continue }
-						if componentIndices.contains(index) {
-							work += ownReceives[index].count + ownFills[index].count + childIndices[index].count
-							lists.add(receives: ownReceives[index], fills: ownFills[index])
-							// The record walked next is the last one on the stack, so the first child goes last.
-							indicesToWalk.append(contentsOf: childIndices[index].reversed())
+				var walk = PromotionRecordFacts.CycleTreeWalk()
+				var memberByIndex = [Int: Int]()
+				for (member, index) in component.enumerated() {
+					memberByIndex[index] = member
+				}
+				for index in component {
+					walk.ownReceives.append(ownReceives[index])
+					walk.ownFills.append(ownFills[index])
+					var steps = [PromotionRecordFacts.CycleTreeWalk.Step]()
+					for childIndex in childIndices[index] {
+						if let member = memberByIndex[childIndex] {
+							steps.append(.member(member))
 						} else {
-							work += receivesByIndex[index].count + fillsByIndex[index].count
-							lists.add(receives: receivesByIndex[index], fills: fillsByIndex[index])
+							makeLists(of: childIndex)
+							steps.append(.outside(index: childIndex, receives: receivesByIndex[childIndex], fills: fillsByIndex[childIndex]))
 						}
 					}
-					receivesByIndex[start] = lists.receives
-					fillsByIndex[start] = lists.fills
+					walk.steps.append(steps)
+				}
+				for (member, index) in component.enumerated() {
+					pendingWalkByIndex[index] = (walk, member)
 				}
 			}
 		}
@@ -530,8 +604,12 @@ extension DependencyTreeGenerator {
 		}
 
 		for (index, record) in records.enumerated() {
-			facts.receivesInTreeOrderByRecord[ObjectIdentifier(record)] = receivesByIndex[index]
-			facts.fillsInTreeOrderByRecord[ObjectIdentifier(record)] = fillsByIndex[index]
+			if let pending = pendingWalkByIndex[index] {
+				facts.cycleTreeWalkByRecord[ObjectIdentifier(record)] = pending
+			} else {
+				facts.receivesInTreeOrderByRecord[ObjectIdentifier(record)] = receivesByIndex[index]
+				facts.fillsInTreeOrderByRecord[ObjectIdentifier(record)] = fillsByIndex[index]
+			}
 			facts.treeHoldingsByRecord[ObjectIdentifier(record)] = holdingsByIndex[index]
 		}
 		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
