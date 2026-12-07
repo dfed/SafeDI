@@ -184,7 +184,7 @@ extension NodeRecords {
 		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
-		guard isBuiltInSendableFunction(parent, in: world), let parentLabel = world.property(of: parent)?.label, parentLabel == label else { return local }
+		guard isBuiltInSendableFunction(parent, in: world), let parentProperty = world.property(of: parent), mockBoundLabel(of: parent, property: parentProperty, in: world) == label else { return local }
 		let name = freshName(local.label, apartFrom: [local.label])
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: local.property.typeDescription), source: .binding(label: name))
 	}
@@ -266,6 +266,13 @@ extension NodeRecords {
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
 			let label = world.property(of: declaration)?.label
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
+		// A node that builds a child, built both by a parent reading an extraction's locals and by one that reads its
+		// configuration of the places, is handed by the first the local of its configuration that extraction binds whole.
+		if let slots, !takesMockEnteredPlaces(declaration, in: slots), let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local.local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them.

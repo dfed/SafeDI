@@ -1827,13 +1827,13 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenCallersViewBindsHoleSiteApart() async {
+	mutating func publicMockPlan_reportsDeclarationCallersCannotSee_whenCallersViewBindsHoleSiteApart() async {
 		// `Mid` reads `Gizmo`'s declaration from a directory its `#SafeDIConfiguration` adds, which the modules that call
 		// `Screen`'s public mock cannot see, so `Mid` computes the plan over their view too. There `Gizmo` is a hole, and
 		// `Settings`, which `Screen` receives a builder of, receives `gizmo: Widget`, so the mock would bind the hole's site
-		// apart from its label: the facts decline the hole's builders, and the plan is computed from the tree, whose
-		// signature differs from `Mid`'s own, so `Mid` reports the declaration its callers cannot see. Only the SwiftPM plugin's target graph
-		// places a directory's declarations in no module, so the test runs under that integration alone.
+		// apart from its label: the callers have no plan of the mock, which differs from `Mid`'s own, so `Mid` reports the
+		// declaration its callers cannot see, and no plan keeps a tree. Only the SwiftPM plugin's target graph places a
+		// directory's declarations in no module, so the test runs under that integration alone.
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if case .publicMockPlanTree = fallback {
@@ -1908,7 +1908,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			fallbacks.append(fallback)
 		}
 
-		#expect(fallbacks == ["Screen: public mock plan tree (holes: siteBoundApart)"])
+		#expect(fallbacks == [])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
