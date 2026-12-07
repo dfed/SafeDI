@@ -886,6 +886,28 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether every declaration of `world` on a cycle is built only inside fills' trees: the walk builds a fill's tree as
+	/// production builds it, so each cycle there closes as production's do, on the function of the declaration it closes
+	/// on, with no override and none of the places a mock's cycles enter (`MockEnteredSlots`). Found in one walk down from
+	/// the root that enters no fill, the first time it is asked. A world one of whose cycles is built outside a fill's
+	/// tree too keeps its refusal of a cycle inside one.
+	mutating func holdsCyclesOnlyInsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		if let holdsCyclesOnlyInsideFills {
+			return holdsCyclesOnlyInsideFills
+		} else {
+			var isReachedOutsideFills = Array(repeating: false, count: world.declarationCount)
+			var pending = [world.rootDeclaration]
+			while let node = pending.popLast() {
+				guard !isReachedOutsideFills[Int(node)] else { continue }
+				isReachedOutsideFills[Int(node)] = true
+				pending.append(contentsOf: world.edges(from: node).filter { world.construction(of: $0) != .fill })
+			}
+			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
+			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
+			return holdsCyclesOnlyInsideFills
+		}
+	}
+
 	/// Whether a fill's tree builds each declaration of `world`, beneath the fill, by declaration: one walk down from its
 	/// fills, after a look at each declaration's construction.
 	static func declarationsBuiltBeneathFill(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Bool] {
@@ -944,6 +966,7 @@ struct FilledCallRecordsMemo {
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
+	private var holdsCyclesOnlyInsideFills: Bool?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
