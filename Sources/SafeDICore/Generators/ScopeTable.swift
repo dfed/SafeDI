@@ -710,18 +710,6 @@ struct FrozenScopeMap {
 		return reached
 	}
 
-	/// This map with `scopes` and every scope they reach frozen in it, in the order given: every tree frozen from the map
-	/// it returns names each of them by one record, so a construction memo shared by those trees reuses their places.
-	func freezing(scopes: [Scope]) -> FrozenScopeMap {
-		var frozenScopeMap = self
-		for scope in scopes {
-			_ = frozenScopeMap.id(of: scope)
-		}
-		frozenScopeMap.freezePendingScopes()
-		frozenScopeMap.publishInterner()
-		return frozenScopeMap
-	}
-
 	/// The record of each of `scopes`, a signature pass's seam roots, which are in no map, frozen together against the table
 	/// once for the pass, in the order given, and the table their children are found in: this one, with a record appended for
 	/// each root and each scope a root refers to that the map did not hold. What the roots' records respell is interned with

@@ -76,13 +76,6 @@ struct GeneratedCode: Sendable {
 		GeneratedCode(storage: .children(Children(.indented(indentation), [code])))
 	}
 
-	/// The text of the code without its root functions, and the names of those it holds, in the order it reaches them: the
-	/// text a place's record holds where the root declares them from the place's plan.
-	func spelledWithoutRootFunctions() -> (text: String, rootFunctionNames: [String]) {
-		let names = RootFunctionHoisting.names(in: [self])
-		return (GeneratedCode.omittingRootFunctions(self, named: Set(names)).spelled(), names)
-	}
-
 	/// A place of the body's walk (`PlacePlan`), whose code is written as it is.
 	static func place(_ plan: PlacePlan) -> GeneratedCode {
 		GeneratedCode(storage: .children(Children(.place(laysOut: TypeKeyLayout.laysOut(placeRecordedAs: plan.record)), [plan.code], record: plan.record)))
