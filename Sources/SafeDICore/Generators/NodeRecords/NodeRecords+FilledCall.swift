@@ -914,6 +914,35 @@ struct FilledCallRecordsMemo {
 		if let holdsCyclesOnlyInsideFills {
 			return holdsCyclesOnlyInsideFills
 		} else {
+			let isReachedOutsideFills = declarationsReachedOutsideFills(in: world)
+			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
+			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
+			return holdsCyclesOnlyInsideFills
+		}
+	}
+
+	/// Whether only fills' trees build `declaration`: a fill's tree builds it (`isBuiltBeneathFill(_:in:)`), and no route
+	/// from the root that enters no fill reaches it.
+	mutating func isBuiltOnlyBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		isBuiltBeneathFill(declaration, in: world) && !declarationsReachedOutsideFills(in: world)[Int(declaration)]
+	}
+
+	/// Whether `declaration` is built as production builds it, reading no override (`insideFillClaim(of:in:filledCalls:)`):
+	/// a fill's tree builds it, unless it is a leaf its initializer builds that a route outside the fills reaches too, as
+	/// the root builds a value of the label and type a node of the tree builds. Such a leaf reads its override outside the
+	/// fills, and its place in a body only fills' trees write drops it
+	/// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+	mutating func readsNoOverrideBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		guard isBuiltBeneathFill(declaration, in: world) else { return false }
+		return !(world.edges(from: declaration).isEmpty && world.construction(of: declaration) == .initializer && declarationsReachedOutsideFills(in: world)[Int(declaration)])
+	}
+
+	/// Whether a route from the root that enters no fill reaches each declaration of `world`, by declaration: found in one
+	/// walk down from the root, the first time it is asked.
+	private mutating func declarationsReachedOutsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Bool] {
+		if let isReachedOutsideFillsByDeclaration {
+			return isReachedOutsideFillsByDeclaration
+		} else {
 			var isReachedOutsideFills = Array(repeating: false, count: world.declarationCount)
 			var pending = [world.rootDeclaration]
 			while let node = pending.popLast() {
@@ -921,9 +950,8 @@ struct FilledCallRecordsMemo {
 				isReachedOutsideFills[Int(node)] = true
 				pending.append(contentsOf: world.edges(from: node).filter { world.construction(of: $0) != .fill })
 			}
-			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
-			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
-			return holdsCyclesOnlyInsideFills
+			isReachedOutsideFillsByDeclaration = isReachedOutsideFills
+			return isReachedOutsideFills
 		}
 	}
 
@@ -986,6 +1014,7 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var holdsCyclesOnlyInsideFills: Bool?
+	private var isReachedOutsideFillsByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
