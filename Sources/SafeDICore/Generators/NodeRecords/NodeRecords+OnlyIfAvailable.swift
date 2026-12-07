@@ -103,7 +103,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
 	///   - seamTree: What the root, where it is a seam, is handed, with which a filled call's records are made
 	///     (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`); `nil` for any other root.
-	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) throws(NodeRecordRefusal) {
+	///   - madeFilledCalls: The records its kinds' claims made of the world's calls of other modules' public mocks, which the
+	///     answers read rather than make again; `nil` where none were made, and the answers make those they read.
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, madeFilledCalls: FilledCallRecordsMemo? = nil) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -229,6 +231,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		// The records of the world's calls of other modules' public mocks, which its kinds' claims made where they were handed.
+		var publicMockCalls = madeFilledCalls ?? filledCalls
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
@@ -275,6 +279,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				records
 			} else {
 				nil
+			}
+			// A call of another module's public mock hands each fill what the called mock's places carry, which the fill's
+			// function takes as its parameters (`PublicMockFilledCallRecords`), as a seam call's fills are handed theirs.
+			let publicMockCallFills: [FilledCallRecords.Fill] = if world.isMockWorld, world.construction(of: declaration) == .publicMockCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = publicMockCalls.publicMockRecords(of: declaration, variant: variant, in: world) {
+				records.fills
+			} else {
+				[]
 			}
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
@@ -360,7 +371,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// The fills of one call that build one node are each a call of their own, by the fill argument its edge carries
 				// (`FillCallerSources.caseKey(ofFillEdge:of:in:)`): each answers the node's reads with its own declarations, and
 				// where two fills answer a read differently the merge below answers them apart, as it does any two calls.
-				let fillsOfCallee = (filledCallRecords?.fills ?? []).filter { $0.facts.declaration == world.declaration(of: callee) }
+				let fillsOfCallee = (filledCallRecords?.fills ?? publicMockCallFills).filter { $0.facts.declaration == world.declaration(of: callee) }
 				let edgeFill: FilledCallRecords.Fill? = world.fillIndices(ofEdgesIn: (edges.startIndex + edgeIndex)..<(edges.startIndex + edgeIndex + 1)).first.flatMap { fillIndex in
 					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
 					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
