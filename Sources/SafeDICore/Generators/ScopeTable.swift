@@ -82,10 +82,9 @@ final class ScopeRecord: Sendable {
 	}
 
 	/// What a fill's tree is built with, interned when the call's record is made: the ID of the hole's property, which the
-	/// fill builds, and the stack of the seam path the fill is built beneath (`SeamSignature.Hole.fillPropertyStack`).
+	/// fill builds.
 	struct FillContext: Sendable {
 		let propertyID: PropertyID
-		let contextStack: ContextStack
 	}
 
 	/// The ID of `instantiable`'s concrete type in the table's interner.
@@ -114,7 +113,7 @@ final class ScopeRecord: Sendable {
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
 	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
 	/// What the one fill of each case nested by type that the call fills binds, by the case's key
-	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`).
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
@@ -281,9 +280,8 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
-		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
@@ -877,7 +875,6 @@ struct FrozenScopeMap {
 	private func fillContextInterned(of hole: SeamSignature.Hole) -> ScopeRecord.FillContext {
 		ScopeRecord.FillContext(
 			propertyID: internerSpace.intern(hole.property),
-			contextStack: ContextStack(fillPropertyStack: hole.fillPropertyStack, concreteTypeStack: hole.fillConcreteTypeStack, interningIn: internerSpace),
 		)
 	}
 }

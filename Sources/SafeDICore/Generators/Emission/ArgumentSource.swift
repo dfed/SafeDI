@@ -122,28 +122,6 @@ extension Initializer {
 		}
 	}
 
-	/// The argument list of a generated call of this hand-written mock that a fill makes: each argument one of `dependencies`
-	/// is passed to, as `createInitializerArgumentList` spells it, and each argument without a default value that none of
-	/// them is passed to, passed the value of its own name, in declaration order. Such an argument takes a dependency only
-	/// an `#if` clause the build does not select declares, in a build that compiles no generated mock, since
-	/// `DependencyTreeGenerator.validateHandWrittenMocksTakeOnlyFulfilledParameters` reports it in every other build: the
-	/// call is never compiled, as the same call outside a fill is not.
-	func createHandWrittenMockArgumentList(
-		given dependencies: [Dependency],
-		unavailableProperties: Set<Property>?,
-		lazilyInstantiatedInstanceProperties: Set<Property>,
-	) -> String {
-		var parts = [String]()
-		for argument in arguments {
-			if let dependency = dependencies.first(where: argument.isFulfilled(by:)) {
-				parts.append(Self.argument(argument, passing: dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties).spelled)
-			} else if !argument.hasDefaultValue {
-				parts.append(CallArgument(label: argument.label, source: .binding(label: argument.innerLabel)).spelled)
-			}
-		}
-		return parts.joined(separator: ", ")
-	}
-
 	/// `argument` of a generated call, passed `dependency`: `nil` where it is unavailable, the instance of a received
 	/// property held as a `LazilyInstantiated` property's instance, and the property of its label otherwise. It reads the
 	/// argument's labels alone, so a dependency is read alike whichever function's argument it is passed to: the

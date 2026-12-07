@@ -50,24 +50,6 @@ extension MockLowering {
 			let builderArgumentLabels: [String]
 		}
 
-		init(
-			of node: ConstantNode,
-			construction: ScopeGenerator.MockConstruction,
-			children: [TreeNode],
-			parentConcreteType: String?,
-			isBeneathCycleEdge: Bool,
-			walkOrder: Int,
-		) {
-			self.init(
-				property: node.property,
-				construction: construction,
-				childProperties: children.filter(\.isPropertyNode).map(\.property),
-				parentConcreteType: parentConcreteType,
-				isBeneathCycleEdge: isBeneathCycleEdge,
-				walkOrder: walkOrder,
-			)
-		}
-
 		/// The construction of a node built as `property` whose children build `childProperties`, in order, each but an
 		/// alias.
 		init(
