@@ -23,7 +23,7 @@
 /// (`isInsideActorArgument` in `MockLowering+Walk.swift`), the first node beneath the actor built in a function of its
 /// own starts an extraction (`ScopeGenerator.SendableOverrideExtractor`): its parent's body reads every override the
 /// node's tree reads, each a `@Sendable` closure, into a local before the node's function, and every function of the
-/// tree reads those locals instead of a configuration. A public mock's configurations are never `Sendable`, so each
+/// tree reads those locals instead of a configuration. A public mock's `SafeDIOverrides` is never `Sendable`, so each
 /// field is read into a local of its own, named after the function that starts the extraction and the field's path:
 /// `<function>__<path>_<field>`, the path the labels from the root to the node, joined with underscores; the starting
 /// node's own builder is `<function>__safeDIBuilder`.
@@ -73,7 +73,7 @@ extension NodeRecords {
 	/// The node that starts the extraction a `@Sendable` function of a public mock's world reads `declaration`'s overrides
 	/// in, `declaration` itself included, or `nil` where none does: the outermost `@Sendable` node on its one path up from
 	/// it, where that node builds a child. As the walk writes it (`startsForSendableFunction` in `MockLowering+Walk.swift`),
-	/// the outermost `@Sendable` function starts an extraction, and a public mock's configurations are never `Sendable`, so
+	/// the outermost `@Sendable` function starts an extraction, and a public mock's `SafeDIOverrides` is never `Sendable`, so
 	/// every function beneath it reads a local of each override its node reads, named and bound as an actor's argument's are.
 	/// A `@Sendable` node that builds no child reads the locals of its own configuration
 	/// (`publicMockSendableLocals(of:labeled:in:)`), named alike.
@@ -340,16 +340,25 @@ extension NodeRecords {
 	/// would hand it another path's overrides. A node built by one parent inside and others outside shares its function, as
 	/// a place in its tree does: each parent hands it its own overrides and the struct of the place's level it binds. Each
 	/// node beneath a start visited once.
-	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
+	/// Throws `sendable` too where the places a world's cycles enter must be `Sendable` (`MockEnteredSlots.handsPlacesToSendableFunction`)
+	/// and a start, or a node beneath one, takes them (`takesMockEnteredPlaces(_:in:)`): such a function is handed its
+	/// configuration with the places, and no parent's body binds the locals of the extraction its construction would read.
+	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
+		let slotsHandedToSendableFunctions = slots.flatMap { $0.handsPlacesToSendableFunction ? $0 : nil }
+		func takesSendablePlaces(_ declaration: DeclarationID) -> Bool {
+			slotsHandedToSendableFunctions.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+		}
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
 		// meets it: a node a second start meets too is built by parents in two extractions.
 		var startByMember = [DeclarationID: DeclarationID]()
 		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
+			guard !takesSendablePlaces(start) else { throw .sendable }
 			var members = [DeclarationID]()
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
+				guard !takesSendablePlaces(node) else { throw .sendable }
 				if let memberOf = startByMember[node] {
 					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
 					continue
