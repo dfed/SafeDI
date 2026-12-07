@@ -105,11 +105,14 @@ extension TypeKeyLayout {
 		return membersByClass[owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) }
 	}
 
-	/// Whether no function a place written as text declares reads a label its calls pass: the text's binding hands its
-	/// wrapper the function by name, with only what the wrapper forwards.
+	/// Whether no function a place written as text declares reads a label its calls pass, other than what the text's
+	/// binding hands it (`CallingFunction.bindingArguments`): the binding hands its wrapper the function by name, with only
+	/// what the wrapper forwards, or a closure that calls it with those arguments too.
 	func callingFunctionsTakeNoParameters() -> Bool {
 		membersByClass.indices.allSatisfy { owner in
-			callingFunction(ofClass: owner) == nil || !outcomes[owner].values.contains(.passed)
+			guard let function = callingFunction(ofClass: owner) else { return true }
+			let passedParameterLabels = Set(function.passedParameters.map(\.label))
+			return !outcomes[owner].contains { $0.value == .passed && !passedParameterLabels.contains($0.key) }
 		}
 	}
 

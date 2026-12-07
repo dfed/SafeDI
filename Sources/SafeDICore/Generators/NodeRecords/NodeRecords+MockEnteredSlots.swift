@@ -239,20 +239,23 @@ struct MockEnteredSlots: Sendable {
 		}
 		takesEnteredPlacesByDeclaration = takes
 		let takesEnteredPlaces = takesEnteredPlacesByDeclaration
-		handsPlacesToSendableFunction = declarations.contains { declaration in
-			NodeRecords.isBuiltInSendableFunction(declaration, in: world)
-				&& (takesEnteredPlaces[Int(declaration)] || world.edges(from: declaration).contains { takesEnteredPlaces[Int($0)] })
-		}
-		// A function inside a `@Sendable` one is handed `Sendable` places: so is every function its group hands them to.
-		var isInsideSendableFunction = [Bool](repeating: false, count: handsPlacesToSendableFunction ? world.declarationCount : 0)
-		var pendingInside = handsPlacesToSendableFunction ? declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) } : []
+		// A function inside a `@Sendable` one, a `Sendable` wrapper's node or a node beneath it, is called there, so a
+		// function that takes the places inside one is handed `Sendable` places: so is every function its group hands them
+		// to. A function beneath the wrapper's node that takes them, though the node and its children take none, is called
+		// by a function the wrapper's captures, which captures `mock()`'s places.
+		let sendableFunctions = declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) }
+		var isInsideSendableFunction = [Bool](repeating: false, count: sendableFunctions.isEmpty ? 0 : world.declarationCount)
+		var pendingInside = sendableFunctions
+		var takesPlacesInsideSendableFunction = false
 		while let declaration = pendingInside.popLast() {
 			walkStepCount += 1
 			guard !isInsideSendableFunction[Int(declaration)] else { continue }
 			isInsideSendableFunction[Int(declaration)] = true
+			takesPlacesInsideSendableFunction = takesPlacesInsideSendableFunction || takesEnteredPlaces[Int(declaration)]
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
-		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction, walkStepCount: &walkStepCount)
+		handsPlacesToSendableFunction = takesPlacesInsideSendableFunction
+		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [], walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
 		let isHandedSendablePlaces = isHandedSendablePlacesBesidePlainByDeclaration
 		var pendingBeneath = declarations.filter { takesEnteredPlaces[Int($0)] && (isHandedSendablePlaces.isEmpty || isHandedSendablePlaces[Int($0)]) }
@@ -292,7 +295,8 @@ struct MockEnteredSlots: Sendable {
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record
 	/// reads none of.
 	let hasConfigurationByDeclaration: [Bool]
-	/// Whether some `@Sendable` function takes the entered places, or hands them to a function it builds: the closure
+	/// Whether some function inside a `@Sendable` one takes the entered places: that function itself, or a function it,
+	/// or a function beneath it, builds. The closure
 	/// that calls a function that takes them captures the places it hands, and a `@Sendable` function that takes none
 	/// captures `mock()`'s own, so `mock()` declares them in their `Sendable` form
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
