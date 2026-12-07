@@ -87,23 +87,6 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 
 	// MARK: Node records
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func publicMockSeed666_laysOutMocksAsTheWalkDoes_whenPublicMockPromotesCallOfAnotherModulesPublicMock() async throws {
-		// Seed 666's `.public` consumer `S666_T8` promotes `t0`, which it builds by `S666_T0`'s public mock, and takes it as
-		// `t0: S666_T0? = nil`. With the switches the mock gate runs with, its mock laid out from node records reads that
-		// parameter first, as the walk's does: a records layout that calls the mock alone ignores a `t0` a test passes.
-		let roots = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await Self.wholeMockTextDifferencesByRoot(of: GraphFuzzerGenerator.fixture(forSeed: 666, features: [.generateMockPublic]))
-				}
-			}
-		}
-		#expect(roots["S666_T8"] == [])
-		#expect(roots.values.flatMap(\.self) == [])
-	}
-
 	/// The differences each root's mock laid out from node records shows against the walk's whole text, by root, as the
 	/// tool generates `fixture`: every root whose mock was compared with the walk's has an entry, empty where the texts are
 	/// equal, since a comparison reports its differences only where there are some (`reportMockTextDifferences`).

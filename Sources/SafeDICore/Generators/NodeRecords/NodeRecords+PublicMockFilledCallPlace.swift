@@ -40,7 +40,7 @@ extension NodeRecords {
 	static func publicMockFilledCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount,
+		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount & NodeRecordFillFacts,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		fillsSharingTheirType: Set<String>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
@@ -68,6 +68,8 @@ extension NodeRecords {
 		// (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`). Where its names hold none, the walk writes the call,
 		// rather than the records writing it without the builder `mock()` takes.
 		guard world.mockRootNames.publicMock == nil || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
+		// A call inside a fill's tree, which the fill's tree builds again, reads no override and names no guard of its own.
+		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
 		let inputs = try publicMockCallInputs(
 			of: declaration,
 			variant: variant,
@@ -80,6 +82,7 @@ extension NodeRecords {
 			filledLabels: Set(records.rootCallsByLabel.keys),
 			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
 			isSpelledInPlace: true,
+			isInsideFillTree: isInsideFillTree,
 			ownStructRoute: ownStructRoute,
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
@@ -188,8 +191,11 @@ extension NodeRecords {
 				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
 			}
 		}
-		// The call names the mock's guard after its fills.
-		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
+		// The call names the mock's guard after its fills. A call inside a fill's tree that declares nothing of its own, whose
+		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as the walk builds such a
+		// call: the enclosing call's guard names the same mock.
+		let reentersEnclosingFunctionsOnly = statements.isEmpty && isInsideFillTree
+		record.callFields = CallFields(leadingStatement: reentersEnclosingFunctionsOnly ? nil : CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
 		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and
 		// what its fills read of it, which a fill reads where routes to its case nested by type hold different labels
 		// (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`): the case then has

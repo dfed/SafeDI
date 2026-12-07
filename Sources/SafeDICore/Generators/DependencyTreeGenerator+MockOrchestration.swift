@@ -264,7 +264,7 @@ extension DependencyTreeGenerator {
 			for (instantiable, promoted, _) in promotedMockRoots {
 				comparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
 			}
-			observer(MockWorldsSharedGraph.$standsInForTests.withValue(true) { MockWorldColumnsObservation.report(of: graphsNamingRoots, comparedRoots: comparedRoots, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks) })
+			observer(MockWorldsSharedGraph.standingInForTests { MockWorldColumnsObservation.report(of: graphsNamingRoots, comparedRoots: comparedRoots, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks) })
 		}
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0
@@ -523,7 +523,7 @@ extension DependencyTreeGenerator {
 		// unbuilt, the lowering's actor scan answered from its top graph and the shared graph's bits against its world whole.
 		var sendableConfigurations = MockRootNamesFromFactsReport.SendableConfigurations(
 			fromFacts: sendableConfigurationTypeNamesOfUnbuiltRoots,
-			foldedWhole: recordsTreeRootRefusals ? GenerationWork.$observer.withValue(nil) {
+			foldedWhole: recordsTreeRootRefusals ? GenerationWork.unobserved {
 				unbuiltMockRoots.reduce(into: Set<String>()) { typeNames, root in
 					typeNames.formUnion(sendableConfigurationTypeNamesFoldedWhole(root.instantiable, root.promoted))
 				}
@@ -601,7 +601,7 @@ extension DependencyTreeGenerator {
 			candidaciesFromTopGraphs: MockWorldsLayoutObservation.observer == nil ? nil : candidacies.map { candidacies in
 				// Only under `MockWorldsLayoutObservation`: it seeds every world into a copy of the rounds, no work of generation's,
 				// and stands in for the top graph of each world no one made one for.
-				MockWorldsSharedGraph.$standsInForTests.withValue(true) {
+				MockWorldsSharedGraph.standingInForTests {
 					let builtWholeReasons = mockWorldsGraphs?.shared.builtWholeReasonsSeedingEveryWorld() ?? []
 					return Dictionary(unbuiltMockRoots.compactMap { root in candidacies.fromTopGraph(of: root.promoted, builtWholeReasons: builtWholeReasons).map { (root.instantiable.concreteInstantiable, $0) } }, uniquingKeysWith: { first, _ in first })
 				}
@@ -640,7 +640,7 @@ extension DependencyTreeGenerator {
 		}
 		// Which worlds took rows, with the oracle's differences, where a test observes it.
 		if let layoutObserver = MockWorldsLayoutObservation.observer, let sharing {
-			layoutObserver(MockWorldsSharedGraph.$standsInForTests.withValue(true) { GenerationWork.$observer.withValue(nil) { sharing.layoutReport(isDeclaredInModule: isDeclaredInModule, homes: prelaidRows?.homes) } })
+			layoutObserver(MockWorldsSharedGraph.standingInForTests { GenerationWork.unobserved { sharing.layoutReport(isDeclaredInModule: isDeclaredInModule, homes: prelaidRows?.homes) } })
 		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole, isOracles: Bool).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
@@ -746,7 +746,7 @@ extension DependencyTreeGenerator {
 		var moduleConfigurations = sharing?.configurations
 		var cleanConfigurationSurfaces = [TypeDescription: MockWorldConfigurationSurface]()
 		if var configurations = moduleConfigurations {
-			let settled = MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+			let settled = MockWorldsRowsObservation.recordingWorldsBuiltWhole(with: recordsWorldBuiltWhole) {
 				Self.settlingCleanConfigurations(
 					of: unbuiltLowerings,
 					mockedTypes: unbuiltMockRoots.map(\.instantiable.concreteInstantiable),
@@ -963,7 +963,7 @@ extension DependencyTreeGenerator {
 		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
 		// clean world's records are made and compared with the world built whole.
 		if let sharingObserver, let sharing {
-			sharingObserver(try MockWorldsSharedGraph.$standsInForTests.withValue(true) { try sharing.report(
+			sharingObserver(try MockWorldsSharedGraph.standingInForTests { try sharing.report(
 				worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] },
 				lowerings: unbuiltMockRootLowerings,
 				typesBuiltWholeByLowering: typesBuiltWholeByLowering,
@@ -1058,7 +1058,7 @@ extension DependencyTreeGenerator {
 			}
 			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: fulfillers)
 		}
-		MockWorldsSharedGraph.$standsInForTests.withValue(true) {
+		MockWorldsSharedGraph.standingInForTests {
 			MockFileImportsObservation.report(sharing: sharingForImportsReport, homes: homes, laidOutRoots: laidOutRootsForImportsReport, homeTextsByHost: homeTextsByHost, generatedRoots: generatedRoots, mockDefaults: flatParameterMockDefaults)
 		}
 
@@ -1079,13 +1079,6 @@ extension DependencyTreeGenerator {
 			mockConfigurationFulfillers: mockConfigurationFulfillers,
 			storedPublicMockPlans: storedPublicMockPlans,
 		)
-	}
-
-	/// Releases `scopeGenerators` on a task of its own, so that freeing their trees delays no caller.
-	private static func releaseInBackground(_ scopeGenerators: consuming [ScopeGenerator]) {
-		Task.detached(priority: .background) { [scopeGenerators] in
-			withExtendedLifetime(scopeGenerators) {}
-		}
 	}
 
 	/// Which declarations a mention in each module of a view can name, the view being `viewer`'s, over `instantiables` and
@@ -2348,27 +2341,6 @@ extension DependencyTreeGenerator {
 		}
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
-	}
-}
-
-extension DependencyTreeGenerator {
-	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
-	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
-	/// where they are equal. The test approves a difference only where the mock proof finds the two texts EQUAL
-	/// (`NodeRecordsChecks.outcomeJudgingMockText`). The comparison itself is reported to the oracle's observer whatever it finds
-	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
-	/// Where `laidOut` calls homes, `homesToRestore` puts them back, which only a test does: the texts are reported whether
-	/// or not they are equal, since a root that calls homes never writes the walk's text.
-	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil) {
-		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
-		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
-		guard !differences.isEmpty || homesToRestore != nil else { return }
-		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treeForcers: [])
-		report.isMockRoot = true
-		report.comparesWholeMockText = true
-		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
-		report.homesToRestore = homesToRestore
-		NodeRecordsObservation.observer?(report)
 	}
 }
 

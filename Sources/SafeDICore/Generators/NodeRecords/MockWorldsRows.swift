@@ -1101,6 +1101,13 @@ public enum MockWorldsRowsObservation {
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
 	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
+
+	/// What `work` returns, run with `recordsWorldBuiltWhole` set to `recorder`. Never inlined, for the reason
+	/// `GenerationWork.unobserved(_:)` gives: an async function sets no synchronous scope of a task-local value.
+	@inline(never)
+	static func recordingWorldsBuiltWhole<Result>(with recorder: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?, _ work: () throws -> Result) rethrows -> Result {
+		try $recordsWorldBuiltWhole.withValue(recorder, operation: work)
+	}
 }
 
 /// A change a test makes to what the mock worlds' oracles compare, so that each kind of difference they report is seen

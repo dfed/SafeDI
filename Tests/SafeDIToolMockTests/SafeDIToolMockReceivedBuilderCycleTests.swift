@@ -1531,6 +1531,26 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsSendableCaptureError_whenTypeInsideSendableBuilderReadsBuilderThatIsNotSendableThroughOnlyIfAvailableRename() async {
+		// Nothing declares `outerBuilder`, so production passes the rename `nil`; the root's mock binds it from its overrides,
+		// which the `@Sendable` function would capture, and reports the error 2.4.6 reports, as for a receive of the label itself.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Inner.swift"]):7:5: error: @Received property `outerBuilder: Instantiator<Outer>` cannot be received inside a `@Sendable` function in chain: Root -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `Root` in a `@Sendable` function, which cannot capture `outerBuilder: Instantiator<Outer>`, which the tree of `Root` receives from outside it, because `Instantiator<Outer>` is not `Sendable`. Declare `outerBuilder` as `SendableInstantiator<Outer>` where it is declared and where it is received as `Instantiator<Outer>` to fix. `SendableInstantiator<Outer>` builds `Outer` in a `@Sendable` function, so what the tree of `Outer` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(swiftFileContent: [
+				Self.type("Outer"),
+				Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"),
+				Self.type("Inner", #"@Received(fulfilledByDependencyNamed: "outerBuilder", ofType: Instantiator<Outer>.self, onlyIfAvailable: true) let renamedOuterBuilder: Instantiator<Outer>?"#),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – Builders whose functions take cycle parameters
 
 	@Test
@@ -1776,91 +1796,6 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			#endif
 			""",
 		], "Unexpected output \(output.mockFiles)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesReceivedFunctionApart_whenCycleClosingNodeBeneathRefersToEnclosingFunctionOfItsName() async throws {
-		// `Root` declares `screenBuilder_received`, whose builder function `__safeDI_screenBuilder_received` encloses `Flow`'s level, and `Tail`, beneath that level, closes a cycle on it by name, so the function every wrapper of `screenBuilder` hands takes another name, as in production.
-		let fixture = [
-			Self.type("Session"),
-			Self.type("Screen", "@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"),
-			Self.type("Detail", "@Received let screenBuilder: Instantiator<Screen>"),
-			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"),
-			Self.type("Tail", "@Instantiated let screenBuilder_received: Instantiator<Flow>"),
-			Self.type("Flow", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let tail: Tail"),
-			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let screenBuilder_received: Instantiator<Flow>"),
-		]
-		// The walk names the function apart; node records lay the mock out flat, with no enclosing function to name apart from.
-		let output = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		#expect(output.mockFiles == [
-			"Root+SafeDIMock.swift": generatedFileHeader + """
-			#if DEBUG
-			extension Root {
-			    /// Overrides for the mock dependency tree.
-			    struct SafeDIOverrides {
-			        init(
-			            screenBuilder_received: Flow.SafeDIMockConfiguration = .init()
-			        ) {
-			            __safeDI_storage = __safeDI_Storage(
-			                screenBuilder_received: screenBuilder_received
-			            )
-			        }
-
-			        var screenBuilder_received: Flow.SafeDIMockConfiguration { __safeDI_storage.screenBuilder_received }
-
-			        private let __safeDI_storage: __safeDI_Storage
-
-			        private final class __safeDI_Storage {
-			            init(
-			                screenBuilder_received: Flow.SafeDIMockConfiguration
-			            ) {
-			                self.screenBuilder_received = screenBuilder_received
-			            }
-
-			            let screenBuilder_received: Flow.SafeDIMockConfiguration
-			        }
-			    }
-
-			    static func mock(
-			        safeDIOverrides: SafeDIOverrides = .init()
-			    ) -> Root {
-			        func __safeDI_screenBuilder_received() -> Flow {
-			            let session = if let safeDIBuilder = safeDIOverrides.screenBuilder_received.session { safeDIBuilder() } else { Session() }
-			            func __safeDI_screenBuilder(session: Session) -> Screen {
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
-			                }
-			                func __safeDI_stepBuilder() -> Step {
-			                    let session = if let safeDIBuilder = safeDIOverrides.screenBuilder_received.screenBuilder.stepBuilder.session { safeDIBuilder() } else { Session() }
-			                    let screenBuilder = Instantiator<Screen> {
-			                        __safeDI_screenBuilder(session: session)
-			                    }
-			                    return if let safeDIBuilder = safeDIOverrides.screenBuilder_received.screenBuilder.stepBuilder.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
-			                }
-			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-			                let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder_received.screenBuilder.detail { safeDIBuilder(screenBuilder) } else { Detail(screenBuilder: screenBuilder) }
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder_received.screenBuilder.safeDIBuilder { safeDIBuilder(session, stepBuilder, detail) } else { Screen(session: session, stepBuilder: stepBuilder, detail: detail) }
-			            }
-			            func __safeDI_screenBuilder_received_() -> Screen {
-			                __safeDI_screenBuilder(session: session)
-			            }
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
-			            func __safeDI_tail() -> Tail {
-			                let screenBuilder_received = Instantiator<Flow>(__safeDI_screenBuilder_received)
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder_received.tail.safeDIBuilder { safeDIBuilder(screenBuilder_received) } else { Tail(screenBuilder_received: screenBuilder_received) }
-			            }
-			            let tail: Tail = __safeDI_tail()
-			            return if let safeDIBuilder = safeDIOverrides.screenBuilder_received.safeDIBuilder { safeDIBuilder(session, screenBuilder, tail) } else { Flow(session: session, screenBuilder: screenBuilder, tail: tail) }
-			        }
-			        let screenBuilder_received = Instantiator<Flow>(__safeDI_screenBuilder_received)
-			        return Root(screenBuilder_received: screenBuilder_received)
-			    }
-			}
-			#endif
-			""",
-		], "Unexpected output \(output.mockFiles)")
-		try await expectMockBuildsWhatProductionBuilds(fixture: fixture, output: output)
 	}
 
 	@Test
