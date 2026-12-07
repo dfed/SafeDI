@@ -87,11 +87,10 @@ struct FillInnerScopes: Sendable {
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
-		// `enclosing` holds, unless it is on a cycle: some route then reaches it beneath no call that takes the fill it passes,
-		// where it builds that fill itself. Such a call that some route from the root reaches through no fill, and that no other
-		// call encloses, is laid out where that route builds it, outside every fill, where a fill closing its cycle calls it by
-		// name, so it declares its own fills. A call of a public mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || (!enclosing.names.isEmpty && !world.isOnCycle(call)) || (world.isOnCycle(call) && Self.isReachedThroughNoFill(call, in: world) && Self.reentersOnlyItself(call, in: world)) else { throw .fill }
+		// `enclosing` holds. A call on a cycle is laid out where each route builds it, where a fill closing its cycle calls
+		// it by name, so it declares its own fills whichever calls enclose it. A call of a public mock, whose caller declares
+		// level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
@@ -159,27 +158,6 @@ struct FillInnerScopes: Sendable {
 			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return false
-	}
-
-	/// Whether some path from the root reaches `declaration` through no fill. Read from the world's parents, each node once.
-	static func isReachedThroughNoFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		var visited = Set<DeclarationID>()
-		var stack = [declaration]
-		while let node = stack.popLast() {
-			guard visited.insert(node).inserted else { continue }
-			if node == world.rootDeclaration {
-				return true
-			}
-			for parent in world.parents(of: node).map(\.parent) where world.construction(of: parent) != .fill {
-				stack.append(parent)
-			}
-		}
-		return false
-	}
-
-	/// Whether the only call above `call`, along every path from the root, is `call` itself, which its cycle re-enters.
-	static func reentersOnlyItself(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		ancestors(of: call, in: world).allSatisfy { $0 == call || world.scope(of: $0).calledBuilders == nil }
 	}
 
 	/// The nodes above `declaration` along every path from the root, read from the world's parents
