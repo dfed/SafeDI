@@ -140,6 +140,16 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether every construction of a node evaluates `argument`'s default, where the node's configuration leaves its field
+	/// unset, so that a configuration made again evaluates it no more often than the one `mock()` makes: a public mock's
+	/// configuration holds the field of a default whose value is not optional, an `@autoclosure`'s closure among them, as
+	/// an optional, `nil` unless set, and the construction function evaluates the default where it is `nil`
+	/// (`MockLowering.DefaultField.publicValueType`). A field whose value is optional holds the default the configuration
+	/// evaluated when it was made.
+	static func mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_ argument: Initializer.Argument, in world: some NodeRecordVariantFacts) -> Bool {
+		world.mockRootNames.publicMock != nil && !argument.typeDescription.strippingEscaping.isOptional
+	}
+
 	private static let integerTypeNames: Set<String> = ["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64"]
 	private static let floatingPointTypeNames: Set<String> = ["Double", "Float"]
 

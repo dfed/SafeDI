@@ -22,25 +22,25 @@ extension LevelFunctionRecordsObservation {
 	/// Whether a fill of one of `places`, those `call` fills, may read a value of the caller’s own: a field of a label the call
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
 	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
-	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration.
+	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration; and where the records find no nearest
+	/// declaration of the label in the caller's scope (`FillFacts.callerDeclarations(of:handing:in:)`): the call's fills are
+	/// made beside the declarations they find, as the tree's are, so a fill reads such a declaration where the tree's does,
+	/// and keeps its field where the tree's does.
 	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		guard let publicMockCall = scope.publicMockCall else { return false }
-		return readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: scope.fillReceivedProperties, places: places)
-	}
-
-	/// The same rule, read from what the call's scope holds: the mock root's scopes read it before any world is built
-	/// (`MockRootTreeChecks.recordsRefuseCallersOwnValue`), and the records read it from the call's node.
-	static func readsCallersOwnValue(of publicMockCall: PublicMockCall, fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>], places: [SeamSignature.Hole]) -> Bool {
+		let callerDeclarations = FillFacts.callerDeclarations(of: call, handing: publicMockCall, in: world)
 		let labelsHandedFromCaller = Set(publicMockCall.passedParameters.compactMap { parameter in
 			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
 		})
+		let fillReceivedProperties = scope.fillReceivedProperties
 		return places.contains { place in
 			let reads = fillReceivedProperties[place.site] ?? []
 			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
 			return place.fields.contains { field in
 				let formsRead = reads.filter { $0.label == field.property.label }
 				return labelsHandedFromCaller.contains(field.property.label)
+					&& callerDeclarations[field.property.label] == nil
 					&& !formsRead.isEmpty
 					&& field.isBoundByPublicMockRoot
 					&& (!carriedLabels.contains(field.property.label) || !formsRead.isSubset(of: CycleParameter.forms(providedBy: field.property)))
@@ -407,6 +407,13 @@ struct PublicMockCallFillRecords: Sendable {
 		for (generatedOnlyLabel, rootCall) in levelFunctions.rootCallsByLabel(passingNilFor: []) {
 			rootCallsByLabel[label(ofBuilderTakenAs: generatedOnlyLabel)] = rootCall
 		}
+		// A builder whose root dispatcher an enclosing call declares, as a fill that builds the called type again calls it,
+		// is passed the enclosing call's root level function, handed what the call reads of its own scope, as the walk passes it.
+		for closure in levels.builtClosures where levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey) == nil {
+			guard let name = enclosing.filledCalls.functionNameByKey[closure.rootDispatcherKey] else { continue }
+			let arguments = enclosing.reentryArgumentsByKey[closure.rootDispatcherKey] ?? []
+			rootCallsByLabel[label(ofBuilderTakenAs: closure.label)] = "\(name)(\(arguments.joined(separator: ", ")))"
+		}
 		var overrideFillsByLabel = [String: OverrideFill]()
 		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
 			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload, let facts = allFacts.first(where: { $0.key == target.key }) {
@@ -420,8 +427,11 @@ struct PublicMockCallFillRecords: Sendable {
 		}
 		// A fill whose function the call keeps, whose tree reads nothing but what its case and parameters hand it, calls a
 		// shared body.
+		// A fill whose tree calls the call's own fills or level functions by name (`FillReferences`) sees them only where the
+		// call declares them, so its body is shared with no other call.
 		let sharedBodyFillKeys = Set(allFacts.filter { facts in
 			inlinedFillsBindingScope[facts.key] == nil
+				&& references.referencesByFillKey[facts.key, default: []].isEmpty
 				&& facts.innerScopeParameters.isEmpty
 				&& facts.labelsReceived.isSubset(of: Set(facts.boundLabels).union(facts.memberParameters.map(\.property.label)))
 		}.map(\.key))

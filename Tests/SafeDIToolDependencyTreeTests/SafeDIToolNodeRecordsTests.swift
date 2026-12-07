@@ -420,35 +420,27 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Holder(pageBuilder: pageBuilder)
 		        }
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
+		        func __safeDI_firstBuilder_received() -> First {
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
+		            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
+		        }
 		        func __safeDI_firstBuilder(secondBuilder: Instantiator<Second>) -> First {
 		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
 		            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
 		        }
 		        func __safeDI_thirdBuilder() -> Third {
-		            func __safeDI_firstBuilder_received() -> First {
-		                let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
-		                return __safeDI_firstBuilder(secondBuilder: secondBuilder)
-		            }
 		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		            func __safeDI_secondBuilder_received() -> Second {
-		                let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		                return __safeDI_secondBuilder(firstBuilder: firstBuilder)
-		            }
 		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
 		            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 		        }
-		        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
-		            Second(firstBuilder: firstBuilder)
-		        }
-		        func __safeDI_firstBuilder_received() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
-		            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
-		        }
-		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		        func __safeDI_secondBuilder_received() -> Second {
 		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		            return __safeDI_secondBuilder(firstBuilder: firstBuilder)
 		        }
+		        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
+		            Second(firstBuilder: firstBuilder)
+		        }
+		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
 		        self.init(plain: plain, holderBuilder: holderBuilder, firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 		    }
