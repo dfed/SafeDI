@@ -1771,6 +1771,28 @@ struct NodeRecords: Sendable {
 			return !cycleVariants.contains { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }
 		}
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
+		// The variants whose bodies hold each variant's place or a call that closes a cycle on it, gathered once where a
+		// mock's function built two ways first asks (`twoWaysParameters(of:)`).
+		var callingVariantsByVariant: [Set<VariantID>]?
+		func callingVariants(of variant: VariantID) -> Set<VariantID> {
+			if let callingVariantsByVariant {
+				return callingVariantsByVariant[Int(variant)]
+			}
+			var gathered = [Set<VariantID>](repeating: [], count: world.variantCount)
+			GenerationWork.record(entries.reduce(0) { $0 + $1.count }, by: .foldingTwoWaysParameters)
+			for (caller, callerEntries) in entries.enumerated() {
+				for entry in callerEntries {
+					switch entry {
+					case let .place(called):
+						gathered[Int(called)].insert(VariantID(caller))
+					case let .closer(closingOn, _):
+						gathered[Int(closingOn)].insert(VariantID(caller))
+					}
+				}
+			}
+			callingVariantsByVariant = gathered
+			return gathered[Int(variant)]
+		}
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
@@ -1778,15 +1800,16 @@ struct NodeRecords: Sendable {
 			}
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
-			// A mock's function built two ways takes a label a type between it and a call that closes on it declares as a
-			// dependency `mock()` takes as a `@Sendable` autoclosure under that binding's name apart, where every such type
-			// binds it so: each call passes the binding its own body holds, as the walk's nested function captures it there,
-			// and the receives inside read the parameter by that name (`takingAutoclosureBindingsNamedApart`).
+			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
+			// body calls it, declares as a dependency `mock()` takes as a `@Sendable` autoclosure under that binding's name
+			// apart, where every such type binds it so: each call passes the binding its own body holds, as the walk's nested
+			// function captures it there, and the receives inside read the parameter by that name
+			// (`takingAutoclosureBindingsNamedApart`).
 			parameters = takingAutoclosureBindingsNamedApart(parameters, of: variant)
 			if world.isMockWorld {
 				parameters = parameters.map { parameter in
 					let label = parameter.property.label
-					let names = Set(variantsBetween[Int(variant)].compactMap { between -> String? in
+					let names = Set(variantsBetween[Int(variant)].union(callingVariants(of: variant)).compactMap { between -> String? in
 						let declaration = world.declaration(of: between)
 						guard Self.labelsDeclared(by: declaration, in: world).contains(label) else { return nil }
 						return Self.uncoveredArgumentNames(of: declaration, in: world).first(where: { $0.key.label == label && world.mockRootNames.uncoveredAutoclosureBinding(of: $0.key) != nil })?.value ?? label
