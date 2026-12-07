@@ -579,7 +579,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		laterProbes: ["Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilder.instantiate()", "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilderAlias?.instantiate()"],
 		files: [
 			"Value.swift": """
-			public final class Value {}
+			public final class Value: Instantiable {}
 			""",
 			"Leaf.swift": """
 			@Instantiable
