@@ -279,29 +279,6 @@ extension SeamSignature {
 			public let carriers: [Property]
 		}
 
-		/// What a scope between a closed-on level and one of its cycle-closing scopes declares, which the cycle hands the
-		/// type built again (`Hole.CycleReentryDeclaration`, whose `closedOnDeclaringType` is the type that declares the
-		/// level's own property, read from the route).
-		public struct CycleReentry: Hashable, Sendable {
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, reenteringType: TypeDescription) {
-				self.property = property
-				self.declaringType = declaringType
-				self.declarationLocation = declarationLocation
-				self.parameterTakingType = parameterTakingType
-				self.closedOnProperty = closedOnProperty
-				self.closedOnBuiltType = closedOnBuiltType
-				self.reenteringType = reenteringType
-			}
-
-			public let property: Property
-			public let declaringType: TypeDescription
-			public let declarationLocation: Dependency.DeclarationLocation?
-			public let parameterTakingType: TypeDescription?
-			public let closedOnProperty: Property
-			public let closedOnBuiltType: TypeDescription
-			public let reenteringType: TypeDescription
-		}
-
 		/// One level variant: what its scope binds, in binding order, and the levels that can enclose it.
 		public struct Level: Codable, Sendable {
 			public init(

@@ -904,34 +904,13 @@ struct FillFacts: Sendable {
 			readsInnerScopes: treeReads.readsInnerScopes,
 			innerScopeParameters: callerReads.innerScopeParameters,
 		)
-		let calledBuilders = world.scope(of: call).calledBuilders
-		let holdingCases = calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.holdingCases(ofSites: fill.caseHoles.map(\.site), in: $0.placesQuery) }
-		let irreconcilableFields = if let holdingCases {
-			ScopeGenerator.irreconcilableFields(ofResolvedCases: holdingCases, hole: fill.hole)
-		} else {
-			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
-		}
+		let irreconcilableFields = ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
 		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
-		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
+		let labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
-		for resolved in holdingCases ?? [] {
-			for label in readLabels where !labelsDeclaredOutOfReach.contains(label) {
-				let isOutOfReach = resolved.query.answers(ofLabel: label, at: resolved.caseIndex).contains { answer in
-					switch answer {
-					case .uncarried, .boundOutsideSendableFunction:
-						true
-					case .field, .callersOwn:
-						false
-					}
-				}
-				if isOutOfReach {
-					labelsDeclaredOutOfReach.insert(label)
-				}
-			}
-		}
 		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
 		facts.sendableMemoBoundLabels = Set(boundFill.fields.filter { $0.bindsMemo && $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		facts.readsCallersFormOfHandedLabel = readsCallersFormOfHandedLabel(formsReceived, handedFields: boundFill.fields.filter { boundFill.boundLabels.contains($0.property.label) } + facts.memberParameters)
