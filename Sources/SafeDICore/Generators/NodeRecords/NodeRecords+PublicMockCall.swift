@@ -189,8 +189,9 @@ extension NodeRecords {
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
 			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
-			// A call of another module's public mock in the tree has records of its own, its fills' trees included.
-			guard world.construction(of: node) != .publicMockCall else { continue }
+			// A call of another module's public mock in the tree has records of its own, its fills' trees included, unless it
+			// reaches a level an enclosing call fills, whose functions build its tree.
+			guard world.construction(of: node) != .publicMockCall || FillInnerScopes.reentersEnclosingCall(node, in: world) else { continue }
 			pending.append(contentsOf: world.edges(from: node))
 		}
 		return tree.allSatisfy { node in
