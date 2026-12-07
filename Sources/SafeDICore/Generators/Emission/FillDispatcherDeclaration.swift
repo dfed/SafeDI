@@ -325,6 +325,14 @@ extension ScopeGenerator.FillDispatcher {
 		/// of a memo made of it reads first, so it captures no payload.
 		func handed(to parameter: SeamSignature.Hole.Field, capturingExpression: Bool) -> String {
 			guard parameter.bindsMemo, let memoType = parameter.memoType else {
+				// A fill that takes a label's `LazilyInstantiated` where this route holds the value, since another fill of its
+				// node is handed the wrapper (`FillFacts.takingOneFormOnEachNode`), is handed a wrapper made of the value, which
+				// builds nothing.
+				if !isMemo, let type, parameter.property.propertyType.isLazilyInstantiated, parameter.property.asLazilyInstantiatedInstanceProperty?.typeDescription == type {
+					return capturingExpression
+						? "\(parameter.property.typeDescription.asSource)({ [handed = \(expression)] in handed })"
+						: "\(parameter.property.typeDescription.asSource)({ \(expression) })"
+				}
 				return isMemo ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
 			}
 			guard type != memoType else { return expression }
