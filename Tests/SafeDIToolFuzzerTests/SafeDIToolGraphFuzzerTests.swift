@@ -7118,6 +7118,7 @@ struct SafeDIToolGraphFuzzerTests {
 		var builderSurfaceCounts = [String: Int]()
 		var acceptedSpellingDrawFeatures = Set<GraphFuzzerSeamDrawFeature>()
 		var omittedValueGraphCount = 0
+		var cannotYetGenerateSeeds = [UInt64]()
 		var publicMockOutputFeatureCounts = [GraphFuzzerPublicMockOutputFeature: Int]()
 		// The accepted graphs whose seam's own internal mock takes a builder as a closure that takes nothing.
 		var seamOwnMockBuilderGraphCount = 0
@@ -7246,6 +7247,11 @@ struct SafeDIToolGraphFuzzerTests {
 							if case let .rejected(diagnostics) = result.outcome, diagnostics.split(separator: "\n").contains(where: GraphFuzzerOracle.isOmittedValueError) {
 								omittedValueGraphCount += 1
 							}
+							// A graph the tool refuses because it cannot yet generate its code is judged by no oracle, so the run
+							// names it: a run of such a seed that reports no failure says nothing about the seed.
+							if case let .rejected(diagnostics) = result.outcome, diagnostics.contains(Self.cannotYetGenerateMarker) {
+								cannotYetGenerateSeeds.append(seed)
+							}
 							// The graphs each error the corpus pins rejects: a public mock's own errors, or the errors of a cycle's
 							// label in a seam's tree.
 							if case let .rejected(diagnostics) = result.outcome {
@@ -7367,6 +7373,19 @@ struct SafeDIToolGraphFuzzerTests {
 		report.append("builder-surface \(corpus.name) \(builderSurfaceCountsField) \(corpus.builderSurfaceFlooredKinds.joined(separator: ","))")
 		// The graphs the tool rejects because a caller holds a value its tier omits, which ci.yml's combine job adds up.
 		report.append("omitted-values \(omittedValueGraphCount) \(corpus.omittedValueGraphCount) \(corpus.name)")
+		// The graphs the tool refuses because it cannot yet generate their code, against no pin. A run of a corpus or of
+		// one of its shards reports them, for the count of the whole corpus to be read from; any other run fails on them,
+		// since the seeds it was asked to judge were not judged.
+		let cannotYetGenerateSeedList = cannotYetGenerateSeeds.sorted().map(String.init).joined(separator: ",")
+		report.append("cannot-yet-generate \(corpus.name) \(cannotYetGenerateSeeds.count) \(cannotYetGenerateSeedList)")
+		if !cannotYetGenerateSeeds.isEmpty {
+			let summary = "SafeDI cannot yet generate code for \(cannotYetGenerateSeeds.count) of the \(configuration.iterations) graphs of this run of the \(corpus.name) corpus (seeds \(cannotYetGenerateSeedList)). No oracle judged them: the run says nothing about those seeds."
+			if configuration.coversCorpus(ofSeedCount: corpus.seedCount) || configuration.isShard {
+				print("CANNOT YET GENERATE: \(summary)")
+			} else {
+				reportProblem(summary)
+			}
+		}
 		report.append("spellings \(corpus.name) \(corpus.spellingDrawFeatures.map(\.rawValue).sorted().joined(separator: ",")) \(acceptedSpellingDrawFeatures.map(\.rawValue).sorted().joined(separator: ","))")
 		// The accepted graphs that show each draw the corpus counts there, with the pinned counts, and the graphs each error
 		// the corpus pins rejects, with the pins, which ci.yml's combine job adds up and checks: a draw that stops landing
@@ -9818,11 +9837,6 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 		// Where `mockConditionalCompilation: nil` puts a mock in its type's dependency tree file, a change to it changes that file too.
 		GraphFuzzerKnownIssue(
-			reason: "\(publicMockFormsNamedApartOrderReason); and \(lazyCycleConfigurationFieldReason)",
-			signatures: [.renamedGraphDiffers(.dependencyTreeCode), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [137],
-		),
-		GraphFuzzerKnownIssue(
 			reason: "\(publicMockFormsNamedApartOrderReason); and a public mock's parameters are sorted by label (`Property.precedesInMockOrder`), so reversing the labels reorders a `.public` consumer's `mock()`; and \(lazyCycleConfigurationFieldReason); and \(calledPublicMockArgumentOrderReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeCode), .renamedGraphDiffers(.mockConfigurationFieldPresence), .renamedGraphDiffers(.mockCode)],
 			seeds: [708],
@@ -10314,7 +10328,7 @@ struct SafeDIToolGraphFuzzerTests {
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
 				3, 35, 107, 114, 116, 131, 168, 204, 223, 241, 264, 265, 311, 323, 338, 364, 383, 390, 431, 448, 450,
-				473, 508, 515, 525, 527, 545, 567, 595, 617, 628, 630, 644, 680, 714, 728, 732, 735, 742, 749, 751, 768,
+				473, 508, 515, 525, 527, 545, 567, 595, 617, 628, 630, 680, 714, 728, 732, 735, 742, 749, 751, 768,
 				785, 786, 836, 847, 886, 912, 940, 948, 953, 975, 987, 991, 993, 1_004, 1_029, 1_044, 1_051, 1_061,
 				1_064, 1_072, 1_075, 1_084, 1_092, 1_139, 1_145, 1_147, 1_149, 1_172, 1_236, 1_244, 1_322, 1_329, 1_352,
 				1_362, 1_372, 1_433, 1_441, 1_447, 1_453, 1_464, 1_492, 1_504, 1_524, 1_531, 1_559, 1_567, 1_580, 1_602,
@@ -10560,6 +10574,9 @@ struct SafeDIToolGraphFuzzerTests {
 
 	private static let longRunBatchSize = 20
 
+	/// Text of the error the tool reports for a graph whose code it cannot yet generate.
+	private static let cannotYetGenerateMarker = "SafeDI cannot yet generate code"
+
 	/// Every this many seeds, the long run also runs the `SafeDITool` executable in two processes and compares them.
 	private static let crossProcessSampleInterval: UInt64 = 50
 
@@ -10665,6 +10682,8 @@ struct GraphFuzzerLongRunConfiguration {
 	let listedSeeds: [UInt64]?
 	/// Whether `SAFEDI_GRAPH_FUZZER_SEEDS` is set, whatever it holds.
 	let namesSeedList: Bool
+	/// Whether `SAFEDI_GRAPH_FUZZER_SHARD` is set, whatever it holds: the run is one of the jobs a corpus is split across.
+	let isShard: Bool
 	/// The generator features the run's graphs are drawn with, which select the corpus and its pins, or `nil` when
 	/// `SAFEDI_GRAPH_FUZZER_FEATURES` names a feature that does not exist, which the run reports.
 	let features: Set<GraphFuzzerGeneratorFeature>?
@@ -10754,6 +10773,7 @@ struct GraphFuzzerLongRunConfiguration {
 			startingSeed: seeds.startingSeed,
 			listedSeeds: listedSeeds,
 			namesSeedList: seedList != nil,
+			isShard: environment["SAFEDI_GRAPH_FUZZER_SHARD"] != nil,
 			features: validFeatures,
 			reportPath: environment["SAFEDI_GRAPH_FUZZER_REPORT"],
 		)

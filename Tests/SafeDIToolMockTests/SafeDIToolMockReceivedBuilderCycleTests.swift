@@ -1618,8 +1618,11 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
 			        }
+			        func __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+			            __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered)
+			        }
 			        let screenBuilder = Instantiator<Screen> {
-			            __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder))
+			            __safeDI_screenBuilder_received(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder))
 			        }
 			        return Root(session: session, screenBuilder: screenBuilder)
 			    }
@@ -1777,8 +1780,11 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
 			        }
+			        func __safeDI_screenBuilder_received_(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+			            __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered)
+			        }
 			        let screenBuilder = Instantiator<Screen> {
-			            __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder))
+			            __safeDI_screenBuilder_received_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder))
 			        }
 			        func __safeDI_screenBuilder_received() -> Other {
 			            if let safeDIBuilder = safeDIOverrides.screenBuilder_received { safeDIBuilder() } else { Other() }
