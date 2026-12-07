@@ -98,9 +98,9 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		// The calls no longer answer `token` apart: the one inside `token`, which is still being built, passes `nil`. The type
-		// key still resolves the rename `aliasAuth` to the seam's parameter there, so the root is not laid out yet.
-		#expect(fallbacks == [.seamOwnRootTree(.notLaidOut)])
+		// The calls no longer answer `token` apart: the one inside `token`, which is still being built, passes `nil`, so the
+		// seam's own root is laid out from its records.
+		#expect(fallbacks.isEmpty)
 	}
 
 	// MARK: Private
