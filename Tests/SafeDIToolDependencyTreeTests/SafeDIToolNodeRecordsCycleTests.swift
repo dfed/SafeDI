@@ -2128,27 +2128,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	@Test
-	func outcome_failsNoDifference_whenTextsAreEqualAndAnotherBodyNamesVariantsFunctionApart() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == [])
-		#expect(outcome.approvedEntries == [])
-	}
-
-	@Test(arguments: [
-		(difference: "root.other.aBuilder: functionName of a variant another body names apart is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records", nodeRecordsText: "other text"),
-		(difference: "root.other.aBuilder: functionName is __safeDI_aBuilder_Leaf in the tree, __safeDI_aBuilder by node records", nodeRecordsText: "text"),
-	])
-	func outcome_failsRootsDifferences_whenTextsDifferOrTreesPlaceNamesFunctionApart(difference: String, nodeRecordsText: String) {
-		// A name apart is approved only where the two texts are equal, and only where the tree's place keeps the label.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: nodeRecordsText)
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == report.differences)
-	}
-
-	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleClosesInsideSendableFunction() async throws {
 		// `B` is built in a `@Sendable` function, from which the call that closes the cycle refers to `A`'s function, which

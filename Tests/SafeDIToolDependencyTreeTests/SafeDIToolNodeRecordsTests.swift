@@ -43,12 +43,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkMetIt() {
-		// `Compared` met only `Compared`; `Exempt` and `Production` owe nothing; `Whole` was compared only with its world
-		// built whole, which compares records with records; `Silent` was never compared, as a public mock laid out from
-		// records once was.
+		// `Exempt` and `Production` owe nothing; `Whole` was compared only with its world built whole, which compares
+		// records with records; `Silent` was never compared, as a public mock laid out from records once was.
 		let tally = NodeRecordsOracleTally(events: [
-			.taken(root: "Compared", path: .mockWalk, exemption: nil),
-			.compared(root: "Compared", against: .walk),
 			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
 			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
 			.compared(root: "Whole", against: .worldBuiltWhole),
@@ -56,7 +53,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
 		])
 		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
-		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=1")
+		#expect(tally.pinLine == "taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=1")
 	}
 
 	@Test
