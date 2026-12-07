@@ -2075,8 +2075,8 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, stepBuilder) } else { Screen(detail: detail, stepBuilder: stepBuilder) }
 			        }
 			        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
-			            let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.otherBuilder), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder)) }
-			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder)) }
+			            let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.otherBuilder), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder, screenBuilder: safeDIOverrides.screenBuilder)) }
+			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder, screenBuilder: safeDIOverrides.screenBuilder)) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBuilder, screenBuilder) } else { Step(otherBuilder: otherBuilder, screenBuilder: screenBuilder) }
 			        }
 			        let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.otherBuilder), __safeDI_Root_loopConfiguration: .init(otherBuilder: safeDIOverrides.otherBuilder, screenBuilder: safeDIOverrides.screenBuilder)) }

@@ -301,6 +301,155 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of plain builders whose home is the mock root, where `B`, a level of another type, leaves out the edges back
+	/// to `A` and `Root`, and every member takes a default with a side effect. `B` hands `mock()`'s own field for the
+	/// member it leaves out, the configuration the walk's cycle closes on, rather than one made again, so no default is
+	/// evaluated again: the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {
+			        self.aBuilder = aBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			    let stamp: Stamp
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>?, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+			        self.rootBuilder = rootBuilder
+			        self.bBuilder = bBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let rootBuilder: Instantiator<Root>?
+			    @Instantiated let bBuilder: Instantiator<B>
+			    let stamp: Stamp
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        self.aBuilder = aBuilder
+			        self.rootBuilder = rootBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				"Root.mock()",
+				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
+				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()",
+				"Root.mock(safeDIOverrides: .init(aBuilder: .init(stamp: Stamp()))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
+			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// A loop of plain builders whose home is the mock root `Root`, where `C`, built by the root itself, leaves out its edge
+	/// back to `Root`, and every member takes a default with a side effect. No place of `rootBuilder` is above `C`, so `B`,
+	/// which `C` builds beside that edge, makes `Root` again from the field `C` hands, as the walk makes it with no override
+	/// beneath `C`'s own edge. That field must be an empty configuration, made on every call where the walk makes none, so
+	/// the root is refused rather than laid out with defaults evaluated again.
+	@Test
+	mutating func mock_refusesLoop_whenLevelLeavingMemberOutIsBuiltBesideEveryPlaceOfIt() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, stamp: Stamp = Stamp()) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    let stamp: Stamp
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        self.rootBuilder = rootBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let rootBuilder: Instantiator<Root>
+			    let stamp: Stamp
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+			        self.rootBuilder = rootBuilder
+			        self.bBuilder = bBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    @Instantiated let bBuilder: Instantiator<B>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
 	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
 	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
 	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
