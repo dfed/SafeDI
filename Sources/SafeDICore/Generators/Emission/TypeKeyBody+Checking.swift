@@ -168,9 +168,13 @@ extension TypeKeyLayout {
 						let read = record.listedReads[position]
 						let expected = normalized(pathValue(of: read, inBody: body, before: index))
 						let declaration = typeLookUp(read.label, inClass: owner, before: index)
-						guard normalized(evaluate(declaration, inBody: body)) == expected,
-						      spellings.spelling(of: declaration, label: read.label, in: self) == spellings.spelling(of: expected, label: read.label, in: self)
-						else { return false }
+						guard normalized(evaluate(declaration, inBody: body)) == expected else { return false }
+						// The values are equal, so a receiver that declares the read optional reads a declaration of its optional
+						// type as the path key's code reads the value, or `nil` where that code has no declaration.
+						let spelling = spellings.spelling(of: declaration, label: read.label, in: self)
+						let expectedSpelling = spellings.spelling(of: expected, label: read.label, in: self)
+						let receivedType = read.property.typeDescription
+						guard spelling == expectedSpelling || (receivedType.isOptional && spelling == receivedType.asSource && (expectedSpelling == nil || expectedSpelling == receivedType.unwrapped.asSource)) else { return false }
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
