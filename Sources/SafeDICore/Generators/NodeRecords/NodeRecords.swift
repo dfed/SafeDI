@@ -2183,11 +2183,6 @@ struct NodeRecords: Sendable {
 						), by: indentation))
 						continue
 					}
-					// The struct a level binds for its loop's `@Sendable` members precedes every call that reads it, a call that
-					// closes a cycle on a member among them.
-					if Self.readsSendableStructLocal(record, levels: mockLoopLevels) {
-						loopBindingsIndex = loopBindingsIndex ?? children.count
-					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: record)), by: indentation))
 					continue
 				}
@@ -2232,9 +2227,6 @@ struct NodeRecords: Sendable {
 							in: world,
 						), by: indentation))
 					} else {
-						if Self.readsSendableStructLocal(closer, levels: mockLoopLevels) {
-							loopBindingsIndex = loopBindingsIndex ?? children.count
-						}
 						children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
 					}
 					closedOn.insert(callee)
@@ -2332,6 +2324,8 @@ struct NodeRecords: Sendable {
 						record = .built(built)
 						bindsMemberTheRootBindsNowhere = true
 					}
+					// The struct a level binds for its loop's `@Sendable` members precedes every place that reads it, a member's
+					// place that closes a cycle on the mock root among them.
 					if Self.readsSendableStructLocal(record, levels: mockLoopLevels) {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 					}
