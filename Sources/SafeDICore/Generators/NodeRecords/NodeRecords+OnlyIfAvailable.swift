@@ -68,7 +68,7 @@ extension NodeRecords {
 
 /// Which receives only if available each variant of a world is passed `nil` for: those whose label's nearest declaration
 /// on the variant's path provides no form the receive reads, is still being built there, or is built after the branch
-/// that leads to the variant (`TypeFactsEdge.buildPosition`), as `NearestDeclarations.resolvingBinding(of:)` and the
+/// that leads to the variant (`TypeFactsEdge.buildPosition`), as `Property.formsReadByOnlyIfAvailableReceive` and the
 /// `propertiesGeneratedLater` a scope's children are generated with find them for today's tree.
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be

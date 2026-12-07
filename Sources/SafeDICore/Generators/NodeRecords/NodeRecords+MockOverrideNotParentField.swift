@@ -183,11 +183,6 @@ struct MockRootNames: Sendable {
 
 	private let receivesPassedNil: MockReceivesPassedNil
 
-	/// Whether the root names apart a child labeled `label`.
-	func namesApart(label: String) -> Bool {
-		namesApart[label].map { !$0.isEmpty } ?? false
-	}
-
 	/// The name of the override `mock()` takes of `property`, one instantiated only if available that nothing fulfills,
 	/// and `nil` where it takes none.
 	func unavailableDependencyOverrideName(of property: Property) -> String? {
@@ -273,44 +268,4 @@ struct MockRootNames: Sendable {
 
 	private let passedUpBuilderNames: [Property: String]
 	private let unavailableDependencyOverrideNames: [Property: String]
-}
-
-extension NodeRecords {
-	/// The refusal `declaration`, a node of a mock root's world, holds for a label the root names apart, or none.
-	///
-	/// A mock root promotes each form of a label its tree receives and names the forms apart
-	/// (`ScopeGenerator.disambiguatePropertyLabels(forProperties:besideParametersKeepingTheirLabels:reservedNames:)`), and
-	/// names apart a parameter of `mock()` or an override beside another form of its label, so the override of such a child
-	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
-	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
-	/// walk: two children of one label under any other node, or under a root that was handed no name for one. A rename of the label reads
-	/// the name where its scope sees it (`mockNamesReadApart(in:)`). A receive of the label only if available reads the name, bound
-	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
-	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
-	/// a function called both beneath the pin and away from it takes the name as a parameter
-	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). The root's children are built in the walk's order, a
-	/// child named apart under a pinned label included, since the world orders the root's level with the mock root's pins
-	/// applied (`TypeFactsGraph.rootLevelReceives(of:…)`), so a receive the mock passes `nil` orders no sibling.
-	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordRefusal? {
-		let rootLevelNames = world.rootLevelNames
-		var labels = Set<String>()
-		for child in world.edges(from: declaration) {
-			guard let property = world.property(of: child), !labels.insert(property.label).inserted else { continue }
-			// Both children of the label are named apart, or neither is.
-			guard declaration == world.rootDeclaration, rootLevelNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
-		}
-		guard declaration != world.rootDeclaration else { return nil }
-		for dependency in world.scope(of: declaration).instantiable.dependencies {
-			switch dependency.source {
-			case .received:
-				// A receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every call.
-				break
-			case .aliased, .instantiated, .forwarded:
-				// A declaration of the label hides the name from what the node builds, and a rename reads its fulfilling label by
-				// the name where its scope sees it (`mockNamesReadApart(in:)`).
-				break
-			}
-		}
-		return nil
-	}
 }
