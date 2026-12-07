@@ -809,6 +809,16 @@ extension NodeRecords {
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(receivedFunctionParameterName(of: argument, rebinding: label)), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 		}
+		// A rebinding of the member itself calls this function again, which takes the rebindings' arguments too: each is
+		// handed on as this call was handed it, so every lap makes the member again with what the first lap was handed.
+		let parameterNames = bindingArguments.map(\.parameterName)
+		for index in rebindings.indices where rebindings[index].closedOnFunctionName == name && !rebindings[index].passedArguments.isEmpty {
+			let passedNames = Set(rebindings[index].passedArguments.map(\.parameterName))
+			for argument in bindingArguments where !passedNames.contains(argument.parameterName) {
+				rebindings[index].passedArguments.append(PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions))
+			}
+			rebindings[index].passedArguments.sort { (parameterNames.firstIndex(of: $0.parameterName) ?? 0) < (parameterNames.firstIndex(of: $1.parameterName) ?? 0) }
+		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
 		// The function makes the mates again before its returned call, which passes each such label what the function binds
 		// rather than what the body held at the call, `nil` before a mate placed after it.

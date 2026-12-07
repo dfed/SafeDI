@@ -295,6 +295,38 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberThatMakesItselfAgainIsWrappedThroughReceivedFunction() async throws {
+		// `Screen` receives the `screenBuilder` that builds it, a loop of one member, and `Detail`, which a `Screen` builds,
+		// builds a `Screen` again through an erased instantiator, so the root's `Screen` is built two ways and its
+		// `screenBuilder` is wrapped through a `_received` function, which makes the member again by calling itself.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let detail: Detail"]),
+			"Screen.swift": Self.type("Screen", properties: ["@Instantiated let detailBuilder: Instantiator<Detail>", "@Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?", "@Instantiated let leaf: Leaf"]),
+			"Detail.swift": Self.type("Detail", properties: [#"@Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: ErasedInstantiator<(), AnyScreen>"#]),
+			"AnyScreen.swift": """
+			public final class AnyScreen {
+			    public init(_ value: Screen) {
+			        self.value = value
+			    }
+
+			    public let value: Screen
+			}
+			""",
+			"Leaf.swift": Self.leaf,
+		]
+		let overriding = "Root.mock(safeDIOverrides: .init(screenBuilder: .init(leaf: .init(value: 7))))"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().screenBuilder?.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().detailBuilder.instantiate().anyScreenBuilder.instantiate().value.leaf.value"),
+			DifferentialValueProbe("\(overriding).detail.anyScreenBuilder.instantiate().value.screenBuilder?.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
 	@Test(arguments: [("Instantiator", false), ("SendableInstantiator", true)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsWalksBody_whenCycleClosesOnLoopMemberBeneathAnotherFunction(wrapper: String, levelIsRoot: Bool) async throws {
