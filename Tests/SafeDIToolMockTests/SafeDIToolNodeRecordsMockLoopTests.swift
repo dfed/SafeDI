@@ -279,6 +279,64 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of builders that makes only `A` again, where `A`'s function also builds `B`, which builds an `A` that closes a
+	/// cycle on it and takes `aBuilder` as a cycle parameter. The mock root binds `aBuilder` around `A`'s function, which
+	/// cannot hand the function its own wrapper, and no `_received` function makes it again first, so `A`'s function makes
+	/// itself again before it builds `B`, as the walk does: the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenMemberMakesItselfAgainBeforeCallThatTakesIt() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+			    @Instantiated public let a: A
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<A>) {
+			        self.bBuilder = bBuilder
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated public let bBuilder: Instantiator<B>
+			    @Received public let aBuilder: Instantiator<A>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+			    @Instantiated public let a: A
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate().bBuilder.instantiate().a.aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.aBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.
 	@Test
 	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfSendableBuilders() async throws {
