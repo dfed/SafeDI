@@ -180,14 +180,6 @@ enum MockTreeNamesFromWorld {
 	/// its declaration lists them, each declaration once inside and once outside a `@Sendable` function at most. `world` is a
 	/// world built whole: a top graph ends a fill's tree at each frontier.
 	static func fillTreeNames(of call: DeclarationID, in world: TypeFactsGraph, visits: inout FillTreeVisits, declarationVisits: inout Int) -> FillTreeNames? {
-		func isCall(_ construction: TypeFactsConstruction) -> Bool {
-			switch construction {
-			case .publicMockCall, .seamCall, .fill:
-				true
-			case .initializer, .handWrittenMock, .constructionFunction:
-				false
-			}
-		}
 		visits.startCall()
 		var names = FillTreeNames()
 		// A stack of its own, since a fill's tree can be as deep as the module has types, each node's children pushed in
@@ -211,7 +203,9 @@ enum MockTreeNamesFromWorld {
 				}
 				continue
 			}
-			guard isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return nil }
+			// A mock's world builds every seam inline, so it holds no seam call (`createMockTypeDescriptionToScopeMapping`), and a
+			// declaration is a fill only through a fill edge, which a node below returns `nil` at.
+			guard !isFill || world.construction(of: declaration) == .fill else { return nil }
 			if let property = world.property(of: declaration) {
 				names.labels.insert(property.label)
 			}
