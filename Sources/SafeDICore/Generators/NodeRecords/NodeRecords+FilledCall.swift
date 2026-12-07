@@ -143,9 +143,9 @@ struct FilledCallRecords: Sendable {
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
 		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
-		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
-		// keeps the tree, whose nearest declarations hold the function's parameters.
-		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
+		// A caller's value a fill reads as the instance of a `LazilyInstantiated` through a function a lazy cycle closes on, which
+		// takes the value by value as a parameter, keeps the tree.
+		guard !allFacts.contains(where: { callerSources.readsLazyInstanceThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
 		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }

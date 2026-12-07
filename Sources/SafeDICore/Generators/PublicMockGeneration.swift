@@ -113,6 +113,9 @@ struct PublicStructMember {
 	let isUnlabeled: Bool
 	/// The member's documentation comment, when it has one.
 	let documentation: String?
+	/// Whether SafeDI proves the member's type `Sendable` (`ConfigurationStorage.Field.isProvenSendable`): a `@Sendable`
+	/// closure, or a module-level configuration declared `Sendable`.
+	var isProvenSendable = false
 
 	/// The type the struct's storage (`ConfigurationStorage`) takes the member as: its stored type, or, where the
 	/// initializer takes the member as an `@autoclosure` of its stored function type, that type `@escaping`.
@@ -131,7 +134,9 @@ extension ScopeGenerator {
 	/// The initializers and members of a public struct, indented by `indent`: one initializer per level of
 	/// `publicInitializerLevels(of:)`, each taking every member at or above its level, in member order, and setting
 	/// each member it omits to its `omittedValue`. The members are in the struct's storage (`ConfigurationStorage`),
-	/// which is not `Sendable`, since a public struct is not `Sendable` unless it declares it, which none of these does.
+	/// which is `Sendable` where every member is proven `Sendable`: a public struct is not `Sendable` unless it declares
+	/// it, which only a module-level configuration whose every member is proven so does
+	/// (`MockLowering.publicConfigurationDeclarations(of:context:sendableConfigurationTypeNames:)`).
 	static func publicStructBody(members: [PublicStructMember], indent: String) -> [String] {
 		// A mock's `SafeDIOverrides` whose only member was a closure its call cannot be handed keeps its initializer.
 		guard !members.isEmpty else { return ["\(indent)public init() {}"] }
@@ -143,7 +148,7 @@ extension ScopeGenerator {
 				parameterTypeSource: member.storageParameterTypeSource,
 				accessPrefix: member.access == .internal ? "" : "\(member.access.spelledOnGeneratedDeclaration) ",
 				documentation: member.documentation,
-				isProvenSendable: false,
+				isProvenSendable: member.isProvenSendable,
 			)
 		})
 		var lines = [String]()
@@ -196,6 +201,7 @@ extension ScopeGenerator {
 				omittedValue: "{ \(omittedValue) }",
 				isUnlabeled: false,
 				documentation: documentation,
+				isProvenSendable: true,
 			)
 		} else {
 			PublicStructMember(
