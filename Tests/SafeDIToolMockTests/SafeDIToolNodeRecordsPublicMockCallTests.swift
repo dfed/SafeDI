@@ -12377,6 +12377,82 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenNodeReadingExtractionLocalsThatBuildsChildIsAlsoBuiltByParentTakingPlaces() async {
+		// `Screen` builds `Panel`, so it has one function. `First`’s `@Sendable` function starts an extraction that takes no
+		// places, so `Screen` beneath it reads the extraction’s locals, while `Second`, which the cycle `Second` → `Model` →
+		// `Second` enters, builds `Screen` too and hands it its configuration of the places. The one function cannot read
+		// its overrides from both, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, Sendable {
+			    init(secondBuilder: SendableInstantiator<Second>, firstBuilder: SendableInstantiator<First>) {
+			        self.secondBuilder = secondBuilder
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			}
+
+			@Instantiable
+			public final class First: Instantiable, Sendable {
+			    public init(page: Page, model: Model) {
+			        self.page = page
+			        self.model = model
+			    }
+
+			    @Instantiated let page: Page
+			    @Instantiated let model: Model
+			}
+
+			@Instantiable
+			public final class Second: Instantiable, Sendable {
+			    public init(page: Page, model: SendableLazilyInstantiated<Model>) {
+			        self.page = page
+			        self.model = model
+			    }
+
+			    @Instantiated let page: Page
+			    @Instantiated let model: SendableLazilyInstantiated<Model>
+			}
+
+			@Instantiable
+			public final class Model: Instantiable, Sendable {
+			    public init(secondBuilder: SendableInstantiator<Second>) {
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			}
+
+			@Instantiable
+			public final class Page: Instantiable, Sendable {
+			    public init(panel: Panel, model: Model) {
+			        self.panel = panel
+			        self.model = model
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Received let model: Model
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(model: Model) {
+			        self.model = model
+			    }
+
+			    @Received let model: Model
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsCalledMocksOverridesFromSendableLocal_whenSendableInstantiatorBuildsCallOfMockTakingOverrides() async throws {
 		// `screenBuilder`’s `@Sendable` function builds `Feed`’s public mock, which takes its own `SafeDIOverrides`. Those are
 		// not `Sendable`, so `mock()`’s field holds a `@Sendable` closure that makes them, `nil` by default, which `mock()`
