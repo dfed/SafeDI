@@ -751,42 +751,6 @@ extension DependencyTreeGenerator {
 		/// Another module's seams, which read the declarations alone: exempt, since that module's own run validated
 		/// them, and bounded by the passes a component may take.
 		case foreignModule
-
-		/// The world a signature pass over `frozenScopeMap` builds its seams' trees in.
-		func signaturePass(over frozenScopeMap: FrozenScopeMap) -> SeamTreeWorld {
-			switch self {
-			case let .ownSeams(validatedWorld):
-				.ownSignaturePass(frozenScopeMap, validatedBy: validatedWorld)
-			case .foreignModule:
-				.foreignSignaturePass(frozenScopeMap)
-			}
-		}
-	}
-
-	/// The table a seam's tree is built from, with the guard that has passed before it.
-	enum SeamTreeWorld {
-		/// A signature pass of this module's own seams.
-		case ownSignaturePass(FrozenScopeMap, validatedBy: ValidationPassed)
-		/// A signature pass of another module's seams.
-		case foreignSignaturePass(FrozenScopeMap)
-		/// The seam world, for a seam this module generates.
-		case seamWorld(SeamWorld)
-
-		var frozenScopeMap: FrozenScopeMap {
-			switch self {
-			case let .ownSignaturePass(frozenScopeMap, _), let .foreignSignaturePass(frozenScopeMap):
-				frozenScopeMap
-			case let .seamWorld(seamWorld):
-				seamWorld.frozenScopeMap
-			}
-		}
-	}
-
-	/// The declaration a receiver is: one type's receive of one property, declared at one location.
-	private struct ReceiverDeclaration: Hashable {
-		let declaringType: TypeDescription
-		let declarationLocation: Dependency.DeclarationLocation?
-		let property: Property
 	}
 
 	/// A receive in a seam's tree, as `seamRoot(of:rootScope:generator:)` sees it: the property the tree receives
