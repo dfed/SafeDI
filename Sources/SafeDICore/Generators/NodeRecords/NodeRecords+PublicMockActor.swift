@@ -341,6 +341,31 @@ extension NodeRecords {
 		return takesMockEnteredPlaces(declaration, in: slots) || slots.isBuiltBeneathEnteredPlacesByDeclaration[Int(declaration)]
 	}
 
+	/// Throws `sendable` where a hole of a public mock's world is built beneath a function that takes the `Sendable` places
+	/// its world's cycles enter, or is built by one (`readsConfigurationOfEnteredPlaces(_:slots:)`), and more than one
+	/// parent outside those functions enters them: each function is declared once for every place that enters it, so it
+	/// would read the struct of the hole's route that one parent's place binds, while the walk's copy at each place reads
+	/// its own place's struct, and every other parent's binding of its struct would go unread. Each node above a hole visited
+	/// once per hole.
+	static func checkPublicMockHolesBeneathEnteredPlaces(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.mockRootNames.publicMock != nil else { return }
+		for hole in 1..<Int32(world.declarationCount) where world.kind(of: hole) == .hole && readsConfigurationOfEnteredPlaces(hole, slots: slots) {
+			var visited: Set<DeclarationID> = [hole]
+			var pending = [hole]
+			var hasEntry = false
+			while let node = pending.popLast() {
+				for parent in world.parents(of: node) where visited.insert(parent.parent).inserted {
+					if readsConfigurationOfEnteredPlaces(parent.parent, slots: slots) {
+						pending.append(parent.parent)
+					} else {
+						guard !hasEntry else { throw .sendable }
+						hasEntry = true
+					}
+				}
+			}
+		}
+	}
+
 	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
 	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), has two parents inside the extraction, off every
 	/// cycle: the walk builds it once per path, each reading the override of its own path, while the records' function reads

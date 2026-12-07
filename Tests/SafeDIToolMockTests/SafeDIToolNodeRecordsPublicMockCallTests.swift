@@ -11685,6 +11685,80 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenHoleIsBuiltBeneathSendableCycleFunctionThatTwoParentsEnter() async {
+		// `Host`’s function takes the `Sendable` places of its cycle with `Loop`, and `Mid` and `MidTwin` each enter it: the
+		// function is declared once, so it would read the struct of the hole’s route that `MidTwin`’s place binds for both,
+		// and `Mid`’s binding of its own would go unread, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol HoleProtocol: Sendable {}
+
+			public struct AnyHole: HoleProtocol {
+			    public init(_ value: any HoleProtocol) {
+			        self.value = value
+			    }
+
+			    public let value: any HoleProtocol
+			}
+
+			@Instantiable
+			public final class Host: Instantiable, Sendable {
+			    public init(hole: AnyHole, loopBuilder: SendableInstantiator<Loop>) {
+			        self.hole = hole
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) let hole: AnyHole
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			}
+
+			@Instantiable
+			public final class Loop: Instantiable, Sendable {
+			    public init(hostBuilder: SendableInstantiator<Host>) {
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let hostBuilder: SendableInstantiator<Host>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Mid: Instantiable, Sendable {
+			    public init(hostBuilder: SendableInstantiator<Host>) {
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let hostBuilder: SendableInstantiator<Host>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class MidTwin: Instantiable, Sendable {
+			    public init(hostBuilder: SendableInstantiator<Host>) {
+			        self.hostBuilder = hostBuilder
+			    }
+
+			    @Instantiated let hostBuilder: SendableInstantiator<Host>
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(mid: Mid, midTwin: MidTwin) {
+			        self.mid = mid
+			        self.midTwin = midTwin
+			    }
+
+			    @Instantiated let mid: Mid
+			    @Instantiated let midTwin: MidTwin
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesSendable_whenNodeBeneathSendableFunctionStartingExtractionTakesPlacesItDoesNot() async {
 		// `Holder`’s `@Sendable` function starts an extraction off every cycle and enters no place, so its body reads the
 		// extraction’s locals, while `Model`, beneath it, takes the places: `Holder`’s body has no configuration of `Model`
