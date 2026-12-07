@@ -129,6 +129,9 @@ enum PassedOnMember: Hashable, Sendable {
 	case carrierMember
 	/// A member handed its case's values, which hold nothing for the call's own case: `<struct>.<case>(<values>())`.
 	case member(valuesType: TypeDescription)
+	/// The struct itself, which a call that fulfills a fill is handed: the struct of the fill's own level
+	/// (`SeamSignature.CallRoute.handsFillLevelStruct`), `<struct>`.
+	case wholeStruct
 
 	/// The read, as a value of the construction whose argument reads `structRead`, the struct the member is called on.
 	func value(reading structRead: PlaceRead, caseName: String) -> ValuePath {
@@ -139,6 +142,8 @@ enum PassedOnMember: Hashable, Sendable {
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: nil)
 		case let .member(valuesType):
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: valuesType)
+		case .wholeStruct:
+			.read(structRead)
 		}
 	}
 
@@ -151,6 +156,8 @@ enum PassedOnMember: Hashable, Sendable {
 			"\(structName).\(caseName)()"
 		case let .member(valuesType):
 			"\(structName).\(caseName)(\(valuesType.asSource)())"
+		case .wholeStruct:
+			structName
 		}
 	}
 }
