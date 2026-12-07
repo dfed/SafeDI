@@ -343,6 +343,160 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRoot_whenChildReceivesInstanceOfWrapperPublicMockTakesBesidePromotedValueOfLabel() async throws {
+		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` its tree receives, named apart from the
+		// `session: Mark` it promotes, and `Detail` receives the wrapper’s instance only if available: the records bind the
+		// wrapper again under the label inside `Detail`’s builder function and hand `Detail` its instance (graph fuzzer public
+		// mock corpus, seeds 16 and 982), where they read the promoted `session: Mark?`, whose read of `session: Session?`
+		// could not be spelled.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session: Sendable {
+			    public init() {}
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?, badge: Badge, detailBuilder: Instantiator<Detail>, list: List) {
+			        self.session = session
+			        self.badge = badge
+			        self.detailBuilder = detailBuilder
+			        self.list = list
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			    @Instantiated let badge: Badge
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let list: List
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(session: Mark) {
+			        self.session = session
+			    }
+
+			    @Received let session: Mark
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+
+			@Instantiable
+			public final class List: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            session: (() -> Mark)? = nil,
+		            badge: ((Mark) -> Badge)? = nil,
+		            detailBuilder: ((Session?) -> Detail)? = nil,
+		            list: ((LazilyInstantiated<Session>) -> List)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                badge: badge,
+		                detailBuilder: detailBuilder,
+		                list: list
+		            )
+		        }
+
+		        public var session: (() -> Mark)? { __safeDI_storage.session }
+		        public var badge: ((Mark) -> Badge)? { __safeDI_storage.badge }
+		        public var detailBuilder: ((Session?) -> Detail)? { __safeDI_storage.detailBuilder }
+		        public var list: ((LazilyInstantiated<Session>) -> List)? { __safeDI_storage.list }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Mark)?,
+		                badge: ((Mark) -> Badge)?,
+		                detailBuilder: ((Session?) -> Detail)?,
+		                list: ((LazilyInstantiated<Session>) -> List)?
+		            ) {
+		                self.session = session
+		                self.badge = badge
+		                self.detailBuilder = detailBuilder
+		                self.list = list
+		            }
+
+		            let session: (() -> Mark)?
+		            let badge: ((Mark) -> Badge)?
+		            let detailBuilder: ((Session?) -> Detail)?
+		            let list: ((LazilyInstantiated<Session>) -> List)?
+		        }
+		    }
+
+		    // SafeDI counts `Session` as `public`: no module it reads declares it narrower. If `Session` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    public static func mock(
+		        session_Session: LazilyInstantiated<Session>,
+		        session: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        session_Session: LazilyInstantiated<Session>,
+		        session: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() }
+		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session) } else { Badge(session: session) }
+		        func __safeDI_detailBuilder() -> Detail {
+		            let session: LazilyInstantiated<Session> = session_Session
+		            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(session.instance) } else { Detail(session: session.instance) }
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let list = if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_Session) } else { List(session: session_Session) }
+		        return Root(session: nil, badge: badge, detailBuilder: detailBuilder, list: list)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_955AD65DF186C807 {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenPublicMockPromotesValueItsCallReceivesOnlyIfAvailable() async throws {
 		// `Screen`’s public mock takes `shelf` as `shelf: Shelf? = nil` and builds it when passed `nil`, so `Root`’s public mock
 		// promotes `shelf` for an optional receive and takes it as `shelf: Shelf? = nil` too: the records declare that

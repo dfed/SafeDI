@@ -284,7 +284,15 @@ extension NodeRecords {
 						namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = name
 						continue
 					}
-					guard let names = namesApart[dependency.property.label] else { continue }
+					guard let names = namesApart[dependency.property.label] else {
+						// A receive by value of the instance of a wrapper `mock()` takes apart from its label, which no name apart
+						// holds by value (a public mock takes the wrapper its tree receives), binds the wrapper again under its label,
+						// whose instance its construction reads, as the walk reads it.
+						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
+							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
+						}
+						continue
+					}
 					// The receive's own form, or the non-optional form the root binds for its optional one.
 					if let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
 						let readsLabelByNameBeneath = {
