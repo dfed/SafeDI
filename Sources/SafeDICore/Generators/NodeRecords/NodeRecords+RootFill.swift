@@ -529,8 +529,11 @@ struct FillFacts: Sendable {
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
-						// The world binds the memo for an alias, where the tree binds the value.
-						guard !((insideSendable || beneathFillingCall) && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Beneath a call that fills a place, the world binds the memo for an alias, where the tree binds the value.
+						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
+						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
+						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -1379,6 +1382,24 @@ struct FillCallerSources {
 	private func fillBinding(ofLabel label: String, fill variant: VariantID) -> Property? {
 		guard let facts = fillFacts(of: variant), facts.bound.contains(label) || facts.parametersTaken.contains(where: { $0.property.label == label }) else { return nil }
 		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
+	}
+
+	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value: a memo its
+	/// tree reads inside a `@Sendable` function, which the fill binds as the value, as the tree does
+	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`). A rename beneath reads that value, never an instance.
+	func fillBindsValue(ofLabel label: String, above variant: VariantID) -> Bool {
+		let number = ownDeclarations.number(ofLabel: label)
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			let binder = world.declaration(of: caller)
+			guard ownDeclarations.built(number, by: binder) == nil else { return false }
+			if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil
+			}
+			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return false }
+			variant = caller
+		}
+		return false
 	}
 
 	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts

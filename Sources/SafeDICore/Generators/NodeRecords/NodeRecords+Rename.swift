@@ -79,6 +79,7 @@ extension NodeRecords {
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
 		wrapperReadApart: String? = nil,
+		fulfillingValueIsBoundByFill: Bool = false,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
@@ -108,7 +109,7 @@ extension NodeRecords {
 		// declared before its type's receive of the label, its read keys by the label's other binding on the root's level,
 		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
 		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
-			&& (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
+			&& (fulfillingKeyIsLazyWrapper && !fulfillingValueIsBoundByFill || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
 		// A rename pinned at only some calls reads the name apart its pinning variants bind to `nil`, an optional, which
 		// the one function serving every call takes as a parameter (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
 		let readsNameApartBoundToNil = nameReadApart != nil && !answers.variantsPinningRename(of: variant).isEmpty
