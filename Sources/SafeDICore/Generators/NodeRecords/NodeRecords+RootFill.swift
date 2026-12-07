@@ -1411,64 +1411,6 @@ struct FillCallerSources {
 	}
 }
 
-/// What a test compares of one root's filled seam calls: the facts node records make of each fill from the world, and the
-/// facts the tree builds the same fills with, each by the fill's key as its projection (`FillFacts.projection`).
-public struct FillFactsObservation: Sendable {
-	public let root: String
-	/// The projections of the fills node records make facts of, by key.
-	public let fromRecords: [String: String]
-	/// The projections of the tree's fills of the root's seam calls, by key.
-	public let tree: [String: String]
-	/// The reason node records leave each filled call they leave to the tree (`NodeRecordRefusal`), sorted.
-	public let refusals: [String]
-
-	/// Called with each production root's filled calls, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFactsObservation) -> Void>?
-
-	/// Hands the observer, where one is set, the facts of `world`'s filled calls beside `treeProjections`, the tree's
-	/// (`ScopeGenerator.fillFactsProjections()`).
-	static func observe(root: String, world: TypeFactsGraph, treeProjections: [String: String]) {
-		guard let observer else { return }
-		var fromRecords = [String: String]()
-		var refusals = [NodeRecordRefusal]()
-		let callerSources = FillCallerSources(world: world)
-		var filledCalls = FilledCallRecordsMemo()
-		for declaration in 0..<Int32(world.declarationCount) where NodeRecords.callsSeam(declaration, in: world) {
-			let scope = world.scope(of: declaration)
-			guard scope.holeArguments.contains(where: {
-				if case .fill = $0 {
-					true
-				} else {
-					false
-				}
-			}) else { continue }
-			// A call inside a fill of a call records leave to the tree is the tree's too, as its root is.
-			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world) }
-			let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
-			let enclosingOfCall: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let refusal = ownAndEnclosingRefusals.first {
-				.failure(refusal)
-			} else {
-				filledCalls.enclosing(of: variant, in: world)
-			}
-			switch enclosingOfCall {
-			case let .failure(refusal):
-				refusals.append(refusal)
-			case let .success(enclosing):
-				switch FillFacts.of(call: declaration, in: world, enclosing: enclosing) {
-				case let .facts(allFacts):
-					for facts in allFacts {
-						let sources = callerSources.of(facts: facts, call: declaration, variant: variant)
-						fromRecords[facts.key] = facts.projection + "; sources: " + zip(facts.callerReads, sources).map { "\($0.label) \($1.spelled)" }.joined(separator: ", ")
-					}
-				case let .refused(refusal):
-					refusals.append(refusal)
-				}
-			}
-		}
-		observer(FillFactsObservation(root: root, fromRecords: fromRecords, tree: treeProjections, refusals: refusals.map(\.rawValue).sorted()))
-	}
-}
-
 extension NodeRecords {
 	/// The claim of `declaration` as `seamCall` where it calls another module's seam and fills a place of it, in a production
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
