@@ -359,7 +359,6 @@ extension DependencyTreeGenerator {
 				// The places the builder reaches: each case once, at the narrowest access over its places
 				// (`Places.Case.narrowestAccess`); a place of no case, one a call passes up or one of a seam whose graph was not
 				// built, by its own.
-				var reachedCaseIndices = Set<Int>()
 				for reachedEnum in [rootEnum] + nestedByTypeEnums where reachedKeys.contains(reachedEnum.key) {
 					for enumCase in reachedEnum.cases {
 						let sites: [SeamSignature.Hole.Site] = switch enumCase.kind {
@@ -371,7 +370,6 @@ extension DependencyTreeGenerator {
 						for site in sites {
 							let access: SeamSignature.Places.Case.Access
 							if let caseIndex = holesAndPlaces.caseIndexBySite[site], let caseAccess = holesAndPlaces.places.cases[caseIndex].narrowestAccess {
-								guard reachedCaseIndices.insert(caseIndex).inserted else { continue }
 								access = caseAccess
 							} else {
 								guard let hole = holesBySite[site] else { continue }
