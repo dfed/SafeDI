@@ -1811,7 +1811,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"),
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let peerBuilder: Instantiator<Peer>"),
 		]
-		// The mock root keeps its tree’s code: the type key engine does not lay it out yet, so the run reports it `notLaidOut`.
+		// `Step`’s function, between `Screen`’s and the call in it that makes `Screen` again, takes the loop’s level to hand that call, as the walk’s function nested in `Screen`’s reads `Screen`’s.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles == [
 			"Root+SafeDIMock.swift": generatedFileHeader + """
@@ -1857,33 +1857,44 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-			        func __safeDI_screenBuilder(session: Session) -> Screen {
-			            let peerBuilder = Instantiator<Peer>(__safeDI_peerBuilder)
-			            func __safeDI_stepBuilder() -> Step {
-			                let session = if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.session { safeDIBuilder() } else { Session() }
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
-			                }
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
+			        func __safeDI_screenBuilder(session: Session, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
+			            let peerBuilder = Instantiator<Peer> {
+			                __safeDI_peerBuilder(safeDIOverrides: __safeDI_Root_loopConfiguration.peerBuilder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-			            let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail { safeDIBuilder(peerBuilder) } else { Detail(peerBuilder: peerBuilder) }
-			            return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(session, stepBuilder, detail) } else { Screen(session: session, stepBuilder: stepBuilder, detail: detail) }
+			            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.stepBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            let detail = if let safeDIBuilder = __safeDI_entered.configuration.detail { safeDIBuilder(peerBuilder) } else { Detail(peerBuilder: peerBuilder) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, stepBuilder, detail) } else { Screen(session: session, stepBuilder: stepBuilder, detail: detail) }
 			        }
-			        func __safeDI_screenBuilder_received_() -> Screen {
-			            __safeDI_screenBuilder(session: session)
-			        }
-			        func __safeDI_peerBuilder() -> Peer {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
-			            func __safeDI_screenBuilder_received() -> Other {
-			                if let safeDIBuilder = safeDIOverrides.peerBuilder.screenBuilder_received { safeDIBuilder() } else { Other() }
+			        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Step {
+			            let session = if let safeDIBuilder = __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let screenBuilder_received = Instantiator<Other>(__safeDI_screenBuilder_received)
-			            return if let safeDIBuilder = safeDIOverrides.peerBuilder.safeDIBuilder { safeDIBuilder(screenBuilder, screenBuilder_received) } else { Peer(screenBuilder: screenBuilder, screenBuilder_received: screenBuilder_received) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
-			        let peerBuilder = Instantiator<Peer>(__safeDI_peerBuilder)
+			        func __safeDI_screenBuilder_received_(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
+			            __safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+			        }
+			        func __safeDI_peerBuilder(safeDIOverrides: Peer.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Peer {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder_received_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+			            }
+			            let screenBuilder_received = Instantiator<Other> {
+			                __safeDI_screenBuilder_received(safeDIOverrides: safeDIOverrides.screenBuilder_received)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenBuilder, screenBuilder_received) } else { Peer(screenBuilder: screenBuilder, screenBuilder_received: screenBuilder_received) }
+			        }
+			        func __safeDI_screenBuilder_received(safeDIOverrides: (() -> Other)?) -> Other {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Other() }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder_received_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides)
+			        }
+			        let peerBuilder = Instantiator<Peer> {
+			            __safeDI_peerBuilder(safeDIOverrides: safeDIOverrides.peerBuilder, __safeDI_Root_loopConfiguration: safeDIOverrides)
+			        }
 			        return Root(session: session, screenBuilder: screenBuilder, peerBuilder: peerBuilder)
 			    }
 			}
@@ -1904,7 +1915,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>"),
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>", "@Instantiated let peer: Instantiator<Peer>"),
 		]
-		// The mock root keeps its tree’s code: the type key engine does not lay it out yet, so the run reports it `notLaidOut`.
+		// `Step`’s function, between `Screen`’s and the call in it that makes `Screen` again, takes the loop’s level to hand that call, as the walk’s function nested in `Screen`’s reads `Screen`’s.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles == [
 			"Root+SafeDIMock.swift": generatedFileHeader + """
@@ -1950,32 +1961,41 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let `c d` = if let safeDIBuilder = safeDIOverrides.`c d` { safeDIBuilder() } else { Session() }
-			        func `__safeDI_some thing`(`c d`: Session) -> Screen {
+			        func `__safeDI_some thing`(`c d`: Session, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let `some thing` = Instantiator<Screen> {
-			                `__safeDI_some thing`(`c d`: `c d`)
+			                `__safeDI_some thing`(`c d`: `c d`, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.`some thing`), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let peer = Instantiator<Peer>(__safeDI_peer)
-			            func `__safeDI_a b`() -> Step {
-			                let `c d` = if let safeDIBuilder = safeDIOverrides.`some thing`.`a b`.`c d` { safeDIBuilder() } else { Session() }
-			                let `some thing` = Instantiator<Screen> {
-			                    `__safeDI_some thing`(`c d`: `c d`)
-			                }
-			                return if let safeDIBuilder = safeDIOverrides.`some thing`.`a b`.safeDIBuilder { safeDIBuilder(`c d`, `some thing`) } else { Step(`c d`: `c d`, `some thing`: `some thing`) }
+			            let peer = Instantiator<Peer> {
+			                __safeDI_peer(__safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let `a b` = Instantiator<Step>(`__safeDI_a b`)
-			            let detail = if let safeDIBuilder = safeDIOverrides.`some thing`.detail { safeDIBuilder(`some thing`, peer) } else { Detail(`some thing`: `some thing`, peer: peer) }
-			            return if let safeDIBuilder = safeDIOverrides.`some thing`.safeDIBuilder { safeDIBuilder(`c d`, `a b`, detail) } else { Screen(`c d`: `c d`, `a b`: `a b`, detail: detail) }
+			            let `a b` = Instantiator<Step> { `__safeDI_a b`(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.`a b`), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            let detail = if let safeDIBuilder = __safeDI_entered.configuration.detail { safeDIBuilder(`some thing`, peer) } else { Detail(`some thing`: `some thing`, peer: peer) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(`c d`, `a b`, detail) } else { Screen(`c d`: `c d`, `a b`: `a b`, detail: detail) }
 			        }
-			        func `__safeDI_some thing_received`() -> Screen {
-			            `__safeDI_some thing`(`c d`: `c d`)
+			        func `__safeDI_a b`(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Step {
+			            let `c d` = if let safeDIBuilder = __safeDI_entered.configuration.`c d` { safeDIBuilder() } else { Session() }
+			            let `some thing` = Instantiator<Screen> {
+			                `__safeDI_some thing`(`c d`: `c d`, __safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+			            }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(`c d`, `some thing`) } else { Step(`c d`: `c d`, `some thing`: `some thing`) }
 			        }
-			        func __safeDI_peer() -> Peer {
-			            let `some thing` = Instantiator<Screen>(`__safeDI_some thing_received`)
+			        func `__safeDI_some thing_received`(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
+			            `__safeDI_some thing`(`c d`: `c d`, __safeDI_entered: __safeDI_entered, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+			        }
+			        func __safeDI_peer(__safeDI_Root_loopConfiguration: SafeDIOverrides) -> Peer {
+			            let `some thing` = Instantiator<Screen> {
+			                `__safeDI_some thing_received`(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.`some thing`), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+			            }
 			            return if let safeDIBuilder = safeDIOverrides.peer { safeDIBuilder(`some thing`) } else { Peer(`some thing`: `some thing`) }
 			        }
-			        let `some thing` = Instantiator<Screen>(`__safeDI_some thing_received`)
-			        let peer = Instantiator<Peer>(__safeDI_peer)
+			        let `some thing` = Instantiator<Screen> {
+			            `__safeDI_some thing_received`(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.`some thing`), __safeDI_Root_loopConfiguration: safeDIOverrides)
+			        }
+			        let peer = Instantiator<Peer> {
+			            __safeDI_peer(__safeDI_Root_loopConfiguration: safeDIOverrides)
+			        }
 			        return Root(`c d`: `c d`, `some thing`: `some thing`, peer: peer)
 			    }
 			}
