@@ -510,6 +510,40 @@ extension NodeRecords {
 		return mockEnteredConfigurationBinding(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots)
 	}
 
+	/// Whether `level` leaves out a member of a loop of `@Sendable` members whose struct it binds
+	/// (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`), building it by a call that closes a cycle on it: the
+	/// struct has no local of the member's to read, and the walk hands the member's function there a configuration these
+	/// records do not yet make, so the root keeps the walk (`NodeRecordRefusal.builderLoop`).
+	static func leavesOutSendableLoopMember(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Bool {
+		world.edges(from: level).contains { member in
+			guard world.property(of: member)?.propertyType.isSendable == true,
+			      levels.loopLevelsByMember[member]?.contains(level) == true,
+			      let home = levels.homeLevelByMember[member],
+			      let sendableStruct = levels.sendableStructByLevel[home]
+			else { return false }
+			return sendableStruct.fields.contains { field in
+				let fieldMember = world.edges(from: level).first { world.property(of: $0)?.label == field.label } ?? field.member
+				return mockConfigurationLeavesOut(fieldMember, builtBy: level, in: world)
+			}
+		}
+	}
+
+	/// Whether `record`, a call in a level's body, hands a function the struct of a loop of `@Sendable` members the level
+	/// binds (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`), as an argument or as a cycle parameter of the
+	/// function's, which the level then binds ahead of the call.
+	static func readsSendableStructLocal(_ record: PlaceRecord?, levels: MockLoopLevels) -> Bool {
+		let names = Set(levels.sendableStructByLevel.values.map(\.parameterName))
+		let (cycleArguments, passedArguments): ([PlaceRead], [PassedArgument]) = switch record {
+		case let .closer(call): (call.cycleArguments, call.passedArguments)
+		case let .built(built): (built.callCycleArguments, built.passedArguments)
+		case .alias, .none: ([], [])
+		}
+		return cycleArguments.contains { names.contains($0.label) } || passedArguments.contains { argument in
+			guard case let .read(read) = argument.value else { return false }
+			return read.label == argument.parameterName && names.contains(argument.parameterName)
+		}
+	}
+
 	/// The places `level` binds, after the locals of its loop members' overrides, the struct of each loop of `@Sendable`
 	/// members it builds to (`MockLoopLevels.sendableStructByLevel`): `<Struct>(<label>: <the member's local>, …)`, read once
 	/// and handed to every member's function, so that the level spells each member's override once.
