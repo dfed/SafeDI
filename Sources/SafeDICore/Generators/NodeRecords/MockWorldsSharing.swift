@@ -758,7 +758,7 @@ extension DependencyTreeGenerator {
 		}
 		let namingLater = MockWorldsSharing.NamingLater(rootsByWorld: unnamedRootsByWorld, shared: graphs.shared, flatParameterMockDefaults: flatParameterMockDefaults, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		// Where a test observes the layout, today's predicate from the roots' names, which its report compares with the facts'.
-		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : MockWorldsSharedGraph.$standsInForTests.withValue(true) {
+		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : MockWorldsSharedGraph.standingInForTests {
 			let sharedGraph = graphs.shared.graph
 			let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
 			// Only under `MockWorldsLayoutObservation`: it seeds every world into a copy of the rounds, no work of generation's.
@@ -766,7 +766,7 @@ extension DependencyTreeGenerator {
 			return worlds.enumerated().map { index, world in
 				let sharedWorld = graphs.standInWorld(ofWorld: index, builtWholeReasons: builtWholeReasons)
 				// A root made before its names is named here for the oracle alone.
-				let named = GenerationWork.$observer.withValue(nil) { namingLater.named(ofWorld: index) }
+				let named = GenerationWork.unobserved { namingLater.named(ofWorld: index) }
 				guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = named?.names ?? world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: world.root) else { return false }
 				return MockLowering.mayBeOneCallOfOwnHome(named?.root ?? unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 			}
@@ -774,7 +774,7 @@ extension DependencyTreeGenerator {
 		let sharing = await MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0, fromTopGraphs: candidaciesFromTopGraphs.map(folded) ?? []) }, namingLater: namingLater, isDeclaredInModule: isDeclaredInModule)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
-			observer(MockWorldsSharedGraph.$standsInForTests.withValue(true) { MockRootNamesFromFactsReport(
+			observer(MockWorldsSharedGraph.standingInForTests { MockRootNamesFromFactsReport(
 				sharing: sharing,
 				unbuiltMockRoots: unbuiltMockRoots.map { ($0.instantiable, sharing.rootNamedInLayout(ofMockedType: $0.instantiable.concreteInstantiable) ?? $0.unbuilt) },
 				treeRootRefusals: treeRootRefusals,
