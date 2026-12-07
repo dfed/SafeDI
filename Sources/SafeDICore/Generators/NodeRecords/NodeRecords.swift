@@ -2116,10 +2116,17 @@ struct NodeRecords: Sendable {
 				// (`cycleParameters(of:)`): its `_received` function makes none again.
 				let madeAgain = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? [] : call.madeAgain
 				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
-				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it.
+				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
+				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
+				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
+				// the same values, as each level of the recursion closes on the same call.
 				if let enteredSlots {
-					for (index, (member, _)) in madeAgain.enumerated() {
-						rebindings[index].passedArguments = Self.mockArgumentsOfCallClosingOn(member, labeled: rebindings[index].property.label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+					for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
+						let label = rebindings[index].property.label
+						let closing = Self.mockArgumentsOfCallClosingOn(member, labeled: label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+						rebindings[index].passedArguments = member == declaration ? closing + closing.map { argument in
+							PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						} : closing
 					}
 				}
 				receivedFunctionRebindingsByBody[parent, default: [:]][declaration] = rebindings

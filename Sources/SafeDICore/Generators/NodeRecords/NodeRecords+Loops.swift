@@ -873,14 +873,18 @@ extension NodeRecords {
 		}
 		// So does what a mock's rebinding of a mate hands the mate's function, which the function takes named apart
 		// (`receivedFunctionParameterName(of:rebinding:)`).
+		// A rebinding of the member itself calls this function again, handing each parameter its rebinding takes named apart
+		// on as it is (`NodeRecords.init`'s rebindings of a member that makes itself again).
 		var rebindings = rebindings
 		for index in rebindings.indices {
 			let label = rebindings[index].property.label
-			bindingArguments += rebindings[index].passedArguments.map { argument in
+			let namesApart = Set(rebindings[index].passedArguments.map { receivedFunctionParameterName(of: $0, rebinding: label) })
+			bindingArguments += rebindings[index].passedArguments.filter { !namesApart.contains($0.parameterName) }.map { argument in
 				PassedArgument(parameterName: receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			rebindings[index].passedArguments = rebindings[index].passedArguments.map { argument in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(receivedFunctionParameterName(of: argument, rebinding: label)), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				let parameterName = namesApart.contains(argument.parameterName) ? argument.parameterName : receivedFunctionParameterName(of: argument, rebinding: label)
+				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
