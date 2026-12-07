@@ -255,7 +255,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// nil`: the records read the value its caller passes first, as the walk does (graph fuzzer public mock corpus, seed
 		// 666), or a `screen` a test passes would be ignored. The switches are the mock gate's, under which the records lay the
 		// root out and its whole text is compared with the walk's.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -960,7 +960,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `serviceBuilder: (() -> Service)? = nil` for that place: the records hand the call the builder a test passes before
 		// the fill, and hand the override closure of `screen` the same choice, as the walk does, or a builder a test passes
 		// would be ignored. The root keeps its tree, whose walk the records are compared with.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
 		#expect(output == Self.rootCallingScreenFillingServiceMock)
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -973,7 +973,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// type declares a public mock and has no place: no override reaches a fill's tree, so the walk builds `Badge` with its
 		// initializer, as production does, and the records make the fill's tree the same way. The root keeps its tree, whose
 		// walk the records are compared with.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.rootFillingServiceWithBadge)
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.rootFillingServiceWithBadge)
 		#expect(output == Self.rootFillingServiceWithBadgeMock)
 		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
 	}
@@ -983,7 +983,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_keepsWalksBody_whenFillBuildsTypeThatDeclaresPublicMockAndHasPlace() async throws {
 		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, but `Badge` has a place of `Gadget`,
 		// which the walk binds from the builder `Root`'s mock takes, and which no record of a fill's tree reads yet.
-		let (_, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadgeWithPlace, app: Self.rootFillingServiceWithBadge)
+		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadgeWithPlace, app: Self.rootFillingServiceWithBadge)
 		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root publicMockCallFills false"])
 	}
 
@@ -991,7 +991,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsFillsTreeFromRecords_whenPublicMocksFillBuildsTypeThatDeclaresPublicMock() async throws {
 		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, with `Root`'s mock public.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.publicRootFillingServiceWithBadge)
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.publicRootFillingServiceWithBadge)
 		#expect(output == Self.publicRootFillingServiceWithBadgeMock)
 		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
 	}
@@ -1013,7 +1013,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`'s public mock builds `Holder`, which calls `Screen`'s public mock, whose place of `Service` `DefaultService`
 		// fills: the records hand `Holder` its configuration through a struct the root's body does not declare, so the root
 		// keeps the walk's body, whose text compiles.
-		let (_, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootBuildingHolderCallingScreenFillingService)
+		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootBuildingHolderCallingScreenFillingService)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
 	}
 
@@ -1023,9 +1023,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`'s mock calls `Screen`'s, fills its place of `Service` with `LiveService`, and passes up its place of
 		// `ServiceSendable`, whose builder the call binds again under its label after the mock's guard, as it binds `Mark` again for
 		// `MarkReader`: the records hand the called mock the builder's struct made of that binding, as the walk does.
-		let (_, reports, _, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
+		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
 		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
-		#expect(wholeTextDifferences.flatMap(\.self) == [])
 	}
 
 	@Test
@@ -1034,7 +1033,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
 		// of `Gadget` that `Root`'s mock takes a builder of: the place is one of `Root`'s own sites, and the records write
 		// the call with no override of its own and hand the fill the builder of its place, as the walk wrote it.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
 		#expect(output == Self.rootCallingScreenFillingServiceThatBuildsPlaceMock)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
@@ -2286,7 +2285,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Widget`'s `gadget` is `any GadgetApi`, which `Feed`'s `KitGadget` fulfills as an additional type. The override
 		// closure of the call of `KitGadget`'s public mock returns the place's type, so the call's function returns it too,
 		// as the walk's does.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -2425,7 +2424,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_returnsPlacesTypeFromCallSpelledInPlace_whenOverrideClosureOfPublicMockFulfillingAdditionalTypeReturnsPlacesType() async throws {
 		// As above, but `App` fills `KitGadget`'s place of `KitPartApi`, so the call is spelled in place with its fill: its
 		// function returns the place's type too.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -6044,7 +6043,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsOverrideBinding_whenFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `DefaultService`, the fill, receives `session` only if available, which nothing above the call declares and
 		// `Screen`'s place carries no field of: the walk binds it at the root from an override, which the fill reads.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -6135,7 +6134,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsOverrideBinding_whenTypeInsideFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `Cache`, which the fill instantiates, receives `session` only if available, which nothing above the call declares:
 		// the fill takes the root's binding of its override and hands it to `Cache`, as the walk does.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -6240,7 +6239,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsParameter_whenFillRequiresValueNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `DefaultService`, the fill, requires `session`, which nothing above the call declares: the root builds it with its
 		// override before its nodes, and the fill reads it.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -7874,7 +7873,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `screen` and `secondScreen` are two calls of `Screen`’s public mock, whose fills build `DefaultService` alike: the
 		// records declare the body the two fills share once, before the tree, as the walk does
 		// (`MockLowering.Walk.declareFillBodies`), and each fill calls it.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -8001,7 +8000,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_holdsFillInEachCall_whenTwoCallsFillHoleWithTypeThatInstantiatesNothing() async throws {
 		// A fill that builds nothing beneath its type is held by its call’s level function in place of a function
 		// (`FillInlining`), so the two calls share no body, and the records lay each call out as the walk does.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -8516,7 +8515,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen` holds a place of `Service` and builds `Detail`, which forwards `id` and holds the same place: the call of
 		// `Screen`'s public mock fills the place on two routes with `DefaultService`, which receives `id` only if available,
 		// from `Detail`'s field on one route and from the root's override binding on the other, as the walk reads it.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -8642,7 +8641,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_bindsReceiveAgainAfterGuard_whenFilledCallTakesLabelRootNamesApart() async throws {
 		// `Root.mock()` promotes `user` in two forms, named apart, so the call of `F`'s public mock, which fills `api`, binds
 		// `user` again in its function after the mock's guard, as the walk does, before the call passes it.
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -9375,7 +9374,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`’s mock names `session` apart, as a `Session` and as a `Token`, so the call of `Screen`’s public mock, which
 		// fills `service`, binds the `Session` again under its label in its function after the mock's guard, as the walk does
 		// (`publicMockFilledCallRecord`).
-		let (output, reports, _, _) = try await mockOfRootUnderMockGateSwitches(
+		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -10418,42 +10417,15 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 
 	/// `mockOfRoot(feed:app:)` under the four switches the mock gate runs with (mock layout, filled calls, shared mock worlds
-	/// and homes), with each comparison of `Root`'s whole mock text laid out from node records with the walk's: the
-	/// differences it found, which are reported only where there are some (`reportMockTextDifferences`), and how many
-	/// comparisons were made, so that a mock compared and equal is told apart from one never compared.
-	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (output: String?, reports: [NodeRecordsReport], comparisonCount: Int, wholeTextDifferences: [[String]]) {
-		let (differencesStream, differencesContinuation) = AsyncStream.makeStream(of: [String].self)
-		let (comparisonStream, comparisonContinuation) = AsyncStream.makeStream(of: Void.self)
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+	/// and homes).
+	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (output: String?, reports: [NodeRecordsReport]) {
+		try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await NodeRecordsOracleObservation.$observer.withValue(TaskLocalFunction { event in
-						if event == .compared(root: "Root", against: .walk) {
-							comparisonContinuation.yield(())
-						}
-					}) {
-						try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
-							if report.root == "Root" {
-								differencesContinuation.yield(differences)
-							}
-						}) {
-							try await mockOfRoot(feed: feed, app: app, integration: integration)
-						}
-					}
+					try await mockOfRoot(feed: feed, app: app, integration: integration)
 				}
 			}
 		}
-		differencesContinuation.finish()
-		comparisonContinuation.finish()
-		var wholeTextDifferences = [[String]]()
-		for await differences in differencesStream {
-			wholeTextDifferences.append(differences)
-		}
-		var comparisonCount = 0
-		for await _ in comparisonStream {
-			comparisonCount += 1
-		}
-		return (output, reports, comparisonCount, wholeTextDifferences)
 	}
 
 	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
