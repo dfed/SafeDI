@@ -999,6 +999,7 @@ struct FilledCallRecordsMemo {
 			holdsFillCallingInnerScopesWithForwardedValue = true
 		}
 	}
+
 	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
 	private var callerByVariant: [VariantID?]?
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
