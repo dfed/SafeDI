@@ -149,11 +149,7 @@ extension NodeRecords {
 	/// `@Sendable`-typed every field that is no function, as a closure that returns the default, which the construction
 	/// calls (`mockConfigurationStoresAsClosure(_:storesFieldsAsClosures:)`).
 	static func mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_ argument: Initializer.Argument, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		if world.mockRootNames.publicMock != nil {
-			!argument.typeDescription.strippingEscaping.isOptional
-		} else {
-			mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource))
-		}
+		world.mockRootNames.publicMock != nil ? !argument.typeDescription.strippingEscaping.isOptional : mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource))
 	}
 
 	private static let integerTypeNames: Set<String> = ["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64"]
