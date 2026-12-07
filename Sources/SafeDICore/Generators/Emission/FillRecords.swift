@@ -69,8 +69,7 @@ struct DispatcherRecord: Sendable {
 /// The function of a fill: the place it fills, built in its body, and how the function takes and binds the case's values.
 /// The fill's place is a built place among the call's children whose record holds this signature. The record spells a
 /// fill that binds its fields itself (`spelledSignature`) and one that calls a shared body (`sharedBodyFunction`), whose
-/// fields are its body's arguments, through the tree's own rule. A deliberate gap: `FillSignatureObservation` observes
-/// only the first, whose lines the tree writes up to its tree.
+/// fields are its body's arguments, through the tree's own rule.
 struct FillSignature: Sendable {
 	/// How the fill takes the values of its case (`lanes/node-records-fills/fill-body-record.md`).
 	enum Form: Sendable {
@@ -255,18 +254,6 @@ struct FillSignature: Sendable {
 	}
 }
 
-/// A fill's function as the tree writes it up to its tree, beside the same lines spelled from the fill's record alone.
-public struct FillSignatureObservation: Sendable {
-	public let written: [String]
-	public let spelledFromRecord: [String]
-	/// The parameter the tree names the fill's case's values, beside the one `FillNames` names from the fill's record.
-	public let writtenScopeParameterName: String
-	public let scopeParameterNameFromRecord: String
-
-	/// Called with each fill as its function is written, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void>?
-}
-
 /// What a call that fills a builder hands its dispatchers of the caller's scope, shared by every builder it fills.
 struct FilledCallFields: Sendable {
 	/// What the root dispatcher hands each parameter a target takes of a value of the caller's scope, read of the caller's
@@ -323,15 +310,6 @@ struct FilledCallFields: Sendable {
 			labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 		).text
 	}
-}
-
-/// A dispatcher's declaration as the tree writes it, beside the declaration spelled from the call's records alone.
-public struct DispatcherRecordObservation: Sendable {
-	public let text: String
-	public let spelledFromRecord: String
-
-	/// Called with each dispatcher as its declaration is written, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void>?
 }
 
 /// What the tree a fill builds reads from above it, which decides the values the fill binds and takes

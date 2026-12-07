@@ -222,9 +222,11 @@ extension TypeKeyLayout {
 			passedArgumentsByCall[[body, index]] ?? []
 		case let .closer(record, _):
 			record.passedArguments
+		case let .function(record, _):
+			// The binding of a function a place written as text declares hands it what it takes beside the forwarded values.
+			record.function?.bindingArguments ?? []
 		case .inline,
-		     .alias,
-		     .function:
+		     .alias:
 			[]
 		}
 	}
@@ -235,7 +237,8 @@ extension TypeKeyLayout {
 	func checkValuePaths() -> Bool {
 		for body in bodies.indices where skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
-			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
+			// A function a place written as text declares takes its binding's arguments (`CallingFunction.passedParameters`).
+			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? callingFunction(ofClass: owner)?.passedParameters.map(\.label) ?? [])
 			let statements = bodies[body].statements
 			func check(_ path: ValuePath, before index: Int) -> Bool {
 				guard path.passedArgumentNames.allSatisfy(takenNames.contains),

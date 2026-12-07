@@ -267,17 +267,17 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        @inline(never) func __safeDI_aBuilder(tag: Tag?) -> A {
 			            let reader = TagReader(tag: tag)
-			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
-			                let aBuilder = Instantiator<A> {
-			                    __safeDI_aBuilder(tag: tag)
-			                }
-			                return B(tag: tag, aBuilder: aBuilder)
-			            }
 			            let bBuilder = Instantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
 			            }
 			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
+			        }
+			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(tag: tag)
+			            }
+			            return B(tag: tag, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
 			            __safeDI_aBuilder(tag: tag.instance)
@@ -438,6 +438,32 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			fallbacks.append(fallback)
 		}
 		#expect(!fallbacks.contains(.seamOwnRootTree(.notLaidOut)), "Hub’s root built a tree for its code: \(fallbacks)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenCallPassesMemoToOptionalCycleParameter() async throws {
+		// `TagReader` receives `tag` only if available, so the function `Hub`'s lazy cycle closes on takes `tag` as `Tag?`,
+		// as the path key types it, while `Hub`'s own call of the function holds `Hub`'s memo of a `Tag`. The call hands
+		// the function the memo's instance, so `Hub`'s root is laid out from node records, and its values are inline's.
+		let modules = Self.modules(cycle: .lazilyInstantiated, readerReceive: "@Received(onlyIfAvailable: true) let tag: Tag?", rootTag: "LazilyInstantiated<Tag>")
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if root == "Hub" {
+				continuation.yield(fallback)
+			}
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		#expect(!fallbacks.contains(.seamOwnRootTree(.notLaidOut)), "Hub’s root built a tree for its code: \(fallbacks)")
+		try await expectValuesEqualInlineBuild(output, modules: modules, probes: [DifferentialValueProbe("Root()"), Cycle.lazilyInstantiated.probe])
 	}
 
 	@Test
