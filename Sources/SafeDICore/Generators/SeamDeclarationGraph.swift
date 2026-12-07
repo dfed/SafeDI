@@ -587,34 +587,6 @@ struct SeamDeclarationGraph {
 	/// The properties of each type that hold a place, by type. A type none of whose properties holds one is absent.
 	let placeHoldingPropertiesByType: [TypeDescription: Set<Property>]
 
-	/// Whether some build of a type in the tree `root` roots, inside a fill whose code is generated or outside every fill,
-	/// has a child that holds a place by its
-	/// type's properties (`placeHoldingPropertiesByType`) but whose subtree holds no site on the build's path, or the
-	/// reverse, so that the children of that build would start in another order (`ScopeGenerator.startsAsCarrier(_:)`).
-	/// Only a tangle of cycles, or a type that one declaration builds outside a cycle and another builds inside one, makes it
-	/// so (see the type's documentation). Every build is visited, since the builds of one declaration differ in which of
-	/// their children close a cycle.
-	func ordersChildrenOtherwiseThanTheirPaths(inTreeRootedAt root: some SeamShapingNode) -> Bool {
-		var generatorsToVisit = [root]
-		while let generator = generatorsToVisit.popLast() {
-			guard let type = generator.builtInstantiable?.concreteInstantiable else { continue }
-			let placeHoldingProperties = placeHoldingPropertiesByType[type] ?? []
-			for child in generator.children {
-				// A fill's tree starts in the order of the types it builds too.
-				guard child.fillHole == nil else {
-					if child.fillEmitsCode {
-						generatorsToVisit += child.children
-					}
-					continue
-				}
-				guard let property = child.property, child.holeSite != nil || child.builtInstantiable != nil else { continue }
-				guard placeHoldingProperties.contains(property) == child.containsBuildSite else { return true }
-				generatorsToVisit.append(child)
-			}
-		}
-		return false
-	}
-
 	// MARK: Private
 
 	/// A node of the graph: a property, as cycle validation sees it, with the concrete type it builds.
