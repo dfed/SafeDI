@@ -2402,9 +2402,10 @@ struct NodeRecords: Sendable {
 						record = Self.mockLoopRecord(record, handingSendableLevelValue: sendableLevelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
 					}
 					// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
-					// level that builds it, as the walk binds it there.
+					// level that builds it, as the walk binds it there. A member wrapped through its `_received` function stays
+					// unbound: the function's statement after it binds the wrapper.
 					var bindsMemberTheRootBindsNowhere = false
-					if variant != world.rootVariant, case var .built(built) = record, built.declaresOnlyItsFunction {
+					if variant != world.rootVariant, mockReceivedFunctionPlaces[world.declaration(of: callee)] == nil, case var .built(built) = record, built.declaresOnlyItsFunction {
 						built.declaresOnlyItsFunction = false
 						record = .built(built)
 						bindsMemberTheRootBindsNowhere = true
@@ -2418,7 +2419,7 @@ struct NodeRecords: Sendable {
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
 					// A member's `_received` function is handed its level's overrides as each body that writes it hands its children.
 					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { receivedFunction in
-						GeneratedCode.sequence([builtPlace, Self.receivedFunctionPlace(receivedFunction, resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots))])
+						GeneratedCode.sequence([builtPlace, Self.receivedFunctionPlace(receivedFunction, resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant)])
 					} ?? builtPlace
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))

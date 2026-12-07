@@ -929,9 +929,23 @@ extension NodeRecords {
 	/// `place`, a `_received` function's statement (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`),
 	/// with `.handedToChildrenByPlacingBody` in what its binding hands the function resolved to `handed`, the overrides of
 	/// the body that writes it: a level's overrides its member takes are that body's, as a place of the member there reads.
-	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath) -> GeneratedCode {
+	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath, isWrittenByRootBody: Bool) -> GeneratedCode {
 		guard case let .place(plan) = place.node, case let .alias(unresolved)? = plan.record, let function = unresolved.function else { return place }
 		var record = unresolved
+		var bindingArguments = function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) }
+		// A function that takes what its binding hands it is declared where every other function is
+		// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), beside the root's statements, which it captures. Written by a
+		// level's body below the root, it is out of reach of that body, so it takes each value of the body its returned
+		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
+		// 2.4.5's function nested in that body captures.
+		if !isWrittenByRootBody, !bindingArguments.isEmpty {
+			let reboundLabels = Set(function.rebindings.map(\.property.label))
+			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
+			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
+				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
+				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+			}
+		}
 		record.function = CallingFunction(
 			name: function.name,
 			isSendable: function.isSendable,
@@ -941,7 +955,7 @@ extension NodeRecords {
 			rebindings: function.rebindings,
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
-			bindingArguments: function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) },
+			bindingArguments: bindingArguments,
 		)
 		return .place(PlacePlan(code: plan.code, record: .alias(record)))
 	}
