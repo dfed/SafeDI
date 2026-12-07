@@ -116,9 +116,4 @@ public struct ReceivedValueSupply: Hashable, Sendable {
 		/// The declaration's label.
 		public let label: String
 	}
-
-	/// This supply with its value `nil`, for `reason`.
-	func passingNil(because reason: NilReason) -> Self {
-		Self(receivingType: receivingType, label: label, value: .passedNil(reason))
-	}
 }
