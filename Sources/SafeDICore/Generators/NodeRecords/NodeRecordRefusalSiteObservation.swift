@@ -27,8 +27,6 @@
 /// (`NodeRecords.refusalOfNamingApart(_:in:)`). The plan of the refusal lifts calls it `A3`; a refusal there is observed
 /// at no site.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
-	/// A child of the mock root, named apart there, that another parent builds too, other than by a call.
-	case childNamedApartBuiltByAnotherParent = "A2"
 	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
 	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
 	case callReadsOverridesOfBothForms = "A5"
@@ -52,7 +50,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// The refusal the site reports.
 	var refusal: NodeRecordRefusal {
 		switch self {
-		case .childNamedApartBuiltByAnotherParent, .callReadsOverridesOfBothForms:
+		case .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
 		case .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
 			.mockRootBindsOtherThanNodes
@@ -64,8 +62,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// The file under `Sources/SafeDICore/Generators` whose code holds the site.
 	public var file: String {
 		switch self {
-		case .childNamedApartBuiltByAnotherParent:
-			"NodeRecords/NodeRecords+MockOverrideNotParentField.swift"
 		case .callReadsOverridesOfBothForms:
 			"NodeRecords/NodeRecords+PublicMockCall.swift"
 		case .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
