@@ -363,4 +363,3 @@ private final class NodeRecordsOracleEvents: Sendable {
 		lock.withLock { NodeRecordsOracleTally(events: events) }
 	}
 }
-

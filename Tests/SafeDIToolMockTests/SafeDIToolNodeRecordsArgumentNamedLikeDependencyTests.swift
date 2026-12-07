@@ -174,5 +174,4 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }

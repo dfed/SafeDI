@@ -89,5 +89,4 @@ struct GraphFuzzerRestoredHomesTests {
 		}
 		""")
 	}
-
 }
