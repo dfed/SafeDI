@@ -299,12 +299,6 @@ struct FilledCallRecords: Sendable {
 					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
 				}
 			}
-			// A fill the root declares once calls a shared body laid out as its variant, where a seam call inside the fill's tree
-			// reads the caller's label as the variant answers it: a case laid out as a variant another case reaches with the
-			// label in another form would hand that call a form its own function does not take (graph fuzzer seed 1209), so
-			// node records leave the call to the tree.
-			let isDeclaredOnce = allFacts.contains { ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey && decisions.rootFunctionFillKeys.contains($0.key) }
-			guard servingVariant != nil || !isDeclaredOnce || !callees.contains(where: { Self.holdsSeamCall(beneath: world.declaration(of: $0), in: world) }) else { throw .fillHoldsCall }
 			fillVariantsByCaseKey[caseKey] = servingVariant ?? callees.first
 		}
 		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
