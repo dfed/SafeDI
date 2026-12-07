@@ -2533,12 +2533,6 @@ struct SafeDIToolGraphFuzzerTests {
 		// level's fill receives that level's `CycleB`'s tag, as the visible build's `CycleImpl` does. A seam that handed the
 		// fill the tag the function's reader holds instead – the level above's – builds other values than the visible build,
 		// which the value oracle reports without an oracle of its own.
-		// The tool refuses seed 1637 in two of the three builds this needs: its visible build's seam root
-		// (`S1637_NestHoleHome`, "seam own root tree (fillCycleMember)") and its inline build's production root
-		// ("production root tree (kind onlyIfAvailableAnsweredApart)"). The check runs inside `withKnownIssue` until both
-		// refusals are lifted; it then records no issue, which fails here, so the change that lifts the last one removes
-		// the wrapper.
-		try await withKnownIssue("Seed 1637's visible and inline builds are refused until their refusals are lifted", isIntermittent: false) {
 			let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
 			let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), visibleOutcome: runs.visibleOutcome)
 
@@ -2547,10 +2541,6 @@ struct SafeDIToolGraphFuzzerTests {
 			#expect(failure.kind == .holeBuildsOtherValuesThanVisibleBuild, Comment(rawValue: failure.details))
 			#expect(failure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(failure.valueDifferences)")
 			#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
-		} matching: { issue in
-			guard case .cycleSeedIsNoLongerAcceptedEveryWay = issue.error as? GraphFuzzerTestError else { return false }
-			return true
-		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
@@ -2559,12 +2549,6 @@ struct SafeDIToolGraphFuzzerTests {
 		// Seed 1637's seam, with its fill handed the tag of the level above, builds other values than its visible build and
 		// than its inline build. A known issue that documents the difference from the visible build documents nothing about
 		// the inline build, so the inline build's difference is the finding: a known value failure masks no later failure.
-		// The tool refuses seed 1637 in two of the three builds this needs: its visible build's seam root
-		// (`S1637_NestHoleHome`, "seam own root tree (fillCycleMember)") and its inline build's production root
-		// ("production root tree (kind onlyIfAvailableAnsweredApart)"). The check runs inside `withKnownIssue` until both
-		// refusals are lifted; it then records no issue, which fails here, so the change that lifts the last one removes
-		// the wrapper.
-		try await withKnownIssue("Seed 1637's visible and inline builds are refused until their refusals are lifted", isIntermittent: false) {
 			let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
 			let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), inlineOutcome: runs.inlineOutcome, visibleOutcome: runs.visibleOutcome)
 			let knownIssue = GraphFuzzerKnownIssue(
@@ -2580,10 +2564,6 @@ struct SafeDIToolGraphFuzzerTests {
 			let inlineFailure = try #require(result.laterFailures.first { $0.kind == .seamBuildsOtherValuesThanInline }, "\(result.laterFailures.map(\.kind))")
 			#expect(inlineFailure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(inlineFailure.valueDifferences)")
 			#expect(GraphFuzzerFinding(failure: failure, laterFailures: result.laterFailures, knownIssue: knownIssue) == .failure(inlineFailure))
-		} matching: { issue in
-			guard case .cycleSeedIsNoLongerAcceptedEveryWay = issue.error as? GraphFuzzerTestError else { return false }
-			return true
-		}
 	}
 
 	@Test

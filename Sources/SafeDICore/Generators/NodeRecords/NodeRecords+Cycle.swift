@@ -342,9 +342,11 @@ extension NodeRecords {
 				let renamedNameByIndex = Dictionary(uniqueKeysWithValues: zip(renamed.map(\.index), renamedNames))
 				for case let (index, .place(child)) in body.enumerated() {
 					let functionName = renamedNameByIndex[index]
-					// A call beneath the child refers to the functions enclosing it, and to the child's own function when the
-					// call closes on it, by the name it is declared under where that is not the label's.
-					var childEnclosing = variantsClosedOn[Int(child)].isEmpty ? [:] : enclosing
+					// A call beneath the child refers to the functions enclosing it that it closes on, and to the child's own
+					// function when the call closes on it, by the name it is declared under where that is not the label's. A
+					// function enclosing it that no call beneath closes on is no name of the child's, so two bodies that name
+					// such a function differently hold one place.
+					var childEnclosing = enclosing.filter { variantsClosedOn[Int(child)].contains($0.key) }
 					let declaredName = functionName ?? candidates.first(where: { $0.index == index }).flatMap { candidate in
 						candidate.name == ScopeGenerator.functionName(toBuildPropertyNamed: candidate.property.label) ? nil : candidate.name
 					}
