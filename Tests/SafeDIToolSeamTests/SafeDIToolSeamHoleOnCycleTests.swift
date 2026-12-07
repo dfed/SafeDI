@@ -1452,9 +1452,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 	// Each test builds a ring a seam's place is on, walks several laps through every call that closes it, and pins which
 	// declaration each read gets, beside the inline build's. Every lap reads the declaration nearest on its run-time route,
 	// which the fold over (function, binding) that answers a place's re-entries assumes: a label a ring declares again is a
-	// parameter of each member's function that reads it (`ScopeGenerator.cycleParameterSearch`, over the labels
-	// `CycleClosingRedeclaredLabels` collects between a closed-on scope and its closing call), never a capture, and each
-	// closing call passes the labels its own scope binds.
+	// parameter of each member's function that reads it, never a capture, and each closing call passes the labels its own
+	// scope binds.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsNearestMarkOnEveryLap_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {

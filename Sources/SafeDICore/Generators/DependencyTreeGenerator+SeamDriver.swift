@@ -1106,15 +1106,6 @@ extension DependencyTreeGenerator {
 		/// made once per run, before the components fan out, so that a pass makes only those of the records it freezes
 		/// anew, its seams' roots and the seam calls they reach, where a store per pass made every record's again.
 		let recordFacts: TypeFactsRecordFacts.ByRecord.Frozen
-
-		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
-			let parameters = DependencyTreeGenerator.ownParameters(of: seam, proof: proof)
-			return ScopeGenerator.SeamRoot(
-				signature: SeamSignature(seamType: seam.concreteInstantiable, parameters: parameters, tiers: DependencyTreeGenerator.tiers(of: seam, parameters: parameters)),
-				callRoutes: [],
-				routeMembersBySite: [:],
-			)
-		}
 	}
 
 	/// What settling one component found: the latest root of each of its seams, in the component's order, and the errors of
@@ -1152,9 +1143,6 @@ extension DependencyTreeGenerator {
 		var seamRoots = [TypeDescription: ScopeGenerator.SeamRoot?]()
 		for seam in componentSeams {
 			seamRoots[seam.concreteInstantiable] = knownSeamRoots[seam.concreteInstantiable] ?? nil
-		}
-		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
-			context.initialSeamRoot(of: seam)
 		}
 		// A component settles in a fixed point in which every input to `seamRoot` only grows: a tree built with more
 		// parameters in scope receives no less from outside it, each label's form only strengthens (`X?` received
