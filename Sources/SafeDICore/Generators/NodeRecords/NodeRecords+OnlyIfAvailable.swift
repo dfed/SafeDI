@@ -418,10 +418,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// context holds the hidden declaration, which gives every read of the variant nothing, so the variant's
 						// record writes `nil` for each such read rather than look the label up, and no call hands it a parameter;
 						// a seam's own root, whose parameters are in scope beneath its holes, is laid out from its records so. A
-						// rename only if available names its fulfilling label, which Swift's look-up resolves to the hidden
-						// declaration, so a renamed label stays answered apart.
+						// rename only if available of such a label is bound `nil` at both calls as well, from the same record, so
+						// the calls do not answer it apart either: a read of the label beneath the hidden declaration is given
+						// nothing, and the rename's statement is bound from what the record writes rather than from the label
+						// Swift's look-up resolves.
 						labelsOneCallAnswers = labelsOneCallAnswers.filter { label in
-							guard !labelsRenamed.contains(label), let seen = existingContext[label] ?? calleeContext[label] else { return true }
+							guard let seen = existingContext[label] ?? calleeContext[label] else { return true }
 							return !Self.isHidden(seen)
 						}
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {

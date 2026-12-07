@@ -56,7 +56,7 @@
 /// - every read a declaration answers so, carried to the root as well: a world answers none for a read only if available
 ///   on the mock channel, and for a read of a label its scope binds only after the edge the read comes through, and
 ///   the world's check judges a read nothing answers by what the mock root binds.
-/// - whether the subtree holds what the fold does not read: a hole, a call of a seam, or a call place; and whether it holds anything `Sendable` (a declaration held in or receiving a
+/// - whether the subtree holds what the fold does not read: a hole or a call of a seam; and whether it holds anything `Sendable` (a declaration held in or receiving a
 ///   `Sendable` wrapper, a call with a `@Sendable` builder, a seam's parameter deferred `@Sendable`). The world answers
 ///   the capture question of a root whose subtree holds both; where it holds nothing `Sendable`, no function of the world
 ///   is `@Sendable`, and the question is cleared.
@@ -203,7 +203,7 @@ struct TypeFactsWorldAnswersFold {
 					}
 				}
 				// A call of another module's public mock passes its places as the fills it reads along its edges.
-				holdsWhatTheFoldDoesNotRead = scope.seamCall != nil || scope.isCallPlace || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty)
+				holdsWhatTheFoldDoesNotRead = scope.seamCall != nil || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty)
 				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
 					|| dependencies.contains(where: \.property.propertyType.isSendable)
 					|| scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) == true
