@@ -480,16 +480,23 @@ extension NodeRecords {
 	}
 
 	/// The struct the place of `member`, a `@Sendable` member of a loop of builders in a mock root's world, hands the
-	/// member's function where `level` builds it as a member of the loop and is of another type than the home: made of the
-	/// overrides `level`'s body hands its children, as a call there that closes a cycle on a member hands
-	/// (`mockLoopSendableCloserLevelValue(of:closedFrom:sendableStruct:in:levels:)`), rather than the struct the function
-	/// `level`'s place is built in took. `nil` for every other place.
+	/// member's function where `level` builds it as a member of the loop and is of another type than the home, rather than
+	/// the struct the function `level`'s place is built in took: the struct `level` binds of its `Sendable` locals
+	/// (`mockLoopSendableStructBindings(atLevel:in:levels:slots:)`), never one made again of `level`'s overrides, which are
+	/// not `Sendable` and which the member's `@Sendable` builder captures. Where `level` leaves out a field of the struct,
+	/// whose local it binds nowhere, the struct made of the overrides `level`'s body hands its children, each left-out field
+	/// taking its default (`mockLoopSendableCloserLevelValue(of:closedFrom:sendableStruct:in:levels:)`). `nil` for every
+	/// other place.
 	static func mockLoopSendablePlaceLevelValue(of member: DeclarationID, placedBy level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath? {
 		guard world.property(of: member)?.propertyType.isSendable == true,
 		      levels.loopLevelsByMember[member]?.contains(level) == true,
 		      let home = levels.homeLevelByMember[member],
-		      let sendableStruct = levels.sendableStructByLevel[home]
+		      let sendableStruct = levels.sendableStructByLevel[home],
+		      mockLoopLevelType(of: level, in: world) != mockLoopLevelType(of: home, in: world)
 		else { return nil }
+		guard sendableStruct.fields.contains(where: { mockConfigurationLeavesOut($0.member, builtBy: level, in: world) }) else {
+			return .read(sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type))
+		}
 		return mockLoopSendableCloserLevelValue(of: member, closedFrom: level, sendableStruct: sendableStruct, in: world, levels: levels)
 	}
 
