@@ -1070,8 +1070,8 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_keepsValueRequiredByCallerOfRename_whenAnotherEntryHandsTheRenameAnOptional() async throws {
 		// `H` is built beneath `Root`'s `x` and beneath `Mid`'s, and reads `x` only by passing it to `A`, whose rename reads
-		// it only if available. `Other` builds `A` too, beneath its forwarded `x: X?`. Each `A` reads its value apart, so
-		// the one `Other` builds takes `x: X?`, while `H` and the `A` it builds keep `x: X`, as the root laid out before.
+		// it only if available. `Other` builds `A` too, beneath its forwarded `x: X?`. `A` reads `x` only as its rename `X?`,
+		// so one function of `A` taking `x: X?` serves every call, while `H`, whose caller requires the value, keeps `x: X`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1132,7 +1132,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			            }
 			            return H(aBuilder: aBuilder)
 			        }
-			        func __safeDI_aBuilder(x: X) -> A {
+			        func __safeDI_aBuilder(x: X?) -> A {
 			            let y: X? = x // Declared as A.y
 			            return A(y: y)
 			        }
@@ -1143,13 +1143,9 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			            return Mid(x: x, h: h)
 			        }
 			        let mid: Mid = __safeDI_mid()
-			        func __safeDI_aBuilder_(x: X?) -> A {
-			            let y: X? = x // Declared as A.y
-			            return A(y: y)
-			        }
 			        func __safeDI_otherBuilder(x: X?) -> Other {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: x)
+			                __safeDI_aBuilder(x: x)
 			            }
 			            return Other(x: x, aBuilder: aBuilder)
 			        }
