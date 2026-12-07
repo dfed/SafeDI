@@ -518,7 +518,7 @@ struct FillFacts: Sendable {
 				// A seam call’s parameter read inside a `@Sendable` function that the seam does not take `@Sendable`: the world does not
 				// hand the call the fill’s memo there. Beneath a filling call, the call reads the fill’s binding of the memo
 				// (`FillCallerSources.fillBinding(ofLabel:fill:)`).
-				guard !(readInsideSendable && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
+				guard !(readInsideSendable && !beneathFillingCall && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
 				recordRead(of: parameter.property.label, insideSendable: readInsideSendable, isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
