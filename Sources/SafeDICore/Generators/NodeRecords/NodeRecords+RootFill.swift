@@ -518,14 +518,10 @@ struct FillFacts: Sendable {
 				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall && !insideSendable
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
-				let readsValue = switch parameter.deferral {
-				case let .deferred(isSendable):
-					// Inside a `@Sendable` function, or its own `@Sendable` autoclosure, the call reads the value, which the fill
-					// binds by value, as the tree's does; the call reads that binding (`FillCallerSources.fillBinding(ofLabel:fill:)`).
-					insideSendable || isSendable
-				case .none:
-					false
-				}
+				// A deferred parameter read inside a `@Sendable` function, or its own `@Sendable` autoclosure: the call reads the
+				// value, which the fill binds by value, as the tree's does; the call reads that binding
+				// (`FillCallerSources.fillBinding(ofLabel:fill:)`).
+				let readsValue = parameter.deferral == .deferred(isSendable: true) || insideSendable && parameter.deferral == .deferred(isSendable: false)
 				// A parameter taken as spelled, read inside a `@Sendable` function: the world does not hand the call the fill’s memo there.
 				guard !(insideSendable && !readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
 				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue)
