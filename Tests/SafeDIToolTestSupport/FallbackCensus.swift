@@ -55,6 +55,9 @@ enum FallbackCensus {
 				outcome = "accepted"
 			} catch {
 				outcome = "rejected"
+				let caseName = String(String(reflecting: error).prefix(200))
+				let message = String(String(describing: error).prefix(300))
+				continuation.yield((root: "-", fallback: .notLaidOutStep("REFUSAL\u{1}\(caseName)\u{1}\(message)")))
 			}
 			continuation.finish()
 			var lines = [String]()
