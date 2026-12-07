@@ -1432,7 +1432,7 @@ public enum MockTreeNamesObservation {
 
 	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
 	/// same field of `world`, computed from its world with no tree
-	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:calls:filledFamilies:context:)`),
 	/// each projected to text: its guard, which hashes its signature, its tiers, each parameter with its access, and each
 	/// builder it takes optional for the places its calls fill with the name its body calls it by and the labels of the
 	/// called builders it fills (`PublicMockParameter.internalName`, `filledCallBuilders`), which no guard hashes.
