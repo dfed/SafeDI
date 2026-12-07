@@ -164,8 +164,6 @@ struct UnbuiltMockRoot: Sendable {
 	/// it asks its world for its fills. A public mock asks it only for the places of its own hole sites, which its world lays
 	/// out with its calls, and `asksWorldForFills` is never true beside it.
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockRootTreeChecks? {
-		// A root whose records refuse it keeps its tree before its world is built to name it (`MockRootTreeChecks.buildsNoWorld`).
-		guard !promoted.scopeTreeChecks.buildsNoWorld else { return nil }
 		let scopeChecks = promoted.scopeTreeChecks
 		let treeChecks = scopeChecks.asksWorldForFills ? scopeChecks.leavingFilledCallsToWorld() : scopeChecks
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
