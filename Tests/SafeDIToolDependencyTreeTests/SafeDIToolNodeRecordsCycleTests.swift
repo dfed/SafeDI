@@ -3433,6 +3433,102 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// `Outer` and `Inner` open each other in functions that take `label`, which `Reader` beneath `Outer` receives by value
+	/// from `Root`'s lazily instantiated declaration, and `Redeclarer`, beneath `Inner`, declares `label` again above another
+	/// `Inner`: the first call of `Inner`'s function passes its enclosing function's parameter, and the place beneath
+	/// `Redeclarer` passes its own declaration's instance.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBeneathCycleDeclaresLazyLabelItsFunctionsTakeAgain() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let label: LazilyInstantiated<Label>
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Instantiated let outer: Outer
+					    public init(label: LazilyInstantiated<Label>, outerBuilder: Instantiator<Outer>, outer: Outer) { self.label = label; self.outerBuilder = outerBuilder; self.outer = outer }
+					}
+
+					@Instantiable public final class Outer: Instantiable {
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    @Instantiated let readerBuilder: Instantiator<Reader>
+					    public init(innerBuilder: Instantiator<Inner>, readerBuilder: Instantiator<Reader>) { self.innerBuilder = innerBuilder; self.readerBuilder = readerBuilder }
+					}
+
+					@Instantiable public final class Inner: Instantiable {
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Instantiated let redeclarerBuilder: Instantiator<Redeclarer>
+					    public init(outerBuilder: Instantiator<Outer>, redeclarerBuilder: Instantiator<Redeclarer>) { self.outerBuilder = outerBuilder; self.redeclarerBuilder = redeclarerBuilder }
+					}
+
+					@Instantiable public final class Redeclarer: Instantiable {
+					    @Instantiated let label: LazilyInstantiated<Label>
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    public init(label: LazilyInstantiated<Label>, innerBuilder: Instantiator<Inner>) { self.label = label; self.innerBuilder = innerBuilder }
+					}
+
+					@Instantiable public final class Reader: Instantiable {
+					    @Received let label: Label
+					    public init(label: Label) { self.label = label }
+					}
+
+					@Instantiable public final class Label: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_label() -> Label {
+			            Label()
+			        }
+			        let label = LazilyInstantiated<Label>(__safeDI_label)
+			        func __safeDI_outerBuilder(label: LazilyInstantiated<Label>) -> Outer {
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(label: label)
+			            }
+			            let readerBuilder = Instantiator<Reader> {
+			                __safeDI_readerBuilder(label: label)
+			            }
+			            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+			        }
+			        func __safeDI_innerBuilder(label: LazilyInstantiated<Label>) -> Inner {
+			            let outerBuilder = Instantiator<Outer> {
+			                __safeDI_outerBuilder(label: label)
+			            }
+			            let redeclarerBuilder = Instantiator<Redeclarer>(__safeDI_redeclarerBuilder)
+			            return Inner(outerBuilder: outerBuilder, redeclarerBuilder: redeclarerBuilder)
+			        }
+			        func __safeDI_redeclarerBuilder() -> Redeclarer {
+			            let label = LazilyInstantiated<Label>(__safeDI_label)
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(label: label)
+			            }
+			            return Redeclarer(label: label, innerBuilder: innerBuilder)
+			        }
+			        func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
+			            Reader(label: label.instance)
+			        }
+			        let outerBuilder = Instantiator<Outer> {
+			            __safeDI_outerBuilder(label: label)
+			        }
+			        let outer: Outer = __safeDI_outerBuilder(label: label)
+			        self.init(label: label, outerBuilder: outerBuilder, outer: outer)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	/// `Screen`, `Middle` and `Holder` open each other in a ring that `Root` enters at each, and `Screen` receives `mark` only
 	/// if available as a `Middle`, which nothing declares; `Holder`, between `Screen`'s function and the call that closes on
 	/// it, forwards a `mark` of another type, which hides nothing from `Screen`'s receive: `Screen`'s function takes no `mark`,

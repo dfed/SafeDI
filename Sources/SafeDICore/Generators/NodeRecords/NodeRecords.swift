@@ -94,8 +94,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
 	/// for both.
 	case cycleMemberBuiltTwoWays
-	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
-	/// find as the wrapper at its site where the records read the callee's view.
+	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a later
+	/// place of it reads apart from its first call, where the place copies its first call's arguments or the world holds
+	/// a seam call.
 	case cycleTakesParameters
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
@@ -1714,6 +1715,7 @@ struct NodeRecords: Sendable {
 			}
 			return applied
 		}
+		let worldHoldsSeamCall = (0..<Int32(world.declarationCount)).contains { world.scope(of: $0).seamCall != nil }
 		var placesToResolve: [(variant: VariantID, parametersInScope: [String: TypeFactsParameter])] = [(world.rootVariant, [:])]
 		while let (variant, parametersInScope) = placesToResolve.popLast() {
 			// Only the labels the variant's own function takes are read at its call (`cycleArguments`), so a parameter of an
@@ -1721,7 +1723,11 @@ struct NodeRecords: Sendable {
 			let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 			let atCall = applying(parametersInScope, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant)).filter { labelsTaken.contains($0.label) }
 			if isResolved[Int(variant)] {
-				guard instancePropertiesAtCall[Int(variant)] == atCall else { throw NodeRecordRefusal.cycleTakesParameters }
+				// A later place of a variant the per-type plan calls by its function (`cycleVariantIndex`) passes what its own
+				// body reads (`callPlaceRecord`), so only the first call reads `atCall`. The check of what a seam call drops
+				// judges each label once per variant (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`), so a world with
+				// a seam call keeps its tree.
+				guard instancePropertiesAtCall[Int(variant)] == atCall || cycleVariantIndex[Int(variant)] != nil && !worldHoldsSeamCall else { throw NodeRecordRefusal.cycleTakesParameters }
 				continue
 			}
 			instancePropertiesAtCall[Int(variant)] = atCall

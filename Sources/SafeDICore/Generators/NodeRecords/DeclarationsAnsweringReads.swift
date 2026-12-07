@@ -34,7 +34,8 @@
 /// tier the call reaches omits, or no tier takes, which the call's leaf declares a receive only if available, that a
 /// declaration of the world or what the root is handed answers, but for a read passed `nil` (`isPassedNil`). A value a
 /// function a lazy cycle closes on takes as a parameter, which the tree judges per call of the function, is none here:
-/// node records refuse such a world (`NodeRecordRefusal.cycleTakesParameters`).
+/// node records refuse such a world where a later place reads it apart from the first call
+/// (`NodeRecordRefusal.cycleTakesParameters`).
 ///
 /// Memory: a set per variant, each empty unless the variant's tree reads a wrapper's instance, for as long as the records
 /// are made, and the declaration that answers each read, one ID per key of every variant, while the walk runs; none in a
