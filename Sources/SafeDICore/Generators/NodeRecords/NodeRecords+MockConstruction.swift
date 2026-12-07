@@ -452,6 +452,7 @@ extension NodeRecords {
 		}.map { $0 + 1 } ?? 0
 		return Array(children.prefix(rebindingCount)) + receivesBoundAgain.map(\.place) + children.dropFirst(rebindingCount)
 	}
+
 	/// Whether `declaration`, a child of the mock root's level the mock names apart, is also built in line by another
 	/// parent (not called on a cycle). One record serves every build of the node, and the other parent's body reads it
 	/// under its label, so the node binds its label wherever it is built, as a node beneath the root does, and only the
