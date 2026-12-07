@@ -55,32 +55,6 @@ struct CallGuard: Hashable, Sendable {
 	}
 }
 
-/// A call of another module's seam as `ScopeGenerator.seamCallRecord` writes it: its text, and what its record, as the
-/// engine is to spell it, says of that text. Handed to `observer`, which the tests set to check that
-/// the record lists every value the text reads, binds and declares, and that the engine's spelling of the record's guard
-/// and builder arguments is the text's, where the call's code is generated in a task that inherits it.
-public struct SeamCallRecordObservation: Sendable {
-	/// The call's code.
-	public let text: String
-	/// The names the record says the text reads: its arguments' reads, and each struct it passes a builder up from, by
-	/// the name the tree binds it under. `nil` for a call that fills a builder, whose record does not hold yet what its
-	/// dispatchers and fills read.
-	public let readNames: [String]?
-	/// The names the record says the text binds, and the functions it declares; `nil` where `readNames` is.
-	public let boundNames: [String]?
-	/// The fills, dispatchers and level functions the text keeps in place (`AliasPlaceRecord.keptFunctionNames`), each of
-	/// which binds its own parameters and values: what one reads of the caller's scope is among `readNames`. Empty where
-	/// `readNames` is `nil`.
-	public let keptFunctionNames: [String]
-	/// The record's guard line and builder arguments, spelled as the engine is to spell them.
-	public let spelledFromRecord: [String]
-	/// The guard line and builder arguments the text writes, in the same order.
-	public let written: [String]
-
-	/// Called with each call as its record is made, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void>?
-}
-
 /// One builder a call hands the seam it calls, under the builder's label in the tier called.
 struct ClosureArgumentEntry: Hashable, Sendable {
 	let label: String
@@ -129,6 +103,9 @@ enum PassedOnMember: Hashable, Sendable {
 	case carrierMember
 	/// A member handed its case's values, which hold nothing for the call's own case: `<struct>.<case>(<values>())`.
 	case member(valuesType: TypeDescription)
+	/// The struct itself, which a call that fulfills a fill is handed: the struct of the fill's own level
+	/// (`SeamSignature.CallRoute.handsFillLevelStruct`), `<struct>`.
+	case wholeStruct
 
 	/// The read, as a value of the construction whose argument reads `structRead`, the struct the member is called on.
 	func value(reading structRead: PlaceRead, caseName: String) -> ValuePath {
@@ -139,6 +116,8 @@ enum PassedOnMember: Hashable, Sendable {
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: nil)
 		case let .member(valuesType):
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: valuesType)
+		case .wholeStruct:
+			.read(structRead)
 		}
 	}
 
@@ -151,6 +130,8 @@ enum PassedOnMember: Hashable, Sendable {
 			"\(structName).\(caseName)()"
 		case let .member(valuesType):
 			"\(structName).\(caseName)(\(valuesType.asSource)())"
+		case .wholeStruct:
+			structName
 		}
 	}
 }

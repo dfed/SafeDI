@@ -1976,6 +1976,42 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallHoldsLoopOfBuilders() async {
+		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `LoopA` and `LoopB`, each through a builder of
+		// the other: the fills piece reads the fill's tree, whose walk meets each member once, and neither piece declines.
+		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(loopABuilder: Instantiator<LoopA>, loopBBuilder: Instantiator<LoopB>) {
+		        self.loopABuilder = loopABuilder
+		        self.loopBBuilder = loopBBuilder
+		    }
+
+		    @Instantiated let loopABuilder: Instantiator<LoopA>
+		    @Instantiated let loopBBuilder: Instantiator<LoopB>
+		""", besideLiveApi: """
+		@Instantiable
+		public final class LoopA: Instantiable {
+		    public init(loopBBuilder: Instantiator<LoopB>) {
+		        self.loopBBuilder = loopBBuilder
+		    }
+
+		    @Received let loopBBuilder: Instantiator<LoopB>
+		}
+
+		@Instantiable
+		public final class LoopB: Instantiable {
+		    public init(loopABuilder: Instantiator<LoopA>) {
+		        self.loopABuilder = loopABuilder
+		    }
+
+		    @Received let loopABuilder: Instantiator<LoopA>
+		}
+		"""))
+
+		#expect(fallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget`: the fills piece reads the fill's tree,
 		// which holds no call and no cycle, and the calls piece reads the call, so neither declines.

@@ -305,10 +305,12 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
-	/// The text of a rename only if available of a mock's world where no declaration answers its fulfilling label at the
-	/// place, which binds the rename to `nil`, as the walk writes it there: the variant's one record binds the label for
-	/// every call of its function, and a call that sees no declaration of it, as one made before the label is bound,
-	/// finds none at its place (`OnlyIfAvailableAnswers`). `nil` for every other place.
+	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
+	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
+	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member
+	/// declares it, finds none at its place (`OnlyIfAvailableAnswers`). The type key writes it only where its look-up
+	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
+	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.

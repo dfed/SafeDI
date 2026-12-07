@@ -103,7 +103,20 @@ extension TypeKeyLayout {
 			var bodyAllocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []))
 			for owner in body == 0 ? Array(membersByClass.indices) : classesByDeclaringBody[body] ?? [] {
 				if owner != 0, placementOwner[owner] == body, let representative = representative(of: owner) {
-					let name = bodyAllocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+					let baseName = ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label)
+					let name: String
+					if functionNamesCallsReferTo.contains(baseName) {
+						// A function of the same name a call beneath may refer to keeps it: this function is named apart by the type
+						// it builds, then with underscores, as `ScopeGenerator.identifierSafeNames` names siblings apart.
+						let typeDescription = representative.property.typeDescription
+						let namedApart = ScopeGenerator.identifierSafeNames(
+							for: [(label: baseName, suffixTypes: [typeDescription.asInstantiatedType.simplified, typeDescription.asInstantiatedType, typeDescription])],
+							reservedNames: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []),
+						)
+						name = bodyAllocator.claim(namedApart.first ?? baseName)
+					} else {
+						name = bodyAllocator.claim(baseName)
+					}
 					claimedFunctionNames[owner] = name
 					for site in callSitesByClass[owner] {
 						var current = site.owner
@@ -663,39 +676,49 @@ extension TypeKeyLayout {
 	/// The return of a place that returns what its wrapper would wrap (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`),
 	/// at `index` of `owner`'s body, which calls `callee`'s function as the tree does: the value a lazy wrapper's function
 	/// builds, or a closure that hands the function what the instantiator forwards, named `forwarded` and spread by label
-	/// where it is several values. `nil` where the call would hand the function anything else, which no record spells yet.
+	/// where it is several values, then what the call passes for each read the function takes as a parameter, as a call
+	/// that binds the wrapper hands it (`spelledArguments(toCallOf:inClass:at:)`): a function a lazy cycle inside the fill
+	/// closes on takes its cycle parameters, which the return passes from the declarations the fill sees.
 	private func spelledReturnInsteadOfWrapper(calling callee: Int, record: BuiltPlaceRecord, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee),
-		      record.cycleParameters.isEmpty,
-		      !reads[membersByClass[callee][0]].contains(where: { outcomes[callee][$0] == .passed }),
-		      passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]).isEmpty
+		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
-		return Self.returnInsteadOfWrapper(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, isErased: record.isErased && representative.functionReturnType == nil)
+		// The labels of what the call hands the function, each read by a name of its label, which the closure's parameter is
+		// named apart from.
+		let labelsHanded = Set(reads[membersByClass[callee][0]].filter { outcomes[callee][$0] == .passed })
+			.union(passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]).map(\.parameterName))
+		return Self.returnInsteadOfWrapper(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, handing: arguments, namesRead: labelsHanded, isErased: record.isErased && representative.functionReturnType == nil)
 	}
 
 	/// A fill's return of what `property`'s wrapper would wrap, built by a call of `functionName`, which takes
-	/// `forwardedProperties`: a closure that hands the function what the instantiator forwards, or the value a lazy
-	/// wrapper's function builds, erased where `isErased`.
-	private static func returnInsteadOfWrapper(of property: Property, calling functionName: String, forwarding forwardedProperties: [Property], isErased: Bool) -> String {
+	/// `forwardedProperties` and then `arguments`, each spelled with its label: a closure that hands the function what the
+	/// instantiator forwards, or the value a lazy wrapper's function builds, erased where `isErased`.
+	private static func returnInsteadOfWrapper(of property: Property, calling functionName: String, forwarding forwardedProperties: [Property], handing handedArguments: [String] = [], namesRead: Set<String> = [], isErased: Bool) -> String {
 		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			let isOnly = forwardedProperties.count == 1
-			let arguments = forwardedProperties.map {
-				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
+			// The closure's parameter is named apart from each name the arguments it hands read, such as a cycle parameter
+			// labeled as the value forwarded, which the closure would otherwise hide.
+			var spreadName = "forwarded"
+			while namesRead.contains(spreadName) {
+				spreadName += "_"
 			}
-			let builtValue = Expression.call(function: functionName, arguments: arguments.joined(separator: ", "))
+			let forwardedArguments = forwardedProperties.map {
+				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: spreadName)).spelled
+			}
+			let builtValue = Expression.call(function: functionName, arguments: (forwardedArguments + handedArguments).joined(separator: ", "))
 				.erased(to: property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
 				.spelled
-			return "return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
+			return "return { \(forwardedArguments.isEmpty ? "_" : spreadName) in \(builtValue) }"
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated,
 		     // No constant's place returns instead of binding (`NodeRecords` flags only a wrapper's fill), and one would return
 		     // its function's value as a lazy wrapper's does.
 		     .constant:
-			return "return \(Expression.call(function: functionName, arguments: "").erased(to: property.typeDescription.asInstantiatedType, where: isErased).spelled)"
+			return "return \(Expression.call(function: functionName, arguments: handedArguments.joined(separator: ", ")).erased(to: property.typeDescription.asInstantiatedType, where: isErased).spelled)"
 		}
 	}
 
@@ -771,10 +794,22 @@ extension TypeKeyLayout {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
 			// unwrapped type, is the instance of the lazy wrapper the parameter takes, or, for a cycle parameter a text place
-			// reads (typed as the path key types it), a wrapper whose instance the parameter takes.
+			// reads (typed as the path key types it), a wrapper whose instance, optional or not, the parameter takes, or
+			// a wrapper of the instance where the parameter takes a wrapper of its optional, as a seam's deferred parameter
+			// beside a cycle parameter the path key types as a wrapper of an optional.
 			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else {
-				guard !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType == parameterType.unwrapped else { return nil }
-				return "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+				guard !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType else { return nil }
+				let instance = "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+				if instanceType == parameterType || instanceType == parameterType.unwrapped {
+					return instance
+				} else {
+					// The wrapper made here reads the instance where it is first read, as the path key's does.
+					guard let parameterInstanceType = parameterType.unwrapped.lazilyInstantiatedInstanceType,
+					      parameterInstanceType.isOptional,
+					      parameterInstanceType.unwrapped == instanceType
+					else { return nil }
+					return "\(parameterType.unwrapped.asSource) { \(instance) }"
+				}
 			}
 			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}
@@ -805,8 +840,21 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					guard let spelled = Self.spelledRead(read, declaredAs: declaredType) else { return nil }
-					value = spelled
+					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
+						value = spelled
+					} else {
+						// In a production root's layout, a receive only if available whose label's nearest declaration is neither its
+						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
+						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
+						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
+						// what the receive reads.
+						guard !hidesDeclarationsAboveLaterOnes,
+						      read.property.typeDescription.isOptional,
+						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
+						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
+						else { return nil }
+						value = "nil"
+					}
 				} else {
 					value = "nil"
 				}
