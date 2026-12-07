@@ -777,10 +777,16 @@ extension TypeKeyLayout {
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
 					} else {
-						// A receive only if available whose label's nearest declaration is of a form it does not read, such as a
-						// builder of its type, is passed `nil`, as 2.4.6 passes it: it reads only its type or its optional. A
-						// required receive never meets such a declaration, which the plugin's validation rejects.
-						guard read.property.typeDescription.isOptional else { return nil }
+						// In a production root's layout, a receive only if available whose label's nearest declaration is neither its
+						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
+						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
+						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
+						// what the receive reads.
+						guard !hidesDeclarationsAboveLaterOnes,
+						      read.property.typeDescription.isOptional,
+						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
+						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
+						else { return nil }
 						value = "nil"
 					}
 				} else {
