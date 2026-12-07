@@ -122,18 +122,6 @@ extension MockLowering {
 		/// The builders each call hands its called builders, which its fills are generated with.
 		private(set) var fillPlaceBindings: ScopeGenerator.FillPlaceBindings
 
-		/// These builders with the names the mock root binds each value apart from its label under, by label and type, which a
-		/// fill reading the caller's own value from the root's binding binds the label to (`FillPlaceBindings.rootBindingNames`):
-		/// known once the walk names the root's level.
-		mutating func bindingRootNames(_ rootBindingNames: [String: [TypeDescription: String]]) {
-			fillPlaceBindings = ScopeGenerator.FillPlaceBindings(
-				bindingsByGenerator: fillPlaceBindings.bindingsByGenerator,
-				rootBindingNames: rootBindingNames,
-				holeBuildersByCall: fillPlaceBindings.holeBuildersByCall,
-				holeBuildersByInlinePlace: fillPlaceBindings.holeBuildersByInlinePlace,
-			)
-		}
-
 		/// The name `mock()` binds each builder a call passes up under, by the property the call's leaf receives it as
 		/// (`RootSignature.passedUpBuilders`).
 		var passedUpBuilderNames: [Property: String] = [:]
@@ -162,18 +150,5 @@ extension MockLowering {
 		let builder: ScopeGenerator.FillPlaceBindings.HoleBuilder
 		/// The read of the place's override where its wrapper is bound, outside its builder function.
 		let overrideRead: String?
-
-		/// The statements that bind a place held in a wrapper, `typeDescription`, as `bindingName`: the wrapper made of the
-		/// builder where no override is set, or else around the builder function `functionName`, as `wrapperBindingLines`
-		/// makes it (`ScopeGenerator.generateInstantiatorBinding`).
-		func wrapperBindingLines(of typeDescription: TypeDescription, named bindingName: String, handing functionName: String, forwardedProperties: [Property], cycleParameterArguments: [String], indent: String) -> [String] {
-			let unwrappedType = typeDescription.unwrapped
-			let binding = unwrappedType.isConstructedByAnnotation ? "\(bindingName): \(unwrappedType.asSource)" : bindingName
-			let bindingPrefix = "\(indent)let \(binding) = "
-			let wrapperLines = MockLowering.wrapperBindingLines(of: typeDescription, named: bindingName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
-			let construction = String(MockLowering.joinedLines(wrapperLines).dropFirst(bindingPrefix.count))
-			let value = builder.inlinePlaceValue(construction: construction, overrideExpression: overrideRead, wrappingBuilderIn: unwrappedType.spelledForConstruction)
-			return GeneratedCodeText.lines(of: "\(bindingPrefix)\(value)")
-		}
 	}
 }

@@ -940,23 +940,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"R+SafeDI.swift": generatedFileHeader + """
 			extension R {
 			    public convenience init() {
+			        func __safeDI_a0Builder_received() -> A0 {
+			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
+			            return __safeDI_a0Builder(a1Builder: a1Builder)
+			        }
 			        func __safeDI_a0Builder(a1Builder: Instantiator<A1>) -> A0 {
 			            let detail = Detail0(a1Builder: a1Builder)
 			            let stepBuilder = Instantiator<Step0>(__safeDI_stepBuilder)
 			            return A0(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder() -> Step0 {
-			            func __safeDI_a1Builder_received() -> A1 {
-			                let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			                return __safeDI_a1Builder(a0Builder: a0Builder)
-			            }
 			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            func __safeDI_a0Builder_received() -> A0 {
-			                let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			                return __safeDI_a0Builder(a1Builder: a1Builder)
-			            }
 			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
 			            return Step0(a1Builder: a1Builder, a0Builder: a0Builder)
+			        }
+			        func __safeDI_a1Builder_received() -> A1 {
+			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
+			            return __safeDI_a1Builder(a0Builder: a0Builder)
 			        }
 			        func __safeDI_a1Builder(a0Builder: Instantiator<A0>) -> A1 {
 			            let detail = Detail1(a0Builder: a0Builder)
@@ -964,29 +964,102 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return A1(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> Step1 {
-			            func __safeDI_a0Builder_received() -> A0 {
-			                let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			                return __safeDI_a0Builder(a1Builder: a1Builder)
-			            }
 			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            func __safeDI_a1Builder_received() -> A1 {
-			                let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			                return __safeDI_a1Builder(a0Builder: a0Builder)
-			            }
 			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
 			            return Step1(a0Builder: a0Builder, a1Builder: a1Builder)
 			        }
-			        func __safeDI_a0Builder_received() -> A0 {
-			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            return __safeDI_a0Builder(a1Builder: a1Builder)
-			        }
 			        let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			        func __safeDI_a1Builder_received() -> A1 {
-			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            return __safeDI_a1Builder(a0Builder: a0Builder)
-			        }
 			        let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
 			        self.init(a0Builder: a0Builder, a1Builder: a1Builder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesMateMadeAgainToReturnedCall_whenLoopMemberReceivesItsMateOnlyIfAvailable() async throws {
+		// `First` receives `secondBuilder` only if available, and `Third`, inside `First`, makes both again. `First`'s
+		// `_received` function makes `Second` again before its returned call, so that call passes the builder it binds,
+		// as the tree does, not the `nil` the root's body holds before `Second` is placed after it.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+					        self.firstBuilder = firstBuilder
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+
+					@Instantiable
+					public final class First: Instantiable {
+					    public init(secondBuilder: Instantiator<Second>?, thirdBuilder: Instantiator<Third>) {
+					        self.secondBuilder = secondBuilder
+					        self.thirdBuilder = thirdBuilder
+					    }
+
+					    @Received(onlyIfAvailable: true) let secondBuilder: Instantiator<Second>?
+					    @Instantiated let thirdBuilder: Instantiator<Third>
+					}
+
+					@Instantiable
+					public final class Second: Instantiable {
+					    public init(firstBuilder: Instantiator<First>) {
+					        self.firstBuilder = firstBuilder
+					    }
+
+					    @Received let firstBuilder: Instantiator<First>
+					}
+
+					@Instantiable
+					public final class Third: Instantiable {
+					    public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) {
+					        self.firstBuilder = firstBuilder
+					        self.secondBuilder = secondBuilder
+					    }
+
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_firstBuilder(secondBuilder: Instantiator<Second>?) -> First {
+			            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
+			            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
+			        }
+			        func __safeDI_thirdBuilder() -> Third {
+			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_firstBuilder_received() -> First {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_secondBuilder() -> Second {
+			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			            return Second(firstBuilder: firstBuilder)
+			        }
+			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
+			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        self.init(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 			    }
 			}
 			""",
@@ -2052,27 +2125,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		])
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	func outcome_failsNoDifference_whenTextsAreEqualAndAnotherBodyNamesVariantsFunctionApart() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == [])
-		#expect(outcome.approvedEntries == [])
-	}
-
-	@Test(arguments: [
-		(difference: "root.other.aBuilder: functionName of a variant another body names apart is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records", nodeRecordsText: "other text"),
-		(difference: "root.other.aBuilder: functionName is __safeDI_aBuilder_Leaf in the tree, __safeDI_aBuilder by node records", nodeRecordsText: "text"),
-	])
-	func outcome_failsRootsDifferences_whenTextsDifferOrTreesPlaceNamesFunctionApart(difference: String, nodeRecordsText: String) {
-		// A name apart is approved only where the two texts are equal, and only where the tree's place keeps the label.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: nodeRecordsText)
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == report.differences)
 	}
 
 	@Test
@@ -3374,6 +3426,186 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        }
 			        let cycle: Cycle = __safeDI_cycle(p3: p3, p1: p1, p6: p6, p2: p2, p5: p5, p4: p4)
 			        self.init(p1: p1, p2: p2, p3: p3, p4: p4, p5: p5, p6: p6, cycle: cycle)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// `Outer` and `Inner` open each other, and `Root` holds a lazy `Outer`; each `Outer` declares its own `feedBuilder`,
+	/// which `Inner` receives, so `Inner`'s function takes it as a parameter that each call passes from the `Outer` above it,
+	/// whose builders all of one type the type key would otherwise capture as one declaration.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenEachPlaceOfCycleIsPassedItsOwnEnclosingDeclaration() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "Feed", erasedToConcreteExistential: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let outer: LazilyInstantiated<Outer>
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>, pageBuilder: Instantiator<Page>, outer: LazilyInstantiated<Outer>) { self.anyFeedBuilder = anyFeedBuilder; self.pageBuilder = pageBuilder; self.outer = outer }
+					}
+
+					@Instantiable public final class Feed: Instantiable {
+					    @Received(onlyIfAvailable: true) let pageBuilder: Instantiator<Page>?
+					    public init(pageBuilder: Instantiator<Page>?) { self.pageBuilder = pageBuilder }
+					}
+
+					public final class AnyFeed {
+					    public init(_ value: Feed) { self.value = value }
+					    public let value: Feed
+					}
+
+					@Instantiable public final class Page: Instantiable {
+					    @Received(onlyIfAvailable: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?) { self.anyFeedBuilder = anyFeedBuilder }
+					}
+
+					@Instantiable public final class Outer: Instantiable {
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    @Instantiated let feedBuilder: Instantiator<Feed>
+					    public init(innerBuilder: Instantiator<Inner>, feedBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder; self.feedBuilder = feedBuilder }
+					}
+
+					@Instantiable public final class Inner: Instantiable {
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Received let feedBuilder: Instantiator<Feed>
+					    public init(outerBuilder: Instantiator<Outer>, feedBuilder: Instantiator<Feed>) { self.outerBuilder = outerBuilder; self.feedBuilder = feedBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_anyFeedBuilder() -> Feed {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			            return Feed(pageBuilder: pageBuilder)
+			        }
+			        let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			            AnyFeed(__safeDI_anyFeedBuilder())
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			                AnyFeed(__safeDI_anyFeedBuilder())
+			            }
+			            return Page(anyFeedBuilder: anyFeedBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        func __safeDI_outer() -> Outer {
+			            func __safeDI_feedBuilder() -> Feed {
+			                Feed(pageBuilder: pageBuilder)
+			            }
+			            let feedBuilder = Instantiator<Feed>(__safeDI_feedBuilder)
+			            func __safeDI_innerBuilder(feedBuilder: Instantiator<Feed>) -> Inner {
+			                let outerBuilder = Instantiator<Outer>(__safeDI_outer)
+			                return Inner(outerBuilder: outerBuilder, feedBuilder: feedBuilder)
+			            }
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(feedBuilder: feedBuilder)
+			            }
+			            return Outer(innerBuilder: innerBuilder, feedBuilder: feedBuilder)
+			        }
+			        let outer = LazilyInstantiated<Outer>(__safeDI_outer)
+			        self.init(anyFeedBuilder: anyFeedBuilder, pageBuilder: pageBuilder, outer: outer)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// `Screen`, `Middle` and `Holder` open each other in a ring that `Root` enters at each, and `Screen` receives `mark` only
+	/// if available as a `Middle`, which nothing declares; `Holder`, between `Screen`'s function and the call that closes on
+	/// it, forwards a `mark` of another type, which hides nothing from `Screen`'s receive: `Screen`'s function takes no `mark`,
+	/// and its body passes `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBetweenCycleAndItsCloserDeclaresLabelOnlyInAnotherForm() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "Holder", erasedToConcreteExistential: true) let anyHolderBuilder: ErasedInstantiator<Screen?, AnyHolder>
+					    @Instantiated(fulfilledByType: "Middle", erasedToConcreteExistential: true) let anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(anyHolderBuilder: ErasedInstantiator<Screen?, AnyHolder>, anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>, screenBuilder: Instantiator<Screen>) { self.anyHolderBuilder = anyHolderBuilder; self.anyMiddleBuilder = anyMiddleBuilder; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Middle: Instantiable {
+					    @Instantiated let nextBuilder: Instantiator<Holder>
+					    public init(nextBuilder: Instantiator<Holder>) { self.nextBuilder = nextBuilder }
+					}
+
+					public final class AnyMiddle {
+					    public init(_ value: Middle) { self.value = value }
+					    public let value: Middle
+					}
+
+					@Instantiable public final class Holder: Instantiable {
+					    @Forwarded let mark: Screen?
+					    @Instantiated let nextBuilder: Instantiator<Screen>
+					    public init(mark: Screen?, nextBuilder: Instantiator<Screen>) { self.mark = mark; self.nextBuilder = nextBuilder }
+					}
+
+					public final class AnyHolder {
+					    public init(_ value: Holder) { self.value = value }
+					    public let value: Holder
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Forwarded let token: Token
+					    @Instantiated let middleBuilder: Instantiator<Middle>
+					    @Received(onlyIfAvailable: true) let mark: Middle?
+					    public init(token: Token, middleBuilder: Instantiator<Middle>, mark: Middle?) { self.token = token; self.middleBuilder = middleBuilder; self.mark = mark }
+					}
+
+					public final class Token {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_anyHolderBuilder(mark: Screen?) -> Holder {
+			            let nextBuilder = Instantiator<Screen> {
+			                __safeDI_nextBuilder(token: $0)
+			            }
+			            return Holder(mark: mark, nextBuilder: nextBuilder)
+			        }
+			        func __safeDI_nextBuilder(token: Token) -> Screen {
+			            let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
+			            return Screen(token: token, middleBuilder: middleBuilder, mark: nil)
+			        }
+			        func __safeDI_middleBuilder() -> Middle {
+			            let nextBuilder = Instantiator<Holder> {
+			                __safeDI_anyHolderBuilder(mark: $0)
+			            }
+			            return Middle(nextBuilder: nextBuilder)
+			        }
+			        let anyHolderBuilder = ErasedInstantiator<Screen?, AnyHolder> {
+			            AnyHolder(__safeDI_anyHolderBuilder(mark: $0))
+			        }
+			        let anyMiddleBuilder = ErasedInstantiator<(), AnyMiddle> {
+			            AnyMiddle(__safeDI_middleBuilder())
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_nextBuilder(token: $0)
+			        }
+			        self.init(anyHolderBuilder: anyHolderBuilder, anyMiddleBuilder: anyMiddleBuilder, screenBuilder: screenBuilder)
 			    }
 			}
 			""",

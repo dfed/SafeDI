@@ -65,17 +65,35 @@ extension TypeKeyLayout {
 		// a call's site up to the body declaring its callee. The classes beneath a leaf are declared in the root's body and
 		// claimed right after the leaf, where a walk into the leaf would number them. Each name is spelled as its slot,
 		// which the root's text replaces once it is spelled (`NameSlots`).
-		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper.
+		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper. Its body
+		// named it apart only from that body's names, so a function declared in the root's body beside every other
+		// (`isHoistedCallingFunctionClass`) whose name another class's function has too, such as a `@Sendable` member's
+		// `_received` function and its twin's, is named apart there: each class after the first to have the name. One declared
+		// at its statement in a body beneath hides the root's of its name there, as the tree's hid the one around it.
+		var callingFunctionNames = [String?](repeating: nil, count: membersByClass.count)
 		for owner in membersByClass.indices {
 			if let function = callingFunction(ofClass: owner) {
 				namesEveryBodyAvoids.insert(function.name)
+				callingFunctionNames[owner] = function.name
+			}
+		}
+		var hoistedNames = Set<String>()
+		for owner in membersByClass.indices where isHoistedCallingFunctionClass(owner) {
+			if let name = callingFunctionNames[owner] {
+				if hoistedNames.contains(name) {
+					var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids)
+					let nameApart = allocator.claim(name)
+					namesEveryBodyAvoids.insert(nameApart)
+					callingFunctionNames[owner] = nameApart
+				}
+				hoistedNames.insert(name)
 			}
 		}
 		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
 		var classesByDeclaringBody: [Int: [Int]] = [0: []]
 		for owner in membersByClass.indices.dropFirst() {
-			if let function = callingFunction(ofClass: owner) {
-				claimedFunctionNames[owner] = function.name
+			if let name = callingFunctionNames[owner] {
+				claimedFunctionNames[owner] = name
 			} else {
 				classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
 			}
@@ -356,7 +374,7 @@ extension TypeKeyLayout {
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
 			}
-			if case let .function(_, function) = statement {
+			if case let .function(_, function) = statement, !isHoistedCallingFunctionClass(classByBody[function]) {
 				// The function is spelled at each statement that declares it, before the text's binding of its wrapper.
 				code.append(.indented(functionCode[classByBody[function]], by: indentation))
 			}
@@ -410,17 +428,24 @@ extension TypeKeyLayout {
 			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
-		case let .function(record, _):
-			// `spelledStatements` writes the function before its binding.
-			return Self.spelledBinding(ofFunctionOf: record)
+		case let .function(record, functionBody):
+			// `spelledStatements` writes the function before its binding, which hands it the values its binding arguments
+			// read here.
+			guard let function = record.function, !function.bindingArguments.isEmpty else { return Self.spelledBinding(ofFunctionOf: record, named: functionNames[classByBody[functionBody]]) }
+			var arguments = Self.spreadForwardedArguments(of: function.parameters)
+			for argument in function.bindingArguments {
+				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
+				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+			}
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[classByBody[functionBody]], forwardedArguments: arguments.joined(separator: ", "))
 		}
 	}
 
 	/// The binding of the wrapper of a place written as text around the function it declares (`AliasPlaceRecord.function`),
-	/// handed what the wrapper forwards.
-	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord) -> String {
+	/// handed what the wrapper forwards: the function's own name, or `name`, the one the layout names its class by.
+	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord, named name: String? = nil) -> String {
 		guard let function = record.function else { return record.text }
-		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
+		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
 	}
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
@@ -445,9 +470,9 @@ extension TypeKeyLayout {
 		else { return nil }
 		let forwardedArguments = returnedCall.forwardedProperties.map { CallArgument(label: $0.label, source: .binding(label: $0.label)).spelled }
 		return BuilderNode(
-			name: function.name,
+			name: functionNames[owner],
 			isSendable: isDecorated[owner],
-			parameters: function.parameters,
+			parameters: function.parameters + function.passedParameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
 			body: BuilderBody(statements: body),
@@ -609,9 +634,15 @@ extension TypeKeyLayout {
 	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		if let function = callingFunction(ofClass: callee) {
 			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
-			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`) and
-			// returns the member's concrete type.
-			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
+			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`), and in a
+			// mock what the call hands it beside them (`CallingFunction.bindingArguments`), and returns the member's
+			// concrete type.
+			var arguments = [String]()
+			for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
+				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
+				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+			}
+			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: arguments, forwarding: function.parameters, onOneLine: false)
 		}
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
@@ -809,8 +840,21 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					guard let spelled = Self.spelledRead(read, declaredAs: declaredType) else { return nil }
-					value = spelled
+					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
+						value = spelled
+					} else {
+						// In a production root's layout, a receive only if available whose label's nearest declaration is neither its
+						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
+						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
+						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
+						// what the receive reads.
+						guard !hidesDeclarationsAboveLaterOnes,
+						      read.property.typeDescription.isOptional,
+						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
+						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
+						else { return nil }
+						value = "nil"
+					}
 				} else {
 					value = "nil"
 				}

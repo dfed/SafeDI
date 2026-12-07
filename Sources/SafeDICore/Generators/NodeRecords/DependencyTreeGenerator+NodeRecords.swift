@@ -359,9 +359,7 @@ extension DependencyTreeGenerator {
 			let root = rootInfo.instantiable.concreteInstantiable.asSource
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
 			if let observer = NodeRecordsObservation.observer {
-				var report = NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: [])
-				report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
-				observer(report)
+				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: []))
 			}
 			return layout.code
 		}
@@ -397,14 +395,6 @@ extension DependencyTreeGenerator {
 		return report
 	}
 
-	/// The ways the code laid out from node records, `nodeRecords`, differs from the tree's, `tree`, as texts: each function
-	/// the two declare in different bodies (`NodeRecordsObservation.enclosingFunctionDifferences(tree:nodeRecords:)`), then
-	/// that the texts differ at all; none where they are equal.
-	static func textDifferences(tree: String, nodeRecords: String) -> [String] {
-		guard tree != nodeRecords else { return [] }
-		return NodeRecordsObservation.enclosingFunctionDifferences(tree: tree, nodeRecords: nodeRecords) + ["root: the code laid out from node records differs from the tree’s"]
-	}
-
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'
 	/// root body; empty for a root with nothing to build, for which the tree generates nothing too; `nil` where the engine
 	/// cannot lay out every statement of the body.
@@ -422,27 +412,6 @@ extension DependencyTreeGenerator {
 		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
-	}
-
-	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
-	/// is on: a seam's own root's initializers written around its body, or a root's initializer, or `nil` where the engine
-	/// cannot lay every statement out. Read alike whether or not a test observes node records.
-	/// - Throws: What a seam's initializers' arguments throw, as its tree's construction of the same place throws it.
-	private static func laidOutCode(of rootInfo: RootScopeInfo, nodeRecords: NodeRecords) throws -> GeneratedCode? {
-		if let ownSeamRoot = rootInfo.ownSeamRoot {
-			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: nodeRecords)
-		} else {
-			// Only the root's initializer's argument list throws here, which it never does: the visitor keeps only an
-			// initializer that fulfills the type's dependencies (`InstantiableVisitor`'s `isValid(forFulfilling:)`), so
-			// generation never throws `Initializer.GenerationError` (`ErrorReportingSites`).
-			try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants)
-		}
-	}
-
-	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
-	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
-	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
-		ownSeamRootWorld(rootScope: rootScope, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
 	}
 
 	/// The world of a seam's own root, `rootScope`, whose root is handed `rootDeclarations` (`RootScopeInfo.SeamTree.rootDeclarations`).
@@ -473,19 +442,6 @@ extension DependencyTreeGenerator {
 			functionParameters: functionParameters,
 			callPlaces: &callPlaces,
 		)
-	}
-
-	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
-	/// or `nil` where they refuse its world or the engine cannot lay every statement out.
-	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) throws -> GeneratedCode? {
-		guard let rootScope = rootInfo.rootScope else { return nil }
-		let seamTree = rootInfo.seamTree
-		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
-		// Anything the records throw keeps the root's tree, which reports the world's errors (`NodeRecords.refusingWhatRecordsThrow(_:)`).
-		guard case let .success(code) = try NodeRecords.refusingWhatRecordsThrow({ () throws -> GeneratedCode? in
-			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames))
-		}) else { return nil }
-		return code
 	}
 
 	/// The initializers and guard enum of `instantiable`, a seam this module generates, written around its tree's body laid

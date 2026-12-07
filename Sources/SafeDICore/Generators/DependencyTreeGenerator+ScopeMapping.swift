@@ -446,13 +446,6 @@ extension DependencyTreeGenerator {
 		return unanalyzedScopes
 	}
 
-	/// A constant or lazily instantiated `@Instantiated` dependency whose type has `@Forwarded` properties, and
-	/// the type that declares it.
-	private struct ForwardedPropertyError {
-		let parent: TypeDescription
-		let error: DependencyTreeGeneratorError
-	}
-
 	/// The error for a constant or lazily instantiated `@Instantiated` dependency on `parent` whose `instantiable`
 	/// has `@Forwarded` properties, or `nil` when the dependency is valid.
 	static func forwardedPropertyError(
