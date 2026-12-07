@@ -771,7 +771,11 @@ extension ScopeGenerator {
 		// lowered from its world built whole; and a world that does not say which builder a place reads keeps its tree.
 		let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
 		if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
-			guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
+			guard cleanWorld == nil else { return nil }
+			guard let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else {
+				refused(.inlinePlaceBuilderUnanswered)
+				return nil
+			}
 			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
 			callsBindNothing = true
 		}
