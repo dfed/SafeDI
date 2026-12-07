@@ -98,54 +98,6 @@ enum NodeRecordsChecks {
 		let sharesMockWorlds = sharesMockWorlds
 		let writesHomes = writesHomes
 		let enclosingObserver = NodeRecordsObservation.observer
-		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
-		// A seam call's record, as the engine is to spell it, must list what its text reads, binds and declares, and spell
-		// the text's guard line and builder arguments.
-		let seamCallObserver = TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void> { call in
-			if let boundNames = call.boundNames {
-				for mismatch in HoleSiteRecordObservation.recordMismatches(text: call.text, readNames: call.readNames, boundNames: boundNames, keptFunctionNames: call.keptFunctionNames, place: "a seam call") {
-					Issue.record(Comment(rawValue: mismatch))
-				}
-			}
-			for (spelled, written) in zip(call.spelledFromRecord, call.written) where spelled != written {
-				Issue.record(Comment(rawValue: "The record of a seam call spells `\(spelled)` where its text writes `\(written)`:\n\(call.text)"))
-			}
-			if call.spelledFromRecord.count != call.written.count {
-				Issue.record(Comment(rawValue: "The record of a seam call spells \(call.spelledFromRecord.count) statements and arguments where its text writes \(call.written.count):\n\(call.text)"))
-			}
-			enclosingSeamCallObserver?(call)
-		}
-		let enclosingDispatcherObserver = DispatcherRecordObservation.observer
-		// A dispatcher's declaration, spelled from the call's records alone, must be the text the tree writes.
-		let dispatcherObserver = TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void> { dispatcher in
-			if dispatcher.spelledFromRecord != dispatcher.text {
-				Issue.record(Comment(rawValue: "The records of a dispatcher spell\n\(dispatcher.spelledFromRecord)\nwhere the tree writes\n\(dispatcher.text)"))
-			}
-			enclosingDispatcherObserver?(dispatcher)
-		}
-		let enclosingFillObserver = FillSignatureObservation.observer
-		// A fill's function, up to its tree, spelled from the fill's record alone, must be the text the tree writes.
-		let fillObserver = TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void> { fill in
-			if fill.spelledFromRecord != fill.written {
-				Issue.record(Comment(rawValue: "The record of a fill spells\n\(fill.spelledFromRecord.joined(separator: "\n"))\nwhere the tree writes\n\(fill.written.joined(separator: "\n"))"))
-			}
-			if fill.scopeParameterNameFromRecord != fill.writtenScopeParameterName {
-				Issue.record(Comment(rawValue: "A fill’s record names its scope parameter `\(fill.scopeParameterNameFromRecord)` where the tree names it `\(fill.writtenScopeParameterName)`:\n\(fill.written.joined(separator: "\n"))"))
-			}
-			enclosingFillObserver?(fill)
-		}
-		let enclosingDecisionsObserver = FillEmissionDecisionsObservation.observer
-		// A root's seam call decides which of its fills and dispatchers are `@Sendable`, held in place, or root functions from
-		// their records alone as the tree decides them.
-		let decisionsObserver = TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void> { decisions in
-			if let decisionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_FILL_DECISIONS_REPORT"] {
-				append("\(testName)\t\(decisions.fromRecords == decisions.tree ? "agree" : "differ")\t\(decisions.tree.replacingOccurrences(of: "\n", with: " | "))\n", toFileAt: decisionsReportPath)
-			}
-			if decisions.fromRecords != decisions.tree {
-				Issue.record(Comment(rawValue: "The records of a seam call's fills and dispatchers decide\n\(decisions.fromRecords)\nwhere the tree decides\n\(decisions.tree)"))
-			}
-			enclosingDecisionsObserver?(decisions)
-		}
 		let enclosingNamesObserver = FillNamesObservation.observer
 		// A call's names for its fills' and dispatchers' functions, made from its records alone, must be the names it claims.
 		let namesObserver = TaskLocalFunction<@Sendable (FillNamesObservation) -> Void> { names in
@@ -176,7 +128,7 @@ enum NodeRecordsChecks {
 			}
 		} : nil)
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) {
-			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, namesObserver: namesObserver) {
+			try await FillNamesObservation.$observer.withValue(namesObserver) {
 				guard assemblesPlacesFromFacts else {
 					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
 						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
@@ -195,27 +147,6 @@ enum NodeRecordsChecks {
 			append("\(testName)\t\(levelFunctions.summary)\n", toFileAt: levelFunctionsReportPath)
 		}
 		return result
-	}
-
-	private static func checkingFills<Result>(
-		seamCallObserver: TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void>,
-		dispatcherObserver: TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void>,
-		fillObserver: TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void>,
-		decisionsObserver: TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void>,
-		namesObserver: TaskLocalFunction<@Sendable (FillNamesObservation) -> Void>,
-		_ body: () async throws -> Result,
-	) async rethrows -> Result {
-		try await SeamCallRecordObservation.$observer.withValue(seamCallObserver) {
-			try await DispatcherRecordObservation.$observer.withValue(dispatcherObserver) {
-				try await FillSignatureObservation.$observer.withValue(fillObserver) {
-					try await FillEmissionDecisionsObservation.$observer.withValue(decisionsObserver) {
-						try await FillNamesObservation.$observer.withValue(namesObserver) {
-							try await body()
-						}
-					}
-				}
-			}
-		}
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {

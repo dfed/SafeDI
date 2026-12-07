@@ -1361,7 +1361,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Worker` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Worker_MockConfiguration {
+			nonisolated public struct __safeDI_Worker_MockConfiguration: Sendable {
 			    public init(
 			        childBuilder: (@Sendable () -> Child)? = nil,
 			        _ safeDIBuilder: (@Sendable (Instantiator<Child>) -> Worker)? = nil
@@ -1378,7 +1378,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            childBuilder: (@Sendable () -> Child)?,
 			            safeDIBuilder: (@Sendable (Instantiator<Child>) -> Worker)?
@@ -1573,7 +1573,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Worker` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Worker_MockConfiguration {
+			nonisolated public struct __safeDI_Worker_MockConfiguration: Sendable {
 			    public init(
 			        childBuilder: (@Sendable () -> Child)? = nil,
 			        _ safeDIBuilder: (@Sendable (Instantiator<Child>) -> Worker)? = nil
@@ -1590,7 +1590,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            childBuilder: (@Sendable () -> Child)?,
 			            safeDIBuilder: (@Sendable (Instantiator<Child>) -> Worker)?
@@ -1719,7 +1719,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Client` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Client_MockConfiguration {
+			nonisolated public struct __safeDI_Client_MockConfiguration: Sendable {
 			    public init(
 			        timeout: @autoclosure @escaping @Sendable () -> Int? = nil,
 			        _ safeDIBuilder: (@Sendable (Int) -> Client)? = nil
@@ -1737,7 +1737,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            timeout: @escaping @Sendable () -> Int?,
 			            safeDIBuilder: (@Sendable (Int) -> Client)?

@@ -227,6 +227,7 @@ struct FillFacts: Sendable {
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
+		let callersNearestDeclarations = scope.publicMockCall.map { callerDeclarations(of: call, handing: $0, in: world) } ?? NearestDeclarations()
 		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>], sendableWrapperReads: [String: [String: Property]] = [:]) -> ScopeGeneratorUnderConstruction.CallFills {
 			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
@@ -236,7 +237,7 @@ struct FillFacts: Sendable {
 				enclosingFillNames: .init(Set(enclosing.names)),
 				enclosingCarriedInnerScopes: enclosing.carriedInnerScopesByKey,
 				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
-				childNearestDeclarations: NearestDeclarations(),
+				childNearestDeclarations: callersNearestDeclarations,
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
 				madeDispatchers: madeDispatchers,
@@ -359,6 +360,49 @@ struct FillFacts: Sendable {
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue))
 		}
 		return .facts(allFacts)
+	}
+
+	/// The caller's nearest declarations of the values `publicMockCall`, the call of another module's public mock at `call`,
+	/// hands the called mock from the caller's scope, each the property a scope above the call instantiates, is forwarded or
+	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
+	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
+	/// value of the caller's own from that declaration, which its function captures. A label whose routes to the call meet
+	/// different declarations, or that reaches the mock root, which binds what its tree receives apart from its label, has
+	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
+	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
+	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
+		var declarations = NearestDeclarations()
+		for parameter in publicMockCall.passedParameters where parameter.builder == nil && parameter.dependency.source.isReceived {
+			let label = parameter.dependency.property.label
+			var declared = Set<Property>()
+			var answered = true
+			var pending = world.parents(of: call).map(\.parent)
+			var visited = Set(pending)
+			// A scope that receives the label, or declares nothing of it, sees its parents' declaration.
+			func climb(from binder: DeclarationID) {
+				let parents = world.parents(of: binder).map(\.parent)
+				answered = !parents.isEmpty
+				for parent in parents where visited.insert(parent).inserted {
+					pending.append(parent)
+				}
+			}
+			while answered, let binder = pending.popLast() {
+				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
+					climb(from: binder)
+					continue
+				}
+				switch dependency.source {
+				case .instantiated, .forwarded, .aliased:
+					// An alias binds its label to the value it is fulfilled by, as `let service: Service = liveService`.
+					declared.insert(dependency.property)
+				case .received:
+					climb(from: binder)
+				}
+			}
+			guard answered, declared.count == 1, let property = declared.first else { continue }
+			declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+		}
+		return declarations
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node

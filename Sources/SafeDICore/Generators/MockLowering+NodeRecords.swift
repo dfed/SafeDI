@@ -112,9 +112,11 @@ extension ScopeGenerator {
 		// which every type built beneath an actor takes: a function handed the places whose type is built beneath none, as
 		// one on another cycle of the mock's is, keeps the walk's statements.
 		let placesThatMustBeSendable = nodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable
-		// A public mock's configurations are its module-level ones (`publicConfigurationDeclarations`), which hold their fields in
-		// a class and are never of the `Sendable` form, so places that must be `Sendable` refuse its world.
-		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: world.mockRootNames.publicMock == nil ? sendableConfigurationTypeNames : [])
+		// A public mock's configurations are its module-level ones (`publicConfigurationDeclarations`), which, as an internal
+		// mock's, are `Sendable` where `@Sendable`-typed: every member of one is a `@Sendable` closure, a configuration of a
+		// type nested in it, which the module's names are closed over, or a call of another module's public mock held as a
+		// `@Sendable` closure.
+		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: sendableConfigurationTypeNames)
 		guard refusalOfPlaces == nil else {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil

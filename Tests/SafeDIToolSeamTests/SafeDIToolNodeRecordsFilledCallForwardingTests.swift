@@ -74,6 +74,30 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// The fill `DefaultGadget` receives the root's `service` under another label. The rename is a node of its own, bound
+	/// from the label it renames where the fill's construction reads it, so the records lay the root out as the tree does
+	/// (`NodeRecords.fillRenameDischarges`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillDeclaresRename() async throws {
+		let rename = #"@Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let tool: Service"#
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Service", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				seamFixtureType(named: "Kid", declarations: []),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: [rename, "@Instantiated let kid: Kid"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let host: Host"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// `Host` receives `service` only if available, which the call is passed as `OnlyIfAvailableAnswers` finds it: the
 	/// root's `service` where the root declares one, and `nil` where it does not, as the tree passes it.
 	@Test(arguments: [true, false])
