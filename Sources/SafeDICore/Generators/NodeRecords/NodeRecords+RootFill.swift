@@ -1193,6 +1193,13 @@ struct FillCallerSources {
 		}.first ?? false
 	}
 
+	/// The variant that first calls `variant`, in variant order: the one the world's routes lead up through, on a cycle too,
+	/// which every reader of a variant's caller asks here, so a world maps its variants to their callers once.
+	/// `nil` for the root and a variant nothing calls.
+	func caller(of variant: VariantID) -> VariantID? {
+		callerByVariant[Int(variant)]?.caller
+	}
+
 	// MARK: Private
 
 	private let world: TypeFactsGraph
