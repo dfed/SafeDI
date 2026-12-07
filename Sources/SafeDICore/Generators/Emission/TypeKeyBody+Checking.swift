@@ -368,7 +368,12 @@ extension TypeKeyLayout {
 				// The call is an edge of the place: it passes what the place resolves the label to there.
 				guard actual == normalized(resolution(of: label, atPlace: place, edge: (parent: body, position: index))) else { return false }
 			} else if bodies[place].cycleParameterLabels.contains(label) {
-				guard actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place)) else { return false }
+				// A closer that makes a loop member again, passing no cycle argument of the label, calls the `_received`
+				// function, which binds the label itself before its returned call (`CallingFunction.rebindings`): the call
+				// passes nothing the body reads for it.
+				guard closer?.rebindsLoopMember == true && closer?.cycleArguments.contains(where: { $0.label == label }) == false
+					|| actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
+				else { return false }
 			} else {
 				// A closer that hands on what the place it calls was passed passes, beneath each edge of that place, what that
 				// edge resolves the label to, which the call at the edge is checked for. A closer that passes anything else
