@@ -416,21 +416,6 @@ extension DependencyTreeGenerator {
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 
-	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
-	/// is on: a seam's own root's initializers written around its body, or a root's initializer, or `nil` where the engine
-	/// cannot lay every statement out. Read alike whether or not a test observes node records.
-	/// - Throws: What a seam's initializers' arguments throw, as its tree's construction of the same place throws it.
-	private static func laidOutCode(of rootInfo: RootScopeInfo, nodeRecords: NodeRecords) throws -> GeneratedCode? {
-		if let ownSeamRoot = rootInfo.ownSeamRoot {
-			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: nodeRecords)
-		} else {
-			// Only the root's initializer's argument list throws here, which it never does: the visitor keeps only an
-			// initializer that fulfills the type's dependencies (`InstantiableVisitor`'s `isValid(forFulfilling:)`), so
-			// generation never throws `Initializer.GenerationError` (`ErrorReportingSites`).
-			try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants)
-		}
-	}
-
 	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
 	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
 	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
