@@ -458,6 +458,109 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenOnlyIfAvailableReceiveIsBuiltBesideABuilderOfItsTypeAndBesideItsType() async throws {
+		// `Leaf` receives `token` only if available. Inside `Source` the nearest `token` is a builder of `Token`, a form the
+		// receive does not read, so that place passes `nil`; inside `Middle` it is a `Token`, which that place passes, as
+		// 2.4.6 writes them.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(token: Instantiator<Token>, source: Source, middle: Middle) {
+				        self.token = token
+				        self.source = source
+				        self.middle = middle
+				    }
+
+				    @Instantiated let token: Instantiator<Token>
+				    @Instantiated let source: Source
+				    @Instantiated let middle: Middle
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Source: Instantiable {
+				    public init(token: Instantiator<Token>, leaf: Leaf) {
+				        self.token = token
+				        self.leaf = leaf
+				    }
+
+				    @Received let token: Instantiator<Token>
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Middle: Instantiable {
+				    public init(token: Token, other: Other) {
+				        self.token = token
+				        self.other = other
+				    }
+
+				    @Instantiated let token: Token
+				    @Instantiated let other: Other
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(token: Token?) {
+				        self.token = token
+				    }
+
+				    @Received(onlyIfAvailable: true) let token: Token?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init() {}
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = Instantiator<Token>(__safeDI_token)
+		        func __safeDI_source() -> Source {
+		            let leaf = Leaf(token: nil)
+		            return Source(token: token, leaf: leaf)
+		        }
+		        let source: Source = __safeDI_source()
+		        func __safeDI_other(token: Token?) -> Other {
+		            let leaf = Leaf(token: token)
+		            return Other(leaf: leaf)
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = Token()
+		            let other: Other = __safeDI_other(token: token)
+		            return Middle(token: token, other: other)
+		        }
+		        let middle: Middle = __safeDI_middle()
+		        self.init(token: token, source: source, middle: middle)
+		    }
+		}
+		"""])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
