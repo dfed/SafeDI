@@ -146,41 +146,14 @@ struct FillFacts: Sendable {
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
 		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
-		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard).
-		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard). A fill holding a call that
+		// re-enters an enclosing call's levels is laid out whatever the nodes between are, lazily built or other wrappers
+		// included: the call inside names the enclosing call's functions as `EnclosingFilledCalls` hands them.
+		if fillNodeCallsPublicMock(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
 		}
-	}
-
-	/// Whether the tree beneath a fill `call` passes holds a seam call that re-enters the levels of an enclosing call
-	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
-	/// records make: some node from the fill down is a lazily built or other wrapper, whose reads the tree decides across the
-	/// calls. Such a fill's facts are the tree's, which records do not make yet. Every hole argument of the calls is of the
-	/// plain shape: a place a call passes up, whose struct is read where the tree builds the call once (`SeamCallRoutes`),
-	/// while a call reached on several routes that names an enclosing call's functions keeps its refusal
-	/// (`FilledCallRecords`), and a place's fill whatever the fields it is handed, deferred, memo-binding, `@Sendable` or
-	/// wrappers, which records hand it as the place's own fill facts say. A `@Sendable` function or wrapper on the way is of
-	/// the plain shape: the enclosing call makes `@Sendable` each function of its own that a call inside its fills names
-	/// from a `@Sendable` function (`FillReferences`), which the call inside checks (`EnclosingFilledCalls.sendableKeys`).
-	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
-		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
-		var visited = Set(pending)
-		var holdsReenteringCall = false
-		var isPlainShape = true
-		while let declaration = pending.popLast() {
-			if let propertyType = world.property(of: declaration)?.propertyType, !propertyType.isConstant, !propertyType.isAnyInstantiator {
-				isPlainShape = false
-			}
-			if world.scope(of: declaration).seamCall != nil {
-				holdsReenteringCall = holdsReenteringCall || FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
-			}
-			for target in world.edges(from: declaration) where visited.insert(target).inserted {
-				pending.append(target)
-			}
-		}
-		return holdsReenteringCall && !isPlainShape
 	}
 
 	/// Whether a fill `call` passes is itself a call of a public mock: the fill's node is then a filled call whose builders
