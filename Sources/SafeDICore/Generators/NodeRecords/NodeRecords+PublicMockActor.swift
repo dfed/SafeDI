@@ -478,13 +478,20 @@ extension NodeRecords {
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 
-	/// The labels from the child of `start` down to `declaration`, which `parent` builds: `declaration`'s own label, since
-	/// `parent` is `start`. A parent beneath the start of its extraction never builds a node of several parents: a
-	/// `@Sendable` function's descendant keeps one parent (`mockSendableRefusals(of:in:filledCalls:)` refuses `sendable`), and a node
-	/// beneath an actor's argument starts no extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`).
+	/// The labels from the child of `start` down to `declaration`, which `parent` builds: those of the nodes from the start's
+	/// child down through `parent`, along the first parents the extraction's walk names their locals by, then
+	/// `declaration`'s own. `nil` where that climb does not reach `start`.
 	static func labelsBeneathExtractionStart(_ start: DeclarationID, to declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [String]? {
-		guard parent == start, let label = world.property(of: declaration)?.label else { return nil }
-		return [label]
+		guard let label = world.property(of: declaration)?.label else { return nil }
+		var labels = [label]
+		var node = parent
+		// A climb longer than the world's declarations has met a node again, off any path down from the start.
+		while node != start {
+			guard labels.count <= world.declarationCount, let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
+			labels.append(nodeLabel)
+			node = nodeParent
+		}
+		return labels.reversed()
 	}
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
