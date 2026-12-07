@@ -1049,9 +1049,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsTheWalksStatements_whenChildNamedApartAtRootIsAlsoBuiltByCyclesFunction() async throws {
 		// `Feature` names `t1Builder` apart (`t1Builder_Instantiator__T1`, `t1Builder_T1`), and the lazy cycle through `T3`
-		// and `T0` builds the same declaration in `T0`'s body, whose configuration holds the bare label. The walk names the
-		// child apart only in the root's own body, which one record shared by both parents cannot write, so the world is
-		// refused, and the walk writes it.
+		// and `T0` builds the same declaration in `T0`'s body. The records bind the child under its label wherever it is
+		// built, and the world is refused on another row, `onlyIfAvailableAnsweredApart`, so the walk writes it.
 		let fixture = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"])
 				.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)"),
@@ -1067,9 +1066,159 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 
 		let feature = reports.filter { $0.isMockRoot && $0.root == "Feature" }
-		#expect(feature.map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(feature.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 		#expect(feature.map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == walkOutput.mockFiles["Feature+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFromNodeRecords_whenRootChildNamedApartIsAlsoBuiltInLineByTypeTheCycleBuildsAgain() async throws {
+		// `Screen` instantiates `stepBuilder: Instantiator<Step>`, and its mock promotes `Link`'s `stepBuilder:
+		// Instantiator<Screen>`, so the root names both apart. `Link` builds `Screen` again in line, and that `Screen` builds
+		// the same `stepBuilder` declaration the root does: one record serves both builds, so the node binds its label
+		// wherever it is built, and only the root reads its override under the name apart.
+		let fixture = [
+			"Screen.swift": seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"])
+				.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(generateMock: true)"),
+			"Step.swift": seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			"Page.swift": seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received let linkBuilder: Instantiator<Link>"]),
+			"Link.swift": seamFixtureType(named: "Link", isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Received let stepBuilder: Instantiator<Screen>"]),
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let screen = reports.filter { $0.isMockRoot && $0.root == "Screen" }
+		#expect(screen.map(\.everyRefusal) == [[]])
+		#expect(screen.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            linkBuilder: Link.SafeDIMockConfiguration = .init(),
+		            stepBuilder_Screen: Screen.SafeDIMockConfiguration = .init(),
+		            stepBuilder_Step: Step.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                linkBuilder: linkBuilder,
+		                stepBuilder_Screen: stepBuilder_Screen,
+		                stepBuilder_Step: stepBuilder_Step
+		            )
+		        }
+
+		        var linkBuilder: Link.SafeDIMockConfiguration { __safeDI_storage.linkBuilder }
+		        var stepBuilder_Screen: Screen.SafeDIMockConfiguration { __safeDI_storage.stepBuilder_Screen }
+		        var stepBuilder_Step: Step.SafeDIMockConfiguration { __safeDI_storage.stepBuilder_Step }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                linkBuilder: Link.SafeDIMockConfiguration,
+		                stepBuilder_Screen: Screen.SafeDIMockConfiguration,
+		                stepBuilder_Step: Step.SafeDIMockConfiguration
+		            ) {
+		                self.linkBuilder = linkBuilder
+		                self.stepBuilder_Screen = stepBuilder_Screen
+		                self.stepBuilder_Step = stepBuilder_Step
+		            }
+
+		            let linkBuilder: Link.SafeDIMockConfiguration
+		            let stepBuilder_Screen: Screen.SafeDIMockConfiguration
+		            let stepBuilder_Step: Step.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_linkBuilder(safeDIOverrides: Link.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Link {
+		            let stepBuilder_Screen = Instantiator<Screen> {
+		                __safeDI_stepBuilder_Screen(safeDIOverrides: __safeDI_Screen_loopConfiguration.stepBuilder_Screen, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder: Instantiator<Screen> = stepBuilder_Screen
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(safeDIOverrides: __safeDI_Screen_loopConfiguration.linkBuilder, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.screenBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenBuilder, stepBuilder) } else { Link(screenBuilder: screenBuilder, stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder_Screen(safeDIOverrides: Screen.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(safeDIOverrides: __safeDI_Screen_loopConfiguration.linkBuilder, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder = Instantiator<Step> {
+		                __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder) } else { Screen(stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_screenBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let stepBuilder = Instantiator<Step> {
+		                __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder) } else { Screen(stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: Step.SafeDIMockConfiguration) -> Step {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(pageBuilder) } else { Step(pageBuilder: pageBuilder) }
+		        }
+		        func __safeDI_pageBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: ((Instantiator<Link>) -> Page)?) -> Page {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(linkBuilder) } else { Page(linkBuilder: linkBuilder) }
+		        }
+		        let linkBuilder = Instantiator<Link> {
+		            __safeDI_linkBuilder(safeDIOverrides: safeDIOverrides.linkBuilder, __safeDI_Screen_loopConfiguration: safeDIOverrides)
+		        }
+		        let stepBuilder = Instantiator<Step> {
+		            __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder_Step)
+		        }
+		        return Screen(stepBuilder: stepBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stepBuilder: Step.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Step>) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stepBuilder: stepBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stepBuilder: Step.SafeDIMockConfiguration { __safeDI_storage.stepBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Step>) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stepBuilder: Step.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Step>) -> Screen)?
+		            ) {
+		                self.stepBuilder = stepBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stepBuilder: Step.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Step>) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test

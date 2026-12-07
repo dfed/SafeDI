@@ -80,13 +80,14 @@ enum FillFindingFacts {
 
 	/// Whether node records refuse `call`, a filled seam call of `world` whose fills are `facts`, for a finding
 	/// `validateFills` may report. The guess of `mayBeReported(_:in:)` refuses no call it does not fire on. Where it fires
-	/// on a call in no fill, the world answers the findings beneath the call exactly
+	/// on a call, the world answers the findings beneath the call exactly
 	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`), as the tree's check reports them
 	/// for the root's module, a build that compiles the generated mocks: a call it finds nothing beneath, of the kinds it
-	/// answers, is laid out. A call it declines, finds something beneath, or that reads a lazy wrapper beside a memo its
-	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
-	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
-	/// so a world whose calls it does not fire on pays for no answer.
+	/// answers, is laid out. A call inside a fill, whose findings the enclosing fills' keys change, is answered beneath the
+	/// outermost call on its route, which answers the calls inside its fills with their enclosing keys. A call it declines,
+	/// finds something beneath, or that reads a lazy wrapper beside a memo its fill binds
+	/// (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal. Asked only
+	/// where the guess fires, so a world whose calls it does not fire on pays for no answer.
 	///
 	/// A world where a call inside a fill re-enters a fill of a call enclosing it (`OrderedGraph.isReenteredFill`) is
 	/// answered whether or not the guess fires, whose facts leave such a call out: the tree's findings of a fill that
@@ -98,7 +99,7 @@ enum FillFindingFacts {
 		let guessFires = mayBeReported(facts, in: world)
 		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(facts, in: world) else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
-		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world) else { return true }
+		guard !mayReadWrapperBesideMemo(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call

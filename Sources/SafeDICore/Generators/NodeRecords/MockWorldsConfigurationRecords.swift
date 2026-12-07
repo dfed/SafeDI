@@ -481,7 +481,7 @@ extension NodeRecords {
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockConfigurationWalk? {
 		// As `mockRootSurface(in:handWrittenMockDefaultParameters:)` makes them, a frontier child's configuration its row's.
-		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: frontier), requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
+		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: frontier), requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world, childrenNamedApartInOverrides: Self.rootChildrenBoundUnderLabelBesideNameApart(in: world)),
 		      let walked = mockConfigurationItems(in: world, frontier: frontier, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
 		return MockConfigurationWalk(overridesFields: fieldSources.map(\.overridesField), items: walked.items, pairsByFrontierVariant: walked.pairsByFrontierVariant)
