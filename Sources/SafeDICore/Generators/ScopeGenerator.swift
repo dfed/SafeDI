@@ -43,15 +43,6 @@ actor ScopeGenerator: Sendable {
 		return typesDeclaredEscaping
 	}
 
-	/// What a scope's place in the cycles closed beneath it makes of it.
-	private struct CycleClosings {
-		let childrenTakePartInCycle: Bool
-		let cycleClosedOnDeclarations: Set<BuiltDeclaration>
-		let isReferencedByCycleClosingScope: Bool
-		let buildsInSendableFunction: Bool
-		let cycleClosedOnDeclarationsReferencedFromSendableFunction: Set<BuiltDeclaration>
-	}
-
 	/// How the fills and dispatchers of a scope's calls are referred to, and which are `@Sendable` or inlined.
 	private struct FillReferences {
 		let sendableFillKeys: Set<String>
@@ -60,47 +51,6 @@ actor ScopeGenerator: Sendable {
 		let referencedFillNamesByKey: [String: String]
 		let fillKeysReferencedFromSendableFunction: Set<String>
 		let publicMockLevelReentries: [String: PublicMockLevelFunctions.Reentry]
-	}
-
-	@inline(never)
-	nonisolated private static func onlyIfAvailableDependencies(
-		of dependencies: [Dependency],
-		cycleParameters: [CycleParameter],
-	) -> [OnlyIfAvailableDependency] {
-		dependencies.compactMap { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable):
-				onlyIfAvailable
-					? OnlyIfAvailableDependency(
-						unwrappedFulfillingProperty: dependency.property.asUnwrappedProperty,
-						unavailableProperties: [dependency.property],
-					)
-					: nil
-			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-				// The alias is declared either way – bound to `nil` where its fulfilling property is unavailable – and the
-				// type declaring it is passed the alias.
-				onlyIfAvailable
-					? OnlyIfAvailableDependency(unwrappedFulfillingProperty: fulfillingProperty.asUnwrappedProperty, unavailableProperties: [fulfillingProperty])
-					: nil
-			case .instantiated, .forwarded:
-				nil
-			}
-		} + cycleParameters.compactMap { parameter in
-			// A parameter of the builder function a lazy cycle closes on that no receiver requires is passed `nil` where
-			// the scope that would pass it generates its nearest declaration after this scope.
-			parameter.isRequired
-				? nil
-				: OnlyIfAvailableDependency(unwrappedFulfillingProperty: parameter.property.asUnwrappedProperty, unavailableProperties: [parameter.property])
-		}
-	}
-
-	/// Whether a property a child requires be passed in must be received by a scope too: the scope does not provide it.
-	nonisolated private static func isReceivedFromAncestors(
-		_ property: Property,
-		propertiesToDeclare: Set<Property>,
-		forwardedProperties: Set<Property>,
-	) -> Bool {
-		!provides(property, declaredProperties: propertiesToDeclare, forwardedProperties: forwardedProperties)
 	}
 
 	/// Whether a scope declares or forwards a form of `property` that a receive of it only if available reads (see
@@ -431,15 +381,6 @@ actor ScopeGenerator: Sendable {
 		return functionName(toBuildPropertyNamed: "\(hole.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: hole.scopeSeamType))_\(enumName)\(caseName.spelledWithoutBackticks)".spelledAsIdentifier)
 	}
 
-	/// The fields a site reads where it is built: its scope struct's. A site inside a fill whose case is nested by type
-	/// reads its own payload's and those of the cases on its route inside the innermost fill; the cases further out carry
-	/// what the seam's tree bound before the call, and the scope value the inner seam handed the fill, which the fill takes
-	/// as a parameter, never a field of its struct.
-	private static func fieldsCarried(by site: SeamSignature.Hole) -> [SeamSignature.Hole.Field] {
-		guard let enumPlace = site.enumPlace, let lastFillStep = enumPlace.route.lastIndex(where: \.leadsIntoFill) else { return site.fields }
-		return enumPlace.route[(lastFillStep + 1)...].flatMap { $0.values?.fields ?? [] } + enumPlace.values
-	}
-
 	/// What identifies a fill: the site it fills, by the seam whose tree holds the site and the name of the site's scope
 	/// struct, never by the seam whose call the fill is declared for, so a call inside the fill of the seam that holds
 	/// the site, or of a seam that passes the site's builder up, passes the fill.
@@ -542,48 +483,6 @@ actor ScopeGenerator: Sendable {
 	@inline(never)
 	static func rootCode(of instantiable: Instantiable, writing statements: [GeneratedCode]) throws -> GeneratedCode {
 		try rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
-	}
-
-	/// What one place draws of its own in the DOT graph: an edge to each node it draws, in order, then to each property
-	/// it forwards, sorted, and the generator that draws each drawn node's own edges, if any.
-	struct DOTDrawing {
-		/// The place's own node.
-		let node: String
-		let drawn: [(node: String, generator: ScopeGenerator?)]
-		/// The nodes of the properties the place forwards, sorted.
-		let forwarded: [String]
-
-		var lines: [String] {
-			var lines = [String]()
-			for drawnNode in drawn {
-				lines.append("    \(node) -- \(drawnNode.node)")
-			}
-			for forwardedNode in forwarded {
-				lines.append("    \(node) -- \(forwardedNode)")
-			}
-			return lines
-		}
-	}
-
-	/// A place of this scope's seam call with no fill of its own among the call's children, as the drawing of the tree
-	/// lists it (`generateDOT()`).
-	private struct PlaceDrawnWithAnotherFill {
-		/// The place's property, which its edge names.
-		let property: Property
-		/// The key of the fill among the call's children whose tree is drawn for it.
-		let fillKey: String
-		/// How many fills the call built before the place, in the order of the call's arguments.
-		let builtFillCountBefore: Int
-	}
-
-	/// What a receive is handed in one place, as `receivedValueSupplies` records it.
-	private enum SupplyOutcome {
-		/// A declaration's value, an absent one's included.
-		case handedValue
-		/// `nil`, which generation passes it.
-		case passedNil
-		/// Nothing: `generate` reports that nothing provides it.
-		case unfulfilled
 	}
 
 	/// The same for the mock of `instantiable`, whose parameters with the defaults it is handed `parameters` classifies.
@@ -713,28 +612,6 @@ actor ScopeGenerator: Sendable {
 		}
 	}
 
-	/// A dependency received only if available, which is passed `nil` when an enclosing scope generates
-	/// the property that fulfills it after this scope.
-	private struct OnlyIfAvailableDependency {
-		/// The unwrapped form of the property that fulfills the dependency.
-		let unwrappedFulfillingProperty: Property
-		/// The properties that are unavailable when the fulfilling property is: the fulfilling property
-		/// and, for an aliased dependency of a type, the alias, matching how `Scope.createScopeGenerator`
-		/// marks a dependency no ancestor provides.
-		let unavailableProperties: [Property]
-	}
-
-	/// Every argument of `generatePropertyCode` but `codeGeneration`, which is `.dependencyTree` wherever the key is made,
-	/// is in this key: a construction memo can share one generator between several
-	/// places, each emitting it with its own arguments, and the memo oracle compares construction only, so an emission
-	/// argument left out of the key would hand one place the code another place's arguments made.
-	private struct UnavailablePropertiesCacheKey: Hashable {
-		let unavailableProperties: Set<Property>
-		let propertiesGeneratedLater: Set<Property>
-		let builderFunctionNames: BuilderFunctionNames
-		let fillPlaceBindings: FillPlaceBindings
-	}
-
 	/// Whether `property` is an instantiator of any kind.
 	nonisolated static func isBuilder(_ property: Property) -> Bool {
 		switch property.propertyType {
@@ -832,91 +709,6 @@ actor ScopeGenerator: Sendable {
 	nonisolated static func provides(_ declaredProperty: Property, aFormReadBy fulfillingProperty: Property) -> Bool {
 		let providedForms = CycleParameter.forms(providedBy: declaredProperty)
 		return fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: providedForms.contains)
-	}
-
-	/// A child in `orderedPropertiesToGenerate`, with what it is generated with.
-	struct OrderedChild {
-		let generator: ScopeGenerator
-		/// The child's index in `propertiesToGenerate`, which tells it apart from its siblings: two children of one scope can
-		/// hold one generator (a construction memo can hand a place a generator a sibling holds).
-		let index: Int
-		/// The child's `unavailableProperties`, given the properties this scope generates before it.
-		let unavailableProperties: Set<Property>
-		/// The `propertiesGeneratedLater` to generate the child with (see `generateCode`).
-		let propertiesGeneratedLater: Set<Property>
-	}
-
-	/// Whether an alias – `onlyIfAvailable` or not, bound from `fulfillingProperty` – is bound to `nil`: an
-	/// `onlyIfAvailable` alias is when its fulfilling property is among `unavailableProperties`. Asked of an alias's
-	/// scope data alone, which each caller has matched.
-	static func aliasIsBoundToNil(onlyIfAvailable: Bool, fulfillingProperty: Property, unavailableProperties: Set<Property>) -> Bool {
-		onlyIfAvailable && unavailableProperties.contains(fulfillingProperty)
-	}
-
-	/// What a body asks of one child's code: the child's generator, which is an actor of its own, and the context the body
-	/// decided for it before awaiting any child's code. A child's context never depends on another child's code.
-	private struct ChildCodeRequest: Sendable {
-		/// The child's position among the body's ordered children.
-		let index: Int
-		let generator: ScopeGenerator
-		let unavailableProperties: Set<Property>
-		let propertiesGeneratedLater: Set<Property>
-		let builderFunctionNames: BuilderFunctionNames
-	}
-
-	/// The code of one of a body's children, under the child's position among the body's ordered children. Each child's
-	/// task returns its code with its own position, so the body writes each code at the child it is for, whatever order
-	/// the tasks finish in. A struct, never a tuple (`taskGroupTupleElement` in `.claude/rules/source-rules.md`).
-	private struct ChildCode: Sendable {
-		/// The child's position among the body's ordered children (`ChildCodeRequest.index`).
-		let index: Int
-		let code: GeneratedCode
-	}
-
-	/// What a body decides of its children before it awaits their code, and what it has written of them since: the
-	/// statements of the children it does not inline, and the bodies of the fills it does.
-	private struct BodyChildren {
-		/// The children in the order the body generates them.
-		let orderedChildren: [OrderedChild]
-		/// The builder function names of each child, in that order, where they are not the children's own; `nil` where
-		/// every child keeps its own.
-		let childBuilderFunctionNames: [BuilderFunctionNames?]?
-		/// Per loop of builders: the rebinding of each member the body declares, wrapping the function this body names.
-		let loopMemberDeclarationsByLoop: [Int: [Property: LoopRebinding]]
-		/// The `_received` function of each member, by its index among `orderedChildren`, that takes cycle parameters.
-		let receivedFunctionNameByIndex: [Int: String]
-		/// Per loop: the places binding its members' payloads (a boxed loop's run structs, then its box), which the body writes
-		/// before the member at the index that follows, and the name of a boxed loop's box.
-		let valuesBindingPlacesByLoop: [Int: [GeneratedCode]]
-		let valuesBindingMemberIndexByLoop: [Int: Int]
-		let loopLevelsNameByLoop: [Int: String]
-		/// The fills an override closure of the call is handed a function over.
-		let overrideFillKeys: Set<String>
-		/// The fills a level function's member hands each field of its payload they read, rather than the payload.
-		let fillsTakingPayloadFields: Set<String>
-		/// What each fill nested by type takes beside its case's payload.
-		let fillParametersByKey: [String: [SeamSignature.Hole.Field]]
-		/// What each fill and each dispatcher takes.
-		let parametersByKey: [String: [SeamSignature.Hole.Field]]
-		/// What the root dispatcher passes of each value it reads from this scope, by the parameter a target takes for it,
-		/// and of each memo.
-		let callerArgumentByParameter: [Property: ArgumentSource]
-		let callerMemoArgumentByMemo: [Property: ArgumentSource]
-		/// The dispatchers of a seam's caller; empty for a public mock's caller, which declares level functions instead.
-		let callDispatchers: [FillDispatcher]
-		/// Which fills a dispatcher may hold in its case.
-		let fillInlining: FillInlining
-		/// The children's statements so far, in order, but for the fills a dispatcher holds.
-		var generatedProperties = [GeneratedCode]()
-		/// The bodies of the fills a dispatcher holds, by fill.
-		var inlinedFills = [String: FillDispatcher.InlinedFill]()
-		/// The keys of `inlinedFills` whose tree reads a value neither its case's payload nor its parameters hand it: a
-		/// declaration around the call, which the dispatcher holding the fill captures.
-		var inlinedFillKeysReadingCallersDeclarations = Set<String>()
-		/// The keys of the fills that are root functions (`fillRootFunction(of:code:in:leadingMemberWhitespace:)`).
-		var rootFunctionFillKeys = Set<String>()
-		/// What the call's fills and dispatchers write that its record names.
-		var seamCallBody = SeamCallBody()
 	}
 
 	/// The keys of `dispatchers`, a seam call's, whose text captures nothing of the code around the call, so the root may
@@ -1201,26 +993,6 @@ actor ScopeGenerator: Sendable {
 			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: hoisting.hoistedStatements.map(Statement.verbatim)))
 		}
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
-	}
-
-	/// The wrapper a lazily instantiated `property` is declared as, which calls the builder function named `functionName`
-	/// with `cycleArguments` the first time its instance is requested. The wrapper is always spelled with its generic
-	/// argument, so the declaration needs no type annotation: an optional property receives the wrapper through optional
-	/// promotion.
-	/// `lazilyInstantiatedInstantiation(of:callingFunctionNamed:cycleArguments:erasedToConcreteExistential:)`, or, where the
-	/// scope is a place of a public mock built inline inside a fill, the wrapper of the builder `mock()` takes for its hole
-	/// type and family where it is passed or required (`ScopeGenerator.holeBuildersByInlinePlaceInFills`).
-	@inline(never)
-	private static func lazilyInstantiatedValue(
-		of property: Property,
-		callingFunctionNamed functionName: String,
-		cycleArguments: String,
-		erasedToConcreteExistential: Bool,
-		inlinePlaceBuilder: FillPlaceBindings.HoleBuilder?,
-	) -> String {
-		let instantiation = lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: cycleArguments, erasedToConcreteExistential: erasedToConcreteExistential)
-		guard let inlinePlaceBuilder else { return instantiation }
-		return inlinePlaceBuilder.inlinePlaceValue(construction: instantiation, overrideExpression: nil, wrappingBuilderIn: property.typeDescription.unwrapped.asSource)
 	}
 
 	static func lazilyInstantiatedInstantiation(
@@ -1531,37 +1303,6 @@ actor ScopeGenerator: Sendable {
 	static func fillFunction(declaredBy declaration: String, body: [GeneratedCode], isSendable: Bool) -> GeneratedCode {
 		let statements = GeneratedCode.lines(body)
 		return .lines([.text(declaration), isSendable ? .sendableFunction(statements) : statements, .text("}")])
-	}
-
-	/// A fill or dispatcher of one seam call, as the walk of which are `@Sendable` sees it.
-	private struct SendableFillNode {
-		let key: String
-		/// The keys of the fills and dispatchers it refers to.
-		let references: Set<String>
-		let startsSendable: Bool
-	}
-
-	/// The fills and dispatchers among `fills`, those of one seam call, whose first function is `@Sendable`, by key, and every
-	/// fill or dispatcher of an enclosing call that those functions refer to. One is `@Sendable` when a `@Sendable`-family
-	/// argument of the call reaches it (`startsSendable`), a `@Sendable` function that does not enclose it refers to it or
-	/// passes it to a seam that takes it `@Sendable` (`referencedFromSendableFunctions`, found beneath this call), or such a
-	/// function, fill or dispatcher refers to it: one made `@Sendable` is a `@Sendable` function that refers to what it
-	/// refers to. The set only grows, so it is found with a worklist; it reads this call's subtree and the settled signatures
-	/// of the seams the subtree calls, and so no seam's own signature can depend on itself through it.
-	private static func sendableFills(
-		of fills: [SendableFillNode],
-		referencedFromSendableFunctions: Set<String>,
-	) -> (keys: Set<String>, referencedFillKeys: Set<String>) {
-		var fillsToVisit = fills.filter { $0.startsSendable || referencedFromSendableFunctions.contains($0.key) }
-		var keys = Set(fillsToVisit.map(\.key))
-		var referencedFillKeys = Set<String>()
-		while let fill = fillsToVisit.popLast() {
-			referencedFillKeys.formUnion(fill.references)
-			for referencedFill in fills where fill.references.contains(referencedFill.key) && keys.insert(referencedFill.key).inserted {
-				fillsToVisit.append(referencedFill)
-			}
-		}
-		return (keys, referencedFillKeys)
 	}
 
 	/// What a seam's narrowest tier declares before its tree's body, which the type key reads as the declarations before a

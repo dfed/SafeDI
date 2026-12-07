@@ -57,16 +57,4 @@ enum ScopeData {
 		}
 	}
 
-	var asDOTNode: String {
-		switch self {
-		case let .root(instantiable, _):
-			instantiable.concreteInstantiable.asSource
-		case let .property(_, property, _, _, _, _), let .hole(property, _, _):
-			"\"\(property.asSource)\""
-		case let .alias(property, fulfillingProperty, _, _, _):
-			"\"\(property.asSource) <- \(fulfillingProperty.asSource)\""
-		case let .fill(hole, _):
-			"\"\(hole.property.asSource)\""
-		}
-	}
 }

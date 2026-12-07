@@ -397,14 +397,6 @@ extension DependencyTreeGenerator {
 		return report
 	}
 
-	/// The ways the code laid out from node records, `nodeRecords`, differs from the tree's, `tree`, as texts: each function
-	/// the two declare in different bodies (`NodeRecordsObservation.enclosingFunctionDifferences(tree:nodeRecords:)`), then
-	/// that the texts differ at all; none where they are equal.
-	static func textDifferences(tree: String, nodeRecords: String) -> [String] {
-		guard tree != nodeRecords else { return [] }
-		return NodeRecordsObservation.enclosingFunctionDifferences(tree: tree, nodeRecords: nodeRecords) + ["root: the code laid out from node records differs from the tree’s"]
-	}
-
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'
 	/// root body; empty for a root with nothing to build, for which the tree generates nothing too; `nil` where the engine
 	/// cannot lay out every statement of the body.
@@ -473,19 +465,6 @@ extension DependencyTreeGenerator {
 			functionParameters: functionParameters,
 			callPlaces: &callPlaces,
 		)
-	}
-
-	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
-	/// or `nil` where they refuse its world or the engine cannot lay every statement out.
-	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) throws -> GeneratedCode? {
-		guard let rootScope = rootInfo.rootScope else { return nil }
-		let seamTree = rootInfo.seamTree
-		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
-		// Anything the records throw keeps the root's tree, which reports the world's errors (`NodeRecords.refusingWhatRecordsThrow(_:)`).
-		guard case let .success(code) = try NodeRecords.refusingWhatRecordsThrow({ () throws -> GeneratedCode? in
-			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames))
-		}) else { return nil }
-		return code
 	}
 
 	/// The initializers and guard enum of `instantiable`, a seam this module generates, written around its tree's body laid
