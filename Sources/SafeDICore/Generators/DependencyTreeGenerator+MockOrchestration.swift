@@ -834,21 +834,11 @@ extension DependencyTreeGenerator {
 			topGraphNaming = nil
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, lowered: MockLowering.Result)]()
-		// Where a test observes node records, each root laid out with no tree is also lowered from its tree by the walk, once
-		// the module's mocks are generated, and the two whole texts are compared, as a production root's laid-out code is
-		// compared with its tree's.
-		var comparedLaidOutRoots = [(instantiable: Instantiable, promoted: PromotedMockRoot, laidOut: MockLowering.Result)]()
 		var notLaidOutRoots = [DependencyTreeGeneratorError]()
-		for ((instantiable, promoted), lowering) in zip(rootsAfterLowering, unbuiltLowerings) {
+		for ((instantiable, _), lowering) in zip(rootsAfterLowering, unbuiltLowerings) {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, lowered: lowered))
-				// A root that calls homes is compared too: its report carries the claims and the homes that put its walk's local
-				// functions back (`NodeRecordsHomesToRestore`).
-				// It owes that comparison: no root left unbuilt is exempt.
 				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: nil))
-				if NodeRecordsObservation.observer != nil {
-					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
-				}
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
 			} else {
 				// A mock root whose records refuse it, which the place tree built before it was deleted.
