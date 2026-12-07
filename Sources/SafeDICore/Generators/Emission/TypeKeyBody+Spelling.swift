@@ -681,7 +681,11 @@ extension TypeKeyLayout {
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
 		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
-		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] { namesRead(byCallOf: place) } else { [:] }
+		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] {
+			namesRead(byCallOf: place)
+		} else {
+			[:]
+		}
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
