@@ -218,7 +218,7 @@ extension NodeRecords {
 	/// The member of a public configuration, or of a public mock's `SafeDIOverrides`, for each of `children`, the places a
 	/// body of a public mock's world holds, in order, as the walk spells it (`MockLowering.PublicConstructionRecord.ChildMember.init(of:)`):
 	/// a node it builds has its configuration where it is overridden by one, else the closure that overrides it, `@Sendable`
-	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
+	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:childrenNamedApartInOverrides:)`);
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
 	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills
