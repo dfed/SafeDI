@@ -352,7 +352,7 @@ extension NodeRecords {
 	/// one of its own, or lies beneath one along parents on no cycle, through any of its parents. A body beneath it
 	/// outside the function is handed the configuration of the `Sendable` form too (`isSharedChildOfSendableFunction(_:in:)`),
 	/// so a builder beneath it built inside the function is a `@Sendable` copy of the one built outside it.
-	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		// A world built whole folds the answers once ahead of its walk (`TypeFactsGraph.builtInsideSendableFunctionAnswers`);
 		// a world that takes rows never asks (`isSharedChildOfSendableFunction(_:in:)`).
 		let folded = (world as? TypeFactsGraph)?.builtInsideSendableFunctionAnswers ?? []
