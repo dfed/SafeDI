@@ -76,9 +76,6 @@ enum WorldCaptureFold {
 		var isInsideFill = false
 		/// Inside a fill, `builder` as it was where the outermost fill is declared, which a fill of a call inside it is built in.
 		var builderOutsideFills: Builder?
-		/// For a fill's field, the declarations of its label on every other route to the place's case that other types
-		/// make: one fill fills the case for every route, and each capture names the declaration it reads.
-		var routeWrappers = [CaptureFold.Declaration]()
 		/// In a mock world, what the required receives of the label read on the path from the root to the body: each pins
 		/// the declaration it reads to its form, so that a receive only if available beneath it of a form no one declaration
 		/// provides beside that one is passed `nil` (`MockReceivesPassedNil.labelsPinnedFromAbove`).
@@ -607,13 +604,6 @@ enum WorldCaptureFold {
 							wrapperDeclarationLocation: wrapper.declarationLocation,
 						)
 						items.append(.report(capture, stateIndex: stateIndex))
-						if wrapper == context.field {
-							for routeWrapper in context.routeWrappers {
-								if let declaringType = routeWrapper.declaringType {
-									items.append(.report(capture.readingWrapper(declaredBy: declaringType, at: routeWrapper.declarationLocation), stateIndex: stateIndex))
-								}
-							}
-						}
 					}
 					// Each call that hands the label on.
 					for edgeIndex in edgeOrder {
@@ -651,7 +641,6 @@ enum WorldCaptureFold {
 							isPassedNilOnlyIfAvailable: context.isPassedNilOnlyIfAvailable && !isMadeAgain,
 							isInsideFill: context.isInsideFill || isFillCall,
 							builderOutsideFills: context.isInsideFill ? context.builderOutsideFills : (isFillCall ? context.builder : calleeBuilder),
-							routeWrappers: context.routeWrappers,
 							requiredReadsAbove: variant == world.rootVariant && world.property(of: world.declaration(of: callee)).map(mockPromotedProperties.contains) == true ? context.requiredReadsAbove : requiredReadsAbove,
 						), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 					}
@@ -764,7 +753,7 @@ enum WorldCaptureFold {
 						}
 						// The fields a fill binds, declared inside its own function, outside the one it builds its property in.
 						if !functions.holes.isEmpty {
-							for (field, routeWrappers) in callPlaces.fillFields(ofHoles: functions.holes, filledBy: world.scope(of: declaration)) where functions.fieldLabels.contains(field.property.label) {
+							for field in callPlaces.fillFields(ofHoles: functions.holes, filledBy: world.scope(of: declaration)) where functions.fieldLabels.contains(field.property.label) {
 								items.append(.state(State(variant: callee, context: Context(
 									label: field.property.label,
 									declaring: aboveRoot,
@@ -773,7 +762,6 @@ enum WorldCaptureFold {
 									outermost: outermost,
 									isPassedNilOnlyIfAvailable: false,
 									isInsideFill: true,
-									routeWrappers: routeWrappers,
 								), outermost: nil, stack: closings.pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 							}
 						}
@@ -1008,25 +996,6 @@ extension ScopeGenerator.NonSendableWrapperCapture {
 	}
 }
 
-extension ScopeGenerator.NonSendableWrapperCapture {
-	/// This capture of the same wrapper declared by `declaringType` at `declarationLocation`.
-	fileprivate func readingWrapper(declaredBy declaringType: TypeDescription, at declarationLocation: Dependency.DeclarationLocation?) -> ScopeGenerator.NonSendableWrapperCapture {
-		ScopeGenerator.NonSendableWrapperCapture(
-			receivedProperty: receivedProperty,
-			declarationLocation: self.declarationLocation,
-			chain: chain,
-			sendableBuilder: sendableBuilder,
-			sendableBuilderDeclaringType: sendableBuilderDeclaringType,
-			capturingSeamType: capturingSeamType,
-			capturingFillSeamType: capturingFillSeamType,
-			capturingFillIsPassedOn: capturingFillIsPassedOn,
-			wrapperProperty: wrapperProperty,
-			wrapperDeclaringType: declaringType,
-			wrapperDeclarationLocation: declarationLocation,
-		)
-	}
-}
-
 extension ScopeGenerator.SeamRoot {
 	/// What a seam's own root is handed, by label: each parameter, outside every function, a deferred one as the
 	/// `LazilyInstantiated` its body holds it in.
@@ -1070,32 +1039,30 @@ extension WorldCaptureFold {
 	struct CallPlaces {
 		init() {}
 
-		/// The fields of `holes`, the places one fill of the call of `caller` fills, that are wrappers not `Sendable`, each
-		/// with the declarations of its label on every other route to its place's case: each field and its route
-		/// declarations once, in the order of the places, since a fill that stands for many places binds the same field for
-		/// most of them.
-		mutating func fillFields(ofHoles holes: [SeamSignature.Hole], filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
+		/// The fields of `holes`, the places one fill of the call of `caller` fills, that are wrappers not `Sendable`: each
+		/// field once, in the order of the places, since a fill that stands for many places binds the same field for most of
+		/// them. A call's place graph holds no case, so no other route to a place declares a field's label.
+		mutating func fillFields(ofHoles holes: [SeamSignature.Hole], filledBy caller: ConstructionScope) -> [CaptureFold.Declaration] {
 			let key = FillKey(call: ObjectIdentifier(caller.identity), site: holes[0].site, placeCount: holes.count)
 			if let fields = fieldsByFill[key] {
 				return fields
 			}
-			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
-			var fieldsMet = Set<FillField>()
+			var fields = [CaptureFold.Declaration]()
+			var fieldsMet = Set<CaptureFold.Declaration>()
 			for hole in holes {
-				for (field, routeWrappers) in fillFields(ofHole: hole) where fieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted {
-					fields.append((field, routeWrappers))
+				for field in fillFields(ofHole: hole) where fieldsMet.insert(field).inserted {
+					fields.append(field)
 				}
 			}
 			fieldsByFill[key] = fields
 			return fields
 		}
 
-		/// The fields of `hole` that are wrappers not `Sendable`, which the call of `caller` fills, each with no other route's
-		/// declarations of its label: a call's place graph holds no case.
-		private func fillFields(ofHole hole: SeamSignature.Hole) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
-			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
+		/// The fields of `hole` that are wrappers not `Sendable`, which the call of `caller` fills.
+		private func fillFields(ofHole hole: SeamSignature.Hole) -> [CaptureFold.Declaration] {
+			var fields = [CaptureFold.Declaration]()
 			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
-				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), []))
+				fields.append(CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)
 			return fields
@@ -1109,12 +1076,6 @@ extension WorldCaptureFold {
 			let placeCount: Int
 		}
 
-		/// A field a fill binds, and its label's declarations on the place's other routes.
-		private struct FillField: Hashable {
-			let field: CaptureFold.Declaration
-			let routeWrappers: [CaptureFold.Declaration]
-		}
-
-		private var fieldsByFill = [FillKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
+		private var fieldsByFill = [FillKey: [CaptureFold.Declaration]]()
 	}
 }
