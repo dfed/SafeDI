@@ -494,8 +494,9 @@ struct FillFacts: Sendable {
 		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
 		// or a seam call's parameter beneath that keeps the tree.
 		var bindsEveryMemoAsTheMemo = false
-		// Whether a rename reads one of `labels` inside a `@Sendable` function, where it reads the value the fill binds of it.
-		var renameReadsValueInsideSendable = false
+		// Whether a rename, or a seam call's parameter the seam does not take `@Sendable`, reads one of `labels` inside a
+		// `@Sendable` function, where it reads the value the fill binds of it.
+		var valueReadInsideSendable = false
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -512,16 +513,23 @@ struct FillFacts: Sendable {
 			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool) {
 				guard insideSendable || beneathFillingCall, labels.contains(label), !declaredLabels.contains(label) else { return }
 				labelsRead.insert(label)
-				// Beneath a call that fills a place, the walk cannot tell whether the read is inside a `@Sendable` function.
-				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall
+				// Beneath a call that fills a place, the walk cannot tell whether a read outside every `@Sendable` function it
+				// sees is inside one.
+				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall && !insideSendable
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
-				let readInsideSendable = insideSendable || parameter.deferral == .deferred(isSendable: true)
-				// A seam call’s parameter read inside a `@Sendable` function that the seam does not take `@Sendable`: the world does not
-				// hand the call the fill’s memo there. Beneath a filling call, the call reads the fill’s binding of the memo
-				// (`FillCallerSources.fillBinding(ofLabel:fill:)`).
-				guard !(readInsideSendable && parameter.deferral != .deferred(isSendable: true) && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
-				recordRead(of: parameter.property.label, insideSendable: readInsideSendable, isValueUnderOwnLabel: parameter.deferral == .deferred(isSendable: true))
+				let readsValue = switch parameter.deferral {
+				case let .deferred(isSendable):
+					// Inside a `@Sendable` function, or its own `@Sendable` autoclosure, the call reads the value, which the fill
+					// binds by value, as the tree's does; the call reads that binding (`FillCallerSources.fillBinding(ofLabel:fill:)`).
+					insideSendable || isSendable
+				case .none:
+					false
+				}
+				// A parameter taken as spelled, read inside a `@Sendable` function: the world does not hand the call the fill’s memo there.
+				guard !(insideSendable && !readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
+				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue)
+				valueReadInsideSendable = valueReadInsideSendable || insideSendable && readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
 			for dependency in scope.instantiable.dependencies {
@@ -536,7 +544,7 @@ struct FillFacts: Sendable {
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
 						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
 						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
-						renameReadsValueInsideSendable = renameReadsValueInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
+						valueReadInsideSendable = valueReadInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -548,8 +556,8 @@ struct FillFacts: Sendable {
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
-		// A fill that binds every memo as the memo would have such a rename capture it.
-		guard !(bindsEveryMemoAsTheMemo && renameReadsValueInsideSendable) else { return nil }
+		// A fill that binds every memo as the memo would have such a read capture it.
+		guard !(bindsEveryMemoAsTheMemo && valueReadInsideSendable) else { return nil }
 		return bindsEveryMemoAsTheMemo ? [] : labelsRead
 	}
 
