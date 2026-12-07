@@ -803,7 +803,7 @@ struct NodeRecords: Sendable {
 		// code), and the types its function spells `@escaping`.
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
 		// in each body (`mockPlace(_:record:of:builtBy:in:slots:)`) leaves out: each body writes it after that place.
-		var mockReceivedFunctionPlaces = [DeclarationID: GeneratedCode]()
+		var mockReceivedFunctionPlaces = [DeclarationID: (DeclarationID) -> GeneratedCode]()
 		func makePlace(
 			of variant: VariantID,
 			declaration: DeclarationID,
@@ -871,18 +871,31 @@ struct NodeRecords: Sendable {
 				guard case var .built(built) = record else { throw NodeRecordRefusal.builderLoopTakesCycleParameters }
 				built.declaresOnlyItsFunction = true
 				record = .built(built)
-				receivedFunctionPlace = Self.receivedFunctionPlace(
-					of: declaration,
-					property: built.property,
-					named: receivedFunction.name,
-					callingFunctionNamed: built.functionName,
-					arguments: receivedFunction.arguments,
-					passedArguments: built.passedArguments,
-					rebindings: receivedFunction.rebindings,
-					isSendable: built.isSendable || built.property.propertyType.isSendable,
-					typesDeclaredEscaping: escaping,
-					in: world,
-				)
+				func receivedFunctionPlacePassing(_ passedArguments: [PassedArgument]) -> GeneratedCode {
+					Self.receivedFunctionPlace(
+						of: declaration,
+						property: built.property,
+						named: receivedFunction.name,
+						callingFunctionNamed: built.functionName,
+						arguments: receivedFunction.arguments,
+						passedArguments: passedArguments,
+						rebindings: receivedFunction.rebindings,
+						isSendable: built.isSendable || built.property.propertyType.isSendable,
+						typesDeclaredEscaping: escaping,
+						in: world,
+					)
+				}
+				receivedFunctionPlace = receivedFunctionPlacePassing(built.passedArguments)
+				// In a mock, a member whose function takes the places entered is handed them by each body that writes its
+				// `_received` function, as each body's place of the member hands them (`mockPlace(_:record:of:builtBy:in:slots:)`).
+				if world.isMockWorld, let receivedFunctionPlace {
+					let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+					mockReceivedFunctionPlaces[declaration] = { parent in
+						guard parent != firstParent, let enteredSlots, Self.takesMockEnteredPlaces(declaration, in: enteredSlots) else { return receivedFunctionPlace }
+						let handed = Self.mockCallArguments(to: declaration, labeled: built.property.label, from: .body(of: parent, slots: enteredSlots), bodyValues: built.callCycleArguments, in: world).passed
+						return receivedFunctionPlacePassing(handed + built.passedArguments.dropFirst(handed.count))
+					}
+				}
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
@@ -945,8 +958,7 @@ struct NodeRecords: Sendable {
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
 			let place: GeneratedCode
-			if world.isMockWorld, let receivedFunctionPlace {
-				mockReceivedFunctionPlaces[declaration] = receivedFunctionPlace
+			if world.isMockWorld, receivedFunctionPlace != nil {
 				place = recordPlace
 			} else {
 				place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
@@ -2317,7 +2329,7 @@ struct NodeRecords: Sendable {
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
-					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0]) } ?? builtPlace
+					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { GeneratedCode.sequence([builtPlace, $0(world.declaration(of: variant))]) } ?? builtPlace
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
