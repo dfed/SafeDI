@@ -994,9 +994,6 @@ struct NodeRecords: Sendable {
 		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
-		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
-		// (`writesSharedPlaceOnce`). No world does so today: the walk refuses that shape (below).
-		let writesSharedPlaceOnce = false
 		// Whether a variant's place is held by two bodies whose trees close the cycle on different places above it. Today's
 		// tree builds it once for each, closing on what is above it; the records keep one place per variant and lay the
 		// root out from the per-type plan instead (`TypeKeyBody.statements(ofRootBody:variants:)`), in which every call of
@@ -2335,7 +2332,6 @@ struct NodeRecords: Sendable {
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
-		self.writesSharedPlaceOnce = writesSharedPlaceOnce
 		self.functionParametersByVariant = functionParametersByVariant
 		self.records = records
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
@@ -2376,9 +2372,6 @@ struct NodeRecords: Sendable {
 	/// Whether a seam call of the world passes `nil` for a parameter its tier omits, or no tier takes, where the world holds
 	/// a value for it (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): the root's world is judged for the error.
 	let seamCallOmitsProvidedValue: Bool
-	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
-	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
-	let writesSharedPlaceOnce: Bool
 	/// The parameters each variant's function takes, by variant, as its record declares them: empty for a variant no call
 	/// closes a cycle on. The capture fold reads them (`WorldCaptureFold`), so a root laid out from its records solves its
 	/// cycle functions only as the records solve them.

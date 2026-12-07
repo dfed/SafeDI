@@ -243,11 +243,6 @@ public struct NodeRecordsReport: Sendable {
 	/// off its facts world alone (`SeamPlacesDrafting`), differ from its stored places, a line opening `report:` a count
 	/// and every other a difference. The other fields are empty there.
 	public var placesDraftDifferences: [String]?
-	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
-	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
-	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
-	/// equal. No approved difference is counted for it.
-	public var writesSharedPlaceOnce = false
 }
 
 /// What node records are made of for a mock root, where a test observes them: the root of the mock root's world, and the

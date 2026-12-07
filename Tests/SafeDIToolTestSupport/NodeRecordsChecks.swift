@@ -293,7 +293,6 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 	/// world built whole compares records with records, so it pays nothing.
 	public init(events: [NodeRecordsOracleObservation.Event]) {
 		var rootsOwingComparison = Set<String>()
-		var comparedRoots = Set<String>()
 		for event in events {
 			switch event {
 			case let .taken(root, path, exemption):
@@ -303,17 +302,11 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 				} else {
 					rootsOwingComparison.insert(root)
 				}
-			case let .compared(root, against):
+			case let .compared(_, against):
 				comparedByKind[against, default: 0] += 1
-				switch against {
-				case .walk:
-					comparedRoots.insert(root)
-				case .worldBuiltWhole:
-					break
-				}
 			}
 		}
-		rootsTakenAndNeverCompared = rootsOwingComparison.subtracting(comparedRoots).sorted()
+		rootsTakenAndNeverCompared = rootsOwingComparison.sorted()
 	}
 
 	/// One line a corpus pins: every path, comparison and exemption with its count, in declaration order.

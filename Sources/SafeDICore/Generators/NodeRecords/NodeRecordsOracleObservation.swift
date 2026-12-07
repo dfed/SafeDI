@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a test learns of the oracle that compares code laid out from node records with code that came from the walk:
-/// every place that takes a root's code from records says so (`Event.taken`), and every comparison says it ran, also
+/// What a test learns of the oracle that compares code laid out from node records with code laid out another way (no
+/// comparison with the walk is left, so a root taken without an exemption is never compared): every place that takes a root's code from records says so (`Event.taken`), and every comparison says it ran, also
 /// where the texts are equal (`Event.compared`). A comparison that reports only differences cannot tell "compared and
 /// equal" from "never compared", which is how a public mock laid out from records once read as no difference at all; a
 /// count of both events can. The test support fails a test where a root is taken with no exemption and never compared.
@@ -66,8 +66,6 @@ public enum NodeRecordsOracleObservation {
 
 	/// What code from records was compared with.
 	public enum ComparedAgainst: String, Sendable, Hashable, CaseIterable {
-		/// The mock the walk writes.
-		case walk
 		/// The same root's world built whole, laid out from records too.
 		case worldBuiltWhole
 	}
