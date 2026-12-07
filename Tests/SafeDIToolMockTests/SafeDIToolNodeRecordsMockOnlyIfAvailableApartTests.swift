@@ -641,8 +641,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 			"Hub.swift": """
-	/// The call of the mock root’s `mock()`, where it takes a parameter.
-	var mockCall: String?
 			@Instantiable
 			public final class Hub: Instantiable {
 			    public init(cardBuilder: Instantiator<Card>, lazyShelf: LazilyInstantiated<Shelf>?) {
@@ -740,6 +738,8 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
 	let name: String
 	let mockRoot: String
+	/// The call of the mock root’s `mock()`, where it takes a parameter.
+	var mockCall: String?
 	/// Values the mock builds only when a builder it returns is called, such as a cycle’s second lap.
 	var laterProbes: [String] = []
 	let files: [String: String]
