@@ -121,9 +121,6 @@ extension TypeKeyLayout {
 		// than once per member and read: the answer is the class's, and asking it for every read copied the statement's
 		// record again for each.
 		var nilReadsByStatement = [NilReadsKey: [Bool]]()
-		// Whether a rename's fulfilling label is `nil` where some member of its class binds it, asked once per class and
-		// statement.
-		var fulfillingLabelNilAtSomeMemberByStatement = [NilReadsKey: Bool]()
 		// The spelling of each declaration's type, which a text place's reads compare, asked once per declaration: asking it
 		// for every read copied the declaring statement's record again for each.
 		var spellings = TypeSpellings()
@@ -168,9 +165,13 @@ extension TypeKeyLayout {
 						let read = record.listedReads[position]
 						let expected = normalized(pathValue(of: read, inBody: body, before: index))
 						let declaration = typeLookUp(read.label, inClass: owner, before: index)
-						guard normalized(evaluate(declaration, inBody: body)) == expected,
-						      spellings.spelling(of: declaration, label: read.label, in: self) == spellings.spelling(of: expected, label: read.label, in: self)
-						else { return false }
+						guard normalized(evaluate(declaration, inBody: body)) == expected else { return false }
+						// The values are equal, so a receiver that declares the read optional reads a declaration of its optional
+						// type as the path key's code reads the value, or `nil` where that code has no declaration.
+						let spelling = spellings.spelling(of: declaration, label: read.label, in: self)
+						let expectedSpelling = spellings.spelling(of: expected, label: read.label, in: self)
+						let receivedType = read.property.typeDescription
+						guard spelling == expectedSpelling || (receivedType.isOptional && spelling == receivedType.asSource && (expectedSpelling == nil || expectedSpelling == receivedType.unwrapped.asSource)) else { return false }
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
@@ -182,17 +183,11 @@ extension TypeKeyLayout {
 					}
 					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
 					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
-					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
-					// parameter only where some member's call passes `nil`: one that every call hands a declaration, as a function a
-					// lazy cycle closes on takes a label each entry declares, binds the rename as the path key's function does. A
-					// mock's layout (`hidesDeclarationsAboveLaterOnes`) passes no call `nil` so, but a call beneath a pin at only
-					// some calls reads the mock root's name apart, which the pinning variant binds to `nil` as an optional
-					// (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`): its rename only if available reads the parameter.
-					let fulfillingLabelIsNilAtSomeMember = fulfillingLabelNilAtSomeMemberByStatement[key] ?? fulfillingLabelIsNilAtSomeMember(fulfillingProperty.label, owner: owner, before: index)
-					fulfillingLabelNilAtSomeMemberByStatement[key] = fulfillingLabelIsNilAtSomeMember
+					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds, the
+					// value the path key's rename binds there, wrapped as the optional the rename declares.
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: (hidesDeclarationsAboveLaterOnes || fulfillingLabelIsNilAtSomeMember) && record.property.typeDescription.isOptional)
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
@@ -215,13 +210,6 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
-	}
-
-	/// Whether `label`, looked up before the statement at `index`, is `nil` in some member of `owner`'s class.
-	func fulfillingLabelIsNilAtSomeMember(_ label: String, owner: Int, before index: Int) -> Bool {
-		let members = owner == 0 ? [0] : membersByClass[owner]
-		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
-		return members.contains { normalized(lookUp(label, inBody: $0, before: index)) == .none }
 	}
 
 	/// Whether a rename reads, through the type key's declaration of its fulfilling label, the value its path key reads:

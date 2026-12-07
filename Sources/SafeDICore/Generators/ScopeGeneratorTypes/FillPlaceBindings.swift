@@ -57,23 +57,6 @@ struct FillPlaceBindings: Hashable {
 			MockFilledCallBuilder(name: name, isOptional: isOptional).structValue(fillsStruct: fillsStruct)
 		}
 
-		/// What an override closure of the call is handed for the called builder, given `fillsCall`, the call of the
-		/// call's fill: a closure that calls this builder, or the fill where an optional builder is `nil`.
-		func overrideValue(fillsCall: String) -> String {
-			isOptional
-				? "{ if let \(name) { \(name)() } else { \(fillsCall) } }"
-				: "{ \(name)() }"
-		}
-
-		/// What an override closure of the call is handed for a called builder of a wrapper whose place forwards a value,
-		/// given `fillsCall`, the call of the call's fill, which returns the wrapper's builder: this builder, or the fill's
-		/// where an optional builder is `nil`.
-		func wrapperBuilderValue(fillsCall: String) -> String {
-			isOptional
-				? "\(name) ?? \(fillsCall)"
-				: name
-		}
-
 		/// What a place of a public mock built inline is bound to, given `construction`, the expression that builds it
 		/// otherwise, which reads `overrideExpression`, the place's own override, where it has one: this builder's value
 		/// where no override is set, as a call of the public mock hands the place the builder, and `construction` where

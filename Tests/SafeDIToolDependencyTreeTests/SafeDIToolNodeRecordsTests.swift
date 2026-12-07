@@ -423,35 +423,27 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Holder(pageBuilder: pageBuilder)
 		        }
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
+		        func __safeDI_firstBuilder_received() -> First {
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
+		            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
+		        }
 		        func __safeDI_firstBuilder(secondBuilder: Instantiator<Second>) -> First {
 		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
 		            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
 		        }
 		        func __safeDI_thirdBuilder() -> Third {
-		            func __safeDI_firstBuilder_received() -> First {
-		                let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
-		                return __safeDI_firstBuilder(secondBuilder: secondBuilder)
-		            }
 		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		            func __safeDI_secondBuilder_received() -> Second {
-		                let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		                return __safeDI_secondBuilder(firstBuilder: firstBuilder)
-		            }
 		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
 		            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 		        }
-		        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
-		            Second(firstBuilder: firstBuilder)
-		        }
-		        func __safeDI_firstBuilder_received() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
-		            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
-		        }
-		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		        func __safeDI_secondBuilder_received() -> Second {
 		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		            return __safeDI_secondBuilder(firstBuilder: firstBuilder)
 		        }
+		        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
+		            Second(firstBuilder: firstBuilder)
+		        }
+		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
 		        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
 		        self.init(plain: plain, holderBuilder: holderBuilder, firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 		    }
@@ -2668,34 +2660,6 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    }
 		}
 		"""])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesMockWorldAsReadAnsweredTwoWays_whenTheMockRootsRecordsAndBindingsAreOwed() async throws {
-		// The facts still owe every declaration of a mock root's world its required-receive records and bindings
-		// (`mockRootRecord`, `mockRootBinding`), which are set together. Mock roots laid out from their records
-		// (`NodeRecordsObservation.laysOutMockRoots`, on by default) owe neither, so the switch is off here.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true, generateMock: true)
-				public struct Root: Instantiable {
-				    public init(service: Service) {
-				        self.service = service
-				    }
-				    @Instantiated let service: Service
-				}
-				""",
-				"""
-				@Instantiable
-				public struct Service: Instantiable {
-				    public init() {}
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["readAnsweredTwoWays"]])
 	}
 
 	@Test

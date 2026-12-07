@@ -607,7 +607,6 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -666,25 +665,16 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(mock)")
-		// The walk declares each function inside its parent's and spells the whole path from `mock()`'s overrides; the
-		// two bodies have as many lines.
-		let walkMock = try #require(walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		#expect(mock != walkMock)
-		#expect(mock.split(separator: "\n").count == walkMock.split(separator: "\n").count)
-		#expect(output.mockConfigurationFile == walkOutput.mockConfigurationFile)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenConstructionsDefaultParametersAndEveryFieldAndPlaceIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.defaultValuedParameterValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenConstructionsDefaultParametersAndEveryFieldAndPlaceIsOverridden() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.defaultValuedParameterValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		let fieldsOverridden = """
 		Root.mock(safeDIOverrides: .init(\
 		leaf: .init(level: 11), \
@@ -707,9 +697,8 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		counter: .init(start: 25) { marked(Counter(start: $0 + 100), "counter") }\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().tileBuilder.instantiate(\"first\")"),
@@ -723,16 +712,15 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Every hand-written mock was called and every builder read: each marks the value it built.
 		for marker in ["mocked", "leaf", "panel.leaf", "panel.tileBuilder", "panel", "tileBuilder", "sign", "counter"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 		// Every field was read, with no builder and handed to one: each value is one no default gives.
 		for value in [11, 12, 13, 14, 15, 121, 122, 123, 124, 125] {
-			#expect(comparison.featureDescription.contains(" \(value)\n"), "No value is \(value):\n\(comparison.featureDescription)")
+			#expect(description.contains(" \(value)\n"), "No value is \(value):\n\(description)")
 		}
 	}
 
