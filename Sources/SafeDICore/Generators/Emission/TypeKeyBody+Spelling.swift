@@ -665,13 +665,22 @@ extension TypeKeyLayout {
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			let isOnly = forwardedProperties.count == 1
+			// The closure's parameter is named apart from each name the arguments it hands read, such as a cycle parameter
+			// labeled as the value forwarded, which the closure would otherwise hide.
+			let namesRead = Set(handedArguments.flatMap { argument in
+				(argument.split(separator: ":", maxSplits: 1).last ?? "").split { !($0.isLetter || $0.isNumber || $0 == "_") }.map(String.init)
+			})
+			var spreadName = "forwarded"
+			while namesRead.contains(spreadName) {
+				spreadName += "_"
+			}
 			let forwardedArguments = forwardedProperties.map {
-				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
+				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: spreadName)).spelled
 			}
 			let builtValue = Expression.call(function: functionName, arguments: (forwardedArguments + handedArguments).joined(separator: ", "))
 				.erased(to: property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
 				.spelled
-			return "return { \(forwardedArguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
+			return "return { \(forwardedArguments.isEmpty ? "_" : spreadName) in \(builtValue) }"
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated,
 		     // No constant's place returns instead of binding (`NodeRecords` flags only a wrapper's fill), and one would return
