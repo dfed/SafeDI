@@ -1017,7 +1017,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Screen` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_Screen_MockConfiguration {
+		nonisolated public struct __safeDI_App_Screen_MockConfiguration: Sendable {
 		    public init(
 		        _ safeDIBuilder: (@Sendable (Panel, PanelTwin) -> Screen)? = nil
 		    ) {
@@ -1031,7 +1031,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            safeDIBuilder: (@Sendable (Panel, PanelTwin) -> Screen)?
 		        ) {
@@ -2195,7 +2195,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Screen` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_Screen_MockConfiguration {
+		nonisolated public struct __safeDI_App_Screen_MockConfiguration: Sendable {
 		    public init(
 		        _ safeDIBuilder: (@Sendable (Panel) -> Screen)? = nil
 		    ) {
@@ -2209,7 +2209,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            safeDIBuilder: (@Sendable (Panel) -> Screen)?
 		        ) {
@@ -2343,7 +2343,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Screen` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_Screen_MockConfiguration {
+		nonisolated public struct __safeDI_App_Screen_MockConfiguration: Sendable {
 		    public init(
 		        _ safeDIBuilder: (@Sendable (Panel) -> Screen)? = nil
 		    ) {
@@ -2357,7 +2357,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            safeDIBuilder: (@Sendable (Panel) -> Screen)?
 		        ) {
@@ -2489,7 +2489,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Screen` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_Screen_MockConfiguration {
+		nonisolated public struct __safeDI_App_Screen_MockConfiguration: Sendable {
 		    public init(
 		        _ safeDIBuilder: (@Sendable (Panel) -> Screen)? = nil
 		    ) {
@@ -2503,7 +2503,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            safeDIBuilder: (@Sendable (Panel) -> Screen)?
 		        ) {

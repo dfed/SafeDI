@@ -21,11 +21,12 @@
 extension LevelFunctionRecordsObservation {
 	/// Whether a fill of one of `places`, those `call` fills, may read a value of the caller’s own: a field of a label the call
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
-	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
-	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration; and where the records find no nearest
-	/// declaration of the label in the caller's scope (`FillFacts.callerDeclarations(of:handing:in:)`): the call's fills are
-	/// made beside the declarations they find, as the tree's are, so a fill reads such a declaration where the tree's does,
-	/// and keeps its field where the tree's does.
+	/// records find no nearest declaration of the label in the caller's scope (`FillFacts.callerDeclarations(of:handing:in:)`)
+	/// and the copy does not provide every form the fill reads. Such a label's routes meet different declarations, where the
+	/// tree's fill keeps its field too, or reach the caller's mock root, whose binding the tree's fill reads only past a copy
+	/// that lacks a form it reads (`Scope`'s `callersOwnLabels`): where the copy provides them all, both keep the field,
+	/// carried by the case's payload or not. The call's fills are made beside the declarations they find, as the tree's are,
+	/// so a fill reads such a declaration where the tree's does, and keeps its field where the tree's does.
 	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		guard let publicMockCall = scope.publicMockCall else { return false }
@@ -36,14 +37,13 @@ extension LevelFunctionRecordsObservation {
 		let fillReceivedProperties = scope.fillReceivedProperties
 		return places.contains { place in
 			let reads = fillReceivedProperties[place.site] ?? []
-			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
 			return place.fields.contains { field in
 				let formsRead = reads.filter { $0.label == field.property.label }
 				return labelsHandedFromCaller.contains(field.property.label)
 					&& callerDeclarations[field.property.label] == nil
 					&& !formsRead.isEmpty
 					&& field.isBoundByPublicMockRoot
-					&& (!carriedLabels.contains(field.property.label) || !formsRead.isSubset(of: CycleParameter.forms(providedBy: field.property)))
+					&& !formsRead.isSubset(of: CycleParameter.forms(providedBy: field.property))
 			}
 		}
 	}

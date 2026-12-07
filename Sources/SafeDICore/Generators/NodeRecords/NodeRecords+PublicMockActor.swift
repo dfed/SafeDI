@@ -84,7 +84,12 @@ extension NodeRecords {
 		var visited = Set<DeclarationID>()
 		while node != world.rootDeclaration {
 			guard visited.insert(node).inserted, world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
-			if isBuiltInSendableFunction(node, in: world) {
+			// A call of another module's public mock reads its own override, which has no configuration's fields: it starts no
+			// extraction, though it reads its override from one an enclosing node starts, and its fills and what they build
+			// read none.
+			let isCall = world.construction(of: node) == .publicMockCall
+			guard !isCall || node == declaration else { return nil }
+			if isBuiltInSendableFunction(node, in: world), !isCall {
 				start = node
 			}
 			node = parent
@@ -376,6 +381,34 @@ extension NodeRecords {
 	static func readsConfigurationOfEnteredPlaces(_ declaration: DeclarationID, slots: MockEnteredSlots?) -> Bool {
 		guard let slots, slots.handsPlacesToSendableFunction else { return false }
 		return takesMockEnteredPlaces(declaration, in: slots) || slots.isBuiltBeneathEnteredPlacesByDeclaration[Int(declaration)]
+	}
+
+	/// Throws `sendable` where a hole of a public mock's world is built beneath a function that takes the `Sendable` places
+	/// its world's cycles enter, or is built by one (`readsConfigurationOfEnteredPlaces(_:slots:)`), and more than one
+	/// parent outside those functions enters them: each function is declared once for every place that enters it, so it
+	/// would read the struct of the hole's route that one parent's place binds, while the walk's copy at each place reads
+	/// its own place's struct, and every other parent's binding of its struct would go unread, unless the function is handed
+	/// the struct of each parent's own route (`MockRouteParameter`). Each node above a hole visited once per hole.
+	static func checkPublicMockHolesBeneathEnteredPlaces(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.mockRootNames.publicMock != nil else { return }
+		for hole in 1..<Int32(world.declarationCount) where world.kind(of: hole) == .hole && readsConfigurationOfEnteredPlaces(hole, slots: slots) {
+			var visited: Set<DeclarationID> = [hole]
+			var pending = [hole]
+			var hasEntry = false
+			while let node = pending.popLast() {
+				// A function handed the struct of each parent's own route reads none another parent's place binds
+				// (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`).
+				let readsEachEntrysRoute = slots?.routeParametersByDeclaration[node]?.contains { $0.readBy == node } ?? false
+				for parent in world.parents(of: node) where visited.insert(parent.parent).inserted {
+					if readsConfigurationOfEnteredPlaces(parent.parent, slots: slots) {
+						pending.append(parent.parent)
+					} else if !readsEachEntrysRoute {
+						guard !hasEntry else { throw .sendable }
+						hasEntry = true
+					}
+				}
+			}
+		}
 	}
 
 	/// Whether `declaration`, a node of the extraction `start` starts, reads its configuration of the places its world's
