@@ -146,8 +146,9 @@ struct FilledCallRecords: Sendable {
 		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
 		// keeps the tree, whose nearest declarations hold the function's parameters.
 		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
-		// A fill whose tree calls the call's seam again beneath a declaration of a label it reads from above keeps the tree.
-		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: Set($0.readLabels), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
+		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
+		// keeps the tree.
+		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -441,6 +442,15 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		return false
+	}
+
+	/// The labels `facts`' fill reads from above it that nothing it is handed answers: no field it binds, no parameter it
+	/// takes and no read of the caller's scope a parameter hands it. The fill's function reads them where it is declared.
+	private static func labelsReadFromWhereDeclared(by facts: FillFacts) -> Set<String> {
+		Set(facts.readLabels)
+			.subtracting(facts.boundLabels)
+			.subtracting(facts.memberParameters.map(\.property.label))
+			.subtracting(facts.callerReads.map(\.label))
 	}
 
 	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
