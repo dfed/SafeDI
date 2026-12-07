@@ -61,6 +61,11 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
+		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
+		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
+		/// calls, so the step grows with the world, never with the world times the calls.
+		case indexingOwnDeclarationsByLabel
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
 		/// A world counts them once, for every filled call it judges.
 		case countingRoutesOfDeclarations

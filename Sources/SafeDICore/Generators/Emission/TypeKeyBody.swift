@@ -65,11 +65,13 @@ enum TypeKeyBody {
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 		variants: [CycleVariantRecord] = [],
+		functionsDeclaredOutside: Set<String> = [],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
-		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
+		layout.namesInScope = namesInScope.union(rootPassedArgumentNames).union(functionsDeclaredOutside)
+		layout.functionsDeclaredOutside = functionsDeclaredOutside
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.variants = variants
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
@@ -388,6 +390,10 @@ struct TypeKeyLayout {
 	var keptRootFunctionNames = Set<String>()
 	/// The names bound around the root's body, which no function the layout declares takes.
 	var namesInScope = Set<String>()
+	/// The functions declared around the root's body that a place of it may close a cycle on by name: a body laid out on its
+	/// own whose tree closes on a place above it calls that place's function, declared around it, as its records closed on
+	/// it.
+	var functionsDeclaredOutside = Set<String>()
 	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that
 	/// the read finds no declaration above the body: a mock's layout, where one variant's calls may see a declaration and
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such

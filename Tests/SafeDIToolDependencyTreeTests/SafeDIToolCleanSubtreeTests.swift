@@ -964,7 +964,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			}
 		}
 		let counts = [acceptedCount, rejectedCount, skippingCount]
-		#expect(counts == [59, 141, 159])
+		#expect(counts == [70, 130, 159])
 	}
 
 	@Test
@@ -1000,7 +1000,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			}
 		}
 		let counts = [acceptedCount, rejectedCount, dependencyCycleCount, skippingCount]
-		#expect(counts == [13, 137, 59, 112])
+		#expect(counts == [25, 125, 59, 112])
 	}
 
 	// MARK: Tests – One graph for each part of the key
