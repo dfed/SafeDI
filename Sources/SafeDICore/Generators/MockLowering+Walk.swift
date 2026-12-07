@@ -134,137 +134,6 @@ extension ScopeGenerator {
 }
 
 extension MockLowering {
-	/// A node of a mock's tree that builds its type with its initializer, from the values its children, the nodes built
-	/// before it in scope and, for an `Instantiator`, the values it forwards bind: as a constant, or in an `Instantiator`.
-	struct ConstantNode {
-		let property: Property
-		/// The name the node is bound under: its label, or a name apart from a sibling's of that label.
-		let bindingName: String
-		/// The concrete type the node builds.
-		let instantiable: Instantiable
-		/// Whether the node builds children or binds aliases, which its builder function declares.
-		let hasChildren: Bool
-		/// The receives of the node's type its builder function binds again under their labels, from the names each is
-		/// handed.
-		let receiverBindings: [(property: Property, name: String)]
-		/// Whether the node builds its type in a wrapper, which is handed `forwardedProperties`.
-		let isWrapped: Bool
-		/// Whether the node wraps what it builds in its property's type (`erasedToConcreteExistential: true`).
-		let isErased: Bool
-		/// Whether the node builds a type other than its property's, which its binding then spells (`fulfilledByType:`).
-		let isFulfilledByAnotherType: Bool
-		// A node built with its type's hand-written mock.
-		/// Whether the node is built with its type's hand-written mock rather than its initializer.
-		let usesMockInitializer: Bool
-		/// The properties the type forwards, by label.
-		let forwardedProperties: [Property]
-		/// The names the constructions of the node's subtree declare `@escaping`, which its builder function's parameters
-		/// spell so.
-		let typesDeclaredEscaping: Set<TypeDescription>
-		// What the construction is handed, a lazy wrapper's instance included, and whether the node
-		// is built in a `@Sendable` builder function of its own or inside one.
-		/// The labels and values of the construction's arguments, in the initializer's order.
-		// Read again inside a `@Sendable` builder function the node starts the extraction of.
-		var arguments: [(label: String, value: String)]
-		/// Whether the node's builder function is `@Sendable`.
-		let buildsInSendableFunction: Bool
-		/// Whether the node is built in or as a `@Sendable` builder function, so its override closure is `@Sendable`.
-		let requiresSendable: Bool
-		// The fields of the node's configuration for its construction's default-valued parameters.
-		/// The fields of the node's configuration for its construction's default-valued parameters, in the order it takes them.
-		let defaultFields: [DefaultField]
-		/// Whether the node's children are configured in a configuration of its own, which holds its builder too.
-		var hasConfiguration = false
-		// The parameters a lazy cycle closing on the node's builder function needs, and what the
-		// node's binding passes them (`MockLowering+CycleParameters.swift`).
-		/// The parameters of the builder function a lazy cycle closing on it needs, after the forwarded properties.
-		var cycleParameters = [Property]()
-		/// The arguments the node's binding passes `cycleParameters`.
-		var cycleParameterArguments = [String]()
-		// A public mock binds a node it promotes from its caller's value, when passed one.
-		/// The parameter of a public mock that holds the value its caller passed for the node, which the node's binding reads
-		/// first (`ScopeGenerator.passing(_:orBuilding:)`).
-		var promotedParameterName: String?
-		// The `@Sendable` autoclosure parameters of the values the node's type instantiates that the
-		// mock cannot build, each bound in its builder function from the local `mock()` reads it into.
-		// Also the places it instantiates that a builder of `mock()` builds.
-		/// The `@Sendable` autoclosure parameters and builders whose values the node's builder function binds.
-		var sendableAutoclosureBindings = [ScopeGenerator.SendableAutoclosureParameter]()
-		// A place of another module's public mock built inline.
-		/// The builder `mock()` takes that the node reads where it is a place of another module's public mock the tree builds
-		/// inline, with the read of its override outside its builder function.
-		var inlinePlace: InlinePlace?
-
-		/// The member of the enclosing overrides that configures the node: its configuration, or an optional builder closure.
-		var overridesField: OverridesField {
-			// A node built in or as a `@Sendable` builder function takes a `@Sendable` override, which
-			// is `Sendable`, as is a configuration `@Sendable`-typed.
-			hasConfiguration
-				? OverridesField(name: bindingName, typeSource: configurationTypeName, defaultValue: ".init()", sendability: .whenConfigurationIsTypedSendable(instantiable.concreteInstantiable.asSource))
-				: OverridesField(name: bindingName, typeSource: "(\(requiresSendable ? "@Sendable " : "")\(builderClosureType))?", defaultValue: "nil", sendability: requiresSendable ? .always : .never)
-		}
-
-		/// The type of the closure that overrides how the node is built, handed the values its initializer takes.
-		var builderClosureType: String {
-			"\(BuilderParameters.attributesPrefix(MockBuilderIsolation.attributes(of: instantiable)))(\(builderParameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
-		}
-
-		/// The types of the values the node's override is handed, joined: one per argument its construction is passed, which
-		/// leaves out a parameter left to its default (`ScopeGenerator.MockConstruction.callSiteArguments`).
-		private var builderParameterTypes: String {
-			MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesMockInitializer).spelled
-		}
-
-		/// The configuration that configures the node's children and the node.
-		var configurationTypeName: String {
-			"\(instantiable.concreteInstantiable.asSource).SafeDIMockConfiguration"
-		}
-
-		/// The arguments the node's override is handed: its initializer's, by name.
-		private var builderArguments: String {
-			arguments.map(\.value).joined(separator: ", ")
-		}
-
-		/// How the node is built without an override.
-		private var construction: String {
-			let typeName = instantiable.concreteInstantiable.asSource
-			// An argument the initializer takes unlabeled is passed by position, as `defaultBuilderCall` passes it.
-			let argumentList = arguments.map { $0.label == "_" ? $0.value : "\($0.label): \($0.value)" }.joined(separator: ", ")
-			let unerasedConstruction = if usesMockInitializer {
-				"\(typeName).\(instantiable.customMockName ?? InstantiableVisitor.mockMethodName)(\(argumentList))"
-			} else if instantiable.declarationType.isExtension {
-				"\(typeName).\(InstantiableVisitor.instantiateMethodName)(\(argumentList))"
-			} else {
-				"\(typeName)(\(argumentList))"
-			}
-			return isErased ? "\(erasedTypeSource)(\(unerasedConstruction))" : unerasedConstruction
-		}
-
-		/// The type an erased node wraps what it builds in: the type its property instantiates, which is the property's type
-		/// without the optionality of one instantiated only if available, or the type a wrapper builds, as production wraps it.
-		private var erasedTypeSource: String {
-			property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource
-		}
-
-		// The name the node's level renames its builder function to, apart from an enclosing function
-		// a cycle-closing node beneath refers to.
-		/// The name of the node's builder function where its level renames it, else `nil`.
-		var renamedFunctionName: String?
-
-		/// The name of the node's builder function.
-		var functionName: String {
-			renamedFunctionName ?? MockLowering.builderFunctionName(boundAs: bindingName)
-		}
-
-		/// `construction`, a constant's, read after the builder `mock()` takes where the node is a place of another module's
-		/// public mock built inline and no override at `overridePath` is set (`HoleBuilder.inlinePlaceValue`). A wrapper reads
-		/// the builder where it is made (`promotedBindingLines`).
-		private func readingInlinePlaceBuilder(_ construction: String, override overridePath: String?) -> String {
-			guard let inlinePlace, !isWrapped else { return construction }
-			return inlinePlace.builder.inlinePlaceValue(construction: construction, overrideExpression: overridePath)
-		}
-	}
-
 	/// `lines` joined by newlines, in storage sized once for all of them: a mock's code can run to megabytes, which
 	/// `joined(separator:)` grows into by copying.
 	static func joinedLines(_ lines: [String]) -> String {
@@ -277,58 +146,6 @@ extension MockLowering {
 			code.append(line)
 		}
 		return code
-	}
-
-	/// A node of a mock's tree: one that builds its type, an alias of a value bound before it, or a call of another module's
-	/// public mock. Indirect, so that the walk's many copies of a node, in its parent's children and in the records, share
-	/// one box rather than copying every field of a `ConstantNode`.
-	indirect enum TreeNode {
-		case built(ConstantNode)
-		case alias(AliasBinding)
-		// A call of another module's public mock (`MockLowering+PublicMocks.swift`).
-		case publicMockCall(PublicMockCallNode)
-		/// A node that closes a cycle, bound as `bindingName`: it calls the builder function of the node around it that it
-		/// repeats, which builds `concreteType`.
-		case cycleClosing(Property, bindingName: String, concreteType: TypeDescription)
-
-		var property: Property {
-			switch self {
-			case let .built(node): node.property
-			case let .alias(alias): alias.property
-			case let .publicMockCall(call): call.property
-			case let .cycleClosing(property, _, _): property
-			}
-		}
-
-		/// Whether the node builds a property, which gives its parent a configuration of its own,
-		/// whether or not that configuration has a field for it.
-		var isPropertyNode: Bool {
-			switch self {
-			case .built, .publicMockCall, .cycleClosing: true
-			case .alias: false
-			}
-		}
-
-		/// The member of the enclosing overrides that configures the node, if any.
-		var overridesField: OverridesField? {
-			switch self {
-			case let .built(node): node.overridesField
-			case .alias: nil
-			case let .publicMockCall(call): call.overridesField
-			// A node that closes a cycle is configured by the configuration of the type it repeats.
-			case let .cycleClosing(_, bindingName, concreteType): MockLowering.cycleClosingOverridesField(boundAs: bindingName, concreteType: concreteType)
-			}
-		}
-
-		/// The concrete type the node builds, whose edge from its parent `cycleEdges` can prune; `nil` for a node that
-		/// builds none of its own.
-		var concreteType: TypeDescription? {
-			switch self {
-			case let .built(node): node.instantiable.concreteInstantiable
-			case let .cycleClosing(_, _, concreteType): concreteType
-			case .alias, .publicMockCall: nil
-			}
-		}
 	}
 
 	/// A member of a mock's overrides, or of a configuration, that configures one node: its name, type and default.
@@ -382,35 +199,6 @@ extension MockLowering {
 		"\(property.typeDescription.asInstantiatedType.asSource) fulfilled by \(instantiable.concreteInstantiable.asSource)"
 	}
 
-	/// The statement that binds a wrapper a public mock promotes, `typeDescription`, as `bindingName`: the caller's own,
-	/// passed as `promotedParameterName`, where it passed one, and otherwise made around the builder function `functionName`,
-	/// which takes `forwardedProperties`.
-	static func promotedWrapperBindingLine(
-		of typeDescription: TypeDescription,
-		named bindingName: String,
-		passing promotedParameterName: String,
-		handing functionName: String,
-		forwardedProperties: [Property],
-		cycleParameterArguments: [String] = [],
-		indent: String,
-	) -> String {
-		let unwrappedType = typeDescription.unwrapped
-		let binding = unwrappedType.isConstructedByAnnotation ? "\(bindingName): \(unwrappedType.asSource)" : bindingName
-		let wrapperType = unwrappedType.spelledForConstruction
-		let arguments = forwardedProperties.map {
-			forwardedProperties.count > 1
-				? "\($0.label.spelledAsArgumentLabel): $0.\($0.label)"
-				: "\($0.label.spelledAsArgumentLabel): $0"
-		} + cycleParameterArguments
-		let construction = if arguments.isEmpty {
-			"\(wrapperType)(\(functionName))"
-		} else {
-			"\(wrapperType) {\n\(indent)\(ScopeGenerator.standardIndent)\(functionName)(\(arguments.joined(separator: ", ")))\n\(indent)}"
-		}
-		return "\(indent)let \(binding) = \(ScopeGenerator.passing(promotedParameterName, orBuilding: construction))"
-	}
-
-	/// The name of the builder function of a node bound as `bindingName`.
 	/// The arguments the mocked type's construction `initializer` is handed for `dependencies`: each dependency's label, or
 	/// the name the mock root's level binds it apart under, by its label and type (`renames`).
 	// A dependency among `instancesReadByValue` is passed its wrapper's instance.
@@ -465,10 +253,6 @@ extension MockLowering {
 		"\(ReservedName.builderFunctionNamePrefix)\(name)".spelledAsJoinedIdentifier
 	}
 
-	static func builderFunctionName(boundAs bindingName: String) -> String {
-		"\(ReservedName.builderFunctionNamePrefix)\(bindingName)".spelledAsJoinedIdentifier
-	}
-
 	/// Routes the receives of `properties`, dependencies a type instantiates that the mock cannot build, to the parameters of
 	/// `mock()` they are named apart under, in `renames`, which a declaration of theirs has pruned (`routingReceives`).
 	static func routeReceives(of properties: [Property], toParametersNamed parameterNames: [String: [TypeDescription: String]], in renames: inout [String: [TypeDescription: String]]) {
@@ -505,40 +289,7 @@ extension MockLowering {
 	}
 }
 
-extension MockLowering.ConfigurationRecord {
-	/// The configuration `node`, which `children` build beneath, is configured by.
-	// Each child's field as the core's `SafeDIOverrides` spells it.
-	init(of node: MockLowering.ConstantNode, children: [MockLowering.TreeNode]) {
-		self.init(
-			concreteType: node.instantiable.concreteInstantiable,
-			usesMockInitializer: node.usesMockInitializer,
-			// A child's field is the one the overrides hold for a node at the root: its override, its configuration, or the
-			// overrides of the public mock it calls.
-			// A built child's field is spelled where a configuration is generated from the record.
-			// A configuration `@Sendable`-typed takes each child's override `@Sendable` (`ScopeGenerator.configurationField`).
-			childFieldSources: children.compactMap { child in
-				switch child {
-				case let .built(childNode):
-					return .built(bindingName: childNode.bindingName, hasConfiguration: childNode.hasConfiguration, requiresSendable: childNode.requiresSendable, concreteType: childNode.instantiable.concreteInstantiable, builderParameters: MockLowering.BuilderParameters(of: childNode.instantiable, usesMockInitializer: childNode.usesMockInitializer), propertyType: childNode.property.typeDescription)
-				case .alias:
-					return nil
-				// A node that closes a cycle is configured by the configuration of the type it repeats.
-				case let .cycleClosing(_, bindingName, concreteType):
-					let field = MockLowering.cycleClosingOverridesField(boundAs: bindingName, concreteType: concreteType)
-					return .spelled(ChildField(name: field.name, typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: .init(typeSource: field.typeSource, defaultValue: field.defaultValue, configuredTypeName: concreteType.asSource)))
-				// A call's member in a configuration `@Sendable`-typed is a `@Sendable` closure
-				// (`publicMockOverridesMember(sendable:)`).
-				case let .publicMockCall(call):
-					return call.overridesField.map { field in
-						.spelled(ChildField(name: field.name, typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: call.sendableConfigurationFieldForm))
-					}
-				}
-			},
-			builderParameters: MockLowering.BuilderParameters(of: node.instantiable, usesMockInitializer: node.usesMockInitializer),
-			defaultFields: node.defaultFields,
-		)
-	}
-}
+extension MockLowering.ConfigurationRecord {}
 
 extension MockLowering {
 	/// The parameters of a node's construction that the closure overriding how the node is built is handed: every argument

@@ -258,7 +258,7 @@ extension MockLowering {
 	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the
 	/// overrides of what its tree receives only if available. `callsBindNothing`
 	/// says no place of another module's public mock that its tree builds inline reads a builder `mock()` takes
-	/// (`FilledCallBuilders.holeBuildersByInlinePlace`), which no record reads; a builder its calls' places read, bound apart
+	/// (as 2.4.6's tree walk did), which no record reads; a builder its calls' places read, bound apart
 	/// from its label, is a declaration the records read. A root in a module that calls no other module's public mock
 	/// reads none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
