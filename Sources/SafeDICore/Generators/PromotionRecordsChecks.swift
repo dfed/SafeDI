@@ -685,7 +685,7 @@ extension MockRootPromotionCheckOutcomes {
 				lines.append("\(propertyToGenerate)")
 			}
 		}
-		lines.append("call \(record.seamCall != nil) \(record.publicMockCall != nil) \(record.holeArguments.count) \(record.isCallPlace) \(record.isUnavailableDependency) \(record.builtInlineSeamComment ?? "")")
+		lines.append("call \(record.seamCall != nil) \(record.publicMockCall != nil) \(record.holeArguments.count) \(false) \(record.isUnavailableDependency) \(record.builtInlineSeamComment ?? "")")
 		lines.append("labels \(record.declaredLabels.sorted().joined(separator: ", "))")
 		lines.append("declares \(record.propertiesToDeclare.map(\.asSource).sorted().joined(separator: ", "))")
 		lines.append("not generated \(record.instantiatedDependenciesNotGenerated.map(\.property.asSource).joined(separator: ", "))")

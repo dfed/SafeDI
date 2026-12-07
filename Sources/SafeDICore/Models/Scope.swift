@@ -33,10 +33,6 @@ final class Scope: Hashable {
 	///     dependencies and builds nothing. `nil` for every other scope.
 	///   - isUnavailableDependency: Whether the scope stands for an `@Instantiated(onlyIfAvailable: true)` property that
 	///     no production declaration fulfills: it builds nothing, and generated code binds its property to `nil`.
-	///   - isCallPlace: Whether the scope stands, in a body of a tree's plan by declaration, for a child on a cycle: see
-	///     the property.
-	///   - callPlaceRequiredAliasFulfillingProperties: For a call place, what the tree it stands for requires through
-	///     `onlyIfAvailable` aliases: see the property.
 	init(
 		instantiable: Instantiable,
 		dependenciesLeftOut: [Dependency] = [],
@@ -44,12 +40,8 @@ final class Scope: Hashable {
 		seamCall: SeamCall? = nil,
 		publicMockCall: PublicMockCall? = nil,
 		isUnavailableDependency: Bool = false,
-		isCallPlace: Bool = false,
-		callPlaceRequiredAliasFulfillingProperties: Set<Property> = [],
 	) {
 		self.isUnavailableDependency = isUnavailableDependency
-		self.isCallPlace = isCallPlace
-		self.callPlaceRequiredAliasFulfillingProperties = callPlaceRequiredAliasFulfillingProperties
 		self.instantiable = instantiable
 		self.dependenciesLeftOut = dependenciesLeftOut
 		self.builtInlineSeamComment = builtInlineSeamComment
@@ -94,19 +86,6 @@ final class Scope: Hashable {
 	/// fulfill and declares no dependency, and generated code binds the property to `nil`, a declaration of its label like
 	/// the one a fulfilled property gets, so every receive, rename and argument beneath reads it as it reads that one.
 	let isUnavailableDependency: Bool
-
-	/// Whether the scope stands, in a body of a tree's plan by declaration (`DependencyTreeGenerator.CallPlaceShadow`), for
-	/// a child on a cycle: it has no children, `instantiable` receives what the child's whole tree receives from above,
-	/// and it closes no cycle, since a body calls the child's one function at its first build and where a path would
-	/// close on it alike. No seam's or public mock's call (`seamCall`, `publicMockCall`), so no reader of those takes it
-	/// for a seam's leaf.
-	let isCallPlace: Bool
-
-	/// For a call place, the properties the tree it stands for requires through `onlyIfAvailable` aliases whose label no
-	/// scope of that tree declares (`DependencyTreeGenerator.ReceivedProperties.requiredAliasFulfillingProperties`): the
-	/// call place has no children to carry them, so its generator carries them up, and the sibling that declares one is
-	/// built before it, as before the child it stands for today. Empty for every other scope.
-	let callPlaceRequiredAliasFulfillingProperties: Set<Property>
 
 	/// How a tree that reaches this scope calls the seam it stands for, or `nil` for a scope that builds its type.
 	let seamCall: SeamCall?
