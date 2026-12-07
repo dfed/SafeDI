@@ -269,12 +269,6 @@ extension MockLowering {
 		fileprivate let wasBeneathRepeatedConfiguredAncestor: Bool
 		/// The order in which the walk entered the node's children, among every configured node's of the root.
 		let walkOrder: Int
-
-		/// Whether the node records the configuration the module's mocks may generate from a node beneath a repeated ancestor:
-		/// its type repeats no configured node around it, and it is beneath a node that does.
-		var recordsBeneathRepeatedAncestor: Bool {
-			insertedType != nil && wasBeneathRepeatedConfiguredAncestor
-		}
 	}
 
 	/// A configured node whose children the walk finished, as its parent reads it: its property, and the index of its

@@ -85,23 +85,6 @@ extension MockLowering {
 		)
 	}
 
-	/// The lines that begin a loop member's builder function, at `indent`: a binding of each of `reboundProperties`, the
-	/// members of `members` its tree receives, wrapping that member's function, the member `ownProperty` names its own
-	/// builder function with its own cycle parameters.
-	static func rebindingLines(of reboundProperties: [Property], among members: [Property: LoopMember], ownProperty: Property, indent: String) -> [String] {
-		var lines = [String]()
-		for (property, member) in reboundProperties.compactMap({ property in members[property].map { (property, $0) } }) {
-			let isOwnWithCycleParameters = property == ownProperty && member.receivedFunctionName != nil
-			lines.append(contentsOf: memberBindingLines(
-				of: member,
-				handing: isOwnWithCycleParameters ? member.builderFunctionName : member.functionName,
-				cycleParameterArguments: isOwnWithCycleParameters ? member.cycleParameters.map { "\($0.label.spelledAsArgumentLabel): \($0.label)" } : [],
-				indent: indent,
-			))
-		}
-		return lines
-	}
-
 	/// The `_received` function of `member`, the member `property` names, declared at `indent`: it takes the member's
 	/// forwarded properties and calls its builder function with them and `cycleParameterArguments`, wrapping again each
 	/// member of `members` that an argument names, which it passes instead.
