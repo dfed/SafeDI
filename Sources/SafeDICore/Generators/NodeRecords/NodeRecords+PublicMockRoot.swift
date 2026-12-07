@@ -155,8 +155,10 @@ extension NodeRecords {
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
 			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
-		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local.
-		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
+		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local. Nor
+		// does any call of another module's public mock read a member of its field: it reads the field whole, the called
+		// mock's `SafeDIOverrides` or a closure that builds the called type (`publicMockCallClaim(of:in:filledCalls:)`).
+		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, world.scope(of: declaration).publicMockCall == nil, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
 		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
