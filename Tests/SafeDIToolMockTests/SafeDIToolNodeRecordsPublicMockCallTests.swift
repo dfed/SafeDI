@@ -457,7 +457,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 		#if DEBUG
 		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_Page_MockConfiguration {
+		nonisolated public struct __safeDI_App_Page_MockConfiguration: Sendable {
 		    public init(
 		        screen: (@Sendable () -> Screen.SafeDIOverrides)? = nil,
 		        _ safeDIBuilder: (@Sendable (Screen) -> Page)? = nil
@@ -474,7 +474,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 		    private let __safeDI_storage: __safeDI_Storage
 
-		    private final class __safeDI_Storage {
+		    private final class __safeDI_Storage: Sendable {
 		        init(
 		            screen: (@Sendable () -> Screen.SafeDIOverrides)?,
 		            safeDIBuilder: (@Sendable (Screen) -> Page)?
@@ -10030,6 +10030,26 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 
 	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.
+	/// The message of each error generating `Root`’s modules reports, after its location, where `generate` refuses them.
+	private mutating func errorMessagesOfMockOfRoot(feed: String, app: String) async -> [String] {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+	}
+
 	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (String?, [NodeRecordsReport]) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
@@ -10640,6 +10660,57 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""", "Unexpected output \(output ?? "")")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenSendableFunctionStartingExtractionTakesPlaces() async {
+		// `Model`’s `@Sendable` function starts an extraction and is the place the cycle `secondBuilder` closes on, so it takes
+		// the places, which must be `Sendable`: its construction would read its builder and its default-valued `value` from
+		// locals of the extraction that `First`’s body, which hands it the places, never binds, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			}
+
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(model: SendableLazilyInstantiated<Model>) {
+			        self.model = model
+			    }
+
+			    @Instantiated let model: SendableLazilyInstantiated<Model>
+			}
+
+			@Instantiable
+			public final class Model: Instantiable, Sendable {
+			    public init(secondBuilder: SendableInstantiator<Second>, value: Int = 1) {
+			        self.secondBuilder = secondBuilder
+			        self.value = value
+			    }
+
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			    let value: Int
+			}
+
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(model: Model) {
+			        self.model = model
+			    }
+
+			    @Instantiated let model: Model
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
 	}
 
 	@Test

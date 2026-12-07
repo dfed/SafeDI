@@ -340,16 +340,25 @@ extension NodeRecords {
 	/// would hand it another path's overrides. A node built by one parent inside and others outside shares its function, as
 	/// a place in its tree does: each parent hands it its own overrides and the struct of the place's level it binds. Each
 	/// node beneath a start visited once.
-	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
+	/// Throws `sendable` too where the places a world's cycles enter must be `Sendable` (`MockEnteredSlots.handsPlacesToSendableFunction`)
+	/// and a start, or a node beneath one, takes them (`takesMockEnteredPlaces(_:in:)`): such a function is handed its
+	/// configuration with the places, and no parent's body binds the locals of the extraction its construction would read.
+	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
+		let slotsHandedToSendableFunctions = slots.flatMap { $0.handsPlacesToSendableFunction ? $0 : nil }
+		func takesSendablePlaces(_ declaration: DeclarationID) -> Bool {
+			slotsHandedToSendableFunctions.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+		}
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
 		// meets it: a node a second start meets too is built by parents in two extractions.
 		var startByMember = [DeclarationID: DeclarationID]()
 		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
+			guard !takesSendablePlaces(start) else { throw .sendable }
 			var members = [DeclarationID]()
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
+				guard !takesSendablePlaces(node) else { throw .sendable }
 				if let memberOf = startByMember[node] {
 					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
 					continue
