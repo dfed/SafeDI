@@ -827,7 +827,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// A rename only if available that one call answers and the other binds `nil` reads the label as an optional
 					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
 					// the rename a value, whichever call is met first.
-					Self.readable(existingBindings, by: renameReadersByLabel[label]).isEmpty ? bindings : existingBindings
+					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: renameReadersByLabel[label])
 				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
 					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
 					// variant sees a declaration of the label whichever each call sees: the one whose properties come first, so the
@@ -860,12 +860,24 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// the rename reads, another type under the label, answers it otherwise, which the merge refuses: the parameter each call
 	/// passes would be of that other type.
 	private static func answersRenameApart(_ bindings: [Binding], _ otherBindings: [Binding], readers: Set<Property>?) -> Bool {
-		guard !isHidden(bindings), !isHidden(otherBindings) else { return false }
-		let readableBindings = readable(bindings, by: readers)
-		let otherReadableBindings = readable(otherBindings, by: readers)
-		guard readableBindings.isEmpty != otherReadableBindings.isEmpty else { return false }
-		let bindingsSeeingNone = readableBindings.isEmpty ? bindings : otherBindings
-		return !bindingsSeeingNone.contains { $0.state == .available }
+		!isHidden(bindings) && !isHidden(otherBindings) && readable(bindings, by: readers).isEmpty != readable(otherBindings, by: readers).isEmpty
+	}
+
+	/// Of two calls' declarations of a label that one gives a rename only if available a value and the other none, those that
+	/// give it one.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the other call sees a declaration of another type than the rename reads.
+	private static func bindingsGivingRenameValue(_ existingBindings: [Binding], _ bindings: [Binding], readers: Set<Property>?) throws(NodeRecordRefusal) -> [Binding] {
+		let existingGivesNone = readable(existingBindings, by: readers).isEmpty
+		guard !seesOtherTypeThanRenameReads(existingGivesNone ? existingBindings : bindings) else { throw .onlyIfAvailableAnsweredApart }
+		return existingGivesNone ? bindings : existingBindings
+	}
+
+	/// Whether `bindings`, which give a rename only if available of their label no value, hold an available declaration of
+	/// another type than the rename reads that is no instantiator: a call that sees it would pass the rename's parameter a value
+	/// of that other type, so the calls are refused rather than answered apart. An instantiator of the label binds the rename
+	/// `nil`, as the walk does.
+	private static func seesOtherTypeThanRenameReads(_ bindings: [Binding]) -> Bool {
+		bindings.contains { $0.state == .available && !$0.property.propertyType.isInstantiator }
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads
@@ -980,19 +992,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
 		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
 			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
-		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
 		// In a mock's world, two calls can see the declarations both see in another order, where each provides forms no other
 		// does: the mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
 		// receive nearer. A read finds the one declaration that provides a form it reads whatever the order.
 		let otherSharedInExistingOrder = mergesDeclarationsOneCallLacks && existingShared.count == otherShared.count && Self.providesDisjointForms(existingShared)
 			? existingShared.compactMap { existingBinding in otherShared.first { $0.unwrapped.comparedForMerging.property == existingBinding.unwrapped.comparedForMerging.property } }
 			: otherShared
-		guard existingShared.map(\.unwrapped.comparedForMerging) == otherSharedInExistingOrder.map(\.unwrapped.comparedForMerging),
-		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
-		      	let type = binding.property.typeDescription.unwrapped
-		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
-		      })
-		else { throw .onlyIfAvailableAnsweredApart }
 		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
 			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
