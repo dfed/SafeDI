@@ -226,7 +226,7 @@ extension DependencyTreeGenerator {
 				do {
 					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
 					recordValidation.validatedRecords = []
-					try GenerationWork.$observer.withValue(nil) {
+					try GenerationWork.unobserved {
 						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
 					}
 					records = MockRootPromotionCheckOutcomes.passes
@@ -696,6 +696,7 @@ extension DependencyTreeGenerator {
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 				mockBoundProperties: boundProperties,
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
+				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties,
 				callPlaces: &callPlaces,
 			)
 		}
