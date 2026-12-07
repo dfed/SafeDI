@@ -338,6 +338,43 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTheBackEdgeLeavesOneParentOfASharedConfiguredNodeWithoutConfiguration() async throws {
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedConfiguredNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedConfiguredNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// As above, `Page3`’s store has no configuration, but here the `Cache` it shares with `Page2`’s store has one of its
+		// own, which `Page3`’s store hands it made afresh, as the walk builds the cache there with no override.
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Page4.mock(safeDIOverrides: .init(page2Builder: .init(model: .init(store: .init(cache: .init(entry: { marked(Entry(), "entry") }))))))
+		"""
+		let paths = [
+			".page2Builder.instantiate().model.store.cache.entry",
+			".page2Builder.instantiate().page3Builder.instantiate().model.store.cache.entry",
+			".page2Builder.instantiate().page3Builder.instantiate().page2BackBuilder.instantiate().model.store.cache.entry",
+		]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.sharedConfiguredNodeBeyondBackEdgeFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.sharedConfiguredNodeBeyondBackEdgeFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: paths.enumerated().flatMap { index, path in
+				[
+					DifferentialValueProbe(name: "path \(index)", expression: "Page4.mock()\(path)"),
+					DifferentialValueProbe(name: "overridden path \(index)", expression: "\(overridden)\(path)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"entry\""), "No value is marked entry:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
 		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
 	}
@@ -3572,6 +3609,27 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		""",
 	]
+
+	private static let sharedConfiguredNodeBeyondBackEdgeFixture: [String: String] = sharedNodeBeyondBackEdgeFixture.merging([
+		"Cache.swift": """
+		@Instantiable
+		public final class Cache: Instantiable {
+		    public init(entry: Entry) {
+		        self.entry = entry
+		    }
+
+		    @Instantiated let entry: Entry
+		}
+		""",
+		"Entry.swift": """
+		@Instantiable
+		public final class Entry: Instantiable, Marked {
+		    public init() {}
+
+		    public var marker = ""
+		}
+		""",
+	]) { _, replacement in replacement }
 
 	private static let ringFixture: [String: String] = [
 		"Marked.swift": markedFile,
