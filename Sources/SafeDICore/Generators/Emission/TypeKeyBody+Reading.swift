@@ -818,7 +818,7 @@ extension TypeKeyLayout {
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
 		if bodies[body].cycleParameterLabels.contains(label) {
 			bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
-				pathValue(of: $0, inBody: edge.parent, before: edge.position)
+				cycleArgumentValue(of: $0, atEdge: edge)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
 			.none
@@ -826,6 +826,20 @@ extension TypeKeyLayout {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).
 			outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
 		}
+	}
+
+	/// What the call at `edge` passes the cycle parameter `argument` holds, which the place's record made at its first call.
+	/// A mock's place on a cycle serves every call of its variant from one function, and a call of it in the mock root's
+	/// body passes what the root binds there, as the walk does (`NodeRecords.init`, where a later caller's arguments are
+	/// checked): where the first call passed `nil` because nothing above it declared the label yet, a call in the root's body
+	/// after the root's declaration of a form the parameter reads passes that declaration.
+	func cycleArgumentValue(of argument: PlaceRead, atEdge edge: (parent: Int, position: Int)) -> PathValue {
+		guard argument.source == .nil, hidesDeclarationsAboveLaterOnes, edge.parent == 0,
+		      case let .statement(_, index) = lookUp(argument.label, inBody: 0, before: edge.position),
+		      let property = property(of: bodies[0].statements[index], label: argument.label),
+		      ScopeGenerator.provides(property, aFormReadBy: argument.property)
+		else { return pathValue(of: argument, inBody: edge.parent, before: edge.position) }
+		return .statement(body: 0, index: index)
 	}
 
 	/// What a view's key holds of `value`, the declaration outside it that `label` resolves to: the declaration itself, or,
