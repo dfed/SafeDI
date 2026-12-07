@@ -2339,7 +2339,6 @@ struct NodeRecords: Sendable {
 	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
 
-
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds
 	/// a place of its own.
 	private static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
