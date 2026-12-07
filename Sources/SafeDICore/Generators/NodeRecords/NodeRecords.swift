@@ -1279,21 +1279,19 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's world whose cycles build one concrete type as two types reads a node's own field before the nearest of
 			// its type (`MockEnteredSlots.readsFieldBeforeNearest`), where a call finds the node of its property and type around
-			// it by its slot: each slot then answers for one key of the walk's (`MockLowering.cycleNodeKey(of:builtAs:)`), or
-			// the world keeps the walk.
+			// it by its slot, keyed as the walk keys a node (`MockLowering.cycleNodeKey(of:builtAs:)`), which joins the cycles
+			// that share a key: each cycle then answers for one key of the walk's, or the world keeps the walk.
 			if world.isMockWorld, MockEnteredSlots.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: cycleVariants.lazy.compactMap { variant in
 				let declaration = world.declaration(of: variant)
 				return world.property(of: declaration).map { (declaration, $0) }
 			}) {
-				var cycleByWalkKey = [String: CycleID]()
 				var walkKeyByCycle = [CycleID: String]()
 				for variant in cycleVariants {
 					let declaration = world.declaration(of: variant)
 					guard let property = world.property(of: declaration) else { continue }
 					let walkKey = MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)
 					let cycle = world.cycle(of: declaration)
-					guard cycleByWalkKey[walkKey, default: cycle] == cycle, walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					cycleByWalkKey[walkKey] = cycle
+					guard walkKeyByCycle[cycle, default: walkKey] == walkKey else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 					walkKeyByCycle[cycle] = walkKey
 				}
 			}
@@ -2266,7 +2264,12 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
-		let labelsMadeAgain = isBuiltTwoWays && world.isMockWorld ? Set((0..<Int32(world.variantCount)).flatMap { world.madeAgainProperties(of: $0).map(\.label) }) : []
+		// A mock's function on a cycle built two ways that makes again a label it takes as a parameter would read the
+		// parameter where the walk's copy of the function reads the member it made again at its top, so such a world keeps
+		// the walk (`NodeRecords.loopRebindings`, which makes no member again under a parameter's label). A label the function
+		// takes that only another member makes again is handed, at each call, what that call's body binds, the member made
+		// again where the call is made inside its function, as the walk's nested function captures it there.
+		let refusesParametersMadeAgain = isBuiltTwoWays && world.isMockWorld
 		// The shared variant takes no cycle parameter (`VariantSharedAcrossFamilies`), and is built by its initializer.
 		// The function is `@Sendable`, since a `@Sendable` function calls it.
 		self.cycleVariants = if let sharedAcrossFamilies, case let .built(record)? = records[Int(sharedAcrossFamilies.variantNamingFunction)], case let .built(sendableRecord) = Self.record(.built(record), functionName: nil, isMadeSendable: true, cycleParameters: [], callCycleArguments: []) {
@@ -2275,6 +2278,7 @@ struct NodeRecords: Sendable {
 			try cycleVariants.map { variant in
 				guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				let parameters = twoWaysParameters(of: variant).map(\.property)
+				let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 				// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
