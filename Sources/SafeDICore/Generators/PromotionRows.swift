@@ -37,11 +37,9 @@ protocol PromotionRows: Sendable {
 	/// The properties `record` builds, in order.
 	func propertiesToGenerate(of record: ScopeRecord) -> [ScopeRecord.PropertyToGenerate]
 	/// Each property the tree of `record` receives or renames from above, in the order a walk of the tree first meets it,
-	/// each once (`PromotionRecordFacts.receivesInTreeOrderByRecord`).
-	func receivesInTreeOrder(of record: ScopeRecord) -> [Property]
-	/// The fills the calls of other modules' public mocks in the tree of `record` pass, in the order the same walk meets
-	/// them, each once.
-	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord]
+	/// each once (`PromotionRecordFacts.receivesInTreeOrderByRecord`), and the fills the calls of other modules' public
+	/// mocks in the tree pass, in the order the same walk meets them, each once.
+	func treeOrder(of record: ScopeRecord) -> PromotionRecordFacts.TreeOrder
 	/// Each property `record` instantiates, as it builds it, with the record that builds it, in order.
 	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)]
 	/// Each place of `record`'s call, a seam's or another module's public mock's, that a fill fulfills, with the fill's
@@ -93,12 +91,8 @@ struct ScopeRecordPromotionRows: PromotionRows {
 		record.propertiesToGenerate
 	}
 
-	func receivesInTreeOrder(of record: ScopeRecord) -> [Property] {
-		facts.receivesInTreeOrder(of: record)
-	}
-
-	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord] {
-		facts.fillsInTreeOrder(of: record)
+	func treeOrder(of record: ScopeRecord) -> PromotionRecordFacts.TreeOrder {
+		facts.treeOrder(of: record)
 	}
 
 	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)] {

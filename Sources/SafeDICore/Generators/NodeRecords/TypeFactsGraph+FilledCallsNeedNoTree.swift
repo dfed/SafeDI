@@ -60,7 +60,12 @@ extension TypeFactsGraph {
 			let routeCounts = FillFacts.routeCounts(in: self)
 			var everyCallIsAnswered = true
 			for call in callsPassingFills {
-				guard routeCounts[Int(call)] <= 1 else { return false }
+				// A call reached on more than one route may differ between them, which no one answer of its key covers: the
+				// world's own findings judge it.
+				guard routeCounts[Int(call)] <= 1 else {
+					everyCallIsAnswered = false
+					break
+				}
 				guard !FillInnerScopes.isInsideFill(call, in: self) else { continue }
 				guard let key = callParts.key(ofCallOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
 					everyCallIsAnswered = false

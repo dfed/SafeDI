@@ -2800,6 +2800,165 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.refusal) == [nil])
 	}
 
+	/// `Page` receives `cardBuilder` and builds `Hub`, which makes `Card` and, behind an erased builder, `Panel`, which
+	/// makes `Page` again; `Card` receives `pageBuilder` only if available as an alias. `Page`'s function takes
+	/// `cardBuilder`, and the call that makes `Card` again at the root goes through `Card`'s `_received` function, which
+	/// passes no `cardBuilder`: that call reads nothing of the place's parameter, so the root lays out.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenCallMakingLoopMemberAgainPassesNoLabelItsPlaceTakes() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(pageBuilder: Instantiator<Page>, cardBuilder: Instantiator<Card>, shelfBuilder: Instantiator<Shelf>) {
+					        self.pageBuilder = pageBuilder
+					        self.cardBuilder = cardBuilder
+					        self.shelfBuilder = shelfBuilder
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let cardBuilder: Instantiator<Card>
+					    @Instantiated let shelfBuilder: Instantiator<Shelf>
+					}
+
+					@Instantiable
+					public final class Card: Instantiable, CardProtocol {
+					    public init(pageBuilderAlias: Instantiator<Page>?) {
+					        self.pageBuilderAlias = pageBuilderAlias
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: Instantiator<Page>.self, onlyIfAvailable: true) let pageBuilderAlias: Instantiator<Page>?
+					}
+
+					public protocol CardProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Panel: Instantiable, PanelProtocol {
+					    public init(pageBuilder: Instantiator<Page>) {
+					        self.pageBuilder = pageBuilder
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					}
+
+					public protocol PanelProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Page: Instantiable, PageProtocol {
+					    public init(hubBuilder: Instantiator<Hub>, cardBuilder: Instantiator<Card>) {
+					        self.hubBuilder = hubBuilder
+					        self.cardBuilder = cardBuilder
+					    }
+
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    @Received let cardBuilder: Instantiator<Card>
+					}
+
+					public protocol PageProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Shelf: Instantiable, ShelfProtocol {
+					    public init(panelBuilder: Instantiator<Panel>) {
+					        self.panelBuilder = panelBuilder
+					    }
+
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					}
+
+					public protocol ShelfProtocol: AnyObject {}
+
+					@Instantiable
+					public final class Hub: Instantiable, HubProtocol {
+					    public init(cardMaker: Instantiator<Card>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+					        self.cardMaker = cardMaker
+					        self.anyPanelBuilder = anyPanelBuilder
+					    }
+
+					    @Instantiated let cardMaker: Instantiator<Card>
+					    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+					}
+
+					public protocol HubProtocol: AnyObject {}
+
+
+					public final class AnyPanel {
+					    public init(_ value: Panel) {
+					        self.value = value
+					    }
+
+					    public let value: Panel
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_pageBuilder_received() -> Page {
+			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
+			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			        }
+			        func __safeDI_cardBuilder() -> Card {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
+			            return Card(pageBuilderAlias: pageBuilderAlias)
+			        }
+			        func __safeDI_cardBuilder_received() -> Card {
+			            __safeDI_cardBuilder()
+			        }
+			        func __safeDI_pageBuilder(cardBuilder: Instantiator<Card>) -> Page {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			            }
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(pageBuilder: pageBuilder, cardBuilder: cardBuilder)
+			            }
+			            return Page(hubBuilder: hubBuilder, cardBuilder: cardBuilder)
+			        }
+			        func __safeDI_hubBuilder(pageBuilder: Instantiator<Page>?, cardBuilder: Instantiator<Card>) -> Hub {
+			            let cardMaker = Instantiator<Card> {
+			                __safeDI_cardMaker(pageBuilder: pageBuilder)
+			            }
+			            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+			                AnyPanel(__safeDI_anyPanelBuilder(cardBuilder: cardBuilder))
+			            }
+			            return Hub(cardMaker: cardMaker, anyPanelBuilder: anyPanelBuilder)
+			        }
+			        func __safeDI_anyPanelBuilder(cardBuilder: Instantiator<Card>) -> Panel {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			            }
+			            return Panel(pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_cardMaker(pageBuilder: Instantiator<Page>?) -> Card {
+			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
+			            return Card(pageBuilderAlias: pageBuilderAlias)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			        let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
+			        func __safeDI_shelfBuilder() -> Shelf {
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_anyPanelBuilder(cardBuilder: cardBuilder)
+			            }
+			            return Shelf(panelBuilder: panelBuilder)
+			        }
+			        let shelfBuilder = Instantiator<Shelf>(__safeDI_shelfBuilder)
+			        self.init(pageBuilder: pageBuilder, cardBuilder: cardBuilder, shelfBuilder: shelfBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
@@ -3426,6 +3585,192 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        }
 			        let cycle: Cycle = __safeDI_cycle(p3: p3, p1: p1, p6: p6, p2: p2, p5: p5, p4: p4)
 			        self.init(p1: p1, p2: p2, p3: p3, p4: p4, p5: p5, p6: p6, cycle: cycle)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// `Outer` and `Inner` open each other in functions that take `label`, which `Reader` beneath `Outer` receives by value
+	/// from `Root`'s lazily instantiated declaration, and `Redeclarer`, beneath `Inner`, declares `label` again above another
+	/// `Inner`: the first call of `Inner`'s function passes its enclosing function's parameter, and the place beneath
+	/// `Redeclarer` passes its own declaration's instance.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBeneathCycleDeclaresLazyLabelItsFunctionsTakeAgain() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let label: LazilyInstantiated<Label>
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Instantiated let outer: Outer
+					    public init(label: LazilyInstantiated<Label>, outerBuilder: Instantiator<Outer>, outer: Outer) { self.label = label; self.outerBuilder = outerBuilder; self.outer = outer }
+					}
+
+					@Instantiable public final class Outer: Instantiable {
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    @Instantiated let readerBuilder: Instantiator<Reader>
+					    public init(innerBuilder: Instantiator<Inner>, readerBuilder: Instantiator<Reader>) { self.innerBuilder = innerBuilder; self.readerBuilder = readerBuilder }
+					}
+
+					@Instantiable public final class Inner: Instantiable {
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Instantiated let redeclarerBuilder: Instantiator<Redeclarer>
+					    public init(outerBuilder: Instantiator<Outer>, redeclarerBuilder: Instantiator<Redeclarer>) { self.outerBuilder = outerBuilder; self.redeclarerBuilder = redeclarerBuilder }
+					}
+
+					@Instantiable public final class Redeclarer: Instantiable {
+					    @Instantiated let label: LazilyInstantiated<Label>
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    public init(label: LazilyInstantiated<Label>, innerBuilder: Instantiator<Inner>) { self.label = label; self.innerBuilder = innerBuilder }
+					}
+
+					@Instantiable public final class Reader: Instantiable {
+					    @Received let label: Label
+					    public init(label: Label) { self.label = label }
+					}
+
+					@Instantiable public final class Label: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_label() -> Label {
+			            Label()
+			        }
+			        let label = LazilyInstantiated<Label>(__safeDI_label)
+			        func __safeDI_outerBuilder(label: LazilyInstantiated<Label>) -> Outer {
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(label: label)
+			            }
+			            let readerBuilder = Instantiator<Reader> {
+			                __safeDI_readerBuilder(label: label)
+			            }
+			            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+			        }
+			        func __safeDI_innerBuilder(label: LazilyInstantiated<Label>) -> Inner {
+			            let outerBuilder = Instantiator<Outer> {
+			                __safeDI_outerBuilder(label: label)
+			            }
+			            let redeclarerBuilder = Instantiator<Redeclarer>(__safeDI_redeclarerBuilder)
+			            return Inner(outerBuilder: outerBuilder, redeclarerBuilder: redeclarerBuilder)
+			        }
+			        func __safeDI_redeclarerBuilder() -> Redeclarer {
+			            let label = LazilyInstantiated<Label>(__safeDI_label)
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(label: label)
+			            }
+			            return Redeclarer(label: label, innerBuilder: innerBuilder)
+			        }
+			        func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
+			            Reader(label: label.instance)
+			        }
+			        let outerBuilder = Instantiator<Outer> {
+			            __safeDI_outerBuilder(label: label)
+			        }
+			        let outer: Outer = __safeDI_outerBuilder(label: label)
+			        self.init(label: label, outerBuilder: outerBuilder, outer: outer)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// `Outer` and `Inner` open each other, and `Root` holds a lazy `Outer`; each `Outer` declares its own `feedBuilder`,
+	/// which `Inner` receives, so `Inner`'s function takes it as a parameter that each call passes from the `Outer` above it,
+	/// whose builders all of one type the type key would otherwise capture as one declaration.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenEachPlaceOfCycleIsPassedItsOwnEnclosingDeclaration() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "Feed", erasedToConcreteExistential: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let outer: LazilyInstantiated<Outer>
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>, pageBuilder: Instantiator<Page>, outer: LazilyInstantiated<Outer>) { self.anyFeedBuilder = anyFeedBuilder; self.pageBuilder = pageBuilder; self.outer = outer }
+					}
+
+					@Instantiable public final class Feed: Instantiable {
+					    @Received(onlyIfAvailable: true) let pageBuilder: Instantiator<Page>?
+					    public init(pageBuilder: Instantiator<Page>?) { self.pageBuilder = pageBuilder }
+					}
+
+					public final class AnyFeed {
+					    public init(_ value: Feed) { self.value = value }
+					    public let value: Feed
+					}
+
+					@Instantiable public final class Page: Instantiable {
+					    @Received(onlyIfAvailable: true) let anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?
+					    public init(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?) { self.anyFeedBuilder = anyFeedBuilder }
+					}
+
+					@Instantiable public final class Outer: Instantiable {
+					    @Instantiated let innerBuilder: Instantiator<Inner>
+					    @Instantiated let feedBuilder: Instantiator<Feed>
+					    public init(innerBuilder: Instantiator<Inner>, feedBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder; self.feedBuilder = feedBuilder }
+					}
+
+					@Instantiable public final class Inner: Instantiable {
+					    @Instantiated let outerBuilder: Instantiator<Outer>
+					    @Received let feedBuilder: Instantiator<Feed>
+					    public init(outerBuilder: Instantiator<Outer>, feedBuilder: Instantiator<Feed>) { self.outerBuilder = outerBuilder; self.feedBuilder = feedBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_anyFeedBuilder() -> Feed {
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			            return Feed(pageBuilder: pageBuilder)
+			        }
+			        let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			            AnyFeed(__safeDI_anyFeedBuilder())
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
+			                AnyFeed(__safeDI_anyFeedBuilder())
+			            }
+			            return Page(anyFeedBuilder: anyFeedBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        func __safeDI_outer() -> Outer {
+			            func __safeDI_feedBuilder() -> Feed {
+			                Feed(pageBuilder: pageBuilder)
+			            }
+			            let feedBuilder = Instantiator<Feed>(__safeDI_feedBuilder)
+			            func __safeDI_innerBuilder(feedBuilder: Instantiator<Feed>) -> Inner {
+			                let outerBuilder = Instantiator<Outer>(__safeDI_outer)
+			                return Inner(outerBuilder: outerBuilder, feedBuilder: feedBuilder)
+			            }
+			            let innerBuilder = Instantiator<Inner> {
+			                __safeDI_innerBuilder(feedBuilder: feedBuilder)
+			            }
+			            return Outer(innerBuilder: innerBuilder, feedBuilder: feedBuilder)
+			        }
+			        let outer = LazilyInstantiated<Outer>(__safeDI_outer)
+			        self.init(anyFeedBuilder: anyFeedBuilder, pageBuilder: pageBuilder, outer: outer)
 			    }
 			}
 			""",

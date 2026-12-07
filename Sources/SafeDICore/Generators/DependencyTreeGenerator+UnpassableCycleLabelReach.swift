@@ -23,7 +23,7 @@ extension DependencyTreeGenerator {
 	/// can pass (`UnpassableCycleLabel`), read from the scopes alone, once per scope, whatever the number of paths
 	/// through them.
 	///
-	/// `CycleParameter.parameters` finds a label unpassable only among the labels a scope between the function and one
+	/// `CycleParameter.property(passing:requiredForms:)` finds a label unpassable only among the labels a scope between the function and one
 	/// of its cycle-closing scopes declares, and only where the function's body receives the label in two or more
 	/// forms: one form is always the parameter's, or the form the parameter was made optional from. Both the declaring
 	/// scope and every receiver are scopes of the tree, so a tree none of whose declared labels its scopes receive in
