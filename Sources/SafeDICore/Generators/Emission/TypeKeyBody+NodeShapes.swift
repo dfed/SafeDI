@@ -31,7 +31,8 @@ extension TypeKeyLayout {
 	/// out as follow what it builds, never which generator built it. A record that holds a value no comparison here reads
 	/// (a call of another module's code, or a construction's alternatives) keeps a number of its own, as its node did.
 	/// The numbers are computed once per node, children first, with a stack of the layout's own, since a plan can be as
-	/// deep as the module has types; each body's code is walked once.
+	/// deep as the module has types; each body's code is walked once to find its places, and again to make its shape only
+	/// where another node's record holds the same property, function name and flags (`ShapeBucket`).
 	mutating func shapeNumber(of built: BuiltPlaceRecord) -> Int {
 		if let number = shapeNumbersByNode[built.node] {
 			return number
@@ -42,30 +43,98 @@ extension TypeKeyLayout {
 				stack.removeLast()
 				continue
 			}
-			var pending = [BuiltPlaceRecord]()
-			let body = bodyShape(of: current.children, pending: &pending)
+			let pending = placesWithoutNumber(in: current.children)
 			guard pending.isEmpty else {
 				stack.append(contentsOf: pending)
 				continue
 			}
 			stack.removeLast()
-			let shape: NodeShape = if current.callFields != nil || !current.alternatives.isEmpty {
-				.unique(ObjectIdentifier(current.node))
-			} else {
-				.record(RecordShape(current, body: body))
-			}
-			shapeNumbersByNode[current.node] = numbersByShape[shape] ?? {
-				let number = numbersByShape.count
-				numbersByShape[shape] = number
-				return number
-			}()
+			shapeNumbersByNode[current.node] = number(ofShapeOf: current)
 		}
 		return shapeNumbersByNode[built.node] ?? 0
 	}
 
-	/// The pieces of a body's code, each place built by a function of its own taken by its number, or, where a place's
-	/// number is not computed yet, `pending` holding that place's record.
-	private func bodyShape(of codes: [GeneratedCode], pending: inout [BuiltPlaceRecord]) -> [ShapePiece] {
+	/// The number of the shape of `record`, every place of whose body has its number: the number of the first node before it
+	/// whose shape is the same, or a new one, which a record holding a value no comparison here reads always takes.
+	private mutating func number(ofShapeOf record: BuiltPlaceRecord) -> Int {
+		guard record.callFields == nil, record.alternatives.isEmpty else {
+			shapeCount += 1
+			return shapeCount - 1
+		}
+		let bucket = ShapeBucket(record)
+		var numbered = numberedNodesByBucket[bucket, default: []]
+		if !numbered.isEmpty {
+			let shape = RecordShape(record, body: bodyShape(of: record.children))
+			for index in numbered.indices {
+				let numberedShape = numbered[index].shape ?? RecordShape(numbered[index].record, body: bodyShape(of: numbered[index].record.children))
+				numbered[index].shape = numberedShape
+				guard numberedShape != shape else {
+					numberedNodesByBucket[bucket] = numbered
+					return numbered[index].number
+				}
+			}
+			numbered.append(NumberedNode(number: shapeCount, record: record, shape: shape))
+		} else {
+			numbered.append(NumberedNode(number: shapeCount, record: record, shape: nil))
+		}
+		numberedNodesByBucket[bucket] = numbered
+		shapeCount += 1
+		return shapeCount - 1
+	}
+
+	/// The records of the places built by a function of their own in a body's code that have no number yet.
+	private func placesWithoutNumber(in codes: [GeneratedCode]) -> [BuiltPlaceRecord] {
+		var pending = [BuiltPlaceRecord]()
+		// In the order `bodyShape(of:)` reads the code, so the places' numbers are given in the order they were.
+		var stack = Array(codes.reversed())
+		while let code = stack.popLast() {
+			switch code.node {
+			case .text:
+				break
+			case let .sequence(children), let .lines(children):
+				stack.append(contentsOf: children.reversed())
+			case let .indented(child, _), let .rootFunction(_, child), let .sendableFunction(child), let .omittingRootFunctions(child, _):
+				stack.append(child)
+			case let .place(plan):
+				if case let .built(built) = plan.record {
+					if shapeNumbersByNode[built.node] == nil {
+						pending.append(built)
+					}
+				} else {
+					stack.append(plan.code)
+				}
+			}
+		}
+		return pending
+	}
+
+	/// A plan node given a number of a shape of its own: the record of the first node of the shape, and its shape once it
+	/// was made.
+	struct NumberedNode {
+		let number: Int
+		let record: BuiltPlaceRecord
+		var shape: RecordShape?
+	}
+
+	/// What two records of one shape hold alike, read before their shapes are made: the property, the function's name and
+	/// whether there is one, and whether the place is `Sendable`, each a field of `RecordShape`.
+	struct ShapeBucket: Hashable {
+		init(_ record: BuiltPlaceRecord) {
+			property = record.property
+			functionName = record.functionName
+			hasFunction = record.hasFunction
+			isSendable = record.isSendable
+		}
+
+		let property: Property
+		let functionName: String
+		let hasFunction: Bool
+		let isSendable: Bool
+	}
+
+	/// The pieces of a body's code, each place built by a function of its own taken by its number, which every such place
+	/// has (`placesWithoutNumber(in:)`).
+	private func bodyShape(of codes: [GeneratedCode]) -> [ShapePiece] {
 		var pieces = [ShapePiece]()
 		var stack = codes.reversed().map { ShapeStep.code($0) }
 		while let step = stack.popLast() {
@@ -90,11 +159,7 @@ extension TypeKeyLayout {
 					stack.append(.code(child))
 				case let .place(plan):
 					if case let .built(built) = plan.record {
-						if let number = shapeNumbersByNode[built.node] {
-							pieces.append(.place(number))
-						} else {
-							pending.append(built)
-						}
+						pieces.append(.place(shapeNumbersByNode[built.node] ?? -1))
 					} else {
 						// A cycle-closing scope or a place written as text: its record and its code say all it builds. A closer's code
 						// is spelled from its record where it is laid out, so the record is read too.
@@ -191,11 +256,6 @@ extension TypeKeyLayout {
 		let text: String
 		let reads: [PlaceRead]?
 		let readsOnlyIfAvailable: Bool
-	}
-
-	enum NodeShape: Hashable {
-		case record(RecordShape)
-		case unique(ObjectIdentifier)
 	}
 
 	/// What a built place's record holds, its types also by spelling, which `TypeDescription`'s `==` reads past `any`.

@@ -128,9 +128,10 @@ extension NodeRecords {
 			// has no instance, and the records keep the walk.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
-			// A place whose call sees no declaration of the fulfilling label, where another call of the variant's one function
-			// sees one, binds `nil` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a
-			// production root's world as in a mock's.
+			// A place whose call sees no declaration of the fulfilling label, or only one of no form the rename reads, where
+			// another call of the variant's one function sees one that gives it a value, binds `nil`
+			// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a production root's world as in a
+			// mock's. The type key checks each such place against what the tree reads there.
 			if autoclosureCall == nil {
 				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			}

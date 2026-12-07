@@ -97,10 +97,6 @@ final class ScopeRecord: Sendable {
 	let builtInlineSeamComment: String?
 	/// See `Scope.isUnavailableDependency`.
 	let isUnavailableDependency: Bool
-	/// See `Scope.isCallPlace`.
-	let isCallPlace: Bool
-	/// See `Scope.callPlaceRequiredAliasFulfillingProperties`.
-	let callPlaceRequiredAliasFulfillingProperties: Set<Property>
 	/// See `Scope.seamCall`.
 	let seamCall: SeamCall?
 	/// See `Scope.publicMockCall`.
@@ -188,7 +184,7 @@ final class ScopeRecord: Sendable {
 	}
 
 	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:)`
-	/// makes it from the mock root's `Scope`: a mock root calls no other tree, stands for no call place and is built, so
+	/// makes it from the mock root's `Scope`: a mock root calls no other tree and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
 	/// here from `instantiable` and `propertiesToGenerate`, as `Scope` computes it.
 	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID]) {
@@ -196,8 +192,6 @@ final class ScopeRecord: Sendable {
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = nil
 		isUnavailableDependency = false
-		isCallPlace = false
-		callPlaceRequiredAliasFulfillingProperties = []
 		seamCall = nil
 		publicMockCall = nil
 		self.propertiesToGenerate = propertiesToGenerate
@@ -263,8 +257,6 @@ final class ScopeRecord: Sendable {
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
 		isUnavailableDependency = scope.isUnavailableDependency
-		isCallPlace = scope.isCallPlace
-		callPlaceRequiredAliasFulfillingProperties = scope.callPlaceRequiredAliasFulfillingProperties
 		seamCall = scope.seamCall
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate

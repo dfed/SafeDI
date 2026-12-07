@@ -31,7 +31,7 @@ actor ScopeGenerator: Sendable {
 
 	/// The names a scope of `instantiable` declares `@escaping` itself, without its children's: those its initializers'
 	/// parameters declare so, those its aliases name in place of one, and those of the seam or public mock it calls. A call
-	/// place of the per-type plan declares the union of these over every scope its tree reaches (`CallPlaceShadow`).
+	/// place of the per-type plan declares the union of these over every scope its tree reaches.
 	nonisolated static func typesDeclaredEscaping(
 		ownedBy instantiable: Instantiable,
 		publicMockCall: PublicMockCall?,
