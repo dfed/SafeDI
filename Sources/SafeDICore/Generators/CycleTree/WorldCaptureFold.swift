@@ -677,8 +677,10 @@ enum WorldCaptureFold {
 								guard !declarations(ofLabel: label, declaredBy: declaration).isEmpty else { continue }
 								if boundLabels[label] == nil {
 									// The function a lazy cycle closes on takes such a member as a parameter, which the caller, building it
-									// after the call, passes `nil`.
-									boundLabels[label] = (declaration, parameter(ofLabel: label, of: closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) != nil)
+									// after the call, passes `nil`. A place outside the cycle that takes a mate it makes again as a parameter
+									// (`NodeRecords`' `makesMatesAgainOutsideTheCycle`) is passed the caller's own, made again first.
+									let isPassedNil = (isClosingCall || world.isOnCycle(calleeDeclaration)) && parameter(ofLabel: label, of: closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) != nil
+									boundLabels[label] = (declaration, isPassedNil)
 								}
 								continue
 							}
