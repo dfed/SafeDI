@@ -56,6 +56,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
 		Self.instantiatedBuilderBesideAliasReadingOverride,
 		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
+		Self.builderCalledWhereNoDeclarationSitsAbove,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -611,6 +612,69 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 			    @Instantiated let leafBuilder: Instantiator<Leaf>
 			    @Received(onlyIfAvailable: true) let items: Instantiator<Value>?
+			}
+			""",
+		],
+	)
+
+	/// A place built beneath an instantiated child receives itself only if available beneath its own builder, and a later
+	/// sibling instantiates a builder of the same type: no declaration sits above the first place’s call, which passes
+	/// `nil` already, and the builder’s call passes the mock root’s override.
+	private static let builderCalledWhereNoDeclarationSitsAbove: OnlyIfAvailableApartShape = .init(
+		name: "builderCalledWhereNoDeclarationSitsAbove",
+		mockRoot: "Panel",
+		laterProbes: ["Panel.mock().second.holder.badgeBuilder.instantiate()", "Panel.mock().first.holderBuilder.instantiate().badgeBuilder.instantiate()"],
+		files: [
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(second: Second, first: First) {
+			        self.second = second
+			        self.first = first
+			    }
+
+			    @Instantiated let second: Second
+			    @Instantiated let first: First
+			}
+			""",
+			"Second.swift": """
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"First.swift": """
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>) {
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(badgeBuilder: Instantiator<Badge>) {
+			        self.badgeBuilder = badgeBuilder
+			    }
+
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
 			}
 			""",
 		],
