@@ -1956,10 +1956,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_leavesTreeUnbuilt_whenFillBuildingRouteLabelAboveCallsFillReadsFieldTheCalledMockBinds() async throws {
 		// `Card`'s fill of `helper` receives `token`, a field `Inner` binds before the place, inside `Screen`'s fill of
 		// `service`, which builds a `panel` of its own above `Card`'s call, while `Panel` declares `token` after `service`.
-		// The world judges the fill with its route-built scopes and finds what the tree finds, nothing, so the root's tree
-		// is left unbuilt.
+		// `Card`'s call passes its mock no `token`, so `Screen`'s fill binds no field of it, and the root's tree is left unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames"],
+			["Root0": "left unbuilt"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
