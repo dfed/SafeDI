@@ -1727,6 +1727,23 @@ struct NearestDeclarations: Sendable {
 		declarations[property.label] = nearestDeclaration
 	}
 
+	/// Makes `properties`, declarations of one label in different forms by one scope, the nearest declaration of their
+	/// label, hiding every other: each form one of them alone provides is bound to it, and a form two provide to none.
+	mutating func replace(eachOf properties: [Property]) {
+		guard let label = properties.first?.label else { return }
+		var providers = [Property: [Property]]()
+		for property in properties {
+			for form in CycleParameter.forms(providedBy: property) {
+				providers[form, default: []].append(property)
+			}
+		}
+		var nearestDeclaration = NearestDeclaration()
+		for (form, providing) in providers where providing.count == 1 {
+			nearestDeclaration.bindings[form] = providing[0]
+		}
+		declarations[label] = nearestDeclaration
+	}
+
 	private var declarations = [String: NearestDeclaration]()
 }
 

@@ -29,12 +29,13 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], variant: VariantID?) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?) {
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
 			self.scopeParameterName = scopeParameterName
 			self.callerDeclarations = callerDeclarations
+			self.callerDeclarationNamesApart = callerDeclarationNamesApart
 			self.variant = variant
 		}
 
@@ -45,6 +46,10 @@ struct FilledCallRecords: Sendable {
 		/// The declaration visible where the call declares the fill of each label its tree reads from above it, as declared
 		/// there, which the fill's function captures where it takes no parameter of the label.
 		let callerDeclarations: [Property]
+		/// The name a mock root binds each of `callerDeclarations` under apart from its label, by label
+		/// (`FillCallerSources.rootBindingNamesApart(facts:call:variant:)`): the fill's function binds the label to it before
+		/// its tree, where it captures the declaration.
+		let callerDeclarationNamesApart: [String: String]
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
 		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
 		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
@@ -347,6 +352,7 @@ struct FilledCallRecords: Sendable {
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
+				callerDeclarationNamesApart: callerSources.rootBindingNamesApart(facts: facts, call: call, variant: variant),
 				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}

@@ -109,8 +109,9 @@ struct PublicMockFilledCallRecords: Sendable {
 	static func joining(_ callPart: PublicMockCallFillRecords, _ callerPart: PublicMockCallerFillRecords, isBuiltInsideSendableFunction: Bool) -> PublicMockFilledCallRecords {
 		PublicMockFilledCallRecords(
 			levelFunctions: callPart.levelFunctions,
-			fills: zip(callPart.fills, callerPart.callerDeclarationsOfFills).map { fill, callerDeclarations in
-				FilledCallRecords.Fill(facts: fill.facts, signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, callerDeclarations: callerDeclarations, variant: nil)
+			fills: callPart.fills.indices.map { index in
+				let fill = callPart.fills[index]
+				return FilledCallRecords.Fill(facts: fill.facts, signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, callerDeclarations: callerPart.callerDeclarationsOfFills[index], callerDeclarationNamesApart: callerPart.callerDeclarationNamesApartOfFills[index], variant: nil)
 			},
 			inlinedFillKeys: callPart.inlinedFillKeys,
 			sharedBodyFillKeys: callPart.sharedBodyFillKeys,
@@ -127,13 +128,19 @@ struct PublicMockFilledCallRecords: Sendable {
 struct PublicMockCallerFillRecords: Sendable {
 	/// Each fill's declarations, in the order of `PublicMockCallFillRecords.fills` (`FilledCallRecords.Fill.callerDeclarations`).
 	let callerDeclarationsOfFills: [[Property]]
+	/// The names apart of each fill's declarations, in the same order (`FilledCallRecords.Fill.callerDeclarationNamesApart`).
+	let callerDeclarationNamesApartOfFills: [[String: String]]
 	/// The caller's declaration each fill's read of the caller's scope is handed (`PublicMockFilledCallRecords.callerReadDeclarations`).
 	let callerReadDeclarations: [Property]
 
 	/// What the fills of `callPart`, `call`'s, see of the caller's scope where `call` is reached as `variant`, whose fills'
 	/// reads of the caller's scope `callerReadDeclarations` answer.
 	static func of(_ callPart: PublicMockCallFillRecords, call: DeclarationID, variant: VariantID, sources: FillCallerSources, callerReadDeclarations: [Property]) -> PublicMockCallerFillRecords {
-		PublicMockCallerFillRecords(callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) }, callerReadDeclarations: callerReadDeclarations)
+		PublicMockCallerFillRecords(
+			callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) },
+			callerDeclarationNamesApartOfFills: callPart.fills.map { sources.rootBindingNamesApart(facts: $0.facts, call: call, variant: variant) },
+			callerReadDeclarations: callerReadDeclarations,
+		)
 	}
 }
 

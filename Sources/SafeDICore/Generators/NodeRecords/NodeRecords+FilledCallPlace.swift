@@ -302,7 +302,7 @@ extension FilledCallRecords.Fill {
 	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
-		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) {
+		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent) {
 			lines.append(.text(line))
 		}
 		lines.append(.indented(.lines(body), by: indent))
@@ -319,7 +319,7 @@ extension FilledCallRecords.Fill {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls) else { throw .notLaidOut }
 		let indent = ScopeGenerator.standardIndent
-		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
+		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent)
 		lines += body.map { indent + $0 }
 		if signature.returnsBoundValue {
 			lines.append(indent + "return \(facts.hole.property.label)")
@@ -332,7 +332,16 @@ extension FilledCallRecords.Fill {
 	/// where it is declared.
 	private func bodyDeclarations(namesInScope: Set<String>) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
 		let outerDeclarations = outerDeclarations
-		return (outerDeclarations, namesInScope.union(outerDeclarations.map(\.label) + [scopeParameterName]))
+		return (outerDeclarations, namesInScope.union(outerDeclarations.map(\.label) + callerDeclarationNamesApart.values + [scopeParameterName]))
+	}
+
+	/// The lines that bind each declaration the fill captures that a mock root binds apart from its label under the label, to
+	/// the name the root binds it under, in the order the fill captures them, indented by `indent`: the fill's tree reads the
+	/// label, as the walk's fill bound it.
+	private func linesBindingNamesApart(indentedBy indent: String) -> [String] {
+		capturedCallerDeclarations.compactMap { declaration in
+			callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
+		}
 	}
 }
 
@@ -422,7 +431,9 @@ extension FilledCallRecords {
 		var readsByLabel = [String: PlaceRead]()
 		for fill in fills {
 			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
-				readsByLabel[declaration.label] = PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label))
+				// A declaration a mock root binds apart from its label is read under the name it binds it under.
+				let name = fill.callerDeclarationNamesApart[declaration.label] ?? declaration.label
+				readsByLabel[declaration.label] = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: declaration.typeDescription), source: .binding(label: name))
 			}
 		}
 		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
