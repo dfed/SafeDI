@@ -696,6 +696,7 @@ extension DependencyTreeGenerator {
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 				mockBoundProperties: boundProperties,
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
+				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties,
 				callPlaces: &callPlaces,
 			)
 		}
