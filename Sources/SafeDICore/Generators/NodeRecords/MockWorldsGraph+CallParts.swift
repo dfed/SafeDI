@@ -116,9 +116,7 @@ extension MockWorldsGraph {
 					}
 					var fillTreeVisits = MockTreeNamesFromWorld.FillTreeVisits(declarationCount: whole.world.declarationCount)
 					var visits = 0
-					if let names = MockTreeNamesFromWorld.fillTreeNames(of: call, in: whole.world, visits: &fillTreeVisits, declarationVisits: &visits) {
-						fillTreeNamesByCall[key] = names
-					}
+					fillTreeNamesByCall[key] = MockTreeNamesFromWorld.fillTreeNames(of: call, in: whole.world, visits: &fillTreeVisits, declarationVisits: &visits)
 					GenerationWork.record(visits, by: .answeringFilledCalls)
 				}
 			}
