@@ -5225,11 +5225,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 		        @inline(never) func __safeDI_loop() -> Loop {
-		            @inline(never) func __safeDI_loopBuilder() -> Loop {
-		                let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder)
-		                return Loop(loopBuilder: loopBuilder)
-		            }
-		            let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder)
+		            let loopBuilder = Instantiator<Loop>(__safeDI_loop)
 		            return Loop(loopBuilder: loopBuilder)
 		        }
 		        let loop: Loop = __safeDI_loop()
