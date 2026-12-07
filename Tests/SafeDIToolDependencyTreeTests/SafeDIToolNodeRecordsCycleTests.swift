@@ -3381,6 +3381,96 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// `Screen`, `Middle` and `Holder` open each other in a ring that `Root` enters at each, and `Screen` receives `mark` only
+	/// if available as a `Middle`, which nothing declares; `Holder`, between `Screen`'s function and the call that closes on
+	/// it, forwards a `mark` of another type, which hides nothing from `Screen`'s receive: `Screen`'s function takes no `mark`,
+	/// and its body passes `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBetweenCycleAndItsCloserDeclaresLabelOnlyInAnotherForm() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "Holder", erasedToConcreteExistential: true) let anyHolderBuilder: ErasedInstantiator<Screen?, AnyHolder>
+					    @Instantiated(fulfilledByType: "Middle", erasedToConcreteExistential: true) let anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(anyHolderBuilder: ErasedInstantiator<Screen?, AnyHolder>, anyMiddleBuilder: ErasedInstantiator<(), AnyMiddle>, screenBuilder: Instantiator<Screen>) { self.anyHolderBuilder = anyHolderBuilder; self.anyMiddleBuilder = anyMiddleBuilder; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Middle: Instantiable {
+					    @Instantiated let nextBuilder: Instantiator<Holder>
+					    public init(nextBuilder: Instantiator<Holder>) { self.nextBuilder = nextBuilder }
+					}
+
+					public final class AnyMiddle {
+					    public init(_ value: Middle) { self.value = value }
+					    public let value: Middle
+					}
+
+					@Instantiable public final class Holder: Instantiable {
+					    @Forwarded let mark: Screen?
+					    @Instantiated let nextBuilder: Instantiator<Screen>
+					    public init(mark: Screen?, nextBuilder: Instantiator<Screen>) { self.mark = mark; self.nextBuilder = nextBuilder }
+					}
+
+					public final class AnyHolder {
+					    public init(_ value: Holder) { self.value = value }
+					    public let value: Holder
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Forwarded let token: Token
+					    @Instantiated let middleBuilder: Instantiator<Middle>
+					    @Received(onlyIfAvailable: true) let mark: Middle?
+					    public init(token: Token, middleBuilder: Instantiator<Middle>, mark: Middle?) { self.token = token; self.middleBuilder = middleBuilder; self.mark = mark }
+					}
+
+					public final class Token {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_anyHolderBuilder(mark: Screen?) -> Holder {
+			            let nextBuilder = Instantiator<Screen> {
+			                __safeDI_nextBuilder(token: $0)
+			            }
+			            return Holder(mark: mark, nextBuilder: nextBuilder)
+			        }
+			        func __safeDI_nextBuilder(token: Token) -> Screen {
+			            let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
+			            return Screen(token: token, middleBuilder: middleBuilder, mark: nil)
+			        }
+			        func __safeDI_middleBuilder() -> Middle {
+			            let nextBuilder = Instantiator<Holder> {
+			                __safeDI_anyHolderBuilder(mark: $0)
+			            }
+			            return Middle(nextBuilder: nextBuilder)
+			        }
+			        let anyHolderBuilder = ErasedInstantiator<Screen?, AnyHolder> {
+			            AnyHolder(__safeDI_anyHolderBuilder(mark: $0))
+			        }
+			        let anyMiddleBuilder = ErasedInstantiator<(), AnyMiddle> {
+			            AnyMiddle(__safeDI_middleBuilder())
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_nextBuilder(token: $0)
+			        }
+			        self.init(anyHolderBuilder: anyHolderBuilder, anyMiddleBuilder: anyMiddleBuilder, screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

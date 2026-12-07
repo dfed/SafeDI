@@ -1025,6 +1025,11 @@ struct NodeRecords: Sendable {
 		// a forwarded property, an alias), which answer those places' receives inside its body. Filled once per declaration
 		// as the walk first merges a child into one of its places.
 		var followedFormsDeclaredByDeclaration = [Set<Property>?](repeating: nil, count: followedLabels.isEmpty ? 0 : declarationCount)
+		// The forms of the followed labels the places between each function and a call that closes on it declare. Today's
+		// tree takes a label its function's tree receives only if available as a parameter only where one of them provides a
+		// form that tree receives: a declaration of the label in another form hides nothing, and the body reads `nil` for it
+		// (`labelsTodaysFunctionTakesOnlyIfAvailable(of:)`).
+		var followedFormsDeclaredBetween = [Set<Property>](repeating: [], count: followedLabels.isEmpty ? 0 : world.variantCount)
 		func followedFormsDeclared(by declaration: DeclarationID) -> Set<Property> {
 			if let forms = followedFormsDeclaredByDeclaration[Int(declaration)] {
 				return forms
@@ -1140,6 +1145,9 @@ struct NodeRecords: Sendable {
 						for frame in stack[(closedOn + 1)...] {
 							let declared = Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)
 							labelsDeclaredBetween[Int(callee)].formUnion(declared)
+							if !followedLabels.isEmpty {
+								followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+							}
 							variantsBetween[Int(callee)].insert(frame.variant)
 						}
 					}
@@ -1182,6 +1190,9 @@ struct NodeRecords: Sendable {
 						if let closedOn = stack.lastIndex(where: { $0.variant == closedOnVariant }) {
 							for frame in stack[(closedOn + 1)...] {
 								labelsDeclaredBetween[Int(closedOnVariant)].formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world))
+								if !followedLabels.isEmpty {
+									followedFormsDeclaredBetween[Int(closedOnVariant)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
+								}
 								variantsBetween[Int(closedOnVariant)].insert(frame.variant)
 							}
 						}
@@ -1315,11 +1326,15 @@ struct NodeRecords: Sendable {
 		// (`parameterOrder(of:among:joining:in:)`); where the facts order a label not, `parameters` stay as they are, and the
 		// world keeps its tree.
 		// The labels received only if available from above `variant`'s tree that a place between its function and a call that
-		// closes on it declares, which today's function takes. Neither the function's own label nor one its own scope declares
+		// closes on it declares in a form that tree receives, which today's function takes; one declared only in other forms
+		// hides nothing, so the body reads `nil` for it as its calls would pass. Neither the function's own label nor one its own scope declares
 		// or forwards is one: inside the function its own declaration is the nearest.
 		func labelsTodaysFunctionTakesOnlyIfAvailable(of variant: VariantID) -> Set<String> {
 			let declaration = world.declaration(of: variant)
-			var labels = labelsDeclaredBetween[Int(variant)].intersection(followedLabelsReceived[Int(variant)].keys)
+			let received = followedLabelsReceived[Int(variant)]
+			var labels = labelsDeclaredBetween[Int(variant)].filter { label in
+				received[label].map { !$0.isDisjoint(with: followedFormsDeclaredBetween[Int(variant)]) } ?? false
+			}
 			labels.subtract(Self.labelsDeclared(by: declaration, in: world))
 			if let ownLabel = world.property(of: declaration)?.label {
 				labels.remove(ownLabel)
