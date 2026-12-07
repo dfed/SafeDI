@@ -679,8 +679,11 @@ struct EnclosingFilledCalls: Sendable {
 struct FilledCallRecordsMemo {
 	/// - Parameter seamTree: What the world's root, where it is a seam, is handed (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`);
 	///   `nil` for any other root.
-	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+	///   - publicMockRootHoles: The holes of the world's root, where it is a public mock whose tree holds places
+	///     (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:)`); `nil` for any other root.
+	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, publicMockRootHoles: SeamHoles? = nil) {
 		self.seamTree = seamTree
+		self.publicMockRootHoles = publicMockRootHoles
 	}
 
 	/// A memo of a record made in a world whose declarations built beneath a fill are already found
@@ -688,6 +691,7 @@ struct FilledCallRecordsMemo {
 	/// graph, which finds them once for every row of a round.
 	init(isBuiltBeneathFillByDeclaration: [Bool]) {
 		seamTree = nil
+		publicMockRootHoles = nil
 		isBeneathFillByDeclaration = isBuiltBeneathFillByDeclaration
 	}
 
@@ -883,7 +887,7 @@ struct FilledCallRecordsMemo {
 		if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources)
 			publicMockRecordsByVariant[variant] = records
 			return records
 		}
@@ -964,6 +968,7 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
+	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
 	private var callerByVariant: [VariantID?]?

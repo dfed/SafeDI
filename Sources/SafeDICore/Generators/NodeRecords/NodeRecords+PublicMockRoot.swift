@@ -47,13 +47,11 @@ struct PublicMockRootNames: Sendable {
 }
 
 extension NodeRecords {
-	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node:
-	/// a place a fill of a call builds, or builds a node above, keeps the walk's body (`isBuiltBeneathFill(_:in:)`).
+	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node.
+	/// A place a fill of a call builds is one of the root's own sites, which a call's records hand the struct of its level
+	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard world.mockRootNames.publicMock != nil else { return nil }
-		for declaration in 0..<DeclarationID(world.declarationCount) where world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
-			return .publicMockForm
-		}
 		// A call that fills places of the mock it calls is written where its place is (`isCallSpelledInPlace(_:)`); beneath
 		// a node other than the root, the records hand that node its configuration through a struct the root's body does
 		// not declare, so the root keeps the walk's body.

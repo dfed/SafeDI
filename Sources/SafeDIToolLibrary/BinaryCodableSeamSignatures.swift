@@ -1176,7 +1176,7 @@ extension SeamSignature.ScopeEnum.Key: BinarySchemaMember {
 				BinaryLayoutField("isSendable", \.isSendable),
 				BinaryLayoutField("describedType", \.describedType),
 			],
-			unwrittenProperties: ["hashOfFields"],
+			unwrittenProperties: ["storage"],
 		)
 	}
 

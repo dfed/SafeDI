@@ -1189,10 +1189,10 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		// property), and one for the last link's dependency: 3 × (length + 1) + 1. Then the tree holdings: one for each of
 		// the length + 3 records (two screens, the links, the service) and one for each of the length + 1 edges between
 		// them: 2 × (length + 2). Then whether a call that needs the tree is in a record's tree or its fills, whether a call
-		// that passes a value only if available is, and whether a call under another mock condition is: one for each of the
-		// length + 3 records for each, and none for an edge, since no record holds such a call: 3 × (length + 3). Together
-		// 8 × length + 17.
-		#expect(foldingWorkByLength == [16: [8 * 16 + 17], 64: [8 * 64 + 17], 256: [8 * 256 + 17]])
+		// that passes a value only if available is, whether a call under another mock condition is, and whether a hole's site
+		// is: one for each of the length + 3 records for each, and none for an edge, since no record holds such a call or a
+		// hole: 4 × (length + 3). Together 9 × length + 20.
+		#expect(foldingWorkByLength == [16: [9 * 16 + 20], 64: [9 * 64 + 20], 256: [9 * 256 + 20]])
 	}
 
 	@Test
@@ -1237,8 +1237,8 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		for await work in stream where work.step == .foldingPromotionRecordFacts {
 			folds.append(work.elementCount)
 		}
-		// `Library`'s two maps, then `App`'s own; folding `App`'s map with holes too made a fourth of 13.
-		#expect(folds == [5, 5, 13])
+		// `Library`'s two maps, then `App`'s own; folding `App`'s map with holes too made a fourth of 15.
+		#expect(folds == [6, 6, 15])
 	}
 
 	// MARK: Private
