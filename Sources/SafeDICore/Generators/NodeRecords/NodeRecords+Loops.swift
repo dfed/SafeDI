@@ -777,6 +777,7 @@ extension NodeRecords {
 		rebindings: [ClosingPlaceRecord],
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		bindsNothing: Bool = false,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		// What a mock's call hands its function beside the forwarded values (the places entered, a level's overrides), the
@@ -809,6 +810,7 @@ extension NodeRecords {
 		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })
 		record.declaredFunctionNames = [name]
+		record.bindsNothing = bindsNothing
 		record.function = CallingFunction(
 			name: name,
 			isSendable: isSendable,

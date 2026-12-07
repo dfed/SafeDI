@@ -2093,10 +2093,13 @@ struct NodeRecords: Sendable {
 			}
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				var rebindings = try Self.receivedFunctionRebindings(of: call.madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				// A mock's member that takes its level's overrides makes its mates again from them, and its function takes none
+				// (`cycleParameters(of:)`): its `_received` function makes none again.
+				let madeAgain = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? [] : call.madeAgain
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it.
 				if let enteredSlots {
-					for (index, (member, _)) in call.madeAgain.enumerated() {
+					for (index, (member, _)) in madeAgain.enumerated() {
 						rebindings[index].passedArguments = Self.mockArgumentsOfCallClosingOn(member, labeled: rebindings[index].property.label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 					}
 				}
@@ -2233,6 +2236,20 @@ struct NodeRecords: Sendable {
 						call.passedArguments.append(level)
 						record = .closer(call)
 					}
+					// A mock's call of a member of a loop of builders that takes its level's overrides, whose label neither the body's
+					// own type nor another call in it takes, binds what nothing reads: the mates make the member again from their level,
+					// and take it as no parameter (`cycleParameters(of:)`). Its `_received` function is still declared, which calls
+					// elsewhere call.
+					let bindsNothing = if world.isMockWorld, case let .closer(call) = record, mockLoopLevels.takingLevel.contains(world.declaration(of: callee)) {
+						!world.scope(of: world.declaration(of: variant)).instantiable.dependencies.contains(where: { $0.property.label == call.property.label }) && !entries[Int(variant)].contains(where: { other in
+							switch other {
+							case let .place(other): cycleParameters(of: other).contains { $0.property.label == call.property.label }
+							case let .closer(closingOn: closedOn, building: _): cycleParameters(of: closedOn).contains { $0.property.label == call.property.label }
+							}
+						})
+					} else {
+						false
+					}
 					// A member of a loop of builders wrapped through a `_received` function hands its wrapper that function, which
 					// makes the mates the variant makes again and then calls the variant's function.
 					let calledDeclaration: DeclarationID = switch entry {
@@ -2248,6 +2265,7 @@ struct NodeRecords: Sendable {
 							rebindings: rebindings,
 							isSendable: call.property.propertyType.isSendable,
 							typesDeclaredEscaping: typesDeclaredEscaping[Int(callee)],
+							bindsNothing: bindsNothing,
 							in: world,
 						), by: indentation))
 						continue
