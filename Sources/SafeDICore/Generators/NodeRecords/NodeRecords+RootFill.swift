@@ -364,6 +364,8 @@ struct FillFacts: Sendable {
 		// A key is a place's (its site path), so two fills of one key, or a fill with no node, is a world node records do not
 		// model, which keeps its tree.
 		guard let fillNodeByKey = fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return .refused(.fill) }
+		guard let sharingOneForm = takingOneFormOnEachNode(callFills, fillNodeByKey: fillNodeByKey, call: call, in: world) else { return .refused(.fillHoldsCall) }
+		callFills = sharingOneForm
 		var allFacts = [FillFacts]()
 		// The fills a call in a fill's tree passes by name, which it re-enters: this call's and those enclosing it.
 		var keysDeclaredAbove = Set(callFills.fills.map(\.fill.key))
@@ -384,6 +386,63 @@ struct FillFacts: Sendable {
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue))
 		}
 		return .facts(allFacts)
+	}
+
+	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
+	/// out once, as one variant, for every case that fills it: a label some fill of the node takes as its
+	/// `LazilyInstantiated` wrapper, every fill of the node that takes the label's value takes that wrapper instead, its
+	/// dispatcher wrapping the value it holds (`FillDispatcher.HandedSource.handed(to:capturingExpression:)`), which builds
+	/// nothing. A seam call inside the node reads the label in its variant's form (`FillCallerSources.nearestDeclaration(of:above:)`),
+	/// so a fill taking the value would hand that call the wrapper's instance it does not have (graph fuzzer seed 1209). The
+	/// form is the wrapper wherever any fill takes it, whatever order the fills come in. A node laid out as a variant per
+	/// case reads each case's own form, and keeps it. `nil` where the node's fills take two wrappers of such a label, or the
+	/// call is built inside a `@Sendable` function, which node records refuse.
+	private static func takingOneFormOnEachNode(_ callFills: ScopeGeneratorUnderConstruction.CallFills, fillNodeByKey: [String: DeclarationID], call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills? {
+		var indicesByNode = [DeclarationID: [Int]]()
+		for index in callFills.fills.indices where callFills.fills[index].fill.emitsCode {
+			guard let node = fillNodeByKey[callFills.fills[index].fill.key] else { continue }
+			indicesByNode[node, default: []].append(index)
+		}
+		var callFills = callFills
+		for (node, indices) in indicesByNode where indices.count > 1 {
+			var wrapperFieldsByLabel = [String: [SeamSignature.Hole.Field]]()
+			for index in indices {
+				for field in callFills.fills[index].fill.fields where field.deferral == .none && field.property.propertyType.isLazilyInstantiated {
+					wrapperFieldsByLabel[field.property.label, default: []].append(field)
+				}
+			}
+			for (label, wrapperFields) in wrapperFieldsByLabel {
+				let instances = Set(wrapperFields.compactMap(\.property.asLazilyInstantiatedInstanceProperty))
+				let valuePositions = indices.compactMap { index in
+					callFills.fills[index].fill.fields.firstIndex { $0.property.label == label && $0.deferral == .none && instances.contains($0.property) }.map { (index: index, position: $0) }
+				}
+				guard !valuePositions.isEmpty, isLaidOutOnce(node, by: call, in: world) else { continue }
+				// The wrapper's own field, of whichever fill declares it first by type: every fill of the node declares the
+				// label's wrapper in one type, so which one is read does not follow the fills' order.
+				guard Set(wrapperFields.map(\.property)).count == 1,
+				      let wrapperField = wrapperFields.min(by: { $0.declaringType.asSource < $1.declaringType.asSource }),
+				      !world.isBuiltInsideSendableFunction(call)
+				else { return nil }
+				for (index, position) in valuePositions {
+					callFills.fills[index].fill.fields[position] = wrapperField
+				}
+			}
+		}
+		return callFills
+	}
+
+	/// Whether some variant of `call` reaches one variant of `node`, its fill node, from two of its fill edges: the cases those
+	/// edges carry are laid out as that one variant (`FilledCallRecords`).
+	private static func isLaidOutOnce(_ node: DeclarationID, by call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		GenerationWork.record(world.variantCount, by: .countingRoutesOfDeclarations)
+		let edges = world.edges(from: call)
+		for variant in 0..<Int32(world.variantCount) where world.declaration(of: variant) == call {
+			var reached = Set<VariantID>()
+			for (offset, callee) in world.calls(of: variant).enumerated() where edges[edges.startIndex + offset] == node {
+				guard reached.insert(callee).inserted else { return true }
+			}
+		}
+		return false
 	}
 
 	/// Why node records leave the fills of `call`, handed a memo they do not model, to the tree: for a finding, where the
