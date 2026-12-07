@@ -91,12 +91,6 @@ struct BuilderCallArgument: Sendable {
 	/// built from one that returns `nil`, for places only if available that nothing fulfills (`LevelsWithoutScope`).
 	let levelFunctionNames: [String]
 
-	/// Whether `value` is the levels of a builder built from one that returns `nil` (`levelFunctionNames`), which a record
-	/// spells as the tree does (`LevelsWithoutScope.passingNil`).
-	var passesNilLevels: Bool {
-		!levelFunctionNames.isEmpty
-	}
-
 	/// The builder or level struct a seam's call passing places up calls its member on, by the name the caller's tree binds
 	/// it under and its type there, and the member read: of the call's own case.
 	struct PassedUpStruct: Sendable {
