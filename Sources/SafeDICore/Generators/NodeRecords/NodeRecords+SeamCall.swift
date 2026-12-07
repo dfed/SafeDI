@@ -183,8 +183,10 @@ struct SeamCallRoutes: Sendable {
 			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One that fulfills a
 			// fill is handed the struct of the fill's own level itself (`fillLevelStruct(of:)`).
 			let calledType = world.scope(of: declaration).instantiable.concreteInstantiable
+			// A call built in a `Sendable` wrapper's function would read the struct across that function, which node records
+			// leave to the tree.
 			let read: PassedUp? = if callRoute.handsFillLevelStruct {
-				Self.fillLevelStruct(of: callRoute).map { level in
+				NodeRecords.isBuiltInSendableFunction(declaration, in: world) ? nil : Self.fillLevelStruct(of: callRoute).map { level in
 					PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label)
 				}
 			} else {
