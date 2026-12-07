@@ -226,7 +226,7 @@ extension DependencyTreeGenerator {
 				do {
 					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
 					recordValidation.validatedRecords = []
-					try GenerationWork.$observer.withValue(nil) {
+					try GenerationWork.unobserved {
 						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
 					}
 					records = MockRootPromotionCheckOutcomes.passes
