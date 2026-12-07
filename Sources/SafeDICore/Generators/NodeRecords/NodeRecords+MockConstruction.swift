@@ -115,7 +115,7 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		// A child of the root's level the mock root names apart is bound, and overridden, under that name, and a type that
 		// receives a value named apart binds it again under its label before its own children (`mockNamesReadApart(in:)`).
-		let nameApart = world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap(world.rootLevelNames.nameApart(of:)) : nil
+		let nameApart = world.edges(from: world.rootDeclaration).contains(declaration) && !bindsUnderLabelBesideNameApart(declaration, in: world) ? world.property(of: declaration).flatMap(world.rootLevelNames.nameApart(of:)) : nil
 		let handWrittenMock: (function: Initializer, target: ConstructionTarget)? = if world.construction(of: declaration) == .handWrittenMock, let mockInitializer = instantiable.mockInitializer {
 			(mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 		} else {
@@ -157,7 +157,7 @@ extension NodeRecords {
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
 			alwaysDeclaresFunction: !fieldArguments.isEmpty,
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			children: receivesBoundAgain.map(\.place) + children,
+			children: childrenAfterReceivesBoundAgain(receivesBoundAgain, children: children),
 		)
 		// A constant built in a function for its configuration's fields writes `return`, as the walk writes it.
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
@@ -288,10 +288,13 @@ extension NodeRecords {
 			)]
 			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
-		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+		if !readsConfigurationOfEnteredPlaces(declaration, slots: enteredSlots), let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
-			// which its function captures, and is handed nothing.
-			record.passedArguments = []
+			// which its function captures, and is handed nothing but the places its world's cycles enter, where its function
+			// takes them: a call inside it that closes a cycle hands them on (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
+			// A node that takes the `Sendable` places its world's cycles enter, or is built beneath one, reads its
+			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
+			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
@@ -438,5 +441,30 @@ extension NodeRecords {
 	/// captures (`mockPlace(_:record:of:builtBy:in:slots:)`).
 	static func mockConfigurationField(named label: String) -> ValuePath {
 		.member(label, of: .handedToChildrenByPlacingBody)
+	}
+
+	/// `children` with the receives `receivesBoundAgain` binds again at their top, but after the loop rebinding of each
+	/// name apart one of them reads: a loop member the mock's root names apart is made again in the node's function under
+	/// that name (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
+	/// which a receive of the member's label bound again then reads.
+	static func childrenAfterReceivesBoundAgain(_ receivesBoundAgain: [MockReceiveBoundAgain], children: [GeneratedCode]) -> [GeneratedCode] {
+		let namesRead = Set(receivesBoundAgain.compactMap(\.nameApart?.label))
+		let rebindingCount = children.lastIndex { child in
+			guard case let .closer(closer)? = child.placeRecord else { return false }
+			return namesRead.contains(closer.property.label)
+		}.map { $0 + 1 } ?? 0
+		return Array(children.prefix(rebindingCount)) + receivesBoundAgain.map(\.place) + children.dropFirst(rebindingCount)
+	}
+
+	/// Whether `declaration`, a child of the mock root's level the mock names apart, is also built in line by another
+	/// parent (not called on a cycle). One record serves every build of the node, and the other parent's body reads it
+	/// under its label, so the node binds its label wherever it is built, as a node beneath the root does, and only the
+	/// root's body reads its override under the name apart (`mockPlace(_:record:of:builtBy:in:slots:)`), which the root's
+	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`).
+	static func bindsUnderLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		guard world.isMockWorld, world.edges(from: world.rootDeclaration).contains(declaration), let property = world.property(of: declaration), world.rootLevelNames.nameApart(of: property) != nil else { return false }
+		return world.parents(of: declaration).contains { parent in
+			parent.parent != world.rootDeclaration && !world.callsOnCycle(declaration, from: parent.parent)
+		}
 	}
 }

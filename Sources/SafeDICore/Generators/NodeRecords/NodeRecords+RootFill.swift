@@ -494,6 +494,8 @@ struct FillFacts: Sendable {
 		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
 		// or a seam call's parameter beneath that keeps the tree.
 		var bindsEveryMemoAsTheMemo = false
+		// Whether a rename reads one of `labels` inside a `@Sendable` function, where it reads the value the fill binds of it.
+		var renameReadsValueInsideSendable = false
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -529,8 +531,12 @@ struct FillFacts: Sendable {
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
-						// The world binds the memo for an alias, where the tree binds the value.
-						guard !((insideSendable || beneathFillingCall) && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Beneath a call that fills a place, the world binds the memo for an alias, where the tree binds the value.
+						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
+						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
+						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
+						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
+						renameReadsValueInsideSendable = renameReadsValueInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -542,6 +548,8 @@ struct FillFacts: Sendable {
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
+		// A fill that binds every memo as the memo would have such a rename capture it.
+		guard !(bindsEveryMemoAsTheMemo && renameReadsValueInsideSendable) else { return nil }
 		return bindsEveryMemoAsTheMemo ? [] : labelsRead
 	}
 
@@ -1424,6 +1432,24 @@ struct FillCallerSources {
 	private func fillBinding(ofLabel label: String, fill variant: VariantID) -> Property? {
 		guard let facts = fillFacts(of: variant), facts.bound.contains(label) || facts.parametersTaken.contains(where: { $0.property.label == label }) else { return nil }
 		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
+	}
+
+	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value: a memo its
+	/// tree reads inside a `@Sendable` function, which the fill binds as the value, as the tree does
+	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`). A rename beneath reads that value, never an instance.
+	func fillBindsValue(ofLabel label: String, above variant: VariantID) -> Bool {
+		let number = ownDeclarations.number(ofLabel: label)
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			let binder = world.declaration(of: caller)
+			guard ownDeclarations.built(number, by: binder) == nil else { return false }
+			if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil
+			}
+			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return false }
+			variant = caller
+		}
+		return false
 	}
 
 	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
