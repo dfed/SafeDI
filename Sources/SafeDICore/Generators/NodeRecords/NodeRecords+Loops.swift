@@ -139,7 +139,10 @@ extension NodeRecords {
 		let home = mockLoopHome(amongLevels: levelsByMember, in: world)
 		let homeType = mockLoopLevelType(of: home, in: world)
 		let leavesMemberOut = component.contains { member in levels.union([home]).contains { mockConfigurationLeavesOut(member, builtBy: $0, in: world) } }
-		let handsValueOfHomeType = component.contains { member in
+		// A loop of `@Sendable` members is handed a struct of the members' fields alone at every level
+		// (`MockLoopLevels.sendableStructByLevel`), never a value of the home level's type, so no other field's default is
+		// evaluated again there.
+		let handsValueOfHomeType = sendableMembers == 0 && component.contains { member in
 			world.madeAgainByAnyVariant(from: member) != [member] && (levelsByMember[member] ?? []).contains { mockLoopLevelType(of: $0, in: world) != homeType }
 		}
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
