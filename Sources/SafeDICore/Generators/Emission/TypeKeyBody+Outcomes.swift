@@ -158,26 +158,28 @@ extension TypeKeyLayout {
 		}
 		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
 			for label in reads[membersByClass[owner][0]] {
-				var declarations = [TypeDeclaration]()
+				var values = [PathValue]()
 				for member in membersByClass[owner] {
 					// A view's places can resolve a label to other declarations outside it, alike in kind and type, each of
 					// which its call passes.
 					// A place that declares only its function makes no call of it: only its closers pass it anything.
 					for edge in bodies[member].edges where bodies[member].record?.declaresOnlyItsFunction != true {
-						declarations.append(typeDeclaration(for: resolution(of: label, atPlace: member, edge: edge)))
+						values.append(resolution(of: label, atPlace: member, edge: edge))
 					}
 					for closer in closersByTarget[member] ?? [] {
-						declarations.append(typeDeclaration(for: closerValue(of: label, closing: closer, onPlace: member)))
+						values.append(closerValue(of: label, closing: closer, onPlace: member))
 					}
 				}
-				// A label a member's function takes as a cycle parameter is passed: its calls each pass their own nearest
-				// declaration, which may be a statement of another place of one class (an outer and an inner place of a cycle
-				// member each declaring it), one declaration to the type key but not to the path key.
+				let declarations = values.map(typeDeclaration(for:))
+				// A label a member's function takes as a cycle parameter, whose calls pass declarations that differ on the path
+				// but are one to the type key (an outer and an inner place of one class each declaring it), is passed: a capture
+				// would read one of them at every call.
+				let callsPassApartCycleParameter = values.contains(where: { $0 != values[0] }) && membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) })
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
-				          !membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) }),
+				          !callsPassApartCycleParameter,
 				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
