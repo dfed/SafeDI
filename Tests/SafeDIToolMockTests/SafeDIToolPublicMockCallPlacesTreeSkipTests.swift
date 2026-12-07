@@ -197,6 +197,112 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		#expect(publicMockPlans == withTree.publicMockPlans)
 	}
 
+	@Test
+	mutating func mock_laysOutPublicMockFromRecords_whenItsCallFillsOnePlaceAndPassesUpAnother() async throws {
+		let feed = """
+		import SafeDI
+
+		public protocol Store {}
+		public protocol Api {}
+
+		@Instantiable(generateMock: .public)
+		public final class Detail: Instantiable {
+		    init(store: Store, api: Api) {
+		        self.store = store
+		        self.api = api
+		    }
+
+		    @Instantiated let store: Store
+		    @Instantiated let api: Api
+		}
+		"""
+		let app = """
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable {
+		    public init(detail: Detail) {
+		        self.detail = detail
+		    }
+
+		    @Instantiated let detail: Detail
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Store.self])
+		public final class LiveStore: Store, Instantiable {
+		    public init() {}
+		}
+		"""
+		let (mockFile, reports, _) = try await mockOfRoot(feed: feed, app: app, integration: .moduleInfo)
+		// `Root`'s call fills `Detail`'s place of `Store` with `LiveStore` and passes its place of `Api` up: `Root`'s mock takes
+		// a builder for each, the one it fills optional, as 2.4.5 writes them.
+		#expect(reports == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		#expect(mockFile == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDIMockScope_Api {
+		        nonisolated public struct detail_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let detail: (detail_Values) -> Detail.SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+		            public init(detail: @escaping (detail_Values) -> Detail.SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+		                self.detail = detail
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(detail: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        apiBuilder: @escaping () -> Api,
+		        storeBuilder: (() -> Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), storeBuilder: storeBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: Root.SafeDIMockScope_Api.__safeDI_Builder<Api>,
+		        storeBuilder __safeDI_storeBuilder: (() -> Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_detail() -> Detail {
+		            func __safeDI_storeBuilder_Detail() -> Detail.SafeDIMockScope_Store.__safeDI_Builder<Store> {
+		                .init(store: { _ in
+		                    let store: Store = LiveStore()
+		                    return store
+		                })
+		            }
+		            _ = Detail.__safeDI_Detail_mock_9DFC61B79CCD8007.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Detail.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values()), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Detail())
+		        }
+		        let detail: Detail = __safeDI_detail()
+		        return Root(detail: detail)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_023202D04B184CED {}
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

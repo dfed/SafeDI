@@ -594,7 +594,7 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
-			        func __safeDI_reader() -> Reader {
+			        func __safeDI_reader(authToken: Secret?) -> Reader {
 			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
@@ -604,15 +604,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader_(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_reader_(authToken: Secret?) -> Reader {
-			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			            return Reader(authToken: authToken)
-			        }
 			        func __safeDI_screen() -> Screen {
-			            let reader: Reader = __safeDI_reader()
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
 			            let left: Left = __safeDI_left()
 			            return Screen(reader: reader, left: left)
 			        }
