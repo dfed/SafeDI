@@ -831,6 +831,11 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parents(of: declaration)
 	}
 
+	/// The shared graph’s, whose parents a row answers.
+	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
+		graph.callsOnCycle(child, from: parent)
+	}
+
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
 		graph.reads(of: declaration)
 	}

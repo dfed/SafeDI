@@ -46,31 +46,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesChildBuiltByAnotherParentSite_whenChildNamedApartAtRootIsAlsoBuiltByCyclesFunction() async throws {
-		// `Feature` names `t1Builder` apart, and the lazy cycle through `T3` and `T0` builds the same declaration in `T0`'s
-		// body, whose configuration holds the bare label.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [],
-				swiftFileContentByFilePath: [
-					"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"])
-						.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)"),
-					"Feature.swift": seamFixtureType(named: "Feature", isFinalClass: true, declarations: ["@Received let t3Builder: Instantiator<T3>", "@Received let t1Builder: T1"])
-						.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(generateMock: true)"),
-					"T3.swift": seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>", "@Received let t1Builder: Instantiator<T1>"]),
-					"T0.swift": seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"]),
-					"T1.swift": seamFixtureType(named: "T1", isFinalClass: true, declarations: []),
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Feature A2 mockOverrideNotParentField NodeRecords/NodeRecords+MockOverrideNotParentField.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesCallReadingOverridesOfBothFormsSite_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
 		// `Root`'s public mock calls `Screen`, another module's public mock, beneath `Middle`, built in a
 		// `SendableInstantiator`, and beneath `Other`, built by value, so the call's parents hold its overrides in both forms,
