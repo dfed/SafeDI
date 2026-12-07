@@ -14,7 +14,7 @@ lint: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: ./CLI/lint.sh --check clean.
 coverage: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: 0 (Scripts/changed-line-coverage.sh 1394ccfe579f824ba8d1ec415fb0e9fb33e777f5: "0 changed line(s) no test executed").
 values: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: touched-values CLEAN, touched 0 of 3,045 against line 1394ccfe579f824ba8d1ec415fb0e9fb33e777f5 (board/touched-values/c0720c483236a91cb0c95df4e1a207f7bc4f9c80.txt); 22 seed-664 graphs equal to 2.4.5 unstamped (above).
 speed: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: no hot path touched: the new work runs only in mock worlds whose loop members are built two ways.
-work: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: one closure call per received member place per body in such worlds.
+work: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: nothing new per seam or per mock beyond one closure call per received member place per body in such worlds.
 removes: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: none: frees K9 seed 664's mock roots from the old engine.
 mt200f16: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
 H1200: c0720c483236a91cb0c95df4e1a207f7bc4f9c80: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
