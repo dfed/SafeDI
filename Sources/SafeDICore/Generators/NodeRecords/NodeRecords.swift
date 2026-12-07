@@ -1736,6 +1736,7 @@ struct NodeRecords: Sendable {
 				return callingVariantsByVariant[Int(variant)]
 			}
 			var gathered = [Set<VariantID>](repeating: [], count: world.variantCount)
+			GenerationWork.record(entries.reduce(0) { $0 + $1.count }, by: .foldingTwoWaysParameters)
 			for (caller, callerEntries) in entries.enumerated() {
 				for entry in callerEntries {
 					switch entry {
