@@ -824,6 +824,7 @@ struct NodeRecords: Sendable {
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+			cycleVariantsMadeBefore: () throws(NodeRecordRefusal) -> [CycleVariantRecord] = { [] },
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -865,6 +866,7 @@ struct NodeRecords: Sendable {
 				childPlaces: childPlaces,
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
+				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 				sitePath: path?.sitePath,
 				filledCalls: &filledCalls,
 			)
@@ -2423,6 +2425,19 @@ struct NodeRecords: Sendable {
 			return names
 		}
 
+		// The records of the per-type plan's variants made so far, in the plan's order (`cycleVariants`), which a fill's
+		// loop of builders calls by index: every variant under a call is made before it (`postOrder`). The records stop at
+		// the first variant not made yet, or one the plan's records refuse (`self.cycleVariants`), which a fill calling it
+		// then does not read.
+		var cycleVariantRecordsMade = [CycleVariantRecord]()
+		func cycleVariantsMadeBefore() -> [CycleVariantRecord] {
+			guard sharedAcrossFamilies == nil else { return [] }
+			for variant in cycleVariants.dropFirst(cycleVariantRecordsMade.count) {
+				guard case let .built(built)? = records[Int(variant)], let isInSendableFamily = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { break }
+				cycleVariantRecordsMade.append(CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: twoWaysParameters(of: variant).map(\.property)))
+			}
+			return cycleVariantRecordsMade
+		}
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
@@ -2474,6 +2489,7 @@ struct NodeRecords: Sendable {
 				receivedFunction: receivedFunction,
 				path: path,
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
+				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 			)
 		}
 		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
@@ -2992,6 +3008,7 @@ extension NodeRecords {
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+			cycleVariantsMadeBefore: () throws(NodeRecordRefusal) -> [CycleVariantRecord] = { [] },
 			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws(NodeRecordRefusal) -> (record: PlaceRecord, escaping: Set<TypeDescription>) {
@@ -3072,7 +3089,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, loopRebindings: Array(children.dropLast(builtChildren.count)))
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, loopRebindings: Array(children.dropLast(builtChildren.count)))
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
