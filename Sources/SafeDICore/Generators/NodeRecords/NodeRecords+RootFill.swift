@@ -1039,7 +1039,11 @@ struct FillCallerSources {
 		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
 			for call in world.parents(of: fill).map(\.parent) where factsMadeAhead[call] == nil {
 				// A call whose fills node records refuse has `nil` facts, and binds nothing a climb reads.
-				let facts: [FillFacts]? = if case let .facts(facts) = FillFacts.of(call: call, in: world) { facts } else { nil }
+				let facts: [FillFacts]? = if case let .facts(facts) = FillFacts.of(call: call, in: world) {
+					facts
+				} else {
+					nil
+				}
 				factsMadeAhead.updateValue(facts, forKey: call)
 			}
 		}
@@ -1444,7 +1448,13 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		let facts: [FillFacts]? = if let madeAhead = factsMadeAhead[call] { madeAhead } else if case let .facts(facts) = FillFacts.of(call: call, in: world) { facts } else { nil }
+		let facts: [FillFacts]? = if let madeAhead = factsMadeAhead[call] {
+			madeAhead
+		} else if case let .facts(facts) = FillFacts.of(call: call, in: world) {
+			facts
+		} else {
+			nil
+		}
 		guard let allFacts = facts else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
