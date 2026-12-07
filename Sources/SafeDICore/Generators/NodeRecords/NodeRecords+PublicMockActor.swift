@@ -467,7 +467,11 @@ extension NodeRecords {
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 				startByMember[node] = start
 				members.append(node)
-				beneath.append(contentsOf: world.edges(from: node))
+				// A call of another module's public mock reads its member whole (`publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)`):
+				// the called mock builds its tree, and the caller's fill functions its places, each reading no local of the extraction.
+				if world.construction(of: node) != .publicMockCall {
+					beneath.append(contentsOf: world.edges(from: node))
+				}
 			}
 			// A node that reads its configuration of the places is handed it by each parent, so it reads no path's locals.
 			for node in members where !startReadsPlaces && !world.isOnCycle(node) {
@@ -561,7 +565,10 @@ extension NodeRecords {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
+			// Nothing beneath a call of another module's public mock reads a local: the call reads its member whole.
+			if world.construction(of: node) != .publicMockCall {
+				stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
+			}
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {
