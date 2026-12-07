@@ -488,7 +488,7 @@ extension NodeRecords {
 				guard let passedUp = ownStructRoute?.routes.read(passedUpBy: declaration, at: ownStructRoute?.sitePath, to: builder)
 				else { throw NodeRecordRefusal.publicMockCallPassesUp }
 				let structRead = passedUp.structRead(argumentLabel: calledArgument.label)
-				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName))
+				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName) ?? .read(structRead))
 				continue
 			}
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
