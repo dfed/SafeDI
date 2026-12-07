@@ -677,8 +677,10 @@ enum WorldCaptureFold {
 								guard !declarations(ofLabel: label, declaredBy: declaration).isEmpty else { continue }
 								if boundLabels[label] == nil {
 									// The function a lazy cycle closes on takes such a member as a parameter, which the caller, building it
-									// after the call, passes `nil`.
-									boundLabels[label] = (declaration, parameter(ofLabel: label, of: closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) != nil)
+									// after the call, passes `nil`. A place outside the cycle that takes a mate it makes again as a parameter
+									// (`NodeRecords`' `makesMatesAgainOutsideTheCycle`) is passed the caller's own, made again first.
+									let isPassedNil = (isClosingCall || world.isOnCycle(calleeDeclaration)) && parameter(ofLabel: label, of: closings.closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) != nil
+									boundLabels[label] = (declaration, isPassedNil)
 								}
 								continue
 							}
@@ -1064,7 +1066,7 @@ extension WorldCaptureFold {
 			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
 			var fieldsMet = Set<FillField>()
 			for hole in holes {
-				for (field, routeWrappers) in fillFields(ofHole: hole, filledBy: caller) where fieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted {
+				for (field, routeWrappers) in fillFields(ofHole: hole) where fieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted {
 					fields.append((field, routeWrappers))
 				}
 			}
@@ -1072,32 +1074,12 @@ extension WorldCaptureFold {
 			return fields
 		}
 
-		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other
-		/// route to the place's case, which the call of `caller` fills.
-		private mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
-			var holding: SeamSignature.Places.Query.ResolvedCase?
-			var holdingIsFound = false
+		/// The fields of `hole` that are wrappers not `Sendable`, which the call of `caller` fills, each with no other route's
+		/// declarations of its label: a call's place graph holds no case.
+		private func fillFields(ofHole hole: SeamSignature.Hole) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
 			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
 			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
-				if !holdingIsFound {
-					holdingIsFound = true
-					holding = placesQuery(ofCallOf: caller).flatMap { calledBuilders, query in
-						calledBuilders.holdingCase(ofSite: hole.site, in: query)
-					}
-				}
-				var routeWrappers = [CaptureFold.Declaration]()
-				if let holding {
-					for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
-						guard case let .field(level, routeDeclaration) = answer else { continue }
-						let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
-						guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
-						let routeWrapper = CaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
-						if !routeWrappers.contains(routeWrapper) {
-							routeWrappers.append(routeWrapper)
-						}
-					}
-				}
-				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), routeWrappers))
+				fields.append((CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation), []))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)
 			return fields
@@ -1117,29 +1099,6 @@ extension WorldCaptureFold {
 			let routeWrappers: [CaptureFold.Declaration]
 		}
 
-		/// A call's place query, with the record that names the call, which the entry keeps alive so that no other record
-		/// takes its identifier.
-		private struct CallQuery {
-			let record: ScopeRecord
-			let placesQuery: (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)?
-		}
-
 		private var fieldsByFill = [FillKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
-		private var queryByCall = [ObjectIdentifier: CallQuery]()
-
-		/// The query of the place graph of the call of `caller`, built once, so that its answers are folded once for every
-		/// place the call's fills fill and every root that holds it.
-		private mutating func placesQuery(ofCallOf caller: ConstructionScope) -> (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)? {
-			let call = ObjectIdentifier(caller.identity)
-			if let callQuery = queryByCall[call] {
-				return callQuery.placesQuery
-			}
-			let calledBuilders = caller.seamCall?.calledBuilders ?? caller.publicMockCall?.calledBuilders
-			let placesQuery = calledBuilders.flatMap { calledBuilders in
-				calledBuilders.builtPlacesQuery.map { (calledBuilders, $0) }
-			}
-			queryByCall[call] = CallQuery(record: caller.identity, placesQuery: placesQuery)
-			return placesQuery
-		}
 	}
 }

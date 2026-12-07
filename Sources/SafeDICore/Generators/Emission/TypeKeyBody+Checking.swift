@@ -325,11 +325,13 @@ extension TypeKeyLayout {
 			guard let edges = edgesOfSibling(place, closedOnBy: closer, from: body) else { return false }
 			siblingEdges = edges
 		}
+		// A call that passes a name the mock root binds apart passes that name's declaration (`namesRead(byCallOf:)`).
+		let namesRead = closer == nil ? namesRead(byCallOf: place) : [:]
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
 			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a
 			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
-			let declaration = typeLookUp(label, inClass: owner, before: index)
+			let declaration = typeLookUp(namesRead[label] ?? label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
 			if closer == nil, labelsPassedNilByCall[[body, index]]?.contains(label) == true {
 				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of

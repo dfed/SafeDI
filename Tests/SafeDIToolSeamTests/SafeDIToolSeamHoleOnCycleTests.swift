@@ -1422,6 +1422,43 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenTwoTypesBuildLoopMembersWhoseHolesTheyNameApart() async throws {
+		// The seam builds `A` and `B`, which each build `M` and `N`; `M` and `N` build `A` again through a builder, and each
+		// builds `L` and `K`, whose holes sit beneath them and which build `M` again. `M`'s one function is called from `A`'s
+		// body and from `B`'s, which name `M`'s payload apart (beside `N`'s, under `A`), and reads it under one name, which
+		// every call passes.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Leaf", declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let next0: M", "@Instantiated public let next1: N"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let next0: M", "@Instantiated public let next1: N"]),
+				seamFixtureType(named: "M", isFinalClass: true, declarations: ["@Instantiated public let next0: L", "@Instantiated public let next1: K", "@Instantiated public let parentFlowBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "N", declarations: ["@Instantiated public let next0: L", "@Instantiated public let next1: K", "@Instantiated public let parentFlowBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "L", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let parentFlowBuilder: Instantiator<M>"]),
+				seamFixtureType(named: "K", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let parentFlowBuilder: Instantiator<M>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let next0: A", "@Instantiated public let next1: B"]),
+			],
+			fulfiller: Self.liveApi([]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			probe: DifferentialValueProbe(
+				name: "every leaf the loops build has an api, and each build of a screen is new",
+				expression: """
+				{ () -> [String] in
+				    let home = Root().home
+				    let aAgain = home.next0.next0.parentFlowBuilder.instantiate()
+				    let mAgain = home.next1.next1.next0.parentFlowBuilder.instantiate()
+				    let ms = [home.next0.next0, home.next1.next0, aAgain.next0, mAgain, mAgain.next1.parentFlowBuilder.instantiate()]
+				    let leaves = ms.flatMap { [$0.next0.leaf, $0.next1.leaf] } + [home.next0.next1.next0.leaf, home.next1.next1.next1.leaf]
+				    return leaves.map { "\\($0.api is LiveApi)" } + ms.indices.flatMap { i in ms.indices.map { j in "\\(ms[i] === ms[j])" } }
+				}()
+				""",
+			),
+		)
+	}
+
 	// MARK: Laps around a ring
 
 	// Each test builds a ring a seam's place is on, walks several laps through every call that closes it, and pins which

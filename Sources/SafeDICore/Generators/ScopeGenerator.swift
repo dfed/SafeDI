@@ -83,108 +83,12 @@ actor ScopeGenerator: Sendable {
 		return caseFields
 	}
 
-	/// What one fill binds for every place of `cases`, the cases of one case nested by type (a case of a graph per owner
-	/// level and family, each answered by its own graph's query: a case of the called seam's own places in the called seam's
-	/// graph, and a place the call passes up in the graph of the seam whose tree holds it, `Query.holdingCase(of:)`), whose
-	/// emitting place is `hole`, by the rule `caseFields(of:)` states, read over every route to those cases instead of over
-	/// their places: a label's fields are the distinct field answers of its routes (`SeamSignature.Places.Query.answers(ofLabel:at:)`),
-	/// each case's representative route's first, and a label some route answers with no level's field is read from the
-	/// caller's scope there. A seam that passes a place up binds nothing the place's fill can read (what it binds on its
-	/// paths to the call is `boundByPassingUpSeam`, which `validateFills` reports), so the holding seam's answers are all a
-	/// passed-up place's fill reads. The labels are in the order `hole` carries them, then in the order the graphs first
-	/// reach the others, as `caseFields(of:)` takes the first place's first.
-	static func caseFields(ofResolvedCases cases: [SeamSignature.Places.Query.ResolvedCase], hole: SeamSignature.Hole) -> CaseFields {
-		var caseFields = CaseFields()
-		let payloadLabels = Set((hole.enumPlace?.values ?? []).map(\.property.label))
-		var labels = hole.fields.map(\.property.label)
-		var seenLabels = Set(labels)
-		for resolved in cases {
-			for label in resolved.query.labels(reaching: resolved.caseIndex) where seenLabels.insert(label).inserted {
-				labels.append(label)
-			}
-		}
-		// An answer's indices are its own graph's, so two graphs' answers are told apart by the graph that answers them; the
-		// graph's identity orders nothing.
-		struct GraphAnswer: Hashable {
-			let graph: ObjectIdentifier
-			let answer: SeamSignature.Places.Answer
-		}
-		for label in labels {
-			var held = [SeamSignature.Hole.Field]()
-			var answerCount = 0
-			var seenAnswers = Set<GraphAnswer>()
-			for resolved in cases {
-				for answer in resolved.query.answers(ofLabel: label, at: resolved.caseIndex) where seenAnswers.insert(GraphAnswer(graph: ObjectIdentifier(resolved.query), answer: answer)).inserted {
-					answerCount += 1
-					guard case let .field(level, declaration) = answer else { continue }
-					held.append(resolved.query.places.declaration(level: level, declaration: declaration).field)
-				}
-			}
-			guard let firstField = held.first else { continue }
-			guard !payloadLabels.contains(label) else {
-				caseFields.fields.append(firstField)
-				continue
-			}
-			let heldByLevels = held.filter { !$0.isDeferredParameter }
-			guard let firstHeld = heldByLevels.first else {
-				caseFields.fields.append(firstField)
-				continue
-			}
-			caseFields.fields.append(heldByLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld)
-			if heldByLevels.count < answerCount || cases.contains(where: { innerRoutesLack(label, atCasesAt: [$0.caseIndex], in: $0.query) }) {
-				caseFields.callerReadLabels.insert(label)
-			}
-		}
-		return caseFields
-	}
-
-	/// Whether a route to one of the cases at `caseIndices` reads `label` past a fill on it, in the called seam's tree, where
-	/// some route of the filled case holds it and another does not: on that other route inline reads the declaration
-	/// enclosing the call. A route reads past the fill where its nearest declaration is the fill's own level, which holds
-	/// what the called seam hands the fill, or where no level of its own holds the label.
-	private static func innerRoutesLack(_ label: String, atCasesAt caseIndices: [Int], in query: SeamSignature.Places.Query) -> Bool {
-		caseIndices.contains { caseIndex in
-			let ownAnswers = query.answers(ofLabel: label, at: caseIndex)
-			let readsPastEveryFill = ownAnswers.contains { !isHeldByLevel($0, in: query) }
-			return query.filledCases(onRoutesTo: caseIndex).contains { fillLevel, filledCase in
-				guard readsPastEveryFill || ownAnswers.contains(where: { answer in
-					guard case let .field(level, _) = answer else { return false }
-					return level == fillLevel
-				}) else { return false }
-				let innerAnswers = filledCase.query.answers(ofLabel: label, at: filledCase.caseIndex)
-				return innerAnswers.contains { isHeldByLevel($0, in: filledCase.query) } && innerAnswers.contains { !isHeldByLevel($0, in: filledCase.query) }
-			}
-		}
-	}
-
-	/// Whether `answer` is a field of a level of `query`'s graph not bound from a deferred parameter.
-	private static func isHeldByLevel(_ answer: SeamSignature.Places.Answer, in query: SeamSignature.Places.Query) -> Bool {
-		guard case let .field(level, declaration) = answer else { return false }
-		return !query.places.declaration(level: level, declaration: declaration).field.isDeferredParameter
-	}
-
 	/// The fields of `places`, the places of one case nested by type, whose label some of them carry in forms that differ in
 	/// more than optionality, from levels: one fill cannot take them as one parameter. Each label's forms in the order of
 	/// their declarations' locations, so the one a diagnostic is reported at never depends on a type's name.
 	static func irreconcilableFields(of places: [SeamSignature.Hole]) -> [String: [SeamSignature.Hole.Field]] {
 		guard let firstPlace = places.first else { return [:] }
 		return irreconcilableFields(among: places.flatMap(\.fields), payloadOf: firstPlace)
-	}
-
-	/// `irreconcilableFields(of:)` read over every route to `cases`, the cases of one case nested by type whose emitting place
-	/// is `hole`, each in the graph of the seam whose tree holds it (`CalledBuilders.holdingCase(ofSite:in:)`): the field
-	/// answers of each label's routes (`SeamSignature.Places.Query.answers(ofLabel:at:)`) in place of the fields of its places.
-	static func irreconcilableFields(ofResolvedCases cases: [SeamSignature.Places.Query.ResolvedCase], hole: SeamSignature.Hole) -> [String: [SeamSignature.Hole.Field]] {
-		var fields = [SeamSignature.Hole.Field]()
-		for resolved in cases {
-			for label in resolved.query.labels(reaching: resolved.caseIndex) {
-				for answer in resolved.query.answers(ofLabel: label, at: resolved.caseIndex) {
-					guard case let .field(level, declaration) = answer else { continue }
-					fields.append(resolved.query.places.declaration(level: level, declaration: declaration).field)
-				}
-			}
-		}
-		return irreconcilableFields(among: fields, payloadOf: hole)
 	}
 
 	/// The fields among `fields` whose label they carry in forms that differ in more than optionality, from levels, beside the

@@ -50,13 +50,21 @@ extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node.
 	/// A place a fill of a call builds is one of the root's own sites, which a call's records hand the struct of its level
 	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
-	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	static func publicMockRootRefusal(in world: TypeFactsGraph) -> NodeRecordRefusal? {
 		guard world.mockRootNames.publicMock != nil else { return nil }
 		// A call that fills places of the mock it calls is written where its place is (`isCallSpelledInPlace(_:)`); beneath
 		// a node other than the root, the records hand that node its configuration through a struct the root's body does
 		// not declare, so the root keeps the walk's body.
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .fill && isFillOfCallBeneathNode(declaration, in: world) {
 			return .publicMockForm
+		}
+		// A place inside a fill built in a `@Sendable` function is handed the builder of that function's own family, which
+		// the records do not yet name there: they read the plain family's, which the function does not take.
+		for call in 0..<DeclarationID(world.declarationCount) {
+			let edges = world.edges(from: call)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) where world.fill(index).buildsInSendableFunction && buildsPlace(beneath: edges[Int(world.fill(index).edge)], in: world) {
+				return .publicMockForm
+			}
 		}
 		// A node built in a `@Sendable` function of its own that captures the local its override is read into
 		// (`capturesOverridesLocal(_:in:)`) hands a configured child it shares with another parent that local's field of it
@@ -95,21 +103,18 @@ extension NodeRecords {
 		return false
 	}
 
-	/// Whether a fill of a call builds `declaration`, a place, or a node above it: the walk hands that fill the builder
-	/// of the place and gives the call no override of its own, which the records do not yet write.
-	private static func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// Whether `declaration`, or a node beneath it, is a place.
+	private static func buildsPlace(beneath declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var visited: Set<DeclarationID> = [declaration]
-		var pending = [declaration]
-		while let current = pending.popLast() {
-			for parent in world.parents(of: current) where parent.parent != world.rootDeclaration && visited.insert(parent.parent).inserted {
-				guard case .fill = world.construction(of: parent.parent) else {
-					pending.append(parent.parent)
-					continue
-				}
-				return true
+		var reached = [declaration]
+		var next = 0
+		while next < reached.count {
+			for child in world.edges(from: reached[next]) where visited.insert(child).inserted {
+				reached.append(child)
 			}
+			next += 1
 		}
-		return false
+		return reached.contains { world.kind(of: $0) == .hole }
 	}
 
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function

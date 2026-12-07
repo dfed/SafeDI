@@ -384,7 +384,7 @@ extension MockLowering {
 
 	/// The statement that binds a wrapper a public mock promotes, `typeDescription`, as `bindingName`: the caller's own,
 	/// passed as `promotedParameterName`, where it passed one, and otherwise made around the builder function `functionName`,
-	/// which takes `forwardedProperties` from the wrapper's argument.
+	/// which takes `forwardedProperties`.
 	static func promotedWrapperBindingLine(
 		of typeDescription: TypeDescription,
 		named bindingName: String,
