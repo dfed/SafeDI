@@ -293,7 +293,7 @@ extension NodeRecords {
 						// wrapper its tree receives), binds the wrapper again under its label, whose instance its construction reads,
 						// as the walk reads it. Where no such child holds the label, the label is the instance `mock()` takes, which
 						// the receive reads by name.
-						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), rootChildrenHoldingLabelApart.contains(dependency.property.label), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
+						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), rootChildrenHoldingLabelApart.contains(dependency.property.label), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) ?? Self.lazyWrapperNamedApartOptionally(providingInstanceRequiredBy: dependency, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
 						}
 						continue
@@ -530,6 +530,19 @@ extension NodeRecords {
 	/// The lazy wrapper among `names`, the names apart of one label by type, whose instance a receive of `property` by value
 	/// reads, in the order the walk looks it up (`MockLowering.lazyWrapperTypeNames(insideSendableFunction:)`), and `nil`
 	/// where none is named apart.
+	/// The wrapper `mock()` takes apart from `dependency`’s label where the tree reads it only in its optional form, as the
+	/// non-optional wrapper its name binds: `dependency` requires the wrapper’s instance by value, which only a wrapper bound
+	/// non-optional provides, as the walk reads it (`<name>.instance`); `nil` where `dependency` reads it otherwise.
+	private static func lazyWrapperNamedApartOptionally(providingInstanceRequiredBy dependency: Dependency, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
+		guard dependency.source == .received(onlyIfAvailable: false), !dependency.property.typeDescription.isOptional else { return nil }
+		let instanceType = dependency.property.typeDescription
+		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
+			.lazy
+			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
+			.compactMap { wrapper in names[.optional(wrapper)].map { Property(label: $0, typeDescription: wrapper) } }
+			.first
+	}
+
 	private static func lazyWrapperNamedApart(providingInstanceReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
 		let instanceType = property.typeDescription.unwrapped
 		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
