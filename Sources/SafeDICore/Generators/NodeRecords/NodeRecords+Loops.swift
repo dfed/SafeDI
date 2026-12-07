@@ -154,6 +154,36 @@ extension NodeRecords {
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
 
+	/// Whether a level of another type than its loop's home leaves out of its configuration a member the home's
+	/// configuration holds, in a loop with a member whose function takes no places entered
+	/// (`takesMockEnteredPlaces(_:in:)`). Such a level hands an empty configuration for the member in the value of the
+	/// home's type it makes (`mockLoopLevelValue(ofHome:component:placedBy:in:)`), and a member that makes it again from
+	/// that field enters its slot among no places above it, so it takes the empty one, where the walk makes the member
+	/// again beneath that edge from the configuration the cycle closes on.
+	static func mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in world: some NodeRecordMockLoopFacts, slots: MockEnteredSlots) -> Bool {
+		var seen = Set<DeclarationID>()
+		for declaration in 0..<DeclarationID(world.declarationCount) where !seen.contains(declaration) && isMockLoopMember(declaration, in: world) {
+			let component = Set(mockLoopComponent(of: declaration, in: world))
+			seen.formUnion(component)
+			let levelsByMember = mockLoopLevelsByMember(ofComponent: component, in: world)
+			let home = mockLoopHome(amongLevels: levelsByMember, in: world)
+			let homeType = mockLoopLevelType(of: home, in: world)
+			let leavesFieldOut = levelsByMember.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }.contains { level in
+				mockLoopLevelType(of: level, in: world) != homeType && world.edges(from: home).contains { field in
+					component.contains(field)
+						&& mockLoopOverridesType(of: field, in: world) != nil
+						&& !mockConfigurationLeavesOut(field, builtBy: home, in: world)
+						&& world.edges(from: level).contains { edge in
+							world.property(of: edge)?.label == world.property(of: field)?.label && mockConfigurationLeavesOut(edge, builtBy: level, in: world)
+						}
+				}
+			}
+			guard leavesFieldOut, component.contains(where: { !takesMockEnteredPlaces($0, in: slots) }) else { continue }
+			return true
+		}
+		return false
+	}
+
 	/// Whether `level`, a level of a loop whose members are `component` and whose home level is `home`, builds no member
 	/// under the label of a field the value of the home's type holds (`mockLoopLevelValue(ofHome:component:placedBy:in:)`),
 	/// which its overrides therefore have no field of.
@@ -676,7 +706,7 @@ extension NodeRecords {
 		// override, as a call along such an edge hands it (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 		let leavesOut = levels.homeLevelByMember[member].map { mockConfigurationLeavesOut(member, builtBy: $0, in: world) } ?? false
 		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
-			let held: ValuePath = takesMockEnteredPlaces(declaration, in: slots)
+			let held: ValuePath = handsMockEnteredPlaces(from: declaration, to: member, in: slots)
 				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
 				: .rootDeclaration(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).noneEnteredName)
 			let configuration: ValuePath = leavesOut
