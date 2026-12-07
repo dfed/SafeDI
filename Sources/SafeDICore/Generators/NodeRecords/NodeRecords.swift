@@ -724,9 +724,6 @@ struct NodeRecords: Sendable {
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
 				guard Self.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil else { continue }
-				for member in world.madeAgain(of: variant) where DeclarationID(member) != declaration && Self.takesMockEnteredPlaces(DeclarationID(member), in: enteredSlots) {
-					throw NodeRecordRefusal.cycleMemberBuiltTwoWays
-				}
 			}
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
@@ -1667,7 +1664,7 @@ struct NodeRecords: Sendable {
 			// A member of a loop of builders takes each mate it makes again as a parameter, as today's tree does: each call
 			// makes again the mates its own body declares, through their `_received` functions, and passes the others it
 			// holds, where the variant making them again at its top would make again a mate a call that closes on it holds.
-			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
+			if cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
@@ -1930,7 +1927,7 @@ struct NodeRecords: Sendable {
 		// (`cycleParameters(of:)`). Where that member's function takes no such label, as where every call closes on the place
 		// outside the cycle and none on the member, the one function would capture the declaration above it, where the tree
 		// passes each call's nearest: a type the cycle builds again would read another value. The world keeps its tree.
-		if isBuiltTwoWays, !world.isMockWorld {
+		if isBuiltTwoWays {
 			for variant in 0..<Int32(world.variantCount) where variant != world.rootVariant && cycleVariantIndex[Int(variant)] == nil && !labelsDeclaredBetween[Int(variant)].isEmpty {
 				let labelsTaken = Set(entryParameters(of: variant).map(\.property.label))
 				guard cycleParameters(of: variant).allSatisfy({ labelsTaken.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
@@ -1982,7 +1979,7 @@ struct NodeRecords: Sendable {
 			}
 			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
 		}
-		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays && !world.isMockWorld {
+		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 			let parentDeclaration = world.declaration(of: parent)
 			let loopMembers = Set(world.edgeFacts(from: parentDeclaration).filter { $0.loop >= 0 }.map(\.child))
 			guard !loopMembers.isEmpty else { continue }
@@ -2513,7 +2510,7 @@ struct NodeRecords: Sendable {
 		})
 		// In a production world, each place that passes a label it makes again is wrapped (`receivedFunctionRebindingsByBody`),
 		// and every other variant makes its loop's members again at the top of its function.
-		if isBuiltTwoWays, !world.isMockWorld {
+		if isBuiltTwoWays {
 			for parent in [world.rootVariant] + postOrder {
 				for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) {
 					let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
@@ -2526,7 +2523,7 @@ struct NodeRecords: Sendable {
 		// the walk (`NodeRecords.loopRebindings`, which makes no member again under a parameter's label). A label the function
 		// takes that only another member makes again is handed, at each call, what that call's body binds, the member made
 		// again where the call is made inside its function, as the walk's nested function captures it there.
-		let refusesParametersMadeAgain = isBuiltTwoWays && world.isMockWorld
+		let refusesParametersMadeAgain = false
 		// The shared variant takes no cycle parameter (`VariantSharedAcrossFamilies`), and is built by its initializer.
 		// The function is `@Sendable`, since a `@Sendable` function calls it.
 		self.cycleVariants = if let sharedAcrossFamilies, case let .built(record)? = records[Int(sharedAcrossFamilies.variantNamingFunction)], case let .built(sendableRecord) = Self.record(.built(record), functionName: nil, isMadeSendable: true, cycleParameters: [], callCycleArguments: []) {
