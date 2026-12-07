@@ -1895,6 +1895,24 @@ struct NodeRecords: Sendable {
 				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
 		}
+		// A mock's call of a variant of a member built two ways, made beneath a type whose dependency `mock()` takes as a
+		// parameter named apart, which no declaration nearer the call hides, hands that parameter, as the walk routes the receives beneath the type to it
+		// (`ScopeGenerator.routingReceives(of:toParametersNamed:in:)`), so the call reads no binding a variant's body would
+		// take as a parameter it does not declare.
+		func argumentReadingNameApart(_ argument: PlaceRead, inBodyOf callingVariant: VariantID) -> PlaceRead {
+			guard argument.source == .binding(label: argument.label) else { return argument }
+			var frame = callingVariant
+			while frame >= 0, Int(frame) < walkParent.count {
+				let declaration = world.declaration(of: frame)
+				guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+				for (property, name) in Self.uncoveredArgumentNames(of: declaration, in: world) where property.label == argument.label && ScopeGenerator.provides(property, aFormReadBy: argument.property) {
+					return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: .binding(label: name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				}
+				guard !world.scope(of: declaration).declaredLabels.contains(argument.label) else { return argument }
+				frame = walkParent[Int(frame)]
+			}
+			return argument
+		}
 		// A production world with no hole and no fill passes `nil` at each call that answers a read only if available `nil`
 		// where another call of the callee's one function answers it otherwise (`labelsPassedNil(byCallOf:from:in:)`). A
 		// world with one writes the places beneath it from its sites' code, which passes `nil` itself.
@@ -1952,7 +1970,7 @@ struct NodeRecords: Sendable {
 					let record = try Self.callPlaceRecord(
 						callingVariant: index,
 						of: world.declaration(of: callee),
-						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)),
+						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 },
 						from: variant,
 						in: world,
 						enteredSlots: enteredSlots,
