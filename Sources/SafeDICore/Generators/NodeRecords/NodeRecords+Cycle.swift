@@ -92,7 +92,7 @@ extension NodeRecords {
 	/// `cycleArguments` (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`). `caller` is the
 	/// variant whose body holds the call,
 	/// which a production closer reads nothing of; a mock's closer, which passes what its caller binds, takes this site.
-	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
+	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		// The call builds its own declaration, which is the closed-on one's twin of the same label and type where they
@@ -111,7 +111,7 @@ extension NodeRecords {
 		// A mock's function on a cycle is handed its overrides and the places entered by every call, as its own place hands
 		// them (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 		if let enteredSlots {
-			closer.passedArguments = mockArgumentsHanded(to: declaration, labeled: property.label, by: world.declaration(of: caller), in: world, slots: enteredSlots)
+			closer.passedArguments = mockCallArguments(to: declaration, labeled: property.label, from: .body(of: world.declaration(of: caller), slots: enteredSlots), bodyValues: cycleArguments, in: world).passed
 		}
 		return .closer(closer)
 	}
