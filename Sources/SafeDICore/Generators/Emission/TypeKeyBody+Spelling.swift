@@ -371,6 +371,10 @@ extension TypeKeyLayout {
 			for function in hoistedFunctionCode(at: site, functionCode: functionCode) {
 				code.append(.indented(function, by: indentation))
 			}
+			// A place that binds nothing declares a function another statement's call declares too, where that call is.
+			if case let .function(record, _) = statement, record.bindsNothing {
+				continue
+			}
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
 			}
@@ -661,14 +665,39 @@ extension TypeKeyLayout {
 		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
 	}
 
+	/// The name each cycle parameter's label the call that builds `place` passes is read by, where the place's record names
+	/// one apart from the label (`PlaceRead.label`): a name the mock root binds a form of the label apart by, which the
+	/// nearest declaration of the label, built for another form or another type, is not.
+	func namesRead(byCallOf place: Int) -> [String: String] {
+		guard let record = bodies[place].record else { return [:] }
+		var namesRead = [String: String]()
+		for argument in record.callCycleArguments where argument.label != argument.argumentLabel {
+			namesRead[argument.argumentLabel] = argument.label
+		}
+		return namesRead
+	}
+
+	/// The name the call at `index` of `owner`'s body reads `label` by (`namesRead(byCallOf:)`), or the label itself.
+	func nameRead(_ label: String, byCallInClass owner: Int, at index: Int) -> String {
+		guard case let .built(place) = statements(ofClass: owner)[index] else { return label }
+		return namesRead(byCallOf: place)[label] ?? label
+	}
+
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
-	/// each read the function takes as a parameter.
+	/// each read the function takes as a parameter. A call that passes a name the mock root binds the label's form apart by
+	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
 		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
+		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] {
+			namesRead(byCallOf: place)
+		} else {
+			[:]
+		}
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
+			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = passedNil.contains(label) ? "nil" : spelledArgument(label, passing: typeLookUp(label, inClass: owner, before: index), to: parameterType)
+			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType)
 			else { return nil }
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
