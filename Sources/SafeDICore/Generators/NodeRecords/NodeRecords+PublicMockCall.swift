@@ -130,11 +130,13 @@ extension NodeRecords {
 		// The call makes its record of the builders it passes up and of the fills `filledCallRefusal(of:in:filledCalls:)` admits
 		// (`.fill` is stage 1's refusal of any hole argument).
 		// A call held in a `Sendable` wrapper is built in a `@Sendable` function of its own, which reads its override from a
-		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`). A deliberate
-		// gap, stated under "A call of another module's public mock" in `mock-node-records-layout.md`: a call that takes the
-		// called mock's own overrides keeps its `sendable` refusal there, so the walk lays its root out.
+		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`). A call that
+		// takes the called mock's own overrides reads them so only where every parent's configuration holds them as a
+		// `@Sendable` closure (`callReadsOverridesOfSendableForm(_:in:)`): the called mock's `SafeDIOverrides` is not
+		// `Sendable`, so a function that captures them as they are, from `mock()`'s own overrides, does not compile, and the
+		// call keeps its `sendable` refusal there.
 		var discharges: Set<NodeRecordRefusal> = fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable]
-		if !call.takesOverrides {
+		if !call.takesOverrides || callReadsOverridesOfSendableForm(declaration, in: world) == true {
 			discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
 			refusals += mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		}
@@ -681,10 +683,8 @@ extension NodeRecords {
 	/// overrides from holds them as a `@Sendable` closure: the configuration of a node that builds the call is
 	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a
 	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
-	/// `nil` where the nodes that build the call hold them in both forms.
-	/// A call built in a `@Sendable` function of its own, which the walk also hands the closure whatever its parent's
-	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), is never asked: the stage-1
-	/// refusal `sendable` keeps its world on the walk.
+	/// `nil` where the nodes that build the call hold them in both forms. A call built in a `@Sendable` function of its own
+	/// is laid out only where this is `true` (`publicMockCallClaim(of:in:filledCalls:)`).
 	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool? {
 		let forms = Set(world.parents(of: declaration).map { parent in
 			parent.parent != world.rootDeclaration
