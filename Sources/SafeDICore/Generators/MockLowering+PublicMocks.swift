@@ -263,5 +263,4 @@ extension ScopeGenerator {}
 
 extension MockLowering {}
 
-extension MockLowering.ConstantNode {
-}
+extension MockLowering.ConstantNode {}

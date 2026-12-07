@@ -142,7 +142,6 @@ struct ConstructionScope: Sendable {
 			onlyIfAvailable: Bool,
 			declarationReference: String,
 		)
-
 	}
 
 	var propertiesToGenerate: [PropertyToGenerate] {

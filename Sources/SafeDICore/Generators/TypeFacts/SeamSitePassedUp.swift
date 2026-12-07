@@ -24,7 +24,6 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
-
 	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
 		var walk = SeamSiteWalk(view: view)

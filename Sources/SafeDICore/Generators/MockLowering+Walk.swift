@@ -26,7 +26,6 @@ import SwiftSyntax
 /// recurses through `async` functions, whose frames the task allocates, so a tree as deep as the module has types neither
 /// overflows a thread's stack nor releases a chain of nested nodes.
 extension ScopeGenerator {
-
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
@@ -281,7 +280,6 @@ extension MockLowering {
 				// Then the value of each `@Sendable` autoclosure parameter it instantiates.
 				+ sendableAutoclosureBindings.map { "\(bodyIndent)\($0.binding)" }
 		}
-
 	}
 
 	/// `lines` joined by newlines, in storage sized once for all of them: a mock's code can run to megabytes, which
@@ -639,8 +637,7 @@ extension MockLowering {
 	}
 }
 
-extension MockLowering {
-}
+extension MockLowering {}
 
 /// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a
 /// preview's, runs in the isolation the user spelled: the built type's `mockAttributes`, where either

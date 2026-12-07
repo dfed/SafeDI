@@ -1029,7 +1029,6 @@ extension SeamSignature.Places {
 			public var types: [SeamSignature.Hole.PathType] {
 				calls.flatMap { $0.presentingCase.query.typesToOwner(along: $0.route) }
 			}
-
 		}
 
 		/// The least route to the case at `caseIndex` in its family, by the source locations of the properties the code
@@ -1089,7 +1088,6 @@ extension SeamSignature.Places {
 			/// The holding seam's index in `seams`, where it is among them.
 			var holdingSeam: Int?
 			var callsOfHoldingSeam: [Call]
-
 		}
 
 		private struct PresentingSeam: Hashable {

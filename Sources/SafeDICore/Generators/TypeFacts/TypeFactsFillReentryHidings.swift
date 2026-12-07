@@ -494,7 +494,6 @@ extension TypeFactsGraph {
 		}
 		return .hidings(hiddenByFillKey)
 	}
-
 }
 
 extension DependencyTreeGenerator {

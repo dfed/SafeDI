@@ -340,7 +340,6 @@ struct MockRootTreeChecks: Sendable {
 		checks.callsThatNeedTree = false
 		return checks
 	}
-
 }
 
 /// What a mock root's world answers of the checks of its tree, where its scopes ask it (`MockRootTreeChecks`) or a test

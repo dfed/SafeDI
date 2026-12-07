@@ -258,8 +258,7 @@ struct HeldInstanceProperties {
 	}
 }
 
-extension NodeRecords {
-}
+extension NodeRecords {}
 
 /// How a seam's own tree binds the payloads of the members of its loops of builders (`ScopeGenerator`'s
 /// `valuesBindingPlacesByLoop`): every member's before the loop's first member, since any member's function can call

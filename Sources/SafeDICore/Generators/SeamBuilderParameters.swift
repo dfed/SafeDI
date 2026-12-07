@@ -826,7 +826,6 @@ extension DependencyTreeGenerator {
 				return nil
 			}
 		}
-
 	}
 
 	/// A type's dependencies, looked up by property: what a scan of them in declaration order for the first of a property
