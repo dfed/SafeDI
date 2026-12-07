@@ -141,11 +141,13 @@ struct FillFacts: Sendable {
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
 	/// (`FilledCallRecordsMemo.records(of:variant:in:)`).
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts & NodeRecordFillFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		if world.isOnCycle(call) {
+		// A call on a cycle is laid out only where it re-enters itself alone and some route reaches it through no fill
+		// (`FillInnerScopes.of(call:in:seamTree:enclosing:)`'s guard).
+		if world.isOnCycle(call), !FillInnerScopes.reentersOnlyItself(call, in: world) || !FillInnerScopes.isReachedThroughNoFill(call, in: world) {
 			.fillCycleMember
 		} else if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
@@ -613,6 +615,16 @@ struct FillFacts: Sendable {
 			// The fills and the nodes between them and `node` read the label through the fills; the walk up from the fills
 			// stops once every other reader of the label is among them.
 			var readersElsewhere = readersByLabel[label, default: []].subtracting(fills)
+			// A node beneath a fill of the label reads the label only where a cycle leads back through `node` to a call that
+			// builds the place again, which the tree closes by reusing that call's fill by name: such a read is the fill's.
+			var downward = fills
+			var beneathFills = Set(fills)
+			while !readersElsewhere.isEmpty, let declaration = downward.popLast() {
+				for child in world.edges(from: declaration) where child != node && visited.contains(child) && beneathFills.insert(child).inserted {
+					readersElsewhere.remove(child)
+					downward.append(child)
+				}
+			}
 			var throughFills = Set(fills)
 			var upward = fills
 			while !readersElsewhere.isEmpty, let declaration = upward.popLast() {
@@ -625,6 +637,56 @@ struct FillFacts: Sendable {
 			labelsBuilt.insert(label)
 		}
 		return labelsBuilt
+	}
+
+	/// The labels `node`, the node of a fill of `call` on a cycle, reads from above only through another fill of `call`: a
+	/// call inside the fill's tree that builds `call`'s seam again (an edge back to `call`, or to one of its fills) passes
+	/// it `call`'s fills by name, and each reads what it reads where it is declared, so `node` reads none of another fill's
+	/// reads. A world's reads from above join every read of the cycle, so a declaration beneath `node` counts as reading a
+	/// label itself where no edge from it leads to a reader of the label, and its parents beneath `node` that read the
+	/// label read it through it.
+	private static func labelsReadOnlyThroughOtherFills(of call: DeclarationID, by node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		let otherFills = world.edges(from: call).filter { $0 != node && world.construction(of: $0) == .fill }
+		guard !otherFills.isEmpty else { return [] }
+		var backTargets = Set(otherFills)
+		backTargets.insert(call)
+		var beneath = [DeclarationID]()
+		var visited: Set = [node]
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			beneath.append(declaration)
+			for child in world.edges(from: declaration) where !backTargets.contains(child) && visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		var labels = Set<String>()
+		for readID in world.reads(of: node) {
+			let label = world.read(readID).label
+			func readsLabel(_ declaration: DeclarationID) -> Bool {
+				world.reads(of: declaration).contains { world.read($0).label == label }
+			}
+			// An edge back to `call` leads to every fill of it, `node` among them, whose own reads are counted where it is.
+			let otherFillsRead = otherFills.contains(where: readsLabel)
+			var reaching = Set<DeclarationID>()
+			for declaration in beneath where readsLabel(declaration) {
+				let edges = world.edges(from: declaration)
+				let readThroughEdgeBack = edges.contains { $0 == call ? otherFillsRead : backTargets.contains($0) && readsLabel($0) }
+				let readThroughEdgeForward = edges.contains { !backTargets.contains($0) && readsLabel($0) }
+				if !readThroughEdgeBack, !readThroughEdgeForward {
+					reaching.insert(declaration)
+				}
+			}
+			var upward = Array(reaching)
+			while !reaching.contains(node), let declaration = upward.popLast() {
+				for parent in world.parents(of: declaration).map(\.parent) where visited.contains(parent) && readsLabel(parent) && reaching.insert(parent).inserted {
+					upward.append(parent)
+				}
+			}
+			if !reaching.contains(node) {
+				labels.insert(world.text(ofLabel: label))
+			}
+		}
+		return labels
 	}
 
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
@@ -684,7 +746,8 @@ struct FillFacts: Sendable {
 		// The fill's node is the declaration of the property it fills, built as the fill builds it.
 		let filledProperty = world.property(of: node)
 		let labelsBuiltBeneath = labelsBuiltByFills(beneath: node, in: world)
-		for readID in world.reads(of: node) {
+		let labelsReadOnlyByOtherFills = world.isOnCycle(call) ? labelsReadOnlyThroughOtherFills(of: call, by: node, in: world) : []
+		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) {
 			let read = world.read(readID)
 			// A fill of a call inside the fill's tree builds its place's property as the node does, so its read of that label
 			// is no read of the caller's, even where a child of that fill receives the label only if available.
@@ -900,6 +963,7 @@ struct FillCallerSources {
 		}
 		self.callerByVariant = callerByVariant
 		self.variantsByDeclaration = variantsByDeclaration
+		ownDeclarations = OwnDeclarations(world: world)
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
 		// Found once for the world, up from each place it holds, rather than down from each fill's node: read for each fill,
 		// every node beneath a fill nested k deep was read again at each of the k fills around it.
@@ -967,12 +1031,13 @@ struct FillCallerSources {
 	func readsThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
 		let labels = Set(facts.callerReads.map(\.label)).union(facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) })
 		return labels.contains { label in
-			guard callsOwnDeclaration(of: label, call: call) == nil else { return false }
+			let number = ownDeclarations.number(ofLabel: label)
+			guard !ownDeclarations.builds(number, by: call), !ownDeclarations.receives(number, by: call, forwardedOnly: true) else { return false }
 			var variant = variant
 			while let (caller, _) = callerByVariant[Int(variant)] {
 				let binder = world.declaration(of: caller)
-				guard !world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }),
-				      !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label })
+				guard !ownDeclarations.builds(number, by: binder),
+				      !ownDeclarations.receives(number, by: binder, forwardedOnly: false)
 				else { return false }
 				guard !world.isOnCycle(binder) else { return true }
 				variant = caller
@@ -1027,8 +1092,8 @@ struct FillCallerSources {
 	/// The declaration of `label` that `call` holds itself where it declares its fills: one of its own children, else a value
 	/// it is forwarded, which its function takes.
 	private func callsOwnDeclaration(of label: String, call: DeclarationID) -> Property? {
-		world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-			?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
+		let number = ownDeclarations.number(ofLabel: label)
+		return ownDeclarations.built(number, by: call) ?? ownDeclarations.received(number, by: call, forwardedOnly: true)
 	}
 
 	/// The builders `mock()` takes that `fill` or a node of its tree binds a place from, once each, in the order a walk of
@@ -1085,6 +1150,110 @@ struct FillCallerSources {
 	private let rootDeclarations: [Property]
 	/// Whether the tree beneath each declaration of `world` holds a place, by declaration (`holdsPlace(beneath:)`).
 	private let holdsPlaceByDeclaration: [Bool]
+	/// Each declaration's own declarations of a label, by the label's number (`OwnDeclarations`).
+	private let ownDeclarations: OwnDeclarations
+
+	/// What each declaration of a world declares itself, by label: the properties of its children that are not fills, in
+	/// edge order, then those its type receives or forwards, in their order. Made once for the world, so a question of a
+	/// label compares numbers rather than copying each child's property out of the world: the records of a world's filled
+	/// calls are made by several tasks at once, and each copy of a shared property retains and releases the same objects
+	/// from every task, which cost those tasks most of their time.
+	private struct OwnDeclarations {
+		init(world: TypeFactsGraph) {
+			var numberByLabel = [String: Int32]()
+			func number(of label: String) -> Int32 {
+				if let number = numberByLabel[label] {
+					return number
+				} else {
+					let number = Int32(numberByLabel.count)
+					numberByLabel[label] = number
+					return number
+				}
+			}
+			var builtStarts = [Int32]()
+			var builtLabels = [Int32]()
+			var builtProperties = [Property]()
+			var receivedStarts = [Int32]()
+			var receivedLabels = [Int32]()
+			var receivedProperties = [Property]()
+			var receivedIsForwarded = [Bool]()
+			builtStarts.reserveCapacity(world.declarationCount + 1)
+			receivedStarts.reserveCapacity(world.declarationCount + 1)
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				builtStarts.append(Int32(builtLabels.count))
+				for edge in world.edges(from: declaration) where world.construction(of: edge) != .fill {
+					if let property = world.property(of: edge) {
+						builtLabels.append(number(of: property.label))
+						builtProperties.append(property)
+					}
+				}
+				receivedStarts.append(Int32(receivedLabels.count))
+				for dependency in world.scope(of: declaration).instantiable.dependencies {
+					receivedLabels.append(number(of: dependency.property.label))
+					receivedProperties.append(dependency.property)
+					receivedIsForwarded.append(dependency.source == .forwarded)
+				}
+			}
+			builtStarts.append(Int32(builtLabels.count))
+			receivedStarts.append(Int32(receivedLabels.count))
+			GenerationWork.record(world.declarationCount + builtLabels.count + receivedLabels.count, by: .indexingOwnDeclarationsByLabel)
+			self.numberByLabel = numberByLabel
+			self.builtStarts = builtStarts
+			self.builtLabels = builtLabels
+			self.builtProperties = builtProperties
+			self.receivedStarts = receivedStarts
+			self.receivedLabels = receivedLabels
+			self.receivedProperties = receivedProperties
+			self.receivedIsForwarded = receivedIsForwarded
+		}
+
+		/// The number of `label`, or `nil` where no declaration of the world declares it.
+		func number(ofLabel label: String) -> Int32? {
+			numberByLabel[label]
+		}
+
+		/// The first child of `declaration` that is not a fill and is built as `label`, or `nil` where none is.
+		func built(_ label: Int32?, by declaration: DeclarationID) -> Property? {
+			builtIndex(of: label, by: declaration).map { builtProperties[$0] }
+		}
+
+		/// Whether a child of `declaration` that is not a fill is built as `label`.
+		func builds(_ label: Int32?, by declaration: DeclarationID) -> Bool {
+			builtIndex(of: label, by: declaration) != nil
+		}
+
+		/// The first property of `label` that `declaration`'s type receives or forwards (only forwards, where
+		/// `forwardedOnly`), or `nil` where none is.
+		func received(_ label: Int32?, by declaration: DeclarationID, forwardedOnly: Bool) -> Property? {
+			receivedIndex(of: label, by: declaration, forwardedOnly: forwardedOnly).map { receivedProperties[$0] }
+		}
+
+		/// Whether `declaration`'s type receives or forwards (only forwards, where `forwardedOnly`) a property of `label`.
+		func receives(_ label: Int32?, by declaration: DeclarationID, forwardedOnly: Bool) -> Bool {
+			receivedIndex(of: label, by: declaration, forwardedOnly: forwardedOnly) != nil
+		}
+
+		private let numberByLabel: [String: Int32]
+		/// Where each declaration's built children start in `builtLabels` and `builtProperties`, then one past the last.
+		private let builtStarts: [Int32]
+		private let builtLabels: [Int32]
+		private let builtProperties: [Property]
+		/// Where each declaration's received and forwarded properties start in the received columns, then one past the last.
+		private let receivedStarts: [Int32]
+		private let receivedLabels: [Int32]
+		private let receivedProperties: [Property]
+		private let receivedIsForwarded: [Bool]
+
+		private func builtIndex(of label: Int32?, by declaration: DeclarationID) -> Int? {
+			guard let label else { return nil }
+			return (Int(builtStarts[Int(declaration)])..<Int(builtStarts[Int(declaration) + 1])).first { builtLabels[$0] == label }
+		}
+
+		private func receivedIndex(of label: Int32?, by declaration: DeclarationID, forwardedOnly: Bool) -> Int? {
+			guard let label else { return nil }
+			return (Int(receivedStarts[Int(declaration)])..<Int(receivedStarts[Int(declaration) + 1])).first { receivedLabels[$0] == label && (!forwardedOnly || receivedIsForwarded[$0]) }
+		}
+	}
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
 	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that
@@ -1108,8 +1277,8 @@ struct FillCallerSources {
 		guard source.kind == .bound else { return nil }
 		// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
 		let binder = source.payload
-		return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-			?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
+		let number = ownDeclarations.number(ofLabel: label)
+		return ownDeclarations.built(number, by: binder) ?? ownDeclarations.received(number, by: binder, forwardedOnly: false)
 	}
 
 	/// Whether the read `source` hands `callee` of `parameter`'s label is answered by no declaration from `callee` up to the
@@ -1119,13 +1288,14 @@ struct FillCallerSources {
 		let label = parameter.label
 		guard source.kind != .bound || source.payload != world.declaration(of: callee) else {
 			// The nearest declaration of the scopes that enclose the call.
+			let number = ownDeclarations.number(ofLabel: label)
 			var variant = callee
 			while let (caller, _) = callerByVariant[Int(variant)] {
 				let binder = world.declaration(of: caller)
-				if world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }) {
+				if ownDeclarations.builds(number, by: binder) {
 					return buildsDeclaration(of: label, after: world.declaration(of: variant), in: binder)
 				}
-				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }) else { return false }
+				guard !ownDeclarations.receives(number, by: binder, forwardedOnly: false) else { return false }
 				variant = caller
 			}
 			return !isDeclaredAroundMockBody(providing: parameter)
@@ -1193,12 +1363,13 @@ struct FillCallerSources {
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
+		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
+			if let declared = ownDeclarations.built(number, by: binder) {
 				return declared
-			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
+			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
 				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
 					?? declared

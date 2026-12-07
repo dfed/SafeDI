@@ -27,6 +27,8 @@ import Testing
 /// Node records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) lay out a fill that is handed a seam's
 /// deferred parameter's memo, which it binds or takes as the memo and whose instance its tree reads, as the tree writes it.
 /// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
+/// One whose world answers a finding is refused for it (`NodeRecordRefusal.fillFinding`), so the world reports it in the
+/// tree's place.
 struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	// MARK: Initialization
 
@@ -553,6 +555,20 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersTheFindingFromTheWorld_whenAFillHandedAMemoReadsASendableWrapperItsSeamDoesNotCarry() async {
+		// `WrapperReader` reads `Outer`'s `SendableLazilyInstantiated`, which `Seam` does not carry. The records refuse the
+		// fill for that finding rather than for the memo, so the root's world answers it in place of the tree
+		// (`SafeDIToolSeamPassedUpDeferredFieldTests`' cell of these modules holds the error).
+		let fallbacks = await Self.treeFallbacks(
+			ofRoot: "TopRoot",
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, outerDeclaresChainToken: true, outerChainToken: "SendableLazilyInstantiated<ChainToken>"),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(fallbacks == [], "The root built a tree: \(fallbacks)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAFillBindingTheValue_whenAFillHandedAMemoBuildsItsReaderInsideASendableFunction() async throws {
 		// `HoleImpl` builds `ChainLeaf`, which receives `chainToken`, inside a `SendableInstantiator`'s `@Sendable` function,
 		// which cannot capture the `LazilyInstantiated` memo: the fill binds the value instead, as the tree does.
@@ -798,10 +814,10 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsCallersInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
 		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers once
-		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, so the
-		// step's work per call stays the same from 10 calls to 20 and 40. Made for each call, it grew with the calls times
-		// the variants.
-		let steps: [GenerationWork.Step] = [.findingCallersOfVariants]
+		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, and
+		// numbers the labels each declaration declares itself once beside it, so each step's work per call stays the same
+		// from 10 calls to 20 and 40. Made for each call, either grew with the calls times the world.
+		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .indexingOwnDeclarationsByLabel]
 		var workPerCallByStep = [GenerationWork.Step: [Double]]()
 		for callCount in [10, 20, 40] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
@@ -913,6 +929,30 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 				"import Feature\n\n@Instantiable(isRoot: true)\npublic final class Root: Instantiable {\n    public init(\(parameters)) { \(assignments) }\(properties)\n}",
 			], dependencies: ["Feature"]),
 		]
+	}
+
+	/// What forced `root` to build a tree, for `modules`, whose generation reports an error.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func treeFallbacks(ofRoot root: String, _ modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [TreeFallback] {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { fallbackRoot, fallback in
+				if fallbackRoot == root {
+					continuation.yield(fallback)
+				}
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+			Issue.record("Expected generation to report an error")
+		} catch {}
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks
 	}
 
 	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.

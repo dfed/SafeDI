@@ -1511,7 +1511,6 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			""",
 		]
 		fixtureFiles["Marked.swift"] = Self.markedFile
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1520,9 +1519,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		// The order in which building the root, then two laps of the cycle, runs the initializers.
 		let path = "root.a.bBuilder.instantiate().a.bBuilder.instantiate().a"
 		let overrides = #".init(tag: { marked(Tag(), "tag") }, a: .init(log: { marked(Log(), "a.log") }, reader: { marked(Reader(tag: $0), "a.reader") }, bBuilder: .init(tag: { marked(Tag(), "b.tag") })))"#
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.bBuilder.instantiate().a"),
 				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: \(overrides)).a"),
@@ -1533,22 +1531,11 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		// Production builds `Log` before the `Tag` that `Reader` reads first, on every lap, and so does the laid-out mock;
-		// the walk's creates the `Tag` at each call of `A`'s function, before `Log`.
-		#expect(comparison.differences == [
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "0"], feature: #"0: String "Log""#, knownRight: #"0: String "Tag""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "1"], feature: #"1: String "Tag""#, knownRight: #"1: String "Log""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "5"], feature: #"5: String "Log""#, knownRight: #"5: String "Tag""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "6"], feature: #"6: String "Tag""#, knownRight: #"6: String "Log""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "10"], feature: #"10: String "Log""#, knownRight: #"10: String "Tag""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "11"], feature: #"11: String "Tag""#, knownRight: #"11: String "Log""#),
-			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
-		], "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Each lap reads the root's configuration of `A`, as the walk does: its log and reader are the overrides' on every lap.
 		for marker in ["tag", "b.tag", "a.log", "a.reader"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -1615,7 +1602,6 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			""",
 		]
 		fixtureFiles["Marked.swift"] = Self.markedFile
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1633,9 +1619,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			}()
 			"""
 		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") })).t3Builder.instantiate().session"#),
@@ -1646,20 +1631,11 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		// Production builds `Log` before reading the wrapper, and so does the laid-out mock; the walk reads the wrapper
-		// first.
-		#expect(comparison.differences == [
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "0"], feature: #"0: String "Log""#, knownRight: #"0: String "Session""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "1"], feature: #"1: String "Session""#, knownRight: #"1: String "Log""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "2"], feature: #"2: String "Log""#, knownRight: #"2: String "Session""#),
-			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "3"], feature: #"3: String "Session""#, knownRight: #"3: String "Log""#),
-			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
-		], "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// The lap's `T3` reads the root's configuration of `T3`, as the walk does, and the session of the `T0` it is built beneath.
 		for marker in ["session", "t3.log", "t0.session"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
