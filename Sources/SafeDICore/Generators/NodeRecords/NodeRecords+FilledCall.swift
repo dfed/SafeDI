@@ -143,9 +143,16 @@ struct FilledCallRecords: Sendable {
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
 		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
-		// A value a fill reads from above it through a function a lazy cycle closes on, which can take it as a parameter,
-		// keeps the tree, whose nearest declarations hold the function's parameters.
-		guard !allFacts.contains(where: { callerSources.readsThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
+		// A caller's value a fill reads as the instance of a `LazilyInstantiated` through a function a lazy cycle closes on, which
+		// takes the value by value as a parameter, keeps the tree.
+		guard !allFacts.contains(where: { callerSources.readsLazyInstanceThroughCycleFunction(facts: $0, call: call, variant: variant) }) else { throw .fillCycleMember }
+		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
+		// keeps the tree.
+		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
+		// A call in a seam's own tree, built in a `@Sendable` function, that is a node both inside the tree of a fill a call of its
+		// own seam fills and outside it reads the `@Sendable` struct of the level of one of the two places, which the fill's one
+		// function, laid out once, takes from neither: the tree is kept.
+		guard innerScopes.levelsOfCallingTree == nil || !world.isBuiltInsideSendableFunction(call) || !isReachedInsideAndOutsideFillOfItsOwnSeam(call, in: world) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -347,7 +354,7 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -361,7 +368,7 @@ struct FilledCallRecords: Sendable {
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
 		}
-		guard !callIsSendable || namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) else { throw .fillHoldsCall }
+		guard namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isBeneathFunctionACycleMakesSendable(call, in: world) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -412,25 +419,90 @@ struct FilledCallRecords: Sendable {
 		)
 	}
 
-	/// The read of the struct `call`, a call in the tree of the seam `seamTree` describes, passes `builder` up in, from
-	/// `routes`, made here the first time a call asks: `nil` for a call of a tree that is no seam's, which passes nothing up.
-	/// Whether `call` is built in a builder function a cycle makes `@Sendable`, or beneath one: a cycle member whose function a
-	/// cycle closed from inside a `@Sendable` function refers to (`TypeFactsGraph.buildsInSendableFunction`), which
-	/// `TypeFactsGraph.isBuiltInsideSendableFunction(_:)` does not hand on to what the member builds. Such a call names only
-	/// functions its enclosing calls made `@Sendable`, as any call inside a `@Sendable` function does. Each declaration
-	/// above `call` is read once.
+	/// Whether `call` is built beneath a builder function a cycle makes `@Sendable`: a member of a cycle that a member of a
+	/// `Sendable` wrapper's kind closes, whose function the tree declares `@Sendable` for that member to capture. Such a call
+	/// names only functions its enclosing calls made `@Sendable`, as a call built inside a `@Sendable` wrapper's function
+	/// does. Read only where the call names a plain function of an enclosing call, so each declaration above it, and each
+	/// member of a cycle above it, is read once for such a call.
 	private static func isBeneathFunctionACycleMakesSendable(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = [call]
 		var visited: Set = [call]
+		var cycleMembers = [DeclarationID]()
 		while let declaration = pending.popLast() {
-			guard !world.isOnCycle(declaration) || !world.buildsInSendableFunction[Int(declaration)] else { return true }
+			if world.isOnCycle(declaration) {
+				cycleMembers.append(declaration)
+			}
 			for parent in world.parents(of: declaration) where visited.insert(parent.parent).inserted {
 				pending.append(parent.parent)
+			}
+		}
+		// The members of the cycles above the call, and each member they reach along members.
+		var reached = Set(cycleMembers)
+		while let member = cycleMembers.popLast() {
+			guard !NodeRecords.isBuiltInSendableFunction(member, in: world) else { return true }
+			for target in world.edges(from: member) where world.isOnCycle(target) && reached.insert(target).inserted {
+				cycleMembers.append(target)
 			}
 		}
 		return false
 	}
 
+	/// The labels `facts`' fill reads from above it that nothing it is handed answers: no field it binds, no parameter it
+	/// takes and no read of the caller's scope a parameter hands it. The fill's function reads them where it is declared.
+	private static func labelsReadFromWhereDeclared(by facts: FillFacts) -> Set<String> {
+		Set(facts.readLabels)
+			.subtracting(facts.boundLabels)
+			.subtracting(facts.memberParameters.map(\.property.label))
+			.subtracting(facts.callerReads.map(\.label))
+	}
+
+	/// Whether `call`, a seam call beneath a fill that a call of the same seam fills, also has a parent outside that fill's tree.
+	private static func isReachedInsideAndOutsideFillOfItsOwnSeam(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let seamType = world.scope(of: call).instantiable.concreteInstantiable
+		let callParents = Set(world.parents(of: call).map(\.parent))
+		var pending = Array(callParents)
+		var visited = callParents
+		while let declaration = pending.popLast() {
+			let parents = Set(world.parents(of: declaration).map(\.parent))
+			if world.construction(of: declaration) == .fill, parents.contains(where: { world.scope(of: $0).seamCall != nil && world.scope(of: $0).instantiable.concreteInstantiable == seamType }) {
+				var tree: Set = [declaration]
+				var treePending = [declaration]
+				while let node = treePending.popLast() {
+					for target in world.edges(from: node) where tree.insert(target).inserted {
+						treePending.append(target)
+					}
+				}
+				guard callParents.isSubset(of: tree) else { return true }
+			}
+			for parent in parents where visited.insert(parent).inserted {
+				pending.append(parent)
+			}
+		}
+		return false
+	}
+
+	/// Whether the tree of `fill`, a fill of `call`, calls `call`'s seam again beneath a declaration of a label in `labels`,
+	/// labels the fill's tree reads from above it: the fill, one function, reads the outer declaration where the call
+	/// inside sees its own, so the tree, which reads the field the call inside hands it, is kept. Each declaration beneath
+	/// the fill is read at most twice, once beneath such a declaration and once not.
+	static func callsItsSeamAgainBeneathDeclaration(of labels: Set<String>, inTreeOf fill: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		guard !labels.isEmpty else { return false }
+		let seamType = world.scope(of: call).instantiable.concreteInstantiable
+		var pending = [(declaration: fill, isBeneathDeclaration: false)]
+		var visited: Set = [[Int32(fill), 0]]
+		while let (declaration, isBeneathDeclaration) = pending.popLast() {
+			let children = world.edges(from: declaration)
+			let declaresLabel = isBeneathDeclaration || children.contains { world.property(of: $0).map { labels.contains($0.label) } ?? false }
+			for child in children where visited.insert([Int32(child), declaresLabel ? 1 : 0]).inserted {
+				guard !declaresLabel || world.scope(of: child).seamCall == nil || world.scope(of: child).instantiable.concreteInstantiable != seamType else { return true }
+				pending.append((child, declaresLabel))
+			}
+		}
+		return false
+	}
+
+	/// The read of the struct `call`, a call in the tree of the seam `seamTree` describes, passes `builder` up in, from
+	/// `routes`, made here the first time a call asks: `nil` for a call of a tree that is no seam's, which passes nothing up.
 	private static func passedUp(by call: DeclarationID, to builder: SeamSignature.Builder, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, routes: inout SeamCallRoutes?) -> SeamCallRoutes.PassedUp? {
 		guard let seamTree else { return nil }
 		let madeRoutes = routes ?? SeamCallRoutes(world: world, seamTree: seamTree)
@@ -550,73 +622,6 @@ extension FillSignature.Form {
 		case .wrapperBuilder, .payloadFields:
 			false
 		}
-	}
-}
-
-/// The functions node records spell of a production root's filled seam calls (`FilledCallRecords`), each as lines with no
-/// indentation, beside which a test holds the tree's (`FillSignatureObservation`, `DispatcherRecordObservation`), and what
-/// each call passes the builders it fills, beside its text's (`SeamCallRecordObservation.written`).
-public struct FilledCallRecordsObservation: Sendable {
-	public let root: String
-	/// Each function, by the name the call gives it.
-	public let functions: [String: [String]]
-	/// Each closure argument, as `label: value`.
-	public let closureArguments: [String]
-
-	/// Called with each production root's filled calls, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FilledCallRecordsObservation) -> Void>?
-
-	/// Hands the observer, where one is set, the records of `world`'s filled calls that node records accept.
-	static func observe(root: String, world: TypeFactsGraph) {
-		guard let observer else { return }
-		var functions = [String: [String]]()
-		var closureArguments = [String]()
-		// The types a node's tree declares `@escaping`, as the tree's generator of the node unions them over its children.
-		func typesDeclaredEscaping(_ declaration: DeclarationID) -> Set<TypeDescription> {
-			var escaping = Set<TypeDescription>()
-			var pending = [declaration]
-			var visited: Set = [declaration]
-			while let next = pending.popLast() {
-				let scope = world.scope(of: next)
-				escaping.formUnion(scope.instantiable.typesDeclaredEscapingByItsDeclaration)
-				escaping.formUnion(scope.publicMockCall?.typesDeclaredEscaping ?? [])
-				escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-				for child in world.edges(from: next) where visited.insert(child).inserted {
-					pending.append(child)
-				}
-			}
-			return escaping
-		}
-		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
-		var filledCalls = FilledCallRecordsMemo()
-		let callerSources = FillCallerSources(world: world)
-		// A root's tree passes nothing up, so its calls make no routes.
-		var seamCallRoutes: SeamCallRoutes?
-		var findingRoutes: FillFindingsFromFacts.Routes?
-		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
-			// A call refused for nothing but that its record is not assembled yet.
-			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
-			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })
-			else { continue }
-			let records: FilledCallRecords
-			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], enclosing: EnclosingFilledCalls(), callerSources: callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes)
-			} catch {
-				continue
-			}
-			// A deliberate gap: no record spells a fill the root declares once for every call, which calls the body it shares
-			// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`), so such a call is left unobserved.
-			guard records.decisions.rootFunctionFillKeys.isEmpty else { continue }
-			functions.merge(records.spelledFunctions(typesDeclaredEscaping: typesDeclaredEscaping), uniquingKeysWith: { first, _ in first })
-			// The tree writes no record of a call in a world with a loop of builders it refuses, whose members' functions rebind
-			// what the call reads, nor of a call that is itself a member, which makes its rebindings again in its body
-			// (`ScopeGenerator.observeFilledCall`).
-			let writesNoRecord = holdsBuilderLoop || !world.madeAgain(from: declaration).isEmpty
-			for (argument, spelled) in zip(records.closureArguments, records.spelledClosureArguments) where !writesNoRecord {
-				closureArguments.append("\(argument.label): \(spelled)")
-			}
-		}
-		observer(FilledCallRecordsObservation(root: root, functions: functions, closureArguments: closureArguments))
 	}
 }
 
