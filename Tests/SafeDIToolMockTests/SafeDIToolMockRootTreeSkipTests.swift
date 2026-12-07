@@ -1630,12 +1630,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTrees_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
+	mutating func mock_leavesTreesUnbuilt_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
 		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, whose call re-enters the outer call's
-		// level function: node records make both calls, and the world does not answer the tree's names, so every root keeps
-		// its tree.
+		// level function: node records make both calls, and the world answers the roots' names, so every root is left
+		// unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
