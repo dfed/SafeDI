@@ -231,6 +231,96 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reentersEnclosingCallsRootLevelFromEachCall_whenFillHoldsTwoCallsOfTypeHoldingInstantiatorOfEnclosingCalledType() async throws {
+		// As above, but `DefaultService` builds two `Book`s, `book` and `otherBook`, so two calls inside the fill re-enter the
+		// call of `Page` that encloses them. What that call holds beneath it is made once, for `book`, and read again for
+		// `otherBook` (`PublicMockFilledCallsMemo`); each call re-enters the root level function, as each of the production
+		// twin’s calls of `Book`’s seam re-enters its call of `Page`’s.
+		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillBuildsAnotherBook: true)
+		let modules = graph.modules(.mock)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            page: ((@escaping () -> any Service) -> Page)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                page: page
+		            )
+		        }
+
+		        var page: ((@escaping () -> any Service) -> Page)? { __safeDI_storage.page }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                page: ((@escaping () -> any Service) -> Page)?
+		            ) {
+		                self.page = page
+		            }
+
+		            let page: ((@escaping () -> any Service) -> Page)?
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_page() -> Page {
+		            func __safeDI_serviceBuilder_Page_service() -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_book() -> Book {
+		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
+		                        }
+		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
+		                    }
+		                    let book: Book = __safeDI_book()
+		                    func __safeDI_otherBook() -> Book {
+		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
+		                        }
+		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
+		                    }
+		                    let otherBook: Book = __safeDI_otherBook()
+		                    return DefaultService(book: book, otherBook: otherBook)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
+		            }
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        }
+		        let page: Page = __safeDI_page()
+		        return Screen(page: page)
+		    }
+		}
+		#endif
+		"""])
+		try await expectCompilesAndBuildsInlineValues(of: graph, output: output, modules: modules, probes: [Self.screenProbe])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reentersEnclosingCallsRootLevel_whenPublicCallersFillHoldsInstantiatorOfEnclosingCalledType() async throws {
 		// The graph above with a `.public` caller, whose mock’s call inside the fill re-enters the enclosing call’s root
 		// level function as the internal mock’s does.
@@ -3804,6 +3894,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		enclosingCallIsOfHolder: Bool = false,
 		middleHoldsFilledType: Bool = false,
 		calledMockHoldsBuilderBeneathRoot: Bool = false,
+		fillBuildsAnotherBook: Bool = false,
 	) -> GraphFuzzerCallingMockGraph {
 		func core(attribute: String) -> String {
 			let place = if deferredPlace {
@@ -3929,6 +4020,15 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 				    \(access)init(token: \(token), book: Book) { self.token = token; self.book = book }
 				    @Received let token: \(token)
 				    @Instantiated let book: Book
+				}
+				""")
+			} else if fillBuildsAnotherBook {
+				declarations.append("""
+				@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+				\(access)final class DefaultService: Service, Instantiable {
+				    \(access)init(book: Book, otherBook: Book) { self.book = book; self.otherBook = otherBook }
+				    @Instantiated let book: Book
+				    @Instantiated let otherBook: Book
 				}
 				""")
 			} else {
