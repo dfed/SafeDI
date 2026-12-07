@@ -2553,7 +2553,6 @@ extension SeamSignature.Hole.Field {
 }
 
 extension SeamCall {
-
 	/// The guard line's record, of a call of `concreteType`.
 	func callGuard(for concreteType: TypeDescription) -> CallGuard {
 		CallGuard(calledType: concreteType, guardTypeName: guardTypeName, comment: comment)

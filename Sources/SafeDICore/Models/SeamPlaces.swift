@@ -396,7 +396,6 @@ extension SeamSignature {
 			/// (`SeamSignature.holes`, `SeamSignature.caseIndexByHole`).
 			public let holes: [Hole]
 			public let caseIndexByHole: [Int]
-
 		}
 
 		/// The places of one owner level in one family.

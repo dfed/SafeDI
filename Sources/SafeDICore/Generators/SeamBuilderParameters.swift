@@ -805,7 +805,6 @@ extension DependencyTreeGenerator {
 				uniquingKeysWith: { first, _ in first },
 			)
 		}
-
 	}
 
 	/// A type's dependencies, looked up by property: what a scan of them in declaration order for the first of a property

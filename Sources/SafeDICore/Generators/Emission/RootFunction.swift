@@ -232,7 +232,6 @@ public enum RootFunctionHoisting {
 		/// node records body's do (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), so no statement keeps the path key's code
 		/// for one (`TypeKeyLayout.keptRootFunctionNames`).
 		var callsWriteKeptFunctions = false
-
 	}
 
 	/// The root functions `body`, a root's body laid out from node records, reaches: those the root declares once at its top,

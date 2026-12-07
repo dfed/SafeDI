@@ -150,6 +150,5 @@ extension MockLowering {
 		let builder: ScopeGenerator.FillPlaceBindings.HoleBuilder
 		/// The read of the place's override where its wrapper is bound, outside its builder function.
 		let overrideRead: String?
-
 	}
 }

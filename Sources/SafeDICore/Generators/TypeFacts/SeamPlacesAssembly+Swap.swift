@@ -111,7 +111,6 @@ struct SeamAssembledPlaces {
 			self.reenteringPlaceFields.add(reenteringPlaceFields)
 		}
 	}
-
 }
 
 extension SeamPlacesDrafts {

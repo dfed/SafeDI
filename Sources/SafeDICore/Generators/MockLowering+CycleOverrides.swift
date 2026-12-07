@@ -29,6 +29,5 @@ extension MockLowering {
 		/// Whether the place is built with its type's hand-written mock, whose configuration has another shape than one
 		/// built with its initializer: `validateConfigurationsAreBuiltOneWay` leaves out a place beneath a cycle edge.
 		let builtWithHandWrittenMock: Bool
-
 	}
 }

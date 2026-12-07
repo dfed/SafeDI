@@ -263,7 +263,6 @@ extension MockLowering {
 			guard let inlinePlace, !isWrapped else { return construction }
 			return inlinePlace.builder.inlinePlaceValue(construction: construction, overrideExpression: overridePath)
 		}
-
 	}
 
 	/// `lines` joined by newlines, in storage sized once for all of them: a mock's code can run to megabytes, which
@@ -375,7 +374,6 @@ extension MockLowering {
 		/// The `@Received` declaration an alias's binding names in a comment, `Type.label`; `nil` for a binding that is no
 		/// alias of a declaration.
 		let declarationReference: String?
-
 	}
 
 	/// The key a node of `property`, built as `instantiable`, repeats a node around it by: the property and the concrete

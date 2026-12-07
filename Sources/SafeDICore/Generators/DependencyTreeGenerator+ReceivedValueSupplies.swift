@@ -116,5 +116,4 @@ public struct ReceivedValueSupply: Hashable, Sendable {
 		/// The declaration's label.
 		public let label: String
 	}
-
 }

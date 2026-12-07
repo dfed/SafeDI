@@ -28,5 +28,4 @@ struct LoopMemberNames {
 	init(reserving reservedNames: Set<String>) {
 		allocator = GeneratedNameAllocator(reserving: reservedNames)
 	}
-
 }

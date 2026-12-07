@@ -1541,7 +1541,6 @@ extension PublicMockCall {
 		/// For a builder, the builder (`PublicMockParameter.builder`).
 		let builder: SeamSignature.Builder?
 	}
-
 }
 
 extension ScopeGenerator.PublicMockTierOmission {

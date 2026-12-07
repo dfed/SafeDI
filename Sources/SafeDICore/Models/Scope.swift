@@ -1041,7 +1041,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		})
 	}
-
 }
 
 extension Instantiable {
