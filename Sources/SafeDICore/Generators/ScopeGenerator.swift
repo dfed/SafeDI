@@ -1235,7 +1235,7 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The names a mock root with `parameters` binds at its body's top level. `generateMockRootCode` binds them, and a public
-	/// mock's finding of a site of a hole bound apart reads them (`publicMockHoleSiteBoundApartFinding`), so the two agree on
+	/// mock's finding of a site of a hole bound apart reads them (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`), so the two agree on
 	/// which sites are bound apart.
 	static func mockRootTopLevelNames(of parameters: MockRootParameters, parameterNames: MockRootParameterNames) -> MockRootTopLevelNames {
 		// Wrap the instance of each lazily instantiated dependency the mock cannot build, under a name of its

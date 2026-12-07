@@ -356,7 +356,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsHoleBoundApartErrorAndHandsNoNamesReport_whenPublicMocksFactsDeclineHoleSiteBoundApart() async {
+	mutating func generate_throwsHoleBoundApartErrorAndHandsNoNamesReport_whenPublicMockBindsHoleSiteApartFromItsLabel() async {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
 		await assertThrowsError(
@@ -431,10 +431,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		for await report in reportStream {
 			reports.append(report)
 		}
-		// `Screen`'s facts decline its hole's builders, since the mock binds the hole's site apart from its label, and the
-		// root keeps its tree, whose build reports the site as an error before the mock worlds' pre-pass hands the names
-		// report: no report reads why `Screen` keeps its tree.
-		#expect(fallbacks.filter { $0.hasPrefix("Screen") } == ["Screen: public mock holes declined (siteBoundApart)"])
+		// `Screen`'s mock binds its hole's site apart from its label, which its facts report as an error, with the root's
+		// other errors, before the mock worlds' pre-pass hands the names report: `Screen` keeps no tree.
+		#expect(fallbacks.filter { $0.hasPrefix("Screen") } == [])
 		#expect(reports.isEmpty)
 	}
 

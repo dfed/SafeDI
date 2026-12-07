@@ -162,9 +162,6 @@ enum PublicMockHolesDecline: String, Hashable, Sendable {
 	case besideDeclinedPiece
 	/// The facts hold no contents for a site, or no declaration of its owner (`ownHolesFromFacts` returns `nil`).
 	case siteNotInFacts
-	/// A site the mock binds apart from its label, an error the tree reports with a note at the receive of the label
-	/// (`ScopeGenerator.publicMockFindings(of:context:mockDefaults:)`).
-	case siteBoundApart
 }
 
 /// Why the fills piece declines a root.
@@ -219,13 +216,28 @@ extension DependencyTreeGenerator {
 		return declines
 	}
 
+	/// Throws where the mock of `instantiable`, whose root's world is `world`, binds a site of its own apart from its label
+	/// (`labelsBoundApart`): it cannot hand the builders `mock()` is passed the site's value under it. The module reports
+	/// it at the mocked type's first dependency of such a label, with a note at the first receive of the label in the
+	/// mock's tree (`PublicMockFinding.holeSiteBoundApart(_:receive:of:)`), or alone where no type receives it and the
+	/// label is a name SafeDI generates for another value (`PublicMockFinding.holeSiteBoundApartFromGeneratedName(_:of:)`).
+	private static func requireNoHoleSiteBoundApart(of instantiable: Instantiable, labelsBoundApart: Set<String>, in world: TypeFactsGraph) throws {
+		guard let holeDependency = instantiable.dependencies.first(where: { labelsBoundApart.contains($0.property.label) }) else { return }
+		let finding = if let receive = MockTreeNamesFromWorld.firstReceive(ofLabelOf: holeDependency.property, inWorld: world) {
+			PublicMockFinding.holeSiteBoundApart(holeDependency, receive: receive, of: instantiable)
+		} else {
+			PublicMockFinding.holeSiteBoundApartFromGeneratedName(holeDependency, of: instantiable)
+		}
+		throw DependencyTreeGeneratorError.publicMockCannotBeGenerated([finding])
+	}
+
 	/// The builders `mock()` takes for the public mock of `instantiable`, whose mock root is named from its world
 	/// as `unbuilt`, read from its world's facts: the holes of its own sites by the reader a seam's own sites are read by
 	/// (`ownHolesFromFacts`), with the mock's root level (`publicMockRootLevel`) in place of a seam's parameters, shaped over
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
-	/// one builder forward other values, as the tree's build does. Declines a root whose facts do not give a site, or that binds
-	/// a site apart from its label, which the tree reports.
+	/// one builder forward other values, as the tree's build does, or where the mock binds a site apart from its label
+	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). Declines a root whose facts do not give a site.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
@@ -237,7 +249,7 @@ extension DependencyTreeGenerator {
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
 		let namesBoundApart = ScopeGenerator.mockRootTopLevelNames(of: rootLevelParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: rootLevelParameters)).namesAliasesAreBoundApartFrom
-		guard !rootHoleSiteProperties.contains(where: { namesBoundApart.contains($0.label) }) else { return .declined(.siteBoundApart) }
+		try Self.requireNoHoleSiteBoundApart(of: instantiable, labelsBoundApart: Set(rootHoleSiteProperties.map(\.label).filter(namesBoundApart.contains)), in: world)
 		let rootLevel = Self.publicMockRootLevel(
 			of: instantiable,
 			parameters: rootLevelParameters,
