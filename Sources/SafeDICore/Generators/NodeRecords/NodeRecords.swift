@@ -763,6 +763,7 @@ struct NodeRecords: Sendable {
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 			seamTree: seamTree,
+			madeFilledCalls: filledCalls,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
@@ -3211,12 +3212,11 @@ extension NodeRecords {
 			}
 			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
 			// anywhere on its path (`fillOnlyIfAvailableDischarges`); one the world finds unavailable otherwise keeps the tree.
-			// In a mock's world every receive the world finds unavailable keeps the tree: a called mock's route can hand a fill
-			// inside its passed-up place a value through the scope of a mock it calls, which no declaration on the path holds
-			// and the answers do not follow, so finding no declaration does not show that nothing answers it there.
-			if kind == .builtByInitializer {
-				let unavailable = onlyIfAvailableAnswers.unavailableProperties(of: variant)
-				let passedNil = world.isMockWorld ? unavailable : unavailable.subtracting(onlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of: variant))
+			// In a mock's world the answers hand a fill of a called public mock what the called mock's places carry to it, as
+			// they hand a seam call's fills theirs (`OnlyIfAvailableAnswers`), so every receive they find unavailable there
+			// is one nothing answers, which the walk passes `nil` too.
+			if kind == .builtByInitializer, !world.isMockWorld {
+				let passedNil = onlyIfAvailableAnswers.unavailableProperties(of: variant).subtracting(onlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of: variant))
 				guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && passedNil.contains($0.property) }) else { throw NodeRecordRefusal.onlyIfAvailable }
 			}
 			// A hand-written mock a fill's tree builds the node with passes an argument without a default no dependency of the

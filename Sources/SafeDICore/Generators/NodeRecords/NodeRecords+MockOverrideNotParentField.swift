@@ -137,6 +137,12 @@ struct MockRootNames: Sendable {
 	/// `flatReceivedParameterNames`).
 	let flatReceivedParameterNames: [Property: String]
 
+	/// The name of each value a public mock takes that its tree receives and cannot build, by its property unwrapped
+	/// (`MockLowering.RootSignature.flatReceivedParameters`), which a call of another module's public mock its tree builds
+	/// is handed for a receive only if available of the value's label and type
+	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:in:)`).
+	var publicMockReceivedParameterNames = [Property: String]()
+
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
 	let loopMembersBoundNowhere: Set<Property>
 

@@ -382,9 +382,10 @@ extension NodeRecords {
 				}
 			}
 			// The root's body is called by nothing: a mock binds its override of the label before its nodes (a public mock takes
-			// it as its `T? = nil` parameter of that name, `PublicMockGeneration`'s `onlyIfAvailableOverrides`), or an internal mock takes a
-			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
-			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
+			// it as its `T? = nil` parameter of that name, `PublicMockGeneration`'s `onlyIfAvailableOverrides`), or a mock takes a
+			// value of the label and type as a parameter, flat in an internal mock, beside the overrides in a public one, which the
+			// call is passed where nothing above it declares the label (`MockRootNames.onlyIfAvailableOverrideNames`,
+			// `MockRootNames.flatReceivedParameterNames`, `MockRootNames.publicMockReceivedParameterNames`). The parameter is
 			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
 			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
 			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
@@ -396,6 +397,7 @@ extension NodeRecords {
 					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+					|| world.rootLevelNames.publicMockReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 					|| world.rootLevelNames.publicMock?.instancesReadThroughWrapperParameters.contains(dependency.property.asUnwrappedProperty) == true
 			)) else { throw .onlyIfAvailable }
 			// The root's body hands the call a value, its override or parameter, unless it passes the label `nil` (a label no

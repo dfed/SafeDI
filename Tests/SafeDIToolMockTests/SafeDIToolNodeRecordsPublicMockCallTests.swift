@@ -9355,6 +9355,127 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCall_whenCallReceivesValueOnlyIfAvailablePublicMockRootTakesAsParameter() async throws {
+		// `Root`, a public mock, builds `Feeder`, which receives `session`, a `Session` that no type builds, so `Root.mock()`
+		// takes it as a parameter beside its overrides, and the call of `Screen`’s public mock, which receives `session` only if
+		// available, is passed the parameter, as an internal mock’s call is passed its flat parameter.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session?, analytics: Analytics) {
+			        self.session = session
+			        self.analytics = analytics
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let analytics: Analytics
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, feeder: Feeder) {
+			        self.screen = screen
+			        self.feeder = feeder
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let feeder: Feeder
+			}
+
+			@Instantiable
+			public final class Feeder: Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            feeder: ((Session) -> Feeder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                feeder: feeder
+		            )
+		        }
+
+		        public var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        public var feeder: ((Session) -> Feeder)? { __safeDI_storage.feeder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides,
+		                feeder: ((Session) -> Feeder)?
+		            ) {
+		                self.screen = screen
+		                self.feeder = feeder
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		            let feeder: ((Session) -> Feeder)?
+		        }
+		    }
+
+		    public static func mock(
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        let feeder = if let safeDIBuilder = safeDIOverrides.feeder { safeDIBuilder(session) } else { Feeder(session: session) }
+		        return Root(screen: screen, feeder: feeder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_E645BF4743A7E085 {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType() async throws {
 		// `Root` receives `session` as a `Token`, which `Root.mock()` takes as a parameter, while the call at the root’s level
 		// receives `session` only if available as a `Session`: the parameter is of another type, so the call is not passed
