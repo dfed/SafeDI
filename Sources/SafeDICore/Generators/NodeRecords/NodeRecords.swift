@@ -2235,22 +2235,25 @@ struct NodeRecords: Sendable {
 			return calls
 		}
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
+		// The places the root's body builds, made once for the root, and only where a fill's call closes a cycle on a place
+		// above it: a set made per call would grow with the fills times the root's places.
+		lazy var rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
+			if case let .place(placed) = entry {
+				placed
+			} else {
+				nil
+			}
+		})
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
-			let rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
-				if case let .place(placed) = entry {
-					placed
-				} else {
-					nil
-				}
-			})
+			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
+			guard !closedOnVariants.isEmpty else { return [] }
 			var names = Set<String>()
 			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
 			// and the fill's own): inside the fill another label can resolve to a nearer declaration than the root's, which the
 			// root's function would not read.
-			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
 			let cycleLabels = Set((closedOnVariants.union([fillVariant])).compactMap { world.property(of: world.declaration(of: $0))?.label })
 			func readsOnlyCycleLabels(_ closedOn: VariantID) -> Bool {
 				world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
