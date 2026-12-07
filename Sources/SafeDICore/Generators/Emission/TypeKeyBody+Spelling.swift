@@ -774,8 +774,15 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					guard let spelled = Self.spelledRead(read, declaredAs: declaredType) else { return nil }
-					value = spelled
+					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
+						value = spelled
+					} else {
+						// A receive only if available whose label's nearest declaration is of a form it does not read, such as a
+						// builder of its type, is passed `nil`, as 2.4.6 passes it: it reads only its type or its optional. A
+						// required receive never meets such a declaration, which the plugin's validation rejects.
+						guard read.property.typeDescription.isOptional else { return nil }
+						value = "nil"
+					}
 				} else {
 					value = "nil"
 				}
