@@ -505,6 +505,13 @@ struct PublicMockCallFillRecords: Sendable {
 		for (generatedOnlyLabel, rootCall) in levelFunctions.rootCallsByLabel(passingNilFor: []) {
 			rootCallsByLabel[label(ofBuilderTakenAs: generatedOnlyLabel)] = rootCall
 		}
+		// A builder whose root dispatcher an enclosing call declares, as a fill that builds the called type again calls it,
+		// is passed the enclosing call's root level function, handed what the call reads of its own scope, as the walk passes it.
+		for closure in levels.builtClosures where levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey) == nil {
+			guard let name = enclosing.filledCalls.functionNameByKey[closure.rootDispatcherKey] else { continue }
+			let arguments = enclosing.reentryArgumentsByKey[closure.rootDispatcherKey] ?? []
+			rootCallsByLabel[label(ofBuilderTakenAs: closure.label)] = "\(name)(\(arguments.joined(separator: ", ")))"
+		}
 		var overrideFillsByLabel = [String: OverrideFill]()
 		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
 			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload, let facts = allFacts.first(where: { $0.key == target.key }) {
@@ -519,8 +526,11 @@ struct PublicMockCallFillRecords: Sendable {
 		// A fill whose function the call keeps, whose tree reads nothing but what its case and parameters hand it, calls a
 		// shared body, as the tree's `sharesFillBody(handedParameterFields:)` decides; no fill of a call the records make holds a
 		// place (`LevelFunctionRecordsObservation.fillsHoldPlace`).
+		// A fill whose tree calls the call's own fills or level functions by name (`FillReferences`) sees them only where the
+		// call declares them, so its body is shared with no other call.
 		let sharedBodyFillKeys = Set(allFacts.filter { facts in
 			inlinedFillsBindingScope[facts.key] == nil
+				&& references.referencesByFillKey[facts.key, default: []].isEmpty
 				&& facts.innerScopeParameters.isEmpty
 				&& facts.labelsReceived.isSubset(of: Set(facts.boundLabels).union(facts.memberParameters.map(\.property.label)))
 		}.map(\.key))

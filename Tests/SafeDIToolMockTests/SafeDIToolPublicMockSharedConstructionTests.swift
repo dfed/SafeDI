@@ -4987,7 +4987,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 			#if DEBUG
 			/// Configuration for how `SystemClock` is constructed within the public mock trees of module `Other`.
-			nonisolated public struct __safeDI_Other_SystemClock_MockConfiguration {
+			nonisolated public struct __safeDI_Other_SystemClock_MockConfiguration: Sendable {
 			    public init(
 			        zone: @autoclosure @escaping @Sendable () -> String? = nil,
 			        _ safeDIBuilder: (@Sendable (String) -> SystemClock)? = nil
@@ -5005,7 +5005,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            zone: @escaping @Sendable () -> String?,
 			            safeDIBuilder: (@Sendable (String) -> SystemClock)?
@@ -5031,7 +5031,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			}
 
 			/// Configuration for how `ClockBox` is constructed within the public mock trees of module `Other`.
-			nonisolated public struct __safeDI_Other_ClockBox_MockConfiguration {
+			nonisolated public struct __safeDI_Other_ClockBox_MockConfiguration: Sendable {
 			    public init(
 			        clock: __safeDI_Other_SystemClock_MockConfiguration = .init(),
 			        _ safeDIBuilder: (@Sendable (Clock) -> ClockBox)? = nil
@@ -5048,7 +5048,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            clock: __safeDI_Other_SystemClock_MockConfiguration,
 			            safeDIBuilder: (@Sendable (Clock) -> ClockBox)?
@@ -5069,7 +5069,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			}
 
 			/// Configuration for how `SystemClockBox` is constructed within the public mock trees of module `Other`.
-			nonisolated public struct __safeDI_Other_SystemClockBox_MockConfiguration {
+			nonisolated public struct __safeDI_Other_SystemClockBox_MockConfiguration: Sendable {
 			    public init(
 			        systemClock: __safeDI_Other_SystemClock_MockConfiguration = .init(),
 			        _ safeDIBuilder: (@Sendable (SystemClock) -> SystemClockBox)? = nil
@@ -5086,7 +5086,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            systemClock: __safeDI_Other_SystemClock_MockConfiguration,
 			            safeDIBuilder: (@Sendable (SystemClock) -> SystemClockBox)?
@@ -5266,7 +5266,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 				#if DEBUG
 				/// Configuration for how `SystemClock` is constructed within the public mock trees of module `Other`.
-				nonisolated public struct __safeDI_Other_SystemClock_MockConfiguration {
+				nonisolated public struct __safeDI_Other_SystemClock_MockConfiguration: Sendable {
 				    public init(
 				        zone: @autoclosure @escaping @Sendable () -> String? = nil,
 				        _ safeDIBuilder: (@Sendable (String) -> SystemClock)? = nil
@@ -5284,7 +5284,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            zone: @escaping @Sendable () -> String?,
 				            safeDIBuilder: (@Sendable (String) -> SystemClock)?
@@ -5310,7 +5310,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				}
 
 				/// Configuration for how `ClockBox` is constructed within the public mock trees of module `Other`.
-				nonisolated public struct __safeDI_Other_ClockBox_MockConfiguration {
+				nonisolated public struct __safeDI_Other_ClockBox_MockConfiguration: Sendable {
 				    public init(
 				        clock: __safeDI_Other_SystemClock_MockConfiguration = .init(),
 				        _ safeDIBuilder: (@Sendable (Clock) -> ClockBox)? = nil
@@ -5327,7 +5327,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            clock: __safeDI_Other_SystemClock_MockConfiguration,
 				            safeDIBuilder: (@Sendable (Clock) -> ClockBox)?
@@ -5348,7 +5348,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				}
 
 				/// Configuration for how `SystemClockBox` is constructed within the public mock trees of module `Other`.
-				nonisolated public struct __safeDI_Other_SystemClockBox_MockConfiguration {
+				nonisolated public struct __safeDI_Other_SystemClockBox_MockConfiguration: Sendable {
 				    public init(
 				        systemClock: __safeDI_Other_SystemClock_MockConfiguration = .init(),
 				        _ safeDIBuilder: (@Sendable (SystemClock) -> SystemClockBox)? = nil
@@ -5365,7 +5365,7 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            systemClock: __safeDI_Other_SystemClock_MockConfiguration,
 				            safeDIBuilder: (@Sendable (SystemClock) -> SystemClockBox)?

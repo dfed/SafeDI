@@ -1858,7 +1858,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	/// The comment a generated call of `Feature`'s public mock carries.
 	private static let featureCallComment = MultiModuleIntegration.moduleInfo.seamCallComment(type: "Feature", declaringModule: "Feature")
 
-	/// A public mock's configurations are never `Sendable`, so a mock that builds itself again in a `@Sendable` function keeps
+	/// A public mock's `SafeDIOverrides` is never `Sendable`, so a mock that builds itself again in a `@Sendable` function keeps
 	/// the walk's body, which reads each override into a local, rather than handing its configuration with the places entered.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
