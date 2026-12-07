@@ -635,10 +635,9 @@ enum FillFindingsFromFacts {
 			}
 		}
 		// A scope beneath the fill closes a cycle on the path where it builds a declaration of it, as cycle validation sees
-		// it, for the path's type (`ScopeRecord`'s `closesCycleOnFillPath`); a call place closes on nothing.
+		// it, for the path's type (`ScopeRecord`'s `closesCycleOnFillPath`).
 		func closedOnDeclaration(of declaration: DeclarationID, building property: Property) -> ScopeGenerator.BuiltDeclaration? {
 			let scope = world.scope(of: declaration)
-			guard !scope.isCallPlace else { return nil }
 			return pathDeclarationByIdentity[ScopeGenerator.BuiltDeclaration(property: property.asValidatedForDependencyCycles, concreteType: scope.instantiable.concreteInstantiable)]
 		}
 		let own: TreeReads
