@@ -373,7 +373,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// On a stream of its own (`publicMockHoleLabelRandomSeedMask`), a hole whose label a promoted sibling receives as another
 	/// type: `LabelHome`, a `.public` type, instantiates `labelGadget` of a type no declaration fulfills, and receives
 	/// `labelPanelBuilder`, whose `LabelPanel` receives `labelGadget: Instantiator<LabelWidget>`, so that the public mock would
-	/// bind the hole's value under a name of its own, which the tool rejects (`publicMockHoleSiteBoundApartFinding`), so no
+	/// bind the hole's value under a name of its own, which the tool rejects (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`), so no
 	/// graph of this shape is accepted. The hole is held as itself, or as one of the wrappers below.
 	case holeLabelReceivedByPromotedSibling
 	case holeLabelReceivedByPromotedSiblingHeldInInstantiator
@@ -3209,7 +3209,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// which its mock builds at its root, beside the hole. `LabelPanel` receives `labelGadget: Instantiator<LabelWidget>`,
 	/// which `mock()` takes, so that the mock would bind the hole's value under a name of its own and hand its builder
 	/// `LabelHome`'s values by label while it holds two under the hole's: the tool rejects the graph
-	/// (`publicMockHoleSiteBoundApartFinding`). In half the draws the hole is labeled `labelGadget_lazilyInstantiated`
+	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). In half the draws the hole is labeled `labelGadget_lazilyInstantiated`
 	/// instead, and `LabelPanel` receives `labelGadget: LazilyInstantiated<LabelWidget>`, around whose value the mock binds a
 	/// `LazilyInstantiated` under that name: no type receives the hole's label, and the tool rejects the graph naming the
 	/// generated value. The roll is rare, since each graph it draws is one the tool rejects, which no oracle of an accepted
