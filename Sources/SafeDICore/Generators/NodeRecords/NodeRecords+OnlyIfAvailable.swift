@@ -428,6 +428,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.readable(bindings, by: readersByLabel[label]).isEmpty != Self.readable($0, by: readersByLabel[label]).isEmpty }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
+						// A rename only if available names its fulfilling label, which one call sees available and another only being
+						// built around it or built after it, where the walk binds the rename `nil`: the calls answer it apart.
+						for (label, bindings) in existingContext where labelsRenamed.contains(label) && calleeContext[label].map({ Self.answersRenameApart(bindings, $0) }) ?? false {
+							labelsOneCallAnswers.insert(label)
+						}
 					}
 					if world.isMockWorld {
 						var labelsSeenHiddenAtOneCall = Set<String>()
@@ -808,6 +813,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
+				} else if !isMockWorld, labelsRenamed.contains(label), Self.answersRenameApart(existingBindings, bindings) {
+					// A rename only if available that one call answers and the other binds `nil` reads the label as an optional
+					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration a call
+					// sees available, whichever call is met first.
+					Self.isAvailable(existingBindings) ? existingBindings : bindings
 				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
 					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
 					// variant sees a declaration of the label whichever each call sees: the one whose properties come first, so the
@@ -832,6 +842,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 		} catch {
 			return readable.map(\.property).lexicographicallyPrecedes(existingReadable.map(\.property)) ? readable : existingReadable
 		}
+	}
+
+	/// Whether one of two calls of a variant sees a declaration of a label available and the other sees declarations of it
+	/// only being built around it or built after it, none of them only hidden (`isHidden(atOneCallOf:_:)` judges those).
+	private static func answersRenameApart(_ bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
+		!isHidden(bindings) && !isHidden(otherBindings) && isAvailable(bindings) != isAvailable(otherBindings)
+	}
+
+	/// Whether a call that sees `bindings` of a label sees one of them available.
+	private static func isAvailable(_ bindings: [Binding]) -> Bool {
+		bindings.contains { $0.state == .available }
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads

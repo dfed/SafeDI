@@ -78,6 +78,42 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameToNilWhereRootBuildsItsLabelLater_whenTypeBuiltBeneathLabelToo() async throws {
+		// `Home` renames `detailBuilder` only if available. The root builds `home` before `detailBuilder`, so that call binds
+		// the rename `nil`, while `homeBuilder`, which `Detail` receives, builds `Home` where `detailBuilder` is declared,
+		// so that call binds it: the two calls answer the label apart, and the root's own call hands it no value.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfRenamedLabelRootBuildsLater], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_home() -> Home {
+		            let detailBuilderAlias: Instantiator<Detail>? = nil // Declared as Home.detailBuilderAlias
+		            return Home(detailBuilderAlias: detailBuilderAlias)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_detailBuilder() -> Detail {
+		            let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		            return Detail(home: home, homeBuilder: homeBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_homeBuilder() -> Home {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            let detailBuilderAlias: Instantiator<Detail>? = detailBuilder // Declared as Home.detailBuilderAlias
+		            return Home(detailBuilderAlias: detailBuilderAlias)
+		        }
+		        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		        self.init(home: home, detailBuilder: detailBuilder, homeBuilder: homeBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
 	@Test(arguments: ShapeLaidOut.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenOnlyOneCallerAnswersReadOnlyIfAvailable(shape: ShapeLaidOut) async throws {
@@ -1532,6 +1568,41 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@Instantiable public final class Banner: Instantiable {
 	    @Received(onlyIfAvailable: true) let profileBuilder: Instantiator<Profile>?
 	    public init(profileBuilder: Instantiator<Profile>?) { self.profileBuilder = profileBuilder }
+	}
+	"""
+
+	private static let fixtureOfRenamedLabelRootBuildsLater = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(home: Home, detailBuilder: Instantiator<Detail>, homeBuilder: Instantiator<Home>) {
+	        self.home = home
+	        self.detailBuilder = detailBuilder
+	        self.homeBuilder = homeBuilder
+	    }
+
+	    @Instantiated let home: Home
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Instantiated let homeBuilder: Instantiator<Home>
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+	    public init(detailBuilderAlias: Instantiator<Detail>?) {
+	        self.detailBuilderAlias = detailBuilderAlias
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self, onlyIfAvailable: true) let detailBuilderAlias: Instantiator<Detail>?
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable {
+	    public init(home: Home, homeBuilder: Instantiator<Home>) {
+	        self.home = home
+	        self.homeBuilder = homeBuilder
+	    }
+
+	    @Received let home: Home
+	    @Received let homeBuilder: Instantiator<Home>
 	}
 	"""
 
