@@ -432,7 +432,8 @@ struct FillFacts: Sendable {
 	/// form is the wrapper wherever any fill takes it, whatever order the fills come in. A node laid out as a variant per
 	/// case reads each case's own form, and keeps it, as does a node that holds no seam call, whose body reads each label
 	/// from its function's own parameter, and an optional wrapper, which an only-if-available read takes. `nil` where the node's fills take two wrappers of such a label, or the
-	/// call is built inside a `@Sendable` function, which node records refuse.
+	/// call is built inside a `@Sendable` function and the wrapper is a plain `LazilyInstantiated`, which that function
+	/// cannot capture: node records refuse both. A `SendableLazilyInstantiated` wrapper is captured there as any value is.
 	private static func takingOneFormOnEachNode(_ callFills: ScopeGeneratorUnderConstruction.CallFills, fillNodeByKey: [String: DeclarationID], call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills? {
 		var indicesByNode = [DeclarationID: [Int]]()
 		for index in callFills.fills.indices where callFills.fills[index].fill.emitsCode {
@@ -459,7 +460,7 @@ struct FillFacts: Sendable {
 				// label's wrapper in one type, so which one is read does not follow the fills' order.
 				guard Set(wrapperFields.map(\.property)).count == 1,
 				      let wrapperField = wrapperFields.min(by: { $0.declaringType.asSource < $1.declaringType.asSource }),
-				      !world.isBuiltInsideSendableFunction(call)
+				      wrapperField.property.propertyType == .sendableLazilyInstantiated || !world.isBuiltInsideSendableFunction(call)
 				else { return nil }
 				for (index, position) in valuePositions {
 					callFills.fills[index].fill.fields[position] = wrapperField
