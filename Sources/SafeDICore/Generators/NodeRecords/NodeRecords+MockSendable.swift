@@ -480,9 +480,10 @@ extension NodeRecords {
 	/// all renames has none, so the local its override is bound to is named as a closure's.
 	static func isConfigured(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		// A call of another module's public mock is configured where it takes the called mock's own overrides, and reads an
-		// override closure otherwise (`publicMockCallOverrideType`): the nodes its fills build read no override.
+		// override closure otherwise (`publicMockCallOverrideType`): the nodes its fills build read no override. One a
+		// `@Sendable` function builds reads its configuration through an override closure, as its field's type says.
 		if world.construction(of: declaration) == .publicMockCall, let call = world.scope(of: declaration).publicMockCall {
-			call.takesOverrides
+			call.takesOverrides && !isBuiltInSendableFunction(declaration, in: world)
 		} else {
 			buildsMockChildWithOverride(declaration, in: world) || !mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
 		}
