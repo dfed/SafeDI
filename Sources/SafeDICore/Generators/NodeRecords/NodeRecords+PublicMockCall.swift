@@ -152,7 +152,7 @@ extension NodeRecords {
 	/// `Sendable` wrapper holds it, which reads its override of a local as any node built so does), whose fills each build their
 	/// type as the walk does, erased to the place's type and returning the value they bind or the wrapper's builder
 	/// (`FilledCallRecords.Fill.functionCode`), with its hand-written mock where the walk builds it so, with a tree the
-	/// records make (`buildsTreeRecordsMake(_:in:filledCalls:)`), and read from above them only what they bind, take, or
+	/// records make (`buildsTreeRecordsMake(_:readsOnlyIfAvailable:in:)`), and read from above them only what they bind, take, or
 	/// find declared by a type around the call, a value of the caller's scope included, which the call's place declares and
 	/// hands each fill that reads it (`PublicMockFilledCallRecords.callerReadDeclarations`), or by what the mock's body is
 	/// declared inside, such as a parameter of `mock()` (`MockRootNames.outerDeclarations`; a value the facts build after the
@@ -170,7 +170,7 @@ extension NodeRecords {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
 			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
-			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
+			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, readsOnlyIfAvailable: fill.facts.callerReads.contains { !$0.isRequired }, in: world) {
 				return .publicMockCallFills
 			}
 		}
@@ -182,16 +182,18 @@ extension NodeRecords {
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
 	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
 	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, readsOnlyIfAvailable: Bool, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
 			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
-			// A call of another module's public mock in the tree has records of its own, its fills' trees included, unless it
-			// reaches a level an enclosing call fills, whose functions build its tree.
-			guard world.construction(of: node) != .publicMockCall || FillInnerScopes.reentersEnclosingCall(node, in: world) else { continue }
+			// A call of another module's public mock in the tree has records of its own, its fills' trees included. One that
+			// reaches a level an enclosing call fills is built by the functions that call declares, which take what the
+			// caller's declarations hold: a fill that reads a value only if available, which its own function takes as an
+			// optional, keeps the walk there.
+			guard world.construction(of: node) != .publicMockCall || readsOnlyIfAvailable && FillInnerScopes.reentersEnclosingCall(node, in: world) else { continue }
 			pending.append(contentsOf: world.edges(from: node))
 		}
 		return tree.allSatisfy { node in
