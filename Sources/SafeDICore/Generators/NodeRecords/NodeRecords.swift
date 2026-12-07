@@ -798,6 +798,10 @@ struct NodeRecords: Sendable {
 		// payloads of its own edge before the variant's one shared place (`payloadPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`),
 		// one binding per edge, never a place per path.
 		var payloadsWrittenByEachParent = Set<VariantID>()
+		// In a seam's tree, the variants built by more than one parent whose member calls, at the top of their `@Sendable`
+		// function, read a struct some of their places do not have in scope: each parent's body binds the struct of its own
+		// route before the variant's one shared place (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`).
+		var memberLevelsWrittenByEachParent = Set<VariantID>()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		// A mock's place of a loop member wrapped through a `_received` function, which the mock's place made of the record
@@ -829,10 +833,17 @@ struct NodeRecords: Sendable {
 				}
 				return (holePlace, nil, [], nil)
 			}
-			let memberCallPlaces: [GeneratedCode] = if let path, let seamHoles {
-				Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+			let memberCallPlaces: [GeneratedCode]
+			if let path, let seamHoles {
+				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+			} else if let seamHoles {
+				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				memberCallPlaces = made.places
+				if made.readsLevelsWrittenByEachParent {
+					memberLevelsWrittenByEachParent.insert(variant)
+				}
 			} else {
-				seamHoles.map { Self.memberCallPlaces(of: declaration, in: world, seamHoles: $0, heldInstanceProperties: heldInstanceProperties) } ?? []
+				memberCallPlaces = []
 			}
 			// A clean world's frontier takes its row's record, which holds the row's own children by reference.
 			var (record, escaping) = try frontierRows?.record(of: variant) ?? recordMaker.record(
@@ -2254,6 +2265,11 @@ struct NodeRecords: Sendable {
 					}
 					if payloadsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
 						for place in Self.payloadPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
+					}
+					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
+						for place in try Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 							children.append(.indented(place, by: indentation))
 						}
 					}
