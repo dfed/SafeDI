@@ -791,7 +791,8 @@ extension TypeKeyLayout {
 		     .forwardedSpread,
 		     .wrapper,
 		     .optionalWrapper,
-		     .builderArgument:
+		     .builderArgument,
+		     .spelledArgument:
 			lookUp(read.label, inBody: body, before: index)
 		}
 	}
