@@ -27,11 +27,7 @@ import Testing
 /// Node records lay out a mock root whose tree builds a type with a hand-written mock that takes an argument a dependency's
 /// label names without fulfilling it (`shared: Shared? = nil` beside `@Received let shared: Shared`): the walk passes the
 /// argument that dependency (`MockLowering.dependency(passedTo:among:)`), so the records pass it too and read no field of
-/// the type's configuration for it. Each test lays the fixture's mock roots out from node records and pins, for each
-/// root, the differences between the whole mock text the records write and the walk's that remain after the approved mock
-/// differences are rewritten out (`NodeRecordsChecks.wholeMockTextObserver`), with no site refusing any root
-/// (`NodeRecordRefusalSiteObservation`). A root the records refuse is compared with nothing, so each test fails where the
-/// records refuse its root.
+/// the type's configuration for it.
 struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 	// MARK: Initialization
 
@@ -178,42 +174,4 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	private static let rootInstantiatingLeaf = """
-	@Instantiable(generateMock: true)
-	public struct Root: Instantiable {
-	    public init(leaf: Leaf) {
-	        self.leaf = leaf
-	    }
-
-	    @Instantiated let leaf: Leaf
-	}
-	"""
-
-	private mutating func layingOut(_ fixture: [String]) async throws -> (sites: [String], differences: [String: [String]]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, differences: [String]).self)
-		let (_, sites) = try await NodeRecordsOracleObservation.$observer.withValue(TaskLocalFunction { event in
-			if case let .compared(root, .walk) = event {
-				continuation.yield((root: root, differences: []))
-			}
-		}) {
-			try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
-				continuation.yield((root: report.root, differences: differences))
-			}) {
-				try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-					try await executeSafeDIToolTest(
-						swiftFileContent: fixture,
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
-				}
-			}
-		}
-		continuation.finish()
-		var differences = [String: [String]]()
-		for await comparison in stream {
-			differences[comparison.root, default: []] += comparison.differences
-		}
-		return (sites, differences)
-	}
 }

@@ -116,52 +116,6 @@ public enum NodeRecordsObservation {
 	/// tree that the plan would lay out. Only a test sets it.
 	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
-	/// Each function a root's two texts declare in different bodies: the type key's layout of node records declares each
-	/// function by its own placement (`TypeKeyLayout.computePlacement()`), which no place's record carries, so records that
-	/// match the tree's place for place can still declare a function in another body than the tree's. A line per function
-	/// whose enclosing functions differ, in the order of the functions' names, each naming every body each text declares
-	/// it in, in the text's order.
-	static func enclosingFunctionDifferences(tree: String, nodeRecords: String) -> [String] {
-		let treeFunctions = enclosingFunctions(in: tree)
-		let nodeRecordsFunctions = enclosingFunctions(in: nodeRecords)
-		func spelled(_ enclosing: [String]?) -> String {
-			"[\((enclosing ?? []).joined(separator: ", "))]"
-		}
-		var differences = [String]()
-		for name in Set(treeFunctions.keys).union(nodeRecordsFunctions.keys).sorted() where treeFunctions[name] != nodeRecordsFunctions[name] {
-			differences.append("root: \(name) is declared in \(spelled(treeFunctions[name])) in the tree, in \(spelled(nodeRecordsFunctions[name])) by node records")
-		}
-		return differences
-	}
-
-	/// The body that declares each function `text` declares, by the function's name: the function whose body holds the
-	/// declaration, or the root's body, once for each declaration, in the text's order. A function's body is every line
-	/// after its declaration indented deeper than it, as every generated function is written. Only a test that observes node
-	/// records reads it, once for each root it compares, over the root's bytes.
-	private static func enclosingFunctions(in text: String) -> [String: [String]] {
-		let space = UInt8(ascii: " ")
-		let keyword = Array("func ".utf8)
-		var functions = [String: [String]]()
-		var enclosing = [(indentation: Int, name: String)]()
-		for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
-			let indentation = line.prefix { $0 == space }.count
-			while let innermost = enclosing.last, indentation <= innermost.indentation {
-				enclosing.removeLast()
-			}
-			// A declaration's attributes and modifiers come before the keyword, each followed by a space.
-			var words = line.dropFirst(indentation)[...]
-			while !words.starts(with: keyword), let wordEnd = words.firstIndex(of: space) {
-				words = words[words.index(after: wordEnd)...]
-			}
-			guard words.starts(with: keyword) else { continue }
-			let nameAndRest = words.dropFirst(keyword.count)
-			let name = String(decoding: nameAndRest.prefix { $0 != UInt8(ascii: "(") && $0 != UInt8(ascii: "<") }, as: UTF8.self)
-			functions[name, default: []].append(enclosing.last?.name ?? "the root’s body")
-			enclosing.append((indentation, name))
-		}
-		return functions
-	}
-
 	/// The fields of `nodeRecords`, a rename or a hole's place, that differ from `tree`'s.
 	static func fieldDifferences(between tree: AliasPlaceRecord, and nodeRecords: AliasPlaceRecord) -> [String] {
 		var differences = [String]()
@@ -285,46 +239,10 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
 	public var isMockRoot = false
-	/// Whether the report compares a mock root's whole text laid out from its records with the text its walk writes,
-	/// in a report of its own beside the root's report (`DependencyTreeGenerator.reportMockTextDifferences`).
-	public var comparesWholeMockText = false
 	/// On a report of its own for a seam's own root, `nil` on every other: each way the drafts of its place graph, read
 	/// off its facts world alone (`SeamPlacesDrafting`), differ from its stored places, a line opening `report:` a count
 	/// and every other a difference. The other fields are empty there.
 	public var placesDraftDifferences: [String]?
-	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
-	/// test rewrites by the approved differences before it reports the root as differing.
-	public var comparedTexts: NodeRecordsComparedTexts?
-	/// Where the root's text laid out from node records calls homes: what puts them back as the local functions the walk
-	/// declares, which a test does before it compares the two texts.
-	public var homesToRestore: NodeRecordsHomesToRestore?
-	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
-	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
-	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
-	/// equal. No approved difference is counted for it.
-	public var writesSharedPlaceOnce = false
-}
-
-/// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
-/// The homes a mock root's text laid out from node records calls, for a test to put back before it compares the text with
-/// the walk's: the root's claims (`MockHomeClaims`) and the module's homes as its files declare them.
-public struct NodeRecordsHomesToRestore: Sendable {
-	/// The claims of the root's `mock()`, `nil` where it recorded none, which leaves its homes in place.
-	public let claims: MockHomeClaims?
-	/// Each extension of the module that declares homes, as a file writes it.
-	public let homeDeclarations: [String]
-}
-
-public struct NodeRecordsComparedTexts: Sendable {
-	public init(tree: String, nodeRecords: String) {
-		self.tree = tree
-		self.nodeRecords = nodeRecords
-	}
-
-	/// The code the tree's places spell.
-	public let tree: String
-	/// The code laid out from node records.
-	public let nodeRecords: String
 }
 
 /// What node records are made of for a mock root, where a test observes them: the root of the mock root's world, and the
