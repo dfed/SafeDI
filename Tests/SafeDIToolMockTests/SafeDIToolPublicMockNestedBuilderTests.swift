@@ -1077,20 +1077,18 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        widgetBuilder: (() -> any Widget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_fillBody_8C77719E5F641260() -> any Widget {
-			            let widget: any Widget = DefaultWidget()
-			            return widget
-			        }
 			        func __safeDI_panel() -> Panel {
 			            func __safeDI_serviceBuilder_Panel_service(_ scope: Panel.SafeDIMockScope_Service.service_Values) -> any Service {
 			                func __safeDI_service() -> DefaultService {
 			                    func __safeDI_gadget() -> Gadget {
 			                        func __safeDI_widgetBuilder_Gadget_widget() -> any Widget {
-			                            return __safeDI_fillBody_8C77719E5F641260()
+			                            let widget: any Widget = DefaultWidget()
+			                            return widget
 			                        }
 			                        func __safeDI_widgetBuilder_Gadget() -> Gadget.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
 			                            .init(widget: { _ in __safeDI_widgetBuilder_Gadget_widget() })
 			                        }
+			                        _ = Gadget.__safeDI_Gadget_mock_D2B3212BECCEDEB8.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Gadget.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder), widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Gadget())
 			                    }
 			                    let gadget: Gadget = __safeDI_gadget()
@@ -1103,11 +1101,13 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    func __safeDI_gadget() -> Gadget {
 			                        func __safeDI_widgetBuilder_Gadget_widget() -> any Widget {
-			                            return __safeDI_fillBody_8C77719E5F641260()
+			                            let widget: any Widget = DefaultWidget()
+			                            return widget
 			                        }
 			                        func __safeDI_widgetBuilder_Gadget() -> Gadget.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
 			                            .init(widget: { _ in __safeDI_widgetBuilder_Gadget_widget() })
 			                        }
+			                        _ = Gadget.__safeDI_Gadget_mock_D2B3212BECCEDEB8.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Gadget.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder), widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Gadget())
 			                    }
 			                    let gadget: Gadget = __safeDI_gadget()

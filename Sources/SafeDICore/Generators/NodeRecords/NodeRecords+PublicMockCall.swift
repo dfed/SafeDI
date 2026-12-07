@@ -185,6 +185,8 @@ extension NodeRecords {
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
 			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
+			// A call of another module's public mock in the tree has records of its own, its fills' trees included.
+			guard world.construction(of: node) != .publicMockCall else { continue }
 			pending.append(contentsOf: world.edges(from: node))
 		}
 		return tree.allSatisfy { node in
@@ -196,13 +198,14 @@ extension NodeRecords {
 	/// mock, or, for a type that declares a public mock and builds no child and no place, by its initializer, as production builds it. A
 	/// type that declares a public mock and builds children keeps the walk: a place it builds inline is bound from a builder
 	/// `mock()` takes, whatever fulfills it in the caller's module, and a call of the mock a fill is inside is handed the
-	/// enclosing fill. A call of another module's public mock that reaches a level an enclosing call fills
+	/// enclosing fill. A call of another module's public mock that fills a builder is laid out by records of its own
+	/// (`fillsABuilder(_:in:)`). A call of another module's public mock that reaches a level an enclosing call fills
 	/// (`FillInnerScopes.reentersEnclosingCall`) is laid out with the functions the enclosing call declares
 	/// (`PublicMockEnclosingCalls`), as the walk lays it out.
 	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
 		let construction = world.construction(of: node)
 		guard construction != .publicMockCall else {
-			if FillInnerScopes.reentersEnclosingCall(node, in: world) {
+			if FillInnerScopes.reentersEnclosingCall(node, in: world) || fillsABuilder(node, in: world) {
 				return true
 			}
 			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
@@ -226,6 +229,19 @@ extension NodeRecords {
 			}
 		}
 		return true
+	}
+
+	/// Whether `node`, a call of another module's public mock, fills a builder it takes: the call has records of its own,
+	/// as a call outside a fill does, and `mock()` takes an optional builder for each family it fills
+	/// (`MockTreeNamesFromWorld.FillTreeNames.filledCalls`).
+	private static func fillsABuilder(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		let scope = world.scope(of: node)
+		return scope.holeArguments.contains { argument in
+			switch argument {
+			case .fill: true
+			case .passUp: false
+			}
+		}
 	}
 
 	/// Whether `node` builds no child and instantiates no place.

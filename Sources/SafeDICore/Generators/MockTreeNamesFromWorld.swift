@@ -137,6 +137,10 @@ enum MockTreeNamesFromWorld {
 		/// The places, in the order the fills' trees are generated, each type's in its declaration order, each type once
 		/// inside and once outside a `@Sendable` function at most.
 		var places = [Place]()
+		/// The calls of other modules' public mocks inside the fills' trees that fill builders, in the order the walk meets
+		/// them, each with whether it is made inside a `@Sendable` function of the fill's: `mock()` takes an optional builder
+		/// for each family they fill, after the families of the call whose fills hold them, as the tree takes them.
+		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
 
 		/// The places as the tree lists them for a call made inside a `@Sendable` function where `isCallInsideSendableFunction`
 		/// is set, numbered on from `first`.
@@ -210,6 +214,9 @@ enum MockTreeNamesFromWorld {
 				// trees declare is read on, each fill once, so a fill that builds the called type again ends where it was read.
 				if let property = world.property(of: declaration) {
 					names.labels.insert(property.label)
+				}
+				if isCallThatFillsEveryBuilder(declaration, in: world) || isCallThatFillsAndPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
+					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
 				}
 				for edge in world.edgeFacts(from: declaration).reversed() where edge.isFill {
 					pending.append((edge.child, true, isInsideSendableFunction || edge.opens.isSendable))
@@ -378,7 +385,9 @@ enum MockTreeNamesFromWorld {
 			let isCallThatFillsAndPassesUpBuilders = Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world)
 			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
-				fillPlaces += reach.fillTreeNamesByCall[visit.declaration]?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
+				let fillTreeNames = reach.fillTreeNamesByCall[visit.declaration]
+				fillPlaces += fillTreeNames?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
+				filledCalls += (fillTreeNames?.filledCalls ?? []).map { ($0.call, $0.record, visit.isInside || $0.isInsideSendableFunction) }
 			}
 			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
