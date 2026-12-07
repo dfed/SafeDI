@@ -1442,6 +1442,21 @@ struct NodeRecords: Sendable {
 			solvedPlaceParameters = solved
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
+		// A mock's variant that binds a receive again from the binding a type above makes of a dependency `mock()` takes
+		// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
+		// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
+		// the caller's nearest declaration, as the walk's nested functions read it, so the autoclosure is evaluated where
+		// and as often as the walk evaluates it.
+		func takingAutoclosureBindingsNamedApart(_ parameters: [TypeFactsParameter], of variant: VariantID) -> [TypeFactsParameter] {
+			guard world.isMockWorld else { return parameters }
+			let namesApartByLabel = Dictionary(mockNamesReadApart.receivesBoundAgain[Int(variant)].compactMap { receive in
+				receive.nameApart.flatMap { world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) == nil ? nil : (receive.property.label, $0) }
+			}, uniquingKeysWith: { first, _ in first })
+			return parameters.map { parameter in
+				guard let nameApart = namesApartByLabel[parameter.property.label] else { return parameter }
+				return TypeFactsParameter(property: nameApart, readsInstanceOfWrapper: false)
+			}
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -1494,20 +1509,7 @@ struct NodeRecords: Sendable {
 				let mates = Set(world.madeAgainProperties(of: variant).map(\.label))
 				parameters.removeAll { mates.contains($0.property.label) }
 			}
-			// A mock's variant that binds a receive again from the binding a type above makes of a dependency `mock()` takes
-			// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
-			// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
-			// the caller's nearest declaration, as the walk's nested functions read it, so the autoclosure is evaluated where
-			// and as often as the walk evaluates it.
-			if world.isMockWorld {
-				let namesApartByLabel = Dictionary(mockNamesReadApart.receivesBoundAgain[Int(variant)].compactMap { receive in
-					receive.nameApart.flatMap { world.mockRootNames.uncoveredAutoclosureBinding(of: receive.property) == nil ? nil : (receive.property.label, $0) }
-				}, uniquingKeysWith: { first, _ in first })
-				parameters = parameters.map { parameter in
-					guard let nameApart = namesApartByLabel[parameter.property.label] else { return parameter }
-					return TypeFactsParameter(property: nameApart, readsInstanceOfWrapper: false)
-				}
-			}
+			parameters = takingAutoclosureBindingsNamedApart(parameters, of: variant)
 			cycleParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
@@ -1726,6 +1728,23 @@ struct NodeRecords: Sendable {
 			}
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
+			// A mock's function built two ways takes a label a type between it and a call that closes on it declares as a
+			// dependency `mock()` takes as a `@Sendable` autoclosure under that binding's name apart, where every such type
+			// binds it so: each call passes the binding its own body holds, as the walk's nested function captures it there,
+			// and the receives inside read the parameter by that name (`takingAutoclosureBindingsNamedApart`).
+			parameters = takingAutoclosureBindingsNamedApart(parameters, of: variant)
+			if world.isMockWorld {
+				parameters = parameters.map { parameter in
+					let label = parameter.property.label
+					let names = Set(variantsBetween[Int(variant)].compactMap { between -> String? in
+						let declaration = world.declaration(of: between)
+						guard Self.labelsDeclared(by: declaration, in: world).contains(label) else { return nil }
+						return Self.uncoveredArgumentNames(of: declaration, in: world).first(where: { $0.key.label == label && world.mockRootNames.uncoveredAutoclosureBinding(of: $0.key) != nil })?.value ?? label
+					})
+					guard names.count == 1, let name = names.first, name != label else { return parameter }
+					return TypeFactsParameter(property: Property(label: name, typeDescription: parameter.property.typeDescription), readsInstanceOfWrapper: false)
+				}
+			}
 			// A member of a loop of builders takes each mate it makes again as a parameter, as today's tree does: each call
 			// makes again the mates its own body declares, through their `_received` functions, and passes the others it
 			// holds, where the variant making them again at its top would make again a mate a call that closes on it holds.
@@ -2123,7 +2142,7 @@ struct NodeRecords: Sendable {
 			let arguments = Self.cycleArguments(
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
-			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }
+			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
 			guard let nearest = nearestDeclarations[call] else { return arguments }
 			return arguments.map { argument in
 				let nearestDeclaration = nearest[argument.label]
@@ -2154,14 +2173,14 @@ struct NodeRecords: Sendable {
 		func argumentReadingNameApart(_ argument: PlaceRead, inBodyOf callingVariant: VariantID) -> PlaceRead {
 			guard argument.source == .binding(label: argument.label) else { return argument }
 			var frame = callingVariant
-			while frame >= 0, Int(frame) < walkParent.count {
+			while frame >= 0 {
 				let declaration = world.declaration(of: frame)
 				guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
 				for (property, name) in Self.uncoveredArgumentNames(of: declaration, in: world) where property.label == argument.label && ScopeGenerator.provides(property, aFormReadBy: argument.property) {
 					return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: .binding(label: name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
 				guard !world.scope(of: declaration).declaredLabels.contains(argument.label) else { return argument }
-				frame = walkParent[Int(frame)]
+				frame = Int(frame) < walkParent.count ? walkParent[Int(frame)] : -1
 			}
 			return argument
 		}
