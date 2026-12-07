@@ -175,9 +175,12 @@ extension TypeKeyLayout {
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
-					// A rename only if available whose look-up finds no declaration, where the path key finds none either, is bound
-					// to `nil` (`spelledStatement(_:inClass:at:)`).
-					if record.textBoundToNil != nil, declaration == .none, expected == .none {
+					// A rename only if available whose look-up finds no declaration that provides a form it reads, where the path key
+					// finds none either, is bound to `nil` (`spelledStatement(_:inClass:at:)`).
+					if record.textBoundToNil != nil,
+					   Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty),
+					   Self.givesRenameNoValue(expected == .none ? nil : type(of: expected, label: fulfillingProperty.label), renaming: fulfillingProperty)
+					{
 						continue
 					}
 					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
@@ -421,5 +424,21 @@ extension TypeKeyLayout {
 			body = bodies[body].parent
 		}
 		return false
+	}
+}
+
+extension TypeKeyLayout {
+	/// Whether a declaration of a rename's fulfilling label, of `type` (`nil` where there is none), gives a rename only if
+	/// available of `fulfillingProperty` no value: an instantiator of any kind provides none of the forms the rename reads,
+	/// so the walk binds the rename `nil` (`NearestDeclarations.resolvingBinding(of:)`). A value or a lazy wrapper, a seam's
+	/// deferred parameter's memo included, is left to the record's own text.
+	static func givesRenameNoValue(_ type: TypeDescription?, renaming fulfillingProperty: Property) -> Bool {
+		guard let type else { return true }
+		switch type.propertyType {
+		case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:
+			return !ScopeGenerator.provides(Property(label: fulfillingProperty.label, typeDescription: type), aFormReadBy: fulfillingProperty)
+		case .constant, .lazilyInstantiated, .sendableLazilyInstantiated:
+			return false
+		}
 	}
 }
