@@ -47,11 +47,11 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: MockLayout.allCases)
-	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
-		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold clears the capture question, since nothing of the world is `Sendable`, though it does not read the call, and
-		// the cycle label question, since no cycle is reached through any edge. The count holds `F`’s own
-		// two questions too (`answersOfRoot`).
+	mutating func mock_worldAnswersNoToCycleLabelAndFindsNoCapture_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
+		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. `Root`
+		// asks its world only for cycle labels, so it hands the fold no wrapper parameters and the fold is held to no capture
+		// clearance (`worldAnswers(of:…comparesWithFold:…)`); the world finds no capture. The fold clears the cycle label
+		// question, since no cycle is reached through any edge. The count holds `F`’s own two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -64,7 +64,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		// is laid out.
 		#expect(answers == Answers(
 			questionsAskedOfWorld: 4,
-			sendableCapture: CaptureFinding(foldClears: true, world: false),
+			sendableCapture: CaptureFinding(foldClears: false, world: false),
 			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 		))
 	}

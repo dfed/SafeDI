@@ -359,9 +359,7 @@ extension DependencyTreeGenerator {
 			let root = rootInfo.instantiable.concreteInstantiable.asSource
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
 			if let observer = NodeRecordsObservation.observer {
-				var report = NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: [])
-				report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
-				observer(report)
+				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: []))
 			}
 			return layout.code
 		}

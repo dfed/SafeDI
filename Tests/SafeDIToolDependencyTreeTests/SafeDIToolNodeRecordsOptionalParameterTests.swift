@@ -78,6 +78,100 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameToNilWhereRootBuildsItsLabelLater_whenTypeBuiltBeneathLabelToo() async throws {
+		// `Home` renames `detailBuilder` only if available. The root builds `home` before `detailBuilder`, so that call binds
+		// the rename `nil`, while `homeBuilder`, which `Detail` receives, builds `Home` where `detailBuilder` is declared,
+		// so that call binds it: the two calls answer the label apart, and the root's own call hands it no value.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfRenamedLabelRootBuildsLater], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_home() -> Home {
+		            let detailBuilderAlias: Instantiator<Detail>? = nil // Declared as Home.detailBuilderAlias
+		            return Home(detailBuilderAlias: detailBuilderAlias)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_detailBuilder() -> Detail {
+		            let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		            return Detail(home: home, homeBuilder: homeBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_homeBuilder() -> Home {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            let detailBuilderAlias: Instantiator<Detail>? = detailBuilder // Declared as Home.detailBuilderAlias
+		            return Home(detailBuilderAlias: detailBuilderAlias)
+		        }
+		        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		        self.init(home: home, detailBuilder: detailBuilder, homeBuilder: homeBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsRenameToNilWhereNearestDeclarationIsInstantiatorOfLabel_whenTypeBuiltBeneathValueOfLabelToo() async throws {
+		// `Leaf` renames `token` only if available as a `Token`. `Middle` declares `token: Token` above the `Leaf` its
+		// `Screen` builds, which binds the rename, while `Host` declares `token: Instantiator<Token>` above the `Leaf` its
+		// `Maker` builds, which provides no form the rename reads, so that place binds it `nil`, as a place that sees no
+		// declaration of the label does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfRenamedLabelDeclaredAsInstantiatorAndAsValue], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_source(token: Instantiator<Token>) -> Source {
+		            let maker: Maker = __safeDI_maker(token: token)
+		            return Source(token: token, maker: maker)
+		        }
+		        func __safeDI_maker(token: Instantiator<Token>) -> Maker {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(token: token)
+		            }
+		            return Maker(leafBuilder: leafBuilder)
+		        }
+		        func __safeDI_leafBuilder(token: Instantiator<Token>) -> Leaf {
+		            let tokenAlias: Token? = nil // Declared as Leaf.tokenAlias
+		            return Leaf(tokenAlias: tokenAlias)
+		        }
+		        func __safeDI_middle(source: Source) -> Middle {
+		            let token = Token()
+		            let screen: Screen = __safeDI_screen(source: source, token: token)
+		            return Middle(token: token, screen: screen)
+		        }
+		        func __safeDI_screen(source: Source, token: Token) -> Screen {
+		            let leaf: Leaf = __safeDI_leaf(token: token)
+		            return Screen(leaf: leaf, source: source)
+		        }
+		        func __safeDI_leaf(token: Token) -> Leaf {
+		            let tokenAlias: Token? = token // Declared as Leaf.tokenAlias
+		            return Leaf(tokenAlias: tokenAlias)
+		        }
+		        func __safeDI_host() -> Host {
+		            let token = Instantiator<Token>(__safeDI_token)
+		            let source: Source = __safeDI_source(token: token)
+		            let middle: Middle = __safeDI_middle(source: source)
+		            return Host(token: token, source: source, middle: middle)
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
 	@Test(arguments: ShapeLaidOut.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenOnlyOneCallerAnswersReadOnlyIfAvailable(shape: ShapeLaidOut) async throws {
@@ -358,42 +452,6 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": Self.expectedRootFilesOfSixCallers[rotation]])
-	}
-
-	@Test(arguments: [
-		"root.a.viewModel: arguments is [] in the tree, [] by node records",
-		"root.a.viewModel: callCycleArguments is [] in the tree, [] by node records",
-	])
-	func outcome_failsRootsDifferences_whenItsTextsAreEqualAndADifferenceIsNoOptionalParameters(difference: String) {
-		// Beside a difference the optional parameter makes, any other difference of the arguments or of another field fails
-		// the root, though its two texts are equal.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records", difference], recordCount: 2, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == report.differences)
-		#expect(outcome.approvedEntries == [])
-	}
-
-	@Test
-	func outcome_failsNoDifference_whenItsTextsAreEqualAndEveryDifferenceIsAnOptionalParameters() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records"], recordCount: 2, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == [])
-		#expect(outcome.approvedEntries == [])
-	}
-
-	@Test(arguments: [
-		"root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records",
-		"root.b.sheetBuilder: arguments of an optional parameter is [] in the tree, [] by node records",
-	])
-	func outcome_failsRootsDifferences_whenEveryDifferenceIsAnOptionalParametersAndItsTextsDiffer(difference: String) {
-		// The call that should pass `nil` passes the binding instead, so the texts differ: no difference is approved.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 2, treeForcers: [])
-		report.comparedTexts = NodeRecordsComparedTexts(tree: "Sheet(__safeDI_panel: nil)", nodeRecords: "Sheet(__safeDI_panel: panel)")
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == report.differences)
-		#expect(outcome.approvedEntries == [])
 	}
 
 	/// What the records read where the tree reads `nil` of `mark`, with whether the comparison names the difference an
@@ -1532,6 +1590,121 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@Instantiable public final class Banner: Instantiable {
 	    @Received(onlyIfAvailable: true) let profileBuilder: Instantiator<Profile>?
 	    public init(profileBuilder: Instantiator<Profile>?) { self.profileBuilder = profileBuilder }
+	}
+	"""
+
+	private static let fixtureOfRenamedLabelRootBuildsLater = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(home: Home, detailBuilder: Instantiator<Detail>, homeBuilder: Instantiator<Home>) {
+	        self.home = home
+	        self.detailBuilder = detailBuilder
+	        self.homeBuilder = homeBuilder
+	    }
+
+	    @Instantiated let home: Home
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Instantiated let homeBuilder: Instantiator<Home>
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+	    public init(detailBuilderAlias: Instantiator<Detail>?) {
+	        self.detailBuilderAlias = detailBuilderAlias
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self, onlyIfAvailable: true) let detailBuilderAlias: Instantiator<Detail>?
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable {
+	    public init(home: Home, homeBuilder: Instantiator<Home>) {
+	        self.home = home
+	        self.homeBuilder = homeBuilder
+	    }
+
+	    @Received let home: Home
+	    @Received let homeBuilder: Instantiator<Home>
+	}
+	"""
+
+	private static let fixtureOfRenamedLabelDeclaredAsInstantiatorAndAsValue = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(host: Host) {
+	        self.host = host
+	    }
+
+	    @Instantiated let host: Host
+	}
+
+	@Instantiable
+	public final class Host: Instantiable {
+	    public init(token: Instantiator<Token>, source: Source, middle: Middle) {
+	        self.token = token
+	        self.source = source
+	        self.middle = middle
+	    }
+
+	    @Instantiated let token: Instantiator<Token>
+	    @Instantiated let source: Source
+	    @Instantiated let middle: Middle
+	}
+
+	@Instantiable
+	public final class Source: Instantiable {
+	    public init(token: Instantiator<Token>, maker: Maker) {
+	        self.token = token
+	        self.maker = maker
+	    }
+
+	    @Received let token: Instantiator<Token>
+	    @Instantiated let maker: Maker
+	}
+
+	@Instantiable
+	public final class Maker: Instantiable {
+	    public init(leafBuilder: Instantiator<Leaf>) {
+	        self.leafBuilder = leafBuilder
+	    }
+
+	    @Instantiated let leafBuilder: Instantiator<Leaf>
+	}
+
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(token: Token, screen: Screen) {
+	        self.token = token
+	        self.screen = screen
+	    }
+
+	    @Instantiated let token: Token
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(leaf: Leaf, source: Source) {
+	        self.leaf = leaf
+	        self.source = source
+	    }
+
+	    @Instantiated let leaf: Leaf
+	    @Received let source: Source
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable {
+	    public init(tokenAlias: Token?) {
+	        self.tokenAlias = tokenAlias
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable {
+	    public init() {}
 	}
 	"""
 
