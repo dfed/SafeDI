@@ -2278,11 +2278,6 @@ struct NodeRecords: Sendable {
 						in: world,
 						enteredSlots: enteredSlots,
 					)
-					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
-					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`).
-					if let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
-						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
-					}
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
 					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
@@ -2302,6 +2297,12 @@ struct NodeRecords: Sendable {
 						})
 					} else {
 						false
+					}
+					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
+					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`), unless the call binds nothing, whose
+					// function reads no such local.
+					if !bindsNothing, let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
 					}
 					// A member of a loop of builders wrapped through a `_received` function hands its wrapper that function, which
 					// makes the mates the variant makes again and then calls the variant's function.
@@ -2490,8 +2491,18 @@ struct NodeRecords: Sendable {
 				// After the locals, the struct a loop of `@Sendable` members is handed is made of them (`NodeRecords+Loops.swift`).
 				let declaration = world.declaration(of: variant)
 				guard !Self.leavesOutSendableLoopMember(atLevel: declaration, in: world, levels: mockLoopLevels) else { throw NodeRecordRefusal.builderLoop }
-				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots).map { binding in
-					.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation)
+				// The root binds no local of a member it binds nowhere, and a level that takes the places entered binds none of
+				// its members': each such field reads the overrides the level hands its children.
+				let fieldsReadOfOverrides: Set<String> = if let enteredSlots, Self.takesMockEnteredPlaces(declaration, in: enteredSlots) {
+					Set(world.edges(from: declaration).compactMap { world.property(of: $0)?.label })
+				} else if variant == world.rootVariant {
+					Set(world.rootLevelNames.loopMembersBoundNowhere.map(\.label))
+				} else {
+					[]
+				}
+				let overrides = Self.mockOverridesOfChildren(of: declaration, in: world, slots: enteredSlots)
+				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots, fieldsReadOfOverrides: fieldsReadOfOverrides).map { binding in
+					.indented(.place(PlacePlan(code: .empty, record: .built(fieldsReadOfOverrides.isEmpty ? binding : binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
 				}
 				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)
 			}
