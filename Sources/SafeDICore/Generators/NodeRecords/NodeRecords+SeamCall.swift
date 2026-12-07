@@ -109,8 +109,8 @@ extension NodeRecords {
 			let structRead = passedUp.structRead(argumentLabel: label)
 			// The struct itself is the read, spelled from its nearest declaration, as any read is: a member call at the top of
 			// the call's own function may bind it there (`memberCallPlaces(seamHoles:at:readingInstancesOf:)`).
-			if passedUp.read.member != .wholeStruct {
-				argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
+			if let value = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName) {
+				argumentValues[arguments.count] = value
 			}
 			arguments.append(structRead)
 			closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))

@@ -460,7 +460,7 @@ extension NodeRecords {
 					// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
 					staysOutsideSendableFunctions: true,
 				)
-				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName))
+				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName) ?? .read(structRead))
 				continue
 			}
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
