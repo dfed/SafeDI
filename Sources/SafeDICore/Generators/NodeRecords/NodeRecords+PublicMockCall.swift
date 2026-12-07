@@ -486,14 +486,7 @@ extension NodeRecords {
 			if world.mockRootNames.publicMock != nil, let builder = call.passedParameters.first(where: { $0.name == calledArgument.label })?.builder {
 				guard let passedUp = ownStructRoute?.routes.read(passedUpBy: declaration, at: ownStructRoute?.sitePath, to: builder)
 				else { throw NodeRecordRefusal.publicMockCallPassesUp }
-				let structRead = PlaceRead(
-					argumentLabel: calledArgument.label,
-					label: passedUp.structName,
-					property: Property(label: passedUp.structName, typeDescription: passedUp.read.structType),
-					source: .binding(label: passedUp.structName),
-					// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
-					staysOutsideSendableFunctions: true,
-				)
+				let structRead = passedUp.structRead(argumentLabel: calledArgument.label)
 				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName))
 				continue
 			}

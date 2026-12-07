@@ -222,6 +222,9 @@ enum MockTreeNamesFromWorld {
 			if let property = world.property(of: declaration) {
 				names.labels.insert(property.label)
 			}
+			// A cycle's closing node calls the function of the declaration it closes on, which builds that declaration's
+			// children: it builds none, and its type's dependencies are no places.
+			guard world.kind(of: declaration) != .alias else { continue }
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
 			for edge in world.edgeFacts(from: declaration) {
