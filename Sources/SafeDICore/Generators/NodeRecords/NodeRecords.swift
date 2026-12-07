@@ -957,11 +957,10 @@ struct NodeRecords: Sendable {
 			case .built, .closer:
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
-			let place: GeneratedCode
-			if world.isMockWorld, receivedFunctionPlace != nil {
-				place = recordPlace
+			let place: GeneratedCode = if world.isMockWorld, receivedFunctionPlace != nil {
+				recordPlace
 			} else {
-				place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
+				receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
 			}
 			let binding = bindingRecord.map(bindingPlace)
 			// A loop member's binding reads the overrides of the body that places the loop, which each body resolves.
