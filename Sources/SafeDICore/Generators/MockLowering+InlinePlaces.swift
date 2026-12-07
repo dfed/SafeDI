@@ -34,7 +34,7 @@ extension MockLowering {
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
 	/// `nil` where the world does not say which builder a place reads: a declaration reached on two routes that differ in the
-	/// public mock above it or in whether a `@Sendable` function builds it, or a place on a cycle or held in a wrapper, where the root keeps its tree
+	/// public mock above it or in whether a `@Sendable` function builds it, a place on a cycle, a `Sendable` wrapper, or a wrapper whose type takes more than the one value it forwards, where the root is refused
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
@@ -93,9 +93,34 @@ extension MockLowering {
 				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
 			)
 			guard let builder = filledCallBuilders[family] else { continue }
-			guard world.kind(of: declaration) == .constant, !world.isOnCycle(declaration) else { return nil }
+			// A wrapper that forwards a value hands it to the builder, which takes the forwarded value alone, so its function calls
+			// the builder with its construction's arguments: only where those are the one forwarded value.
+			let dependencies = world.scope(of: declaration).instantiable.dependencies
+			let forwardedCount = dependencies.count { $0.source == .forwarded }
+			guard Self.readsInlinePlaceBuilderInItsFunction(world.kind(of: declaration)), !world.isOnCycle(declaration), forwardedCount == 0 || (forwardedCount == 1 && dependencies.count == 1) else { return nil }
 			builders[declaration] = builder
 		}
 		return builders
+	}
+
+	/// Whether a place of `kind` reads the builder where its value is built, in its own function's construction
+	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
+	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
+	/// the wrapper made of the builder itself would. Not yet a `Sendable` wrapper, whose records of a `@Sendable` function
+	/// reading the builder are not laid out.
+	private static func readsInlinePlaceBuilderInItsFunction(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant,
+		     .instantiator,
+		     .erasedInstantiator,
+		     .lazy:
+			true
+		case .sendableInstantiator,
+		     .sendableErasedInstantiator,
+		     .sendableLazy,
+		     .alias,
+		     .hole:
+			false
+		}
 	}
 }

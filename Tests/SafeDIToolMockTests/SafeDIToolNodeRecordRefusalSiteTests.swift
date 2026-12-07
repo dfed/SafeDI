@@ -262,63 +262,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesInlinePlaceBuilderSite_whenInlineBuiltPublicMocksPlaceIsLazilyInstantiated() async throws {
-		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api`, a `LazilyInstantiated`, reads the
-		// builder `mock()` takes for its hole type, which no record reads of a wrapper's place yet.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.feedAndApp(
-					feed: """
-					import SafeDI
-
-					public protocol Api {}
-
-					@Instantiable(generateMock: .public)
-					public struct F: Instantiable {
-					    init(api: any Api) {
-					        self.api = api
-					    }
-
-					    @Instantiated public let api: any Api
-					}
-
-					@Instantiable(generateMock: .public)
-					public struct G: Instantiable {
-					    public init(api: LazilyInstantiated<any Api>) {
-					        self.api = api
-					    }
-
-					    @Instantiated public let api: LazilyInstantiated<any Api>
-					}
-					""",
-					app: """
-					@Instantiable(fulfillingAdditionalTypes: [Api.self])
-					public struct Live: Api, Instantiable {
-					    public init() {}
-					}
-
-					@Instantiable(generateMock: true)
-					public struct Root: Instantiable {
-					    public init(f: F, g: G) {
-					        self.f = f
-					        self.g = g
-					    }
-
-					    @Instantiated let f: F
-					    @Instantiated let g: G
-					}
-					""",
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root B3 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesPassedUpBuilderAdapterSite_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {
 		// `First` holds `Gizmo` in an `Instantiator` and `Second` by value, so `Screen`'s mock takes one builder and binds
 		// an adapter of it for `First`'s call.

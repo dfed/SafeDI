@@ -129,7 +129,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// the root keeps the walk's body.
 	case publicMockForm
 	/// A place of another module's public mock that an internal mock's world builds inline, whose builder the world does not
-	/// say: one held in a wrapper or on a cycle, or reached on two routes that differ in the public mock above it or in
+	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one reached on two routes that differ in the public mock above it or in
 	/// whether a `@Sendable` function builds it (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`).
 	case inlinePlaceBuilderUnanswered
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
