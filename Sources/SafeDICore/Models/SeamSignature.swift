@@ -2633,7 +2633,6 @@ public struct SeamCall: Sendable {
 
 	/// The builders the call passes, built once with the call.
 	let calledBuilders: CalledBuilders
-
 }
 
 /// The builders a call passes another module's seam or public mock: the builders, every enum they reach, and every place
