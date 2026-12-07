@@ -183,7 +183,7 @@ extension NodeRecords {
 		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
-		guard isBuiltInSendableFunction(parent, in: world), let parentLabel = world.property(of: parent)?.label, parentLabel == label else { return local }
+		guard isBuiltInSendableFunction(parent, in: world), let parentProperty = world.property(of: parent), mockBoundLabel(of: parent, property: parentProperty, in: world) == label else { return local }
 		let name = freshName(local.label, apartFrom: [local.label])
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: local.property.typeDescription), source: .binding(label: name))
 	}
