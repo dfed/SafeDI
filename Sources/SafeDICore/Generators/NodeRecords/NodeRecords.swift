@@ -1201,10 +1201,9 @@ struct NodeRecords: Sendable {
 					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
 					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
 					// first's: the place it holds is checked against what that caller sees where the body is made
-					// (`laterPlaceArguments(of:inBodyOf:entry:)`). A call made in the root's body is such a caller too: where the
-					// call walked first, beneath the root, reads none of a label the root's body binds, the root's call hands the
-					// function the root's binding, as the walk passes it.
-					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty {
+					// (`laterPlaceArguments(of:inBodyOf:entry:)`). A call made in the root's body reads what the mock root
+					// binds around its nodes, which the function's optional parameter carries, as the walk passes it.
+					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
 						nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 						let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
 						for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property == nil && top.nearestFollowedDeclarations[label]?.property != nil {
