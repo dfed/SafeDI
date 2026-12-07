@@ -1129,7 +1129,7 @@ struct FillCallerSources {
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call`, reached as `variant`, declares its fills, binds
-	/// `property` and is not being built, as `NearestDeclarations.binds(_:)` answers it in the tree: one of the call's own
+	/// `property` and is not being built, as `FillFacts.callerDeclarations(of:handing:in:)` answers it in the tree: one of the call's own
 	/// children, else the nearest declaration of the scopes that enclose it (a property one of them builds, else one its type
 	/// receives or forwards), where the declaration on the route to the call is being built. What the call's type receives
 	/// is what its caller hands it, not a declaration where it declares its fills.

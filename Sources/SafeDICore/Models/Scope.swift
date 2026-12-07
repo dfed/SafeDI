@@ -637,11 +637,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return CallFills(fills: fillsOfThisCall, dispatchers: dispatchersOfThisCall, names: namesOfThisCall)
 	}
 
-	/// The binding a receive of `property` only if available reads, among `nearestDeclarations`.
-	private static func binding(of property: Property, in nearestDeclarations: NearestDeclarations) -> Property? {
-		nearestDeclarations.resolvingBinding(of: property)
-	}
-
 	/// Whether a call inside the trees of `holeArguments`' fills reaches one of `calledBuilders`' enums again, so that it
 	/// re-enters a level function the call that passes those fills declares for it: a call of the same builder, which
 	/// re-enters its root level function, or of another module's public mock that holds a builder of a type whose places
@@ -694,10 +689,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		/// The labels of the fields of the hole's struct the fill binds from the struct (see `fillUnderConstruction`):
 		/// every field but one bound from a deferred parameter, which the fill reads from the caller's scope.
 		var boundLabels = Set<String>()
-		/// The declarations enclosing the call, which the root dispatcher reads the values of `callerReadLabels` from.
-		var callerNearestDeclarations = NearestDeclarations()
-		/// The received properties in scope at the call only as the instance of a `LazilyInstantiated` property.
-		var callerLazilyInstantiatedInstanceProperties = Set<Property>()
 		/// For a fill of a builder whose fills lead to a place of the seam whose tree makes the call, the scope value the inner
 		/// seam handed it, as the parameter the fill takes it under where its tree builds such a place or a call that passes one
 		/// up (`SeamHoles.innerScopes(at:innerKey:)`): for a seam's builder struct, the struct of the fill's own level, one per
@@ -813,40 +804,18 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			reads.parameterByLabel[label] = parameter
 			for form in forms.sorted() {
 				reads.dependencies.append(Dependency(property: form, source: .received(onlyIfAvailable: !isRequired(form))))
-				if !isRequired(form), binding(of: form, in: fill.callerNearestDeclarations) == nil {
+				// The call's scope declares nothing a fill reads only if available, so the fill reads `nil` for it.
+				if !isRequired(form) {
 					reads.unavailableProperties.insert(form)
 				}
 			}
-			reads.argumentByLabel[label] = callerArgument(reading: parameter.property, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties)
+			reads.argumentByLabel[label] = .nil
 		}
 		for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && field.bindsMemo && field.deferral == .deferred(isSendable: true) {
 			let memo = field.memoProperty
-			reads.memoArgumentByMemo[memo] = callerArgument(reading: memo, of: fill.callerNearestDeclarations, lazilyInstantiatedInstanceProperties: fill.callerLazilyInstantiatedInstanceProperties)
+			reads.memoArgumentByMemo[memo] = .nil
 		}
 		return reads
-	}
-
-	/// What a call hands a parameter of `property`'s form that a fill reads of the scope enclosing the call, given that
-	/// scope's `nearestDeclarations` and the properties it holds only as a `LazilyInstantiated`'s instance: the nearest
-	/// declaration of the form, its instance where the scope holds it lazily, or `nil`. A `LazilyInstantiated` form the
-	/// scope does not declare, where it declares the instance – a route of a seam's tree binds the wrapper and the caller
-	/// the value – is a wrapper the call makes of the caller's value, so the fill reads the instance where its tree reads
-	/// it on every route, as inline does; an optional one maps an optional value the scope declares.
-	private static func callerArgument(reading property: Property, of nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>) -> ArgumentSource {
-		guard let binding = binding(of: property, in: nearestDeclarations) else {
-			guard let instanceProperty = property.asLazilyInstantiatedInstanceProperty,
-			      let instanceBinding = binding(of: instanceProperty, in: nearestDeclarations)
-			else { return .nil }
-			let wrapperType = property.typeDescription.unwrapped
-			let instance = callerArgument(reading: instanceProperty, of: nearestDeclarations, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties)
-			return instanceBinding.typeDescription.isOptional
-				? .optionalWrapper(of: instance, wrapperType: wrapperType)
-				: .wrapper(of: instance, wrapperType: wrapperType)
-		}
-		return !property.propertyType.isLazilyInstantiated
-			&& (binding.propertyType.isLazilyInstantiated || lazilyInstantiatedInstanceProperties.contains(property.asUnwrappedProperty))
-			? .lazyInstance(label: property.label, throughOptional: false)
-			: .binding(label: property.label)
 	}
 
 	/// The field a public mock caller's fill of a case nested by type takes for one label, given `fields`, the case's places'
@@ -1714,18 +1683,6 @@ struct NearestDeclarations: Sendable {
 	/// The nearest declaration of `label`.
 	subscript(label: String) -> NearestDeclaration? {
 		declarations[label]
-	}
-
-	/// The binding a receive of `property` only if available reads, or `nil` when the property is unavailable: the
-	/// first of `property.formsReadByOnlyIfAvailableReceive` that the nearest declaration of its label binds.
-	func resolvingBinding(of property: Property) -> Property? {
-		guard let nearestDeclaration = self[property.label] else { return nil }
-		return property.formsReadByOnlyIfAvailableReceive.lazy.compactMap { nearestDeclaration.bindings[$0] }.first
-	}
-
-	/// Whether the nearest declaration of `property`'s label binds `property` itself.
-	func binds(_ property: Property) -> Bool {
-		self[property.label]?.bindings[property] != nil
 	}
 
 	/// Makes `property`, which provides `forms`, the nearest declaration of its label, hiding every other.
