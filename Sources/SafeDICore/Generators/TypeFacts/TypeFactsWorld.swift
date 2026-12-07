@@ -363,6 +363,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
 	/// The indices of the fills whose edges are among `edges`, one node's.
 	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
+	/// Whether the edge at `edgeIndex` among `declaration`'s is a fill a call above every route to it already takes by
+	/// name (`OrderedGraph.isReenteredFill`): the tree builds what is beneath it once, in that call's fill.
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
 	/// The labels a site's path inside the fill at `index` holds before the hole's property
 	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
 	func sitePathLabels(ofFill index: Int) -> [String]

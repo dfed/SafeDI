@@ -33,8 +33,9 @@ extension MockLowering {
 	/// the places of each hole type and family its calls fill or pass up: a declaration whose nearest public mock of another module built inline above it, among
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
-	/// `nil` where the world does not say which builder a place reads: a declaration reached on two routes that differ in the
-	/// public mock above it or in whether a `@Sendable` function builds it, or a place on a cycle or held in a wrapper, where the root keeps its tree
+	/// `nil` where the world does not say which builder a place reads: a declaration of a hole type `mock()` takes a builder
+	/// of, reached on two routes (or beneath one so reached) that differ in the public mock above it or in whether a
+	/// `@Sendable` function builds it, a place on a cycle, a `Sendable` wrapper, or a wrapper whose type takes more than the one value it forwards, where the root is refused
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
@@ -49,6 +50,7 @@ extension MockLowering {
 		var instantiatedTypeByDeclaration = [DeclarationID: TypeDescription]()
 		aboveByDeclaration[root] = Above(publicMockType: nil, isInsideSendableFunction: false)
 		var pending = [root]
+		var answeredApart = [DeclarationID]()
 		var visits = 0
 		defer {
 			GenerationWork.record(visits, by: .findingInlinePlaceBuildersOfMockRoot)
@@ -68,8 +70,11 @@ extension MockLowering {
 				visits += 1
 				guard let property = world.property(of: child) else { continue }
 				if let known = aboveByDeclaration[child] {
-					// Two routes answer apart: the world does not say which builder, if any, the place reads.
-					guard known == childAbove else { return nil }
+					// Two routes answer apart: the world does not say which builder the place, or a place beneath it, reads,
+					// which matters only where a builder of its hole type exists (checked once the walk is done).
+					if known != childAbove {
+						answeredApart.append(child)
+					}
 				} else {
 					// A declaration is a property of one type, so every route reads one instantiated type of it.
 					instantiatedTypeByDeclaration[child] = instantiable.dependencies.first { $0.property == property }?.asInstantiatedType ?? property.typeDescription.asInstantiatedType
@@ -78,24 +83,65 @@ extension MockLowering {
 				}
 			}
 		}
+		// A declaration reached on two routes that answer apart, and every declaration beneath it, has no one builder; it is
+		// refused only where `mock()` takes a builder of its hole type, of either family.
+		var apart = Set<DeclarationID>()
+		while let declaration = answeredApart.popLast() {
+			guard apart.insert(declaration).inserted else { continue }
+			answeredApart.append(contentsOf: world.edges(from: declaration))
+		}
+		let holeTypesOfBuilders = Set(filledCallBuilders.keys.map(\.holeType))
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var builders = [DeclarationID: MockFilledCallBuilder]()
 		for (declaration, above) in aboveByDeclaration.sorted(by: { $0.key < $1.key }) {
 			visits += 1
+			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration] else { continue }
+			guard !apart.contains(declaration) else {
+				guard !holeTypesOfBuilders.contains(Self.holeType(of: property, instantiating: instantiatedType)) else { return nil }
+				continue
+			}
 			guard let publicMockType = above.publicMockType,
 			      let publicMock = foreignPublicMocks[publicMockType],
-			      let property = world.property(of: declaration),
-			      let instantiatedType = instantiatedTypeByDeclaration[declaration],
 			      try !sight.sees(instantiatedType, declaredBesides: publicMock)
 			else { continue }
 			let family = MockFilledCallBuilder.Family(
-				holeType: SeamSignature.HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically),
+				holeType: Self.holeType(of: property, instantiating: instantiatedType),
 				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
 			)
 			guard let builder = filledCallBuilders[family] else { continue }
-			guard world.kind(of: declaration) == .constant, !world.isOnCycle(declaration) else { return nil }
+			// A wrapper that forwards a value hands it to the builder, which takes the forwarded value alone, so its function calls
+			// the builder with its construction's arguments: only where those are the one forwarded value.
+			let dependencies = world.scope(of: declaration).instantiable.dependencies
+			let forwardedCount = dependencies.count { $0.source == .forwarded }
+			guard Self.readsInlinePlaceBuilderInItsFunction(world.kind(of: declaration)), !world.isOnCycle(declaration), forwardedCount == 0 || (forwardedCount == 1 && dependencies.count == 1) else { return nil }
 			builders[declaration] = builder
 		}
 		return builders
+	}
+
+	/// The hole type of a place, `property`, that instantiates `instantiatedType`, as `mock()`'s builders are keyed.
+	private static func holeType(of property: Property, instantiating instantiatedType: TypeDescription) -> SeamSignature.HoleType {
+		SeamSignature.HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically)
+	}
+
+	/// Whether a place of `kind` reads the builder where its value is built, in its own function's construction
+	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
+	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
+	/// the wrapper made of the builder itself would. Not yet a `Sendable` wrapper, whose records of a `@Sendable` function
+	/// reading the builder are not laid out.
+	private static func readsInlinePlaceBuilderInItsFunction(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant,
+		     .instantiator,
+		     .erasedInstantiator,
+		     .lazy:
+			true
+		case .sendableInstantiator,
+		     .sendableErasedInstantiator,
+		     .sendableLazy,
+		     .alias,
+		     .hole:
+			false
+		}
 	}
 }

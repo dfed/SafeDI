@@ -191,7 +191,8 @@ extension NodeRecords {
 		record.passedArguments = slot?.passedArguments ?? []
 		// A wrapper around a call that hands the places entered spells its closure on one line, so a function on a cycle
 		// is no longer than the walk's, whose wrapper is handed the function itself.
-		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+		let takesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+		record.wrapsCallOnOneLine = takesEnteredPlaces
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
 		guard !isPublicConstructionWithoutConfiguration else {
 			let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: handWrittenMock != nil, builderTypesDeclaredEscaping: [])
@@ -255,16 +256,17 @@ extension NodeRecords {
 					// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`): a function handed its overrides takes them after
 					// those, and one that takes the places its world's cycles enter is handed them with the places, by every call
 					// (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
-					let fieldArguments: [(position: Int, argument: PassedArgument)]
-					if case .passedArgument(ReservedName.mockOverridesParameterName) = slot.value, let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
-						fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: handedOverrides.value, staysOutsideSendableFunctions: handedOverrides.staysOutsideSendableFunctions, in: world)
-						record.passedArguments += fieldArguments.map(\.argument)
-					} else if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
-						fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: Self.mockEnteredConfiguration, staysOutsideSendableFunctions: false, in: world)
-					} else {
-						NodeRecordRefusalSiteObservation.observe(in: world, sites: [.sendableAutoclosureArgument])
-						throw .mockDefaultValuedParameter
-					}
+					// Every other node is handed its overrides (`mockOverrideSlot(of:labeled:typed:in:hasFunction:handsOverridesToChildren:isSendable:slots:)`):
+					// it has a function, since its construction reads a field (`alwaysDeclaresFunction`); it is built in no
+					// `@Sendable` function and sent to no actor (`takesSendableAutoclosureFieldsAsArguments(_:in:)`); and, not
+					// starting an extraction, it has more than one parent, so the root alone does not build it, and a `@Sendable`
+					// function that captures its local and is its first parent makes it a shared child of that function
+					// (`isSharedChildOfSendableFunction(_:in:)`), or, in a world that takes rows, is refused itself
+					// (`mockSendableRefusals(of:in:filledCalls:)`). Its fields are then read where its override is.
+					let takesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+					let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName })
+					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
+					record.passedArguments += takesEnteredPlaces ? [] : fieldArguments.map(\.argument)
 					for (position, argument) in fieldArguments {
 						record.argumentValues[position] = .spliced([.value(.passedArgument(argument.parameterName)), .text("()")])
 					}
@@ -317,9 +319,11 @@ extension NodeRecords {
 			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
 		} else if isConfigured {
-			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
-			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
-			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
+			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`). A function that
+			// takes the places its world's cycles enter reads its configuration there instead, which is `Sendable` where the
+			// places must be.
+			let sendableLocals = record.isSendable && !takesEnteredPlaces ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
 			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}

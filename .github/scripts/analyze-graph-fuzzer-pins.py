@@ -84,6 +84,7 @@ KNOWN_WORDS = {
     "cpu", "builder-surface", "seam-mock-builders", "level-captures", "failure", "stale", "misfiled", "known", "renamed", "multimodule", "problem", "seed", "finished", "completed",
     # Counted against no pin, so nothing is derived from it.
     "clean-subtree-skips",
+    "cannot-yet-generate",
     "per-type-plan",
     "parameter-facts",
     # The combine script checks its share of capped graphs; no pin holds it.

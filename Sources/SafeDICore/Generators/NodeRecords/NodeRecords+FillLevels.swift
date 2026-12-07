@@ -83,20 +83,21 @@ struct FillInnerScopes: Sendable {
 	///   - enclosing: What the calls whose fills hold the call declare: a fill of a place one of them fills is theirs, which
 	///     the call passes by name, so the call makes no levels of it.
 	/// - Throws: `NodeRecordRefusal.fill` where the call re-enters the levels of an enclosing call no fill on its first route
-	///   holds it beneath, or is inside any fill of a seam's own tree, or is of a public mock.
+	///   holds it beneath, or is of a public mock.
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
 		// `enclosing` holds, unless it is on a cycle: some route then reaches it beneath no call that takes the fill it passes,
-		// where it builds that fill itself. A call of a public mock, whose caller declares level functions, is
-		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty && !world.isOnCycle(call) else { throw .fill }
+		// where it builds that fill itself. Such a call that some route from the root reaches through no fill, and that no other
+		// call encloses, is laid out where that route builds it, outside every fill, where a fill closing its cycle calls it by
+		// name, so it declares its own fills. A call of a public mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || (!enclosing.names.isEmpty && !world.isOnCycle(call)) || (world.isOnCycle(call) && Self.isReachedThroughNoFill(call, in: world) && Self.reentersOnlyItself(call, in: world)) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
-		// A call inside a fill of a seam's own tree, whose fills may read the levels of the place the enclosing fill builds, is
-		// the own seam roots' step.
-		guard !Self.isInsideFill(call, in: world) else { throw .fill }
+		// A call inside a fill of a seam's own tree reads its levels at its site path through the fill
+		// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), where a call that re-enters an enclosing call's level function
+		// takes the struct its own case's member returns (`SeamHoles.carriedStruct(at:innerKey:carrying:)`).
 		return Self.levels(of: scope, callPath: Self.shortestPath(to: call, in: world), seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 
@@ -160,6 +161,27 @@ struct FillInnerScopes: Sendable {
 		return false
 	}
 
+	/// Whether some path from the root reaches `declaration` through no fill. Read from the world's parents, each node once.
+	static func isReachedThroughNoFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		var visited = Set<DeclarationID>()
+		var stack = [declaration]
+		while let node = stack.popLast() {
+			guard visited.insert(node).inserted else { continue }
+			if node == world.rootDeclaration {
+				return true
+			}
+			for parent in world.parents(of: node).map(\.parent) where world.construction(of: parent) != .fill {
+				stack.append(parent)
+			}
+		}
+		return false
+	}
+
+	/// Whether the only call above `call`, along every path from the root, is `call` itself, which its cycle re-enters.
+	static func reentersOnlyItself(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		ancestors(of: call, in: world).allSatisfy { $0 == call || world.scope(of: $0).calledBuilders == nil }
+	}
+
 	/// The nodes above `declaration` along every path from the root, read from the world's parents
 	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
 	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {
@@ -213,7 +235,11 @@ struct FillInnerScopes: Sendable {
 		var path = [Property]()
 		var current = world.rootDeclaration
 		while let child = childOnPathByNode[current] {
-			path += world.property(of: child).map { [$0] } ?? []
+			// A node a fill builds adds what a site inside the fill holds before the hole's property, as the tree's paths do
+			// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), so a call inside a fill finds the structs its case returns.
+			if let property = world.property(of: child) {
+				path += NodeRecords.sitePathSegment(to: child, building: property, from: current, in: world, isEdge: { _ in true })
+			}
 			current = child
 		}
 		return path
@@ -311,6 +337,7 @@ struct FillDispatchers: Sendable {
 		for (fillKey, parameters) in fillParameters {
 			fillReads[fillKey] = parameters
 		}
+		fillReads.merge(ScopeGenerator.FillDispatcher.reusedTargetReads(of: dispatchers), uniquingKeysWith: { fill, _ in fill })
 		let parametersByKey = ScopeGenerator.FillDispatcher.dispatcherParameters(of: dispatchers, fillReads: fillReads)
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var builtClosures = [Closure]()
@@ -321,7 +348,8 @@ struct FillDispatchers: Sendable {
 			// A call of another module's public mock keeps its dispatchers in enum form, from which its level functions are made.
 			let returnsBuilderStruct = scope.publicMockCall == nil && builder.takesBuilderStruct && !calledBuilders.builders.contains { calledBuilder in
 				calledBuilder.enumKey.holeType == builder.enumKey.holeType
-					&& innerScopes.enums.contains { $0.key == calledBuilder.enumKey && $0.innerScopeName != nil && $0.carriedInnerScopes == nil }
+					&& (innerScopes.enums.contains { $0.key == calledBuilder.enumKey && $0.innerScopeName != nil && $0.carriedInnerScopes == nil }
+						|| enclosing.functionNameByKey[ScopeGenerator.FillDispatcher.key(of: calledBuilder.enumKey)] != nil)
 			}
 			let rootDispatcherKey = ScopeGenerator.FillDispatcher.key(of: builder.enumKey, returnsBuilderStruct: returnsBuilderStruct)
 			var dispatcherKeys = [String]()
@@ -341,6 +369,18 @@ struct FillDispatchers: Sendable {
 			var carriedStructs = [BuiltClosure.CarriedStructRead]()
 			var carriedStructNames = [String: String]()
 			var carriedStructBindings = [String]()
+			// A call that re-enters an enclosing call's root level function hands it, for each struct it takes, what the member
+			// of the call's own case of that struct's level returns (`SeamHoles.carriedStruct(at:innerKey:carrying:)`).
+			if dispatcherByKey[rootDispatcherKey] == nil, let reusedInnerScopes = enclosing.carriedInnerScopesByKey[rootDispatcherKey] {
+				for carriedInnerScope in reusedInnerScopes {
+					guard let callingSeam = innerScopes.callingSeam,
+					      let carriedStruct = callingSeam.seamHoles.carriedStruct(at: callingSeam.callPath, innerKey: builder.enumKey, carrying: carriedInnerScope.type)
+					else { continue }
+					carriedStructs.append(BuiltClosure.CarriedStructRead(upName: carriedInnerScope.upName, structType: carriedInnerScope.type))
+					carriedStructNames[carriedInnerScope.name] = carriedStruct
+					carriedStructBindings.append(carriedStruct)
+				}
+			}
 			for carriedInnerScope in dispatcherByKey[rootDispatcherKey]?.carriedInnerScopes ?? [] {
 				guard let callingSeam = innerScopes.callingSeam,
 				      let carriedStruct = callingSeam.seamHoles.carriedStruct(at: callingSeam.callPath, innerKey: builder.enumKey, innerScopeName: carriedInnerScope.name)
@@ -412,150 +452,5 @@ struct FillDispatchers: Sendable {
 			// A call of another module's public mock decides per route, as `Scope` makes its dispatchers.
 			decidesPerRoute: scope.publicMockCall != nil,
 		)
-	}
-}
-
-/// A call's inner scope levels and dispatchers as the tree makes them, handed to a test beside node records'
-/// (`FillInnerScopes`, `FillDispatchers`): the call's property, its fills that emit code, in its children's order, what
-/// each fill takes beyond its case's payload, by key, its dispatchers through `projection(of:parameters:)`, and what it
-/// passes each builder it fills. Names a call allocates are left out.
-struct FillLevelsObservation: Sendable {
-	let call: Property
-	/// The tree's fills of the call, each with the levels it takes.
-	let fills: [FillInnerScopes.Fill]
-	/// The keys of the fills whose trees read the levels they are offered (`ScopeGenerator.readsFillInnerScopes`): a fact of
-	/// the fill's subtree, which row 1 does not decide; every other fill takes none of the levels row 1 offers it.
-	let fillKeysReadingInnerScopes: Set<String>
-	let fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])]
-	let dispatchers: [String]
-	let builtClosures: [Closure]
-
-	struct Closure: Equatable, Sendable {
-		let label: String
-		let rootDispatcherKey: String
-		let carriedStructs: [BuiltClosure.CarriedStructRead]
-	}
-
-	/// Called with each call's observation as the tree writes its dispatchers, when set: by the node records hook in a test,
-	/// never by the tool.
-	@TaskLocal static var observer: TaskLocalFunction<@Sendable (FillLevelsObservation) -> Void>?
-
-	/// `dispatcher` and `parameters`, what it takes, as text for meaning: every field but the names a call allocates
-	/// (the dispatcher's function name, its targets' names, the names it takes carried structs under).
-	static func projection(of dispatcher: ScopeGenerator.FillDispatcher, parameters: [SeamSignature.Hole.Field]) -> String {
-		var parts = [
-			dispatcher.key,
-			dispatcher.enumType.asSource,
-			dispatcher.returnType.asSource,
-			"sendableFamily \(dispatcher.isSendableFamily)",
-			"passUp \(dispatcher.takesPassUp)",
-			"outer \(dispatcher.takesValuesOfOuterTypes)",
-			"seam \(dispatcher.seamType?.asSource ?? "")",
-			"innerScope \(dispatcher.innerScopeName ?? "")",
-			"perRoute \(dispatcher.decidesPerRoute)",
-			"builderStruct \(dispatcher.returnsBuilderStruct)",
-			"carried \(dispatcher.carriedInnerScopes.map { "\($0.name): \($0.type.asSource)" }.joined(separator: ", "))",
-			"parameters \(parameters.map(\.property.asSource).joined(separator: ", "))",
-		]
-		for dispatcherCase in dispatcher.cases {
-			parts.append([
-				"case \(dispatcherCase.name)",
-				"target \(dispatcherCase.target.map { "\($0.key) passUp \($0.takesPassUp) reused \($0.reusedCarriedInnerScopes.map { "\($0.name): \($0.type.asSource)" })" } ?? "none")",
-				"payload \(dispatcherCase.carriesPayload) forwarded \(dispatcherCase.hasForwardedValue) wrapperBuilder \(dispatcherCase.returnsWrapperBuilder)",
-				"values \(dispatcherCase.values.map { $0.map(\.property.asSource).joined(separator: ", ") } ?? "none")",
-				"fillCase \(dispatcherCase.isFillCase) carriedInnerKey \(dispatcherCase.carriedInnerKey?.spelling ?? "")",
-				"boundLater \(dispatcherCase.labelsBoundLater.sorted())",
-				"letChild \(dispatcherCase.isLetChild) carrierUse \(dispatcherCase.carrierUse.map { "\($0)" } ?? "none") deferred \(dispatcherCase.carriesDeferredFields)",
-			].joined(separator: "; "))
-		}
-		return parts.joined(separator: "\n")
-	}
-
-	/// The ways node records' rows 1 and 3 for `call`, a node of `world`, differ from this observation of the tree's, or `nil`
-	/// where node records refuse the call's levels.
-	/// - Parameter enclosing: What the calls whose fills hold `call` declare, by key; no name reaches the comparison.
-	func differences(fromRecordsOf call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) -> [String]? {
-		let path = "\(self.call.asSource)"
-		let innerScopes: FillInnerScopes
-		let dispatchers: FillDispatchers
-		do {
-			innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
-		} catch {
-			return nil
-		}
-		dispatchers = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing)
-		var differences = [String]()
-		// Fills are compared by case key: the tree declares them in the order it builds them, node records in the order of
-		// the call's hole arguments.
-		let recordFills = innerScopes.fills.map { fill in
-			fillKeysReadingInnerScopes.contains(fill.fillKey) ? fill : FillInnerScopes.Fill(caseKey: fill.caseKey, fillKey: fill.fillKey, innerScopeParameters: [])
-		}.sorted { $0.caseKey < $1.caseKey }
-		differences += recordFills == fills.sorted(by: { $0.caseKey < $1.caseKey }) ? [] : ["\(path): fills’ inner scope levels \(recordFills) in node records, \(fills) in the tree"]
-		let recordDispatchers = dispatchers.dispatchers.map { Self.projection(of: $0.dispatcher, parameters: $0.parameters) }
-		differences += recordDispatchers == self.dispatchers ? [] : ["\(path): dispatchers\n\(recordDispatchers.joined(separator: "\n--\n"))\nin node records, the tree’s\n\(self.dispatchers.joined(separator: "\n--\n"))"]
-		let recordClosures = dispatchers.builtClosures.map { Closure(label: $0.label, rootDispatcherKey: $0.rootDispatcherKey, carriedStructs: $0.carriedStructs) }
-		differences += recordClosures == builtClosures ? [] : ["\(path): built closures \(recordClosures) in node records, \(builtClosures) in the tree"]
-		return differences
-	}
-}
-
-extension FillLevelsObservation {
-	/// The ways node records' rows 1 and 3 differ from `observations`, the tree's of `world`'s calls: each observation is
-	/// compared with every node of the world that calls a seam as its property and fills a builder, and one whose levels
-	/// node records make must agree with it. A call no such node's levels are made for is not compared.
-	static func differences(of observations: [FillLevelsObservation], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts & NodeRecordRouteFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> [String] {
-		let filledCalls = (0..<Int32(world.declarationCount)).filter { declaration in
-			world.scope(of: declaration).holeArguments.contains { holeArgument in
-				switch holeArgument {
-				case .fill:
-					true
-				case .passUp:
-					false
-				}
-			}
-		}
-		// What each call's fills hold beneath them: its enclosing calls' fills and dispatchers, by key, and its own.
-		var beneathByCall = [DeclarationID: EnclosingFilledCalls?]()
-		func enclosing(_ call: DeclarationID) -> EnclosingFilledCalls? {
-			var enclosing = EnclosingFilledCalls()
-			for enclosingCall in EnclosingFilledCalls.calls(enclosing: call, in: world) {
-				guard let beneath = beneath(enclosingCall) else { return nil }
-				enclosing = beneath
-			}
-			return enclosing
-		}
-		func beneath(_ call: DeclarationID) -> EnclosingFilledCalls? {
-			if let beneath = beneathByCall[call] {
-				return beneath
-			} else {
-				let beneath = enclosing(call).flatMap { enclosing -> EnclosingFilledCalls? in
-					let innerScopes: FillInnerScopes
-					do {
-						innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
-					} catch {
-						return nil
-					}
-					var fillNameByKey = [String: String]()
-					for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where !enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
-						fillNameByKey[ScopeGenerator.fillKey(of: hole)] = "fill \(ScopeGenerator.fillCaseKey(of: hole))"
-					}
-					let dispatchers = FillDispatchers.of(call: call, in: world, fillParameters: [], innerScopes: innerScopes, enclosing: enclosing)
-					// The levels compared do not depend on where the call declares its functions, or on their attributes.
-					let keys = Set(fillNameByKey.keys).union(dispatchers.dispatchers.map(\.key))
-					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys, sendableKeys: keys)
-				}
-				beneathByCall[call] = beneath
-				return beneath
-			}
-		}
-		var differences = [String]()
-		for observation in observations {
-			let compared = filledCalls.filter { world.property(of: $0) == observation.call }.compactMap { call in
-				enclosing(call).flatMap { observation.differences(fromRecordsOf: call, in: world, seamTree: seamTree, enclosing: $0) }
-			}
-			// The first node's differences, where no node of the call agrees.
-			differences += compared.contains(where: \.isEmpty) ? [] : compared.first ?? []
-		}
-		return differences
 	}
 }

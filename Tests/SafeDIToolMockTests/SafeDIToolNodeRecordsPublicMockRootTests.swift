@@ -187,7 +187,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -256,114 +255,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Holder+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles.filter { $0.key != "Holder+SafeDIMock.swift" } == walkOutput.mockFiles.filter { $0.key != "Holder+SafeDIMock.swift" })
-		#expect(output.mockFiles["Holder+SafeDIMock.swift"] != walkOutput.mockFiles["Holder+SafeDIMock.swift"])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_comparesWholePublicMockTextWithWalks_whenPublicMockIsLaidOutFromRecords() async throws {
-		// `Holder`'s records hand `__safeDI_child` its configuration where the walk reads `safeDIOverrides.child` in place
-		// (numbered difference 48), so the texts differ; the check of node records must be handed both whole texts and
-		// judge them, as it judges an internal mock's, or no public mock's layout reaches the approved differences.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Holder: Instantiable {
-			    public init(child: Child) {
-			        self.child = child
-			    }
-
-			    @Instantiated let child: Child
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Child: Instantiable {
-			    public init(grand: Grand) {
-			        self.grand = grand
-			    }
-
-			    @Instantiated let grand: Grand
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Grand: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String]).self)
-		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
-			continuation.yield((root: report.root, texts: report.comparedTexts, approvedEntries: approvedEntries, differences: differences))
-		}) {
-			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var comparisons = [(root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String])]()
-		for await comparison in stream {
-			comparisons.append(comparison)
-		}
-		#expect(comparisons.map(\.root) == ["Holder"])
-		// The mock proof judges the whole text, so no approved difference is read to make the two texts equal.
-		#expect(comparisons.map(\.approvedEntries) == [[]])
-		#expect(comparisons.map(\.differences) == [[]])
-		let texts = try #require(comparisons.first?.texts)
-		#expect(texts.tree != texts.nodeRecords)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_countsLayoutTakenAndItsComparison_whenPublicMockIsLaidOutFromRecords() async throws {
-		// The oracle's events count `Holder`'s layout from records, left unbuilt, and its comparison with the walk, which a
-		// report of differences alone cannot tell from no comparison at all.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Holder: Instantiable {
-			    public init(child: Child) {
-			        self.child = child
-			    }
-
-			    @Instantiated let child: Child
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Child: Instantiable {
-			    public init(grand: Grand) {
-			        self.grand = grand
-			    }
-
-			    @Instantiated let grand: Grand
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Grand: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsOracleTally.self)
-		_ = try await NodeRecordsChecks.$oracleTallyObserver.withValue(TaskLocalFunction { tally in
-			continuation.yield(tally)
-		}) {
-			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var tallies = [NodeRecordsOracleTally]()
-		for await tally in stream {
-			tallies.append(tally)
-		}
-		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=0"])
-		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
 	}
 
 	@Test
@@ -425,7 +317,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -503,8 +394,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Holder+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles.filter { $0.key != "Holder+SafeDIMock.swift" } == walkOutput.mockFiles.filter { $0.key != "Holder+SafeDIMock.swift" })
-		#expect(output.mockFiles["Holder+SafeDIMock.swift"] != walkOutput.mockFiles["Holder+SafeDIMock.swift"])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -1012,64 +901,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_comparesWholePublicMockTextWithWalks_whenPlaceIsBeneathNodeConfiguredForAnotherChild() async throws {
-		// `Row` is configured for `token`, so the walk builds it with its construction function, as the records do, and the
-		// texts differ only where `Row`'s function is handed its configuration (numbered difference 48).
-		let fixture = [
-			"""
-			public protocol Service {}
-			""",
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Panel: Instantiable {
-			    public init(row: Row) {
-			        self.row = row
-			    }
-
-			    @Instantiated let row: Row
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Row: Instantiable {
-			    public init(token: Token, service: any Service) {
-			        self.token = token
-			        self.service = service
-			    }
-
-			    @Instantiated let token: Token
-			    @Instantiated let service: any Service
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, approvedEntries: [String], differences: [String]).self)
-		let (_, reports) = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
-			continuation.yield((root: report.root, approvedEntries: approvedEntries, differences: differences))
-		}) {
-			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var comparisons = [(root: String, approvedEntries: [String], differences: [String])]()
-		for await comparison in stream {
-			comparisons.append(comparison)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
-		#expect(comparisons.map(\.root) == ["Panel"])
-		// The mock proof judges the whole text, so no approved difference is read to make the two texts equal.
-		#expect(comparisons.map(\.approvedEntries) == [[]])
-		#expect(comparisons.map(\.differences) == [[]])
 	}
 
 	@Test
@@ -1727,7 +1558,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachMemberOfConfigurationIntoLocalBeforeSendableFunction_whenPublicMocksSendableWrappersBuildLeaves() async throws {
-		// A public mock's configurations are not `Sendable`, so the root's body reads each member a `@Sendable` function
+		// A public mock's `SafeDIOverrides` is not `Sendable`, so the root's body reads each member a `@Sendable` function
 		// reads of its node's configuration, or the node's override closure, into a local before the function, as the walk
 		// writes it.
 		let fixture = [

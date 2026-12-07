@@ -226,7 +226,7 @@ extension DependencyTreeGenerator {
 				do {
 					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
 					recordValidation.validatedRecords = []
-					try GenerationWork.$observer.withValue(nil) {
+					try GenerationWork.unobserved {
 						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
 					}
 					records = MockRootPromotionCheckOutcomes.passes
@@ -697,6 +697,7 @@ extension DependencyTreeGenerator {
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 				mockBoundProperties: boundProperties.subtracting(passedByPublicMockCallsLeftOut(of: promoted, in: world)),
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
+				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties,
 				callPlaces: &callPlaces,
 			)
 		}
@@ -779,27 +780,6 @@ extension DependencyTreeGenerator {
 		var worldRoot: ConstructionScope {
 			ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		}
-	}
-
-	/// A mock root's generator tree and the root of its world, which every build of the generator is made from: the world
-	/// holds the declarations of the mock's tree, which its file's imports are folded over (`TypeFactsImports`). It holds
-	/// the generator and the world's frozen table, which shares its storage with the other mock roots' tables, for as long
-	/// as its owner keeps it: `generateMockCode` folds the imports as soon as the mock root is accepted and keeps only the
-	/// generator.
-	struct MockRootTree: Sendable {
-		/// The mock root's generator, from which its code is lowered.
-		let generator: ScopeGenerator
-		/// The root of the mock root's world.
-		let worldRoot: ConstructionScope
-		/// Which checks of the mock root's tree can find anything in it (`MockRootTreeChecks`).
-		let treeChecks: MockRootTreeChecks
-		/// Where the root's scopes ask its world, or a test reads its answers (`MockRootTreeChecksObservation`):
-		/// what the root's world answers of them (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`).
-		/// `nil` otherwise.
-		var worldAnswers: MockRootWorldAnswers?
-		/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from the root's world, where the module checks
-		/// captures (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:callPlaces:)`).
-		let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]
 	}
 
 	/// What a public mock's root level holds beside the root's children: the payload of every case of its root enums, and the

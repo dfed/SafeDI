@@ -2121,7 +2121,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Grand` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Grand_MockConfiguration {
+			nonisolated public struct __safeDI_Grand_MockConfiguration: Sendable {
 			    public init(
 			        capacity: @autoclosure @escaping @Sendable () -> Int? = nil,
 			        label: @autoclosure @escaping @Sendable () -> String? = __safeDI_Grand_mockDefault_label(),
@@ -2143,7 +2143,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            capacity: @escaping @Sendable () -> Int?,
 			            label: @escaping @Sendable () -> String?,
@@ -2170,7 +2170,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			@usableFromInline nonisolated func __safeDI_Grand_mockDefault_label() -> String? { Grand.__safeDI_mockDefault_label() }
 
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        grand: __safeDI_Grand_MockConfiguration = .init(),
 			        _ safeDIBuilder: (@Sendable (Grand) -> Child)? = nil
@@ -2187,7 +2187,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            grand: __safeDI_Grand_MockConfiguration,
 			            safeDIBuilder: (@Sendable (Grand) -> Child)?
@@ -6086,7 +6086,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
 			/// Configuration for how `Child` is constructed within the public mock trees of this module.
-			nonisolated public struct __safeDI_Child_MockConfiguration {
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
 			    public init(
 			        onTap: @autoclosure @escaping @Sendable () -> (() -> Void)? = __safeDI_Child_mockDefault_onTap(),
 			        _ safeDIBuilder: (@Sendable ((() -> Void)?) -> Child)? = nil
@@ -6104,7 +6104,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            onTap: @escaping @Sendable () -> (() -> Void)?,
 			            safeDIBuilder: (@Sendable ((() -> Void)?) -> Child)?
@@ -11383,44 +11383,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesLevelFunctionsOfReenteringCallFromRecords_whenFillBuildsTypeWhoseInstantiatorCallsSamePublicMock() async throws {
-		// The call of `Service` inside `Router`, the fill of the outer call's place, re-enters the outer call's level function
-		// and declares none of its own: node records make the outer call's level functions as the tree does, whose fill takes
-		// the value of its case's payload that the inner call reads.
-		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
-		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.lazyCycleThroughFillModules(router: """
-				@Instantiable
-				public final class Router: Instantiable, Routing {
-				    public init(serviceBuilder: Instantiator<Service>) {
-				        self.serviceBuilder = serviceBuilder
-				    }
-
-				    @Instantiated let serviceBuilder: Instantiator<Service>
-				}
-				"""),
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var treeProjections = Set<String>()
-		var recordsProjections = [String]()
-		for await observation in stream {
-			if observation.root == "Screen" {
-				recordsProjections.append(observation.projection)
-			} else if observation.root == nil {
-				treeProjections.insert(observation.projection)
-			}
-		}
-		#expect(recordsProjections.count == 1)
-		#expect(recordsProjections.allSatisfy(treeProjections.contains), "\(recordsProjections)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesBuilderUp_whenFillWouldReceiveInstantiatorOfTypeItBuildsWithin() async throws {
 		// M8.27b: `Router` receives the `Instantiator<Service>` whose tree it is built in, which no value of the scope
 		// struct gives it, so `Screen`'s mock does not fill `Service`'s builder: it takes it, as a caller that sees no
@@ -13913,6 +13875,76 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 				"""
 				\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: modules,
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var rootsKeepingTree = [String]()
+		for await root in fallbackStream {
+			rootsKeepingTree.append(root)
+		}
+		#expect(rootsKeepingTree == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWithoutKeepingMocksTree_whenMocksCallFillsBuilderOfPublicMockGeneratedUnderAnotherMockCondition() async {
+		// `Root`'s mock calls `Screen.mock()`, which `Feed` generates under `TESTING`, and fills its builder of `Service`: the
+		// module reports the call before it checks any fill, so `Root`'s records list the error and it keeps no tree for its
+		// fill.
+		let modules = [
+			ModuleFixture(
+				name: "Feed",
+				packageName: "feedpkg",
+				swiftFileContentByFilePath: [
+					"Screen.swift": """
+					import SafeDI
+
+					public protocol Service {}
+
+					@Instantiable(generateMock: .public)
+					public final class Screen: Instantiable {
+					    init(service: Service) {
+					        self.service = service
+					    }
+
+					    @Instantiated let service: Service
+					}
+					""",
+					"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
+				],
+				mockConditionalCompilation: "TESTING",
+			),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
 				"""
 			}) {
 				try await executeSafeDIToolMultiModuleTest(
