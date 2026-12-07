@@ -40,9 +40,10 @@ extension MockWorldsTopGraphNaming {
 		graphs: inout MockWorldsGraph?,
 		isolation _: isolated (any Actor)? = #isolation,
 	) async -> UnbuiltMockRoot.Outcome? {
-		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts(), capturesClearedByFold: capturesClearedByFold) else { return nil }
+		// A world whose join does not answer for its calls is named from its world built whole, which judges its fills built
+		// in `@Sendable` functions; one whose join answers is named here whatever its fills find, as no tree checks them.
+		guard join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts(), capturesClearedByFold: capturesClearedByFold) != nil else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
-		guard needsNoTree else { return .keepsTree(.treeCheck) }
 		let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs)
 		guard case let .leftUnbuilt(unbuilt)? = outcome, unbuilt.signature.bindsBuilderOfPlacesApart else { return outcome }
 		return .keepsTree(.treeNames)
