@@ -68,7 +68,7 @@ extension NodeRecords {
 		// `Sendable`, so the walk reads each field into a local of its own before the function, which the records do not yet
 		// hand that call.
 		for parent in 1..<DeclarationID(world.declarationCount) where parent != world.rootDeclaration && isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world) {
-			for child in world.edges(from: parent) where isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) {
+			for child in world.edges(from: parent) where isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world) {
 				return .publicMockForm
 			}
 		}

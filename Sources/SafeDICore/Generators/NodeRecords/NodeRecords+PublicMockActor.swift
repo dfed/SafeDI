@@ -493,15 +493,30 @@ extension NodeRecords {
 		      declaration != world.rootDeclaration,
 		      !world.hasExactlyOneParent(declaration),
 		      !world.isOnCycle(declaration),
-		      world.edges(from: declaration).isEmpty,
+		      // A hole beneath it reads no override: each family's function builds it from the builder of its own family.
+		      world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole }),
 		      isOverriddenByConfiguration(declaration, in: world),
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
 		var starts = Set<DeclarationID>()
 		for parent in world.parents(of: declaration) {
-			guard parent.parent != world.rootDeclaration, let start = publicMockActorExtractionStart(of: parent.parent, in: world), starts.insert(start).inserted else { return false }
+			// The root's body hands the node the members of its own configuration in place of locals
+			// (`publicMockRootHandedFields(to:in:overrides:)`).
+			guard parent.parent != world.rootDeclaration else { continue }
+			guard let start = publicMockActorExtractionStart(of: parent.parent, in: world), starts.insert(start).inserted else { return false }
 		}
-		return true
+		return !starts.isEmpty
+	}
+
+	/// The values the root's body hands `declaration`, a node each other parent builds in an extraction of its own
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`) and the root builds too, in place of an extraction's locals: the builder
+	/// and fields of its configuration, the field of `overrides` under its label, in the order of the locals.
+	static func publicMockRootHandedFields(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, overrides: ValuePath) -> [ValuePath]? {
+		guard isBuiltInExtractionOfEachParent(declaration, in: world), let label = world.property(of: declaration)?.label else { return nil }
+		let configuration = ValuePath.member(label, of: overrides)
+		return [.member(ReservedName.configurationBuilderPropertyName, of: configuration)] + mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
+			.member(argument.label, of: configuration)
+		}
 	}
 
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an

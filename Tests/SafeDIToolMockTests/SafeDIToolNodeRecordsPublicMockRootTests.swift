@@ -2347,10 +2347,11 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenSendableFunctionSharesConfiguredChildWithPlainParent() async throws {
+	mutating func mock_laysOutPublicMockWithWalksValues_whenSendableFunctionSharesConfiguredChildWithPlainParent() async throws {
 		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
-		// promotes for `Link`, whose default-valued `timeout` each path overrides apart. The `@Sendable` function would hand
-		// the function both parents call its field of a local a public mock never binds, so the root keeps the walk.
+		// promotes for `Link`, whose default-valued `timeout` each path overrides apart. `Link`'s function takes its builder
+		// and fields: the root hands it the members of its own configuration, and the `@Sendable` function the locals its
+		// extraction reads them into, as the walk's copy inside the function reads them.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -2380,7 +2381,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -2393,6 +2394,57 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesPublicMockForm_whenSendableFunctionSharesConfiguredChildBuildingAChildWithPlainParent() async throws {
+		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
+		// promotes for `Link`, whose default-valued `timeout` each path overrides apart, and `Link` builds `Tag`, whose
+		// configuration the `@Sendable` function would hand from a local a public mock never binds, so the records refuse the root.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+
+			    @Instantiated let link: Link
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int = 30) {
+			        self.nodeBuilder = nodeBuilder
+			        self.tag = tag
+			        self.timeout = timeout
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			    @Instantiated let tag: Tag
+			    let timeout: Int
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Tag: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Node`: mock built after records refused (publicMockForm). Please file an issue with this graph."])
 	}
 
 	@Test
