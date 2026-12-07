@@ -288,9 +288,11 @@ extension NodeRecords {
 			)]
 			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
-		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+		if !readsConfigurationOfEnteredPlaces(declaration, slots: enteredSlots), let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
-			// which its function captures, and is handed nothing.
+			// which its function captures, and is handed nothing. A node that takes the `Sendable` places its world's cycles
+			// enter, or is built beneath one, reads its configuration of them instead, which every call hands it: no
+			// parent's body binds the extraction's locals for it.
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
