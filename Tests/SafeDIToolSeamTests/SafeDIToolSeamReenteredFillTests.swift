@@ -4940,6 +4940,24 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
+	/// Probes for NodeRecords+SeamHole.swift `memberLevelPlacesOnEdge`'s refusal (not for landing): a call inside a
+	/// `SendableInstantiator` shared by two parents, one of which is itself shared, in four arrangements. Each prints the
+	/// Middle module's generated code to standard error.
+	@Test(arguments: [0, 1, 2, 3])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func probe_sharedSendableCallUnderSharedParent(variant: Int) async throws {
+		let mid = seamFixtureType(named: "Mid", declarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"], conformances: ", Sendable")
+		let inner = seamFixtureType(named: "Inner", declarations: ["@Instantiated let mid: Mid"], conformances: ", Sendable")
+		let fixture: Fixture = switch variant {
+		case 0: Fixture(isSendable: true, middleTypes: [mid], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
+		case 1: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
+		case 2: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
+		default: Fixture(isSendable: true, middleTypes: [mid, inner], defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let inner: Inner"], defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"])
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		FileHandle.standardError.write("PROBE variant \(variant)\n\(output.modules["Middle"]?.generatedFiles.values.joined() ?? "none")\n".data(using: .utf8)!)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsLevelOfEachCallersRoute_whenCallInsideSendableInstantiatorIsBuiltByTwoLevelsOfItsOwnSeam() async throws {
