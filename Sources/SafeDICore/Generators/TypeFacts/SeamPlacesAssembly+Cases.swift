@@ -174,22 +174,11 @@ extension SeamPlacesLevelAssembly {
 				parent[max(first, other)] = min(first, other)
 			}
 		}
-		// A call takes the builder of the places it presents `@Sendable` where it is made inside a `@Sendable` function; a call
-		// that presents a place of this seam's own, which a ring of seams passes back, also where the called seam's place is
-		// taken `@Sendable`.
-		var isPassedOnSendable = cases.map { $0.passedUp != nil && $0.isBuiltInSendableFunction }
-		for index in cases.indices {
-			guard let calledCase = cases[index].passedUp, let calledBuilders = calledBuildersByCase[index] else { continue }
-			let passesOwnPlaceOnSendable = zip(calledBuilders.holes, calledBuilders.caseIndexByHole).contains { hole, caseIndex in
-				caseIndex == calledCase.caseIndex && hole.site.seamType == seamType && (cases[index].isBuiltInSendableFunction || hole.isSendable)
-			}
-			if passesOwnPlaceOnSendable {
-				let origin = Self.origin(ofCaseAt: index, in: cases, calledBuildersByCase: calledBuildersByCase, seamType: seamType)
-				if origin.seamType == seamType, cases.indices.contains(origin.caseIndex) {
-					isPassedOnSendable[origin.caseIndex] = true
-				}
-			}
-		}
+		// A call takes the builder of the places it presents `@Sendable` where it is made inside a `@Sendable` function. No
+		// own case is marked through a call that presents it back: a seam's signature numbers no case of its own
+		// (`HolesAndPlaces.caseIndexBySite` is never set, so each hole's case index is `-1`), and a public mock's tree builds
+		// the mocked type again inline rather than calling it, so a call's called case is never one of these cases.
+		let isPassedOnSendable = cases.map { $0.passedUp != nil && $0.isBuiltInSendableFunction }
 		for index in cases.indices where root(of: index) != index || isPassedOnSendable[index] {
 			let placeCase = cases[index]
 			cases[index] = SeamSignature.Places.Case(
