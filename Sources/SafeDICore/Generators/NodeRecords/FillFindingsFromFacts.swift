@@ -252,7 +252,7 @@ enum FillFindingsFromFacts {
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
 	struct Routes {
 		init(world: TypeFactsGraph) {
-			callerSources = FillCallerSources(world: world)
+			callerSources = FillCallerSources(world: world, makesFactsAhead: false)
 			var variantsByDeclaration = [DeclarationID: [VariantID]]()
 			for variant in 0..<VariantID(world.variantCount) {
 				variantsByDeclaration[world.declaration(of: variant), default: []].append(variant)

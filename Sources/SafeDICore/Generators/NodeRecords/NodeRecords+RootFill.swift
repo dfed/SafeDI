@@ -987,7 +987,11 @@ struct FillCallerSources {
 	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed (`SeamTree.rootDeclarations`), which answers
 	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
 	///   other root.
-	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+	/// - Parameter makesFactsAhead: Whether the facts of each call whose fills hold a call of a seam or a public mock are made
+	///   now, for the climbs from such calls that making records reads. Sources that making a call's facts itself makes,
+	///   through the fill findings beneath the call (`FillFindingsFromFacts.Routes`), make none ahead, or they would make
+	///   that call's facts again.
+	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, makesFactsAhead: Bool = true) {
 		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
@@ -1022,7 +1026,7 @@ struct FillCallerSources {
 		// such a call's caller reads climb through every fill above it (`nearestDeclaration(of:above:)`), and made at each
 		// climb, the facts of a chain of k calls nested in each other's fills were made k times for each label each call reads.
 		var isAboveCall = [Bool](repeating: false, count: world.declarationCount)
-		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .seamCall || world.construction(of: declaration) == .publicMockCall {
+		for declaration in 0..<DeclarationID(world.declarationCount) where makesFactsAhead && (world.construction(of: declaration) == .seamCall || world.construction(of: declaration) == .publicMockCall) {
 			pending.append(declaration)
 		}
 		while let declaration = pending.popLast() {
@@ -1031,22 +1035,15 @@ struct FillCallerSources {
 				pending.append(parent)
 			}
 		}
-		var callsHoldingCalls = [DeclarationID]()
-		var isCallHoldingCalls = [Bool](repeating: false, count: world.declarationCount)
+		var factsMadeAhead = [DeclarationID: [FillFacts]?]()
 		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
-			for call in world.parents(of: fill).map(\.parent) where !isCallHoldingCalls[Int(call)] {
-				isCallHoldingCalls[Int(call)] = true
-				callsHoldingCalls.append(call)
+			for call in world.parents(of: fill).map(\.parent) where factsMadeAhead[call] == nil {
+				// A call whose fills node records refuse has `nil` facts, and binds nothing a climb reads.
+				let facts: [FillFacts]? = if case let .facts(facts) = FillFacts.of(call: call, in: world) { facts } else { nil }
+				factsMadeAhead.updateValue(facts, forKey: call)
 			}
 		}
-		var factsOfCallsHoldingCalls = [DeclarationID: [FillFacts]]()
-		// A call whose fills node records refuse has no facts here, and binds nothing a climb reads (`fillFacts(of:)`).
-		for call in callsHoldingCalls {
-			if case let .facts(facts) = FillFacts.of(call: call, in: world) {
-				factsOfCallsHoldingCalls[call] = facts
-			}
-		}
-		self.factsOfCallsHoldingCalls = factsOfCallsHoldingCalls
+		self.factsMadeAhead = factsMadeAhead
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
 		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
@@ -1227,9 +1224,10 @@ struct FillCallerSources {
 	/// Each declaration's own declarations of a label, by the label's number (`OwnDeclarations`).
 	private let ownDeclarations: OwnDeclarations
 	/// The facts of the fills of each call one of whose fills holds a call of a seam or a public mock, in the order of the
-	/// call's fill arguments, empty where node records refuse them: what a climb from such a call through the fills above it
-	/// reads (`fillFacts(of:)`). Held as long as the sources are, which is as long as the world's filled calls' records are made.
-	private let factsOfCallsHoldingCalls: [DeclarationID: [FillFacts]]
+	/// call's fill arguments, `nil` where node records refuse them, made ahead where the sources were asked to: what a climb
+	/// from such a call through the fills above it reads (`fillFacts(of:)`). The facts of any other call are made where a
+	/// climb reads them.
+	private let factsMadeAhead: [DeclarationID: [FillFacts]?]
 
 	/// What each declaration of a world declares itself, by label: the properties of its children that are not fills, in
 	/// edge order, then those its type receives or forwards, in their order. Made once for the world, so a question of a
@@ -1446,7 +1444,8 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		guard let allFacts = factsOfCallsHoldingCalls[call] else { return nil }
+		let facts: [FillFacts]? = if let madeAhead = factsMadeAhead[call] { madeAhead } else if case let .facts(facts) = FillFacts.of(call: call, in: world) { facts } else { nil }
+		guard let allFacts = facts else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
