@@ -462,9 +462,12 @@ extension NodeRecords {
 	/// root's body reads its override under the name apart (`mockPlace(_:record:of:builtBy:in:slots:)`), which the root's
 	/// overrides hold it under (`mockRootSurface(in:handWrittenMockDefaultParameters:)`).
 	static func bindsUnderLabelBesideNameApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		guard world.isMockWorld, world.edges(from: world.rootDeclaration).contains(declaration), let property = world.property(of: declaration), world.rootLevelNames.nameApart(of: property) != nil else { return false }
+		// Only the mocked type declares the node, so another parent builds the mocked type again beneath the root, on a cycle,
+		// and a row of the mock worlds' shared graph is never on one (`MockWorldsTable`), nor a world whose edges it reads.
+		guard world.isMockWorld, world.edges(from: world.rootDeclaration).contains(declaration), let property = world.property(of: declaration), world.rootLevelNames.nameApart(of: property) != nil, let edges = world as? any NodeRecordEdgeFacts else { return false }
 		return world.parents(of: declaration).contains { parent in
-			parent.parent != world.rootDeclaration && !world.callsOnCycle(declaration, from: parent.parent)
+			// A parent that calls the node on a cycle (`TypeFactsEdge.isCallEdge`) does not build it in line.
+			parent.parent != world.rootDeclaration && !edges.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.isCallEdge }
 		}
 	}
 }
