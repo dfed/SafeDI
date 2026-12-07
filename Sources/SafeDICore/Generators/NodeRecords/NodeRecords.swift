@@ -2570,21 +2570,15 @@ struct NodeRecords: Sendable {
 			let takesParametersWithoutCycle = world.isMockWorld && world.cycleFacts == nil && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty
 			var callArguments = !isBuiltTwoWays && (body.closedOn.contains(variant) || takesParametersWithoutCycle) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
 			// A place that builds the label it reads is passed `nil` for it, as the walk passes a read beneath a declaration still
-			// being built.
-			// Every other label is read under the name apart the mock root's body sees, which a body between the root and the
-			// place that declares the label hides (`TypeKeyLayout.nameSeen(by:atEdge:)`).
+			// being built. Every other label is read under the name apart the body of its first call sees
+			// (`argumentReadingNameSeen`), which a body between the root and the place that declares the label hides
+			// (`TypeKeyLayout.nameSeen(by:atEdge:)`).
 			if takesParametersWithoutCycle {
 				let ownLabel = world.property(of: declaration)?.label
-				let rootNames = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant] ?? [:]
 				callArguments = callArguments.map { argument in
-					if argument.argumentLabel == ownLabel {
-						return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .nil)
-					}
-					guard argument.label == argument.argumentLabel,
-					      let names = rootNames[argument.label],
-					      let name = [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap({ names[$0] }).first
-					else { return argument }
-					return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: .binding(label: name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					argument.argumentLabel == ownLabel
+						? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.argumentLabel, property: Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription), source: .nil)
+						: argument
 				}
 			}
 			var receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?
