@@ -824,7 +824,7 @@ struct NodeRecords: Sendable {
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
-			cycleVariantsMadeBefore: () throws(NodeRecordRefusal) -> [CycleVariantRecord] = { [] },
+			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])?,
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -3008,7 +3008,7 @@ extension NodeRecords {
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
-			cycleVariantsMadeBefore: () throws(NodeRecordRefusal) -> [CycleVariantRecord] = { [] },
+			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws(NodeRecordRefusal) -> (record: PlaceRecord, escaping: Set<TypeDescription>) {

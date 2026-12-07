@@ -118,7 +118,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
-		cycleVariantsMadeBefore: () throws(NodeRecordRefusal) -> [CycleVariantRecord] = { [] },
+		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
@@ -178,7 +178,7 @@ extension NodeRecords {
 		let reenteredCalls = [construction.functionName: reentered]
 		// A loop of builders inside a fill is laid out from the per-type plan of the world's cycles, whose variants under the
 		// call are made before it (`NodeRecords.cycleVariants`): the fill's closing places call them by index.
-		let variants = try cycleVariantsMadeBefore()
+		let variants = try cycleVariantsMadeBefore?() ?? []
 		var statements = [GeneratedCode]()
 		var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
 		// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
