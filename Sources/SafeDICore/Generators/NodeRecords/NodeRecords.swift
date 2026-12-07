@@ -1155,7 +1155,10 @@ struct NodeRecords: Sendable {
 				// So, too, does a call of another declaration of the declaration's cycle identity (`cycle(of:)`): two spellings
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
-				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
+				// A fill of a seam call is never a twin's closer: the call's dispatcher calls the fill's function, which the call
+				// declares, so the fill is a place of its own where the call is made again beneath a twin of it, as the tree
+				// declares it.
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || (twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration) && world.scope(of: world.declaration(of: top.variant)).seamCall == nil)
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
 					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
