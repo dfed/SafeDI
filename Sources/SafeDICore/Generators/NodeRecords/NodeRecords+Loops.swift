@@ -630,10 +630,14 @@ extension NodeRecords {
 		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
 			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { return nil }
 			// A mock promotes a member received optionally and binds it non-optional, as its rebinding does.
-			let property = world.isMockWorld ? declaredProperty.asUnwrappedProperty : declaredProperty
+			let unwrappedProperty = world.isMockWorld ? declaredProperty.asUnwrappedProperty : declaredProperty
 			let rebindsOwnFunction = member == declaration && !cycleParameters.isEmpty
 			// A member wrapped through a `_received` function is a loop of one (`NodeRecords.swift`'s refusals), so only its
 			// own function is called by another name.
+			// A child of the mock root's level that the mock names apart is built in a function named after that name
+			// (`mockConstructionRecord`).
+			let nameApart = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(member) ? world.rootLevelNames.nameApart(of: declaredProperty) : nil
+			let property = nameApart.map { Property(label: $0, typeDescription: unwrappedProperty.typeDescription) } ?? unwrappedProperty
 			let closedOnFunctionName = (rebindsOwnFunction ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var closer = rebindingCalls[member] ?? rebindingRecord(
 				of: member,
@@ -642,7 +646,8 @@ extension NodeRecords {
 				cycleArguments: rebindsOwnFunction ? cycleParameters.map { PlaceRead(argumentLabel: $0.label, label: $0.label, property: $0, source: .binding(label: $0.label)) } : [],
 				in: world,
 			)
-			closer.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			// A member named apart binds its name apart, which a receive of its label bound again reads (`MockReceiveBoundAgain`).
+			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : rebound
 			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
 			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
 			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
