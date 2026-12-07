@@ -684,8 +684,9 @@ extension DependencyTreeGenerator {
 
 	/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from `world`, the world of the mock root
 	/// `promoted` (`WorldCaptureFold`), whose root binds `boundProperties` and takes `wrapperParameters`, a public mock's
-	/// wrappers whose instances its tree reads, which are declared above its root. Counted as work of generation's only
-	/// where `countingWork` (`GenerationWork.Step.findingMockSendableCapture`).
+	/// wrappers whose instances its tree reads, which are declared above its root, but for what `mock()` leaves out of it
+	/// (`passedByPublicMockCallsLeftOut(of:in:)`). Counted as work of generation's only where `countingWork`
+	/// (`GenerationWork.Step.findingMockSendableCapture`).
 	private static func foldedSendableCaptures(of promoted: PromotedMockRoot, in world: TypeFactsGraph, boundProperties: Set<Property>, wrapperParameters: [DeclarationsAnsweringReads.Declaration], countingWork: Bool, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		if countingWork {
 			GenerationWork.record(world.declarationCount, by: .findingMockSendableCapture)
@@ -694,11 +695,25 @@ extension DependencyTreeGenerator {
 			WorldCaptureFold.captures(
 				in: world,
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
-				mockBoundProperties: boundProperties,
+				mockBoundProperties: boundProperties.subtracting(passedByPublicMockCallsLeftOut(of: promoted, in: world)),
 				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
 				callPlaces: &callPlaces,
 			)
 		}
+	}
+
+	/// What only the calls of other modules' public mocks in `promoted`'s tree pass, which its promotion binds
+	/// (`PromotedMockRoot.surfacedByPublicMockCalls`), that `mock()` takes no override of because a call built inside a
+	/// `@Sendable` function passes it, by `world`'s rows at its root: every call passes `nil` for it, as the mock's code
+	/// leaves it out (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so no function captures it.
+	private static func passedByPublicMockCallsLeftOut(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
+		guard !promoted.surfacedByPublicMockCalls.isEmpty, let rows = world.rootReceives.publicMockCallRows else { return [] }
+		let passedByCalls = rows.passedByCalls(inRow: 0, receivedOnlyByCalls: rows.receivedOnlyByCalls(inRow: 0))
+		return ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut(
+			receivedOnlyByPublicMockCalls: [],
+			passedByPublicMockCalls: promoted.surfacedByPublicMockCalls,
+			labelsReadInsideSendableFunctions: Set(rows.passedInsideSendableFunctions(inRow: 0, passedByCalls: passedByCalls).map { world.propertyTable[Int($0)].label }),
+		)
 	}
 
 	/// The `@Sendable` captures of a wrapper that is not `Sendable` in the mock root `promoted`'s world, which the module's
