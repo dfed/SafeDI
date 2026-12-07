@@ -1141,17 +1141,6 @@ public struct FillFindingsComparison: Sendable {
 	public let treeReentryHidings: [String]
 	/// The same, as the root's world answers it (`TypeFactsGraph.projectedFillReentryHidings`).
 	public let factsReentryHidings: [String]
-
-	public init(root: String, answeredKindNames: [String], tree: [Finding], facts: [Finding], declined: String? = nil, factsWork: Int = 0, treeReentryHidings: [String] = [], factsReentryHidings: [String] = []) {
-		self.root = root
-		self.answeredKindNames = answeredKindNames
-		self.tree = tree
-		self.facts = facts
-		self.declined = declined
-		self.factsWork = factsWork
-		self.treeReentryHidings = treeReentryHidings
-		self.factsReentryHidings = factsReentryHidings
-	}
 }
 
 /// Hands a test each root's fill findings from its tree and from its world. Only a test sets the observer; the tree's

@@ -495,38 +495,3 @@ extension TypeFactsGraph {
 		return .hidings(hiddenByFillKey)
 	}
 }
-
-extension DependencyTreeGenerator {
-	/// One call's hidings of its own fills, `ownKeys`, as lines under `header`, or `nil` where they hide nothing.
-	static func projection(of hidings: [String: FillReentryHidings], ownKeys: [String], header: String) -> String? {
-		func describe(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> String {
-			"\(declaration.property.asSource) of \(declaration.declaringType.asSource) at \(declaration.declarationLocation.map { "\($0)" } ?? "nowhere") taking \(declaration.parameterTakingType?.asSource ?? "nothing") reason \(declaration.reason) built after \(declaration.builtAfter?.asSource ?? "nothing")"
-		}
-		func describe(_ place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) -> String {
-			"\(place.seamType.asSource).\(place.ownerType.asSource).\(place.property.asSource)"
-		}
-		var lines = [String]()
-		for key in Set(ownKeys).sorted() {
-			guard let hidden = hidings[key] else { continue }
-			for label in hidden.pathDeclarations.keys.sorted() {
-				for entry in hidden.pathDeclarations[label] ?? [] {
-					lines.append("\(key) path \(label): \(describe(entry.declaration)) on \(ScopeGenerator.fillKey(of: entry.pathHole)) calling \(entry.callingType.asSource) by \(entry.callProperty.asSource) of \(entry.calledSeam.asSource)")
-				}
-			}
-			for label in hidden.calledCopyDeclarations.keys.sorted() {
-				for declaration in hidden.calledCopyDeclarations[label] ?? [] {
-					lines.append("\(key) copy \(label): \(describe(declaration))")
-				}
-			}
-			for label in hidden.fieldsOfReenteringPlaces.keys.sorted() {
-				for field in hidden.fieldsOfReenteringPlaces[label] ?? [] {
-					lines.append("\(key) field \(label): \(field.field.property.asSource) of \(field.field.declaringType.asSource) on \(describe(field.reenteringPlace)) by \(field.callProperty.asSource) of \(field.calledSeam.asSource)")
-				}
-			}
-		}
-		guard !lines.isEmpty else { return nil }
-		// Each entry once, where it is first met: what the readers of the lists read of them.
-		var seenLines = Set<String>()
-		return ([header] + lines.filter { seenLines.insert($0).inserted }).joined(separator: "\n  ")
-	}
-}
