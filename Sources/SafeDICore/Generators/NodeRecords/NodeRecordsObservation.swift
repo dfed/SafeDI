@@ -214,12 +214,6 @@ public struct NodeRecordsReport: Sendable {
 	/// The name, in a line of `differences`, of a place's function name where the records' variant takes a name apart that
 	/// another body gives it and the tree's place, in a body that gives none, names it by its label.
 	public static let functionNamedApartByAnotherBodyDifferenceName = "functionName of a variant another body names apart"
-	/// Whether `difference`, a line of `differences`, is of a kind a test approves where the two texts are equal.
-	public static func isApprovedWhereTextsAreEqual(_ difference: String) -> Bool {
-		// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root.
-		difference.contains(": \(argumentsOfOptionalParameterDifferenceName) is ") || difference.contains(": \(functionNamedApartByAnotherBodyDifferenceName) is ")
-	}
-
 	/// The root's concrete type.
 	public let root: String
 	/// Why node records refused the root's world (`NodeRecordRefusal`), or `nil` where they made its records.

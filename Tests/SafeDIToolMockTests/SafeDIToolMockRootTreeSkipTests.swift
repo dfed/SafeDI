@@ -2438,17 +2438,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTree_whenBuilderForFilledPlaceIsBoundApartFromItsLabel(isCallShared: Bool) async throws {
+	mutating func mock_leavesTreeUnbuilt_whenBuilderForFilledPlaceIsBoundApartFromItsLabel(isCallShared: Bool) async throws {
 		// `mock()` binds the builder it takes for `Service` apart from `serviceBuilder`, which `Root` builds, before its
-		// nodes, a line the walk writes.
-		try await expectFilledCallReport(ofRoot: "treeNames", isCallShared: isCallShared, whenAppDeclares: Self.rootBuildingServiceBuilderLabel)
+		// nodes, as the walk did, and the records' statements read it under that name.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: Self.rootBuildingServiceBuilderLabel)
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTree_whenFillOfItsCallDeclaresLabelOfBuilderForItsPlace(isCallShared: Bool) async throws {
+	mutating func mock_leavesTreeUnbuilt_whenFillOfItsCallDeclaresLabelOfBuilderForItsPlace(isCallShared: Bool) async throws {
 		// The fill's `DefaultService` builds `serviceBuilder`, the label of the builder `mock()` takes for `Service`, which
-		// is then bound apart from its label, a line the walk writes.
-		try await expectFilledCallReport(ofRoot: "treeNames", isCallShared: isCallShared, whenAppDeclares: """
+		// is then bound apart from its label before the nodes, as the walk did.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen) {
