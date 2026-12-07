@@ -493,6 +493,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
 						}
 					}
+					// In a production world, a rename only if available whose label one call answers with a declaration and another sees still being
+					// built (a seam's parameter captured beside a call made while its type is built) is still refused: the
+					// variant's one function would bind the rename from whichever answer reaches it first. The per-call answers
+					// of the per-type facts lift it.
+					guard world.isMockWorld || renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty else {
+						throw .onlyIfAvailableAnsweredApart
+					}
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
