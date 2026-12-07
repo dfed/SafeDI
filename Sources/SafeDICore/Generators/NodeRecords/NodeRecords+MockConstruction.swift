@@ -290,10 +290,11 @@ extension NodeRecords {
 		}
 		if !readsConfigurationOfEnteredPlaces(declaration, slots: enteredSlots), let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
-			// which its function captures, and is handed nothing. A node that takes the `Sendable` places its world's cycles
-			// enter, or is built beneath one, reads its configuration of them instead, which every call hands it: no
-			// parent's body binds the extraction's locals for it.
-			record.passedArguments = []
+			// which its function captures, and is handed nothing but the places its world's cycles enter, where its function
+			// takes them: a call inside it that closes a cycle hands them on (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
+			// A node that takes the `Sendable` places its world's cycles enter, or is built beneath one, reads its
+			// configuration of them instead, which every call hands it: no parent's body binds the extraction's locals for it.
+			record.passedArguments = takesEnteredPlaces ? record.passedArguments.filter { $0.parameterName == ReservedName.mockEnteredPlacesParameterName } : []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
