@@ -1571,7 +1571,7 @@ struct NodeRecords: Sendable {
 					callingEntries[Int(cycleVariants[index])].append((caller: body, entry: entry))
 				}
 			}
-			var calleesToPassOn = (0..<Int32(world.variantCount)).filter { !edgeBindingParametersByVariant[Int($0)].isEmpty }.reversed().map { $0 }
+			var calleesToPassOn = (0..<Int32(world.variantCount)).filter { !edgeBindingParametersByVariant[Int($0)].isEmpty }.reversed().map(\.self)
 			while let callee = calleesToPassOn.popLast() {
 				for (caller, entry) in callingEntries[Int(callee)] {
 					let bound = Set(edgeBindings(of: entry, inBodyOf: caller).map(\.bindingName) + payloadMakersTaken(by: callee).filter { makesFromBinding($0, at: entry, inBodyOf: caller) != nil }.map(\.name))
