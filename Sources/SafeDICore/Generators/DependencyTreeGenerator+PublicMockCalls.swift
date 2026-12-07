@@ -503,7 +503,7 @@ extension DependencyTreeGenerator {
 		if promoted.scopeTreeChecks.callsThatNeedTree, !promoted.scopeTreeChecks.callThatNeedsTree {
 			let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
 			builtWorld = world
-			declines = Self.publicMockBuilderDeclines(of: promoted, holdings: PublicMockBuilderHoldings(ofWorld: world))
+			declines = Self.publicMockBuilderDeclines(in: world, holdings: PublicMockBuilderHoldings(ofWorld: world))
 		}
 		if promoted.scopeTreeChecks.callThatNeedsTree {
 			reason = .callThatNeedsTree
@@ -538,11 +538,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		TreeFallbackObservation.record(.publicMockPlanTree(reason), root: instantiable.concreteInstantiable.asSource)
-		// One root's world is asked here, so the fold is its alone.
-		var worldAnswersFold = TypeFactsWorldAnswersFold()
-		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
-		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockDefaults, publicMockContext: publicMockContext)
+		// A public mock whose plan its world does not give, which the place tree gave before it was deleted.
+		throw DependencyTreeGeneratorError.notLaidOut(.publicMockPlanTree(reason), root: instantiable)
 	}
 
 	/// The whole plan of the public mock of one of this generator's own types, which the callers' view compares with the
@@ -610,28 +607,6 @@ extension DependencyTreeGenerator {
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
 				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
 			),
-		)
-	}
-
-	/// The plan of the public mock of `instantiable`, whose mock root is `mockRoot`, as its module computes it for the
-	/// modules that call the mock.
-	static func ownPublicMockPlan(
-		of instantiable: Instantiable,
-		mockRoot: ScopeGenerator,
-		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
-		publicMockContext: PublicMockContext,
-	) async -> OwnPublicMockPlan {
-		let parameters = await mockRoot.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return OwnPublicMockPlan(
-			instantiable: instantiable,
-			plan: ScopeGenerator.publicMockPlan(
-				of: instantiable,
-				parameters: parameters,
-				parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
-				context: publicMockContext,
-			),
-			receiversByLabel: ScopeGenerator.receivers(in: parameters.treeNames.propertyNodes, mockedType: instantiable),
-			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
 		)
 	}
 

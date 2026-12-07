@@ -80,7 +80,9 @@ extension NodeRecords {
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
 		// with no configuration has none to read: each call hands a new one, and the place entered above, where there is one.
-		let parentHoldsNoMembers = world.mockRootNames.publicMock != nil && parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)]
+		// In an internal mock, a parent that takes no places and has no configuration, reached only beneath an edge the
+		// configurations leave out, is handed no overrides either, so each call hands a new one there too.
+		let parentHoldsNoMembers = parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)] && (world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots))
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers {
 			.emptyInitialization(configurationType)
 		} else if let local = mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) {
@@ -98,7 +100,7 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		let enteredArgument = mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)
+		let enteredArgument = mockEnteredPlacesArgument(to: declaration, handing: configuration, ownFieldLeftOut: leavesOut || parentHoldsNoMembers, from: entered, in: world, slots: slots)
 		// The node is handed, after the places, each field its construction passes to a `@Sendable` `@autoclosure`
 		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), read of the configuration it reads: the one this call
 		// hands, or, for a node that holds a slot of its own among the places, the one the places it is handed hold, which
@@ -113,7 +115,7 @@ extension NodeRecords {
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
-	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
+	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, ownFieldLeftOut: Bool, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
@@ -122,7 +124,16 @@ extension NodeRecords {
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		}
-		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
+		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
+			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+			.callHanding(
+				ReservedName.mockEnteringFieldFirstFunctionName,
+				of: entered,
+				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
+				value: configuration,
+				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
+			)
+		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
 				of: entered,
@@ -205,7 +216,7 @@ extension NodeRecords {
 	/// leaves out its own binding of that local. A place whose record differs from
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		guard let unresolvedRecord = record, case let .built(unresolved) = unresolvedRecord else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
@@ -258,7 +269,7 @@ extension NodeRecords {
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label
-			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
+			let handed = mockCallArguments(to: declaration, labeled: label, from: .body(of: parent, slots: slots), bodyValues: built.callCycleArguments, in: world).passed
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
 			guard !bindsEnteredConfigurationAhead, let binding = mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
@@ -282,6 +293,14 @@ extension NodeRecords {
 			} else {
 				built.alternatives = []
 			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], slots.hasConfigurationByDeclaration[Int(declaration)], !built.target.isPublicMockCall, world.mockRootNames.publicMock == nil, !takesMockEnteredPlaces(parent, in: slots) {
+			// A configured node with another parent that has a configuration, built beneath a place that has none, as beneath
+			// an edge the configurations leave out alone, reads its field of no configuration this body holds: the body hands
+			// it a new one, which holds no override, as the walk builds the node there with none.
+			let label = built.property.label
+			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
+			built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? configuredAfresh : nil }, otherwise: overrides), declaration: declaration, placedBy: parent, in: world)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
 			// A node a closure overrides, built in the body of a place that may be entered along an edge the configurations
@@ -355,7 +374,7 @@ extension NodeRecords {
 	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
 	/// of the `Sendable` form: the root's lowering, which knows which types take that form, refuses the world where one
 	/// of these does not, as `mockActor` where an actor is sent the value and otherwise as `sendable`
-	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+	/// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 	/// The walk builds such a value of what the actor's own function captures, and reads a `@Sendable` function's
 	/// overrides into a local before it.
 	///
@@ -377,7 +396,7 @@ extension NodeRecords {
 		}
 		guard actorIsSentValue || slots.handsPlacesToSendableFunction else { return nil }
 		return MockConfigurationTypeNamesThatMustBeSendable(
-			typeNames: Set(declarationsHandedPlaces.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
+			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
 			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)

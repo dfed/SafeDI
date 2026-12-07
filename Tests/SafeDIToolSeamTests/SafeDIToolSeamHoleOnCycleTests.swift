@@ -187,35 +187,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedCycleReentryDeclarations_namesDeclarationCycleHandsTypeBuiltAgain_whenSeamCallIsInsideCycle() async throws {
-		// The re-entries of the cycle around `Shell`'s call of `Hub` are a question of `Shell`'s graph, which names `P`'s `l`,
-		// handed to the `W` built again, whose call builds `Hub`.
-		let modules = Self.modules(
-			feature: Self.shellCallingHubInsideCycle(throughSecondCycle: false),
-			app: [Self.liveApi([]), seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"])],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation, observation.seamType.asSource == "Shell" {
-				continuation.yield(observation)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var observationOfShell: SeamSignature.Places.Observation?
-		for await observation in stream {
-			observationOfShell = observation
-		}
-		let shell = try #require(observationOfShell)
-		let caseIndex = try #require(shell.places.cases.indices.first { shell.places.cases[$0].passedUp != nil })
-		let query = SeamSignature.Places.Query(of: shell.places, calledPlaces: shell.calledPlaces(of:))
-		let declarations = query.presentedCycleReentryDeclarations(ofLabel: "l", reading: .callersOwn, at: caseIndex)
-		#expect(declarations.map { "\($0.declaringType.asSource) declares \($0.property.asSource); \($0.reenteringType.asSource) closes on \($0.closedOnProperty.asSource); builder of \($0.calledSeamType?.asSource ?? "no seam")" } == ["P declares l: L; P closes on wBuilder: Instantiator<W>; builder of Hub"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenSecondSeamPassesOnPlacePassedUpFromInsideCycle() async {
 		// `Outer`, a seam too, calls `Shell` and passes the place on: the copy keeps what `Shell`'s cycle declares again.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -1740,37 +1711,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			""",
 		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_assemblesOneCasePerRingMemberReadingEveryLapsDeclarations_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
-		// The walk files each lap of `api` around the ring as a case of its own, 12 in all; the facts give one per member
-		// (owner declaration, hole edge, family), and every declaration a lap reads, that member's case reads too.
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") {
-				continuation.yield(line)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(feature: Self.ringOfThreeMarkingMembers, app: [Self.liveApi(Self.ringMembers.map { "@Received public let mark\($0): Mark\($0)" }), Self.root([])]),
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		// With the places from facts (`SAFEDI_PLACES_FROM_FACTS`), the stored graph is the assembled one, which has no laps.
-		let storesAssembledPlaces = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
-		#expect(lines == [storesAssembledPlaces
-				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
-				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
 	}
 
 	@Test

@@ -81,6 +81,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
+			"indexingOwnDeclarationsByLabel": 9, // a world’s own declarations numbered by label once per world, with its callers, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
@@ -133,6 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
+			"indexingOwnDeclarationsByLabel": 18, // a world’s own declarations numbered by label once per world, with its callers, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
@@ -271,6 +273,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
+		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
 		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.spellingFillFunction: Unit(of: .world, asserting: .noInteraction),
@@ -512,28 +515,24 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
 	/// reported (`MockRootTreeSkipReport`), with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
 	/// else built as a tree, under the switches `work(of:)` sets.
-	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture], leavesTreesUnbuilt: Bool) async throws -> ([String: [String: String]], [String: [String]]) {
+	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture], leavesTreesUnbuilt _: Bool) async throws -> ([String: [String: String]], [String: [String]]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		var generatedFiles = [String: [String: String]]()
 		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-						try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-							try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
-								try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-									let output = try await executeSafeDIToolMultiModuleTest(
-										modules: modules,
-										integration: .moduleInfo,
-										compileVerification: .skipped,
-										filesToDelete: &filesMade,
-									)
-									for (name, module) in output.modules {
-										generatedFiles[name] = module.generatedFiles
-									}
-								}
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							let output = try await executeSafeDIToolMultiModuleTest(
+								modules: modules,
+								integration: .moduleInfo,
+								compileVerification: .skipped,
+								filesToDelete: &filesMade,
+							)
+							for (name, module) in output.modules {
+								generatedFiles[name] = module.generatedFiles
 							}
 						}
 					}
@@ -555,18 +554,16 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		var outputLines = 0
 		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-						try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-							try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-								let output = try await executeSafeDIToolMultiModuleTest(
-									modules: modules,
-									integration: .moduleInfo,
-									compileVerification: .skipped,
-									filesToDelete: &filesMade,
-								)
-								outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
-							}
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+							let output = try await executeSafeDIToolMultiModuleTest(
+								modules: modules,
+								integration: .moduleInfo,
+								compileVerification: .skipped,
+								filesToDelete: &filesMade,
+							)
+							outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
 						}
 					}
 				}

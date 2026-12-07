@@ -4271,7 +4271,6 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
 			            return __safeDI_bBuilder(qBuilder: qBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			        func __safeDI_qBuilder() -> Q {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			            return Q(bBuilder: bBuilder)
@@ -4279,6 +4278,7 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			        func __safeDI_qBuilder_received() -> Q {
 			            __safeDI_qBuilder()
 			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
 			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
 			        let aBuilder = Instantiator<A> {
 			            __safeDI_innerABuilder(qBuilder: qBuilder)
@@ -4541,6 +4541,55 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 
 					public final class AnyChild: Sendable {
 					    public init(_ child: Child) {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_onCodeWithIncorrectErasedInstantiatorFirstGeneric_throwsError_whenModuleDeclaresSeam() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Root.swift"]):7:5: error: The first generic argument of `childBuilder: ErasedInstantiator<Int, AnyChild>` on `Root` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<String, AnyChild>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Child: Instantiable {
+					    public init(name: String) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Forwarded let name: String
+					}
+
+					public final class AnyChild {
+					    public init(_ child: Child) {}
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Home: Instantiable {
+					    public init() {}
 					}
 					""",
 				],

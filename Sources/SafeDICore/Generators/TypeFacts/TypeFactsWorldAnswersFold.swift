@@ -88,7 +88,7 @@ struct TypeFactsWorldAnswersFold {
 		let own = Own(of: rootDeclaration)
 		var targets = [(opensSendableFunction: Bool, isFill: Bool, builtLabel: String?, summary: Summary)]()
 		for edge in rootDeclaration.edges {
-			targets.append((opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: summary(of: edge.target)))
+			targets.append((opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: Self.labelStillBeingBuilt(by: edge), summary: summary(of: edge.target)))
 		}
 		let summary = Self.summary(of: own, beside: targets)
 		// What the root's level leaves unanswered is read where nothing in the world binds it, and what a declaration beneath
@@ -257,8 +257,8 @@ struct TypeFactsWorldAnswersFold {
 			let readsInsideSendableFunction = opensSendableFunction ? target.readsFromAbove.merging(target.readsInsideSendableFunction) { $0.union($1) } : target.readsInsideSendableFunction
 			for (label, receives) in readsInsideSendableFunction {
 				if !isFill, let declarations = own.declarationsByLabel[label] {
-					// A receive only if available of the label this declaration builds along the edge, which its target's
-					// subtree is built inside, is passed `nil` and captures nothing (`DeclarationsAnsweringReads.isPassedNil`).
+					// A receive only if available of the value this declaration builds along the edge, which its target's
+					// subtree is built inside, is passed `nil` and captures nothing (`labelStillBeingBuilt(by:)`).
 					let judged = label == builtLabel ? receives.filter { !$0.isOnlyIfAvailable } : receives
 					summary.mayCapture = summary.mayCapture || judged.contains { Self.capturesWrapper(receiving: $0.property, among: declarations) }
 					if !judged.isEmpty {
@@ -270,6 +270,15 @@ struct TypeFactsWorldAnswersFold {
 			}
 		}
 		return summary
+	}
+
+	/// The label of the value `edge` is still building while its target's subtree is built, which a receive of it only if
+	/// available there is passed `nil` for: a constant's or a lazy wrapper's, whose value the subtree is building. An
+	/// instantiator the edge declares exists before the function that builds its target runs, so a receive of it inside
+	/// that subtree reads it, and captures it inside a `@Sendable` function, as production reports.
+	private static func labelStillBeingBuilt(by edge: TypeFactsDeclaration.Edge) -> String? {
+		guard let property = edge.target.property, !property.propertyType.isAnyInstantiator else { return nil }
+		return property.label
 	}
 
 	/// Whether `edge` opens a `@Sendable` function, in which it builds its target: what the target's wrapper opens, or, for
@@ -371,7 +380,7 @@ struct TypeFactsWorldAnswersFold {
 			var summary = Self.summary(of: owns[index], beside: edgesByMember[index].map { edge in
 				// A target outside the component was folded before it.
 				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, holdsSendableWrapper: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
-				return (opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: target)
+				return (opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: Self.labelStillBeingBuilt(by: edge), summary: target)
 			})
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || isOnCycle
 			guard summary != summaries[index] else { continue }

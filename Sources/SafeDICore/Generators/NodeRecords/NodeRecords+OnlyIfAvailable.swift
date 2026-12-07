@@ -92,7 +92,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// - Parameters:
 	///   - world: A world each of whose nodes is of a kind `NodeRecords` makes, off every cycle.
 	///   - rootParameters: A seam's parameters, which its root is handed as the nearest declarations of their labels
-	///     (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`), or what a mock root's body is declared inside,
+	///     (`ScopeGenerator.SeamRoot`'s signature), or what a mock root's body is declared inside,
 	///     the parameters of `mock()` and the overrides it binds before its nodes; empty for any other root.
 	///   - rootLazilyInstantiatedInstanceProperties: The instances a seam's root reads through the `LazilyInstantiated`
 	///     wrappers it holds or is handed (`DependencyTreeGenerator.RootScopeInfo.SeamTree.rootLazilyInstantiatedInstanceProperties`);

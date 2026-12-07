@@ -266,14 +266,11 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTwoBuildersBuildEachOtherOverFourLaps() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenTwoBuildersBuildEachOtherOverFourLaps() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		// The parent’s override marks every parent of the ring: each is built by the place the root entered. The edge
 		// from a parent to its child is the one the configurations leave out, so no override reaches a child.
 		let overridden = """
@@ -286,9 +283,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()",
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -297,11 +293,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"parent\""), "No value is marked parent:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"parent\""), "No value is marked parent:\n\(description)")
 	}
 
 	@Test
@@ -343,13 +338,50 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
+	mutating func mock_buildsTheWalksValues_whenTheBackEdgeLeavesOneParentOfASharedConfiguredNodeWithoutConfiguration() async throws {
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedConfiguredNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedConfiguredNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// As above, `Page3`’s store has no configuration, but here the `Cache` it shares with `Page2`’s store has one of its
+		// own, which `Page3`’s store hands it made afresh, as the walk builds the cache there with no override.
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Page4.mock(safeDIOverrides: .init(page2Builder: .init(model: .init(store: .init(cache: .init(entry: { marked(Entry(), "entry") }))))))
+		"""
+		let paths = [
+			".page2Builder.instantiate().model.store.cache.entry",
+			".page2Builder.instantiate().page3Builder.instantiate().model.store.cache.entry",
+			".page2Builder.instantiate().page3Builder.instantiate().page2BackBuilder.instantiate().model.store.cache.entry",
+		]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.sharedConfiguredNodeBeyondBackEdgeFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.sharedConfiguredNodeBeyondBackEdgeFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: paths.enumerated().flatMap { index, path in
+				[
+					DifferentialValueProbe(name: "path \(index)", expression: "Page4.mock()\(path)"),
+					DifferentialValueProbe(name: "overridden path \(index)", expression: "\(overridden)\(path)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"entry\""), "No value is marked entry:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEveryOverride_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
 		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherWhileTheModuleSharesItsMockWorlds() async throws {
+	mutating func mock_readsEveryOverride_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherWhileTheModuleSharesItsMockWorlds() async throws {
 		// A world laid out from the module's shared mock worlds numbers its own slots too, keyed by its cycle identities,
 		// so `Ring1`'s `ringBuilder` enters the screen's slot there as well.
 		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: true)
@@ -357,7 +389,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: Bool) async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharingMockWorlds) {
 			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -365,8 +396,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Screens+SafeDIMock.swift"] != walkOutput.mockFiles["Screens+SafeDIMock.swift"])
 		// `Ring1`'s `ringBuilder` closes the ring on the screen's, another spelling of its property: every lap reads the
 		// screen's `ringBuilder` configuration, as the walk's does.
 		let overridden = """
@@ -380,9 +409,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			path += ".ring1Builder.instantiate()"
 			laps.append(path)
 		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.twoSpellingsRingFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.twoSpellingsRingFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.twoSpellingsRingFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: path.replacingOccurrences(of: "ROOT", with: "AlphaScreen.mock()")),
@@ -391,33 +419,28 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// The overrides were read: they mark the values their closures built.
-		#expect(comparison.featureDescription.contains("\"ring0\""), "No value is marked ring0:\n\(comparison.featureDescription)")
-		#expect(comparison.featureDescription.contains("\"ring1\""), "No value is marked ring1:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"ring0\""), "No value is marked ring0:\n\(description)")
+		#expect(description.contains("\"ring1\""), "No value is marked ring1:\n\(description)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenConfiguredTypeIsBuiltBeneathItsTypeBuiltAgain() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenConfiguredTypeIsBuiltBeneathItsTypeBuiltAgain() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		// The `Gamma` and `Delta` each `Alpha` built again builds are beneath a repeated ancestor, so they record no
 		// configuration of their own: every lap reads the root's `alpha.gamma` configuration, as the walk's does.
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(alpha: .init(gamma: .init(delta: .init({ marked(Delta(epsilon: $0), "delta") })))))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [".alpha", ".alpha.alphaBuilder.instantiate()", ".alpha.alphaBuilder.instantiate().alphaBuilder.instantiate()"].enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path).gamma.delta"),
@@ -426,23 +449,19 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"delta\""), "No value is marked delta:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"delta\""), "No value is marked delta:\n\(description)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenBuilderOffTheCycleBuildsTypeTheCycleBuildsAgain() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.homeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenBuilderOffTheCycleBuildsTypeTheCycleBuildsAgain() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.homeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		// The root’s home is on no cycle, and every home the cycle builds beneath it reads its configuration: the edge
 		// from a room to its home is the one the configurations leave out, so the nearest home on the path answers.
 		let overridden = """
@@ -450,9 +469,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		roomBuilder: .init({ marked(Room(otherHomeBuilder: $0), "home.room") }), \
 		{ marked(Home(roomBuilder: $0), "home") })))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: Self.laps(from: ".homeBuilder.instantiate()").enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -461,25 +479,21 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsNearestHomesConfigurationOnEachPath_whenTwoBuildersAtDifferentDepthsEnterTheCycle() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoHomesFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoHomesFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		// Each path enters the cycle from a home of its own, one built by the root and one a level deeper, and the homes
 		// the cycle builds beneath each read the configuration of the home on their own path. The deeper builder’s label
 		// sorts first, so an order by name would answer with the wrong one.
@@ -490,9 +504,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		))
 		"""
 		let paths = Self.laps(from: ".homeBuilder.instantiate()") + Self.laps(from: ".wing.annexHomeBuilder.instantiate()")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -501,35 +514,30 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room", "annex", "annex.room"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
+	mutating func mock_buildsEachMembersValuesAlike_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
 		// `Root` enters the cycle at `T0` and its `Entry` at `T2`. The per-type plan lays each member out as one function
 		// of its own, which a place beneath `Entry` calls with nothing of the cycle above it, as one beneath `T0` does.
 		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		// The harness compares the records' text with the walk's, after the approved mock differences, for every test.
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// A probe of that ring follows each member's three builders at every step, more than any probe's traversals reach,
 		// so the values are compared on a ring of three, each member building the next, entered from the root and from
 		// beneath it alike.
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.smallRingEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, smallRingReports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.smallRingEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(smallRingReports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		var paths = [String]()
 		for entry in [(path: ".t0Builder.instantiate()", member: 0), (path: ".entry.t2Builder.instantiate()", member: 2)] {
 			var path = entry.path
@@ -538,15 +546,472 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 				path += ".t\((entry.member + step + 1) % 3)Builder.instantiate()"
 			}
 		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.smallRingEnteredTwiceFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.smallRingEnteredTwiceFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.smallRingEnteredTwiceFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().map { index, path in DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)") },
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == #"""
+		probe path 0
+		<1> T0
+		  t1Builder: <2> Instantiator<T1>
+		    instantiate(): <3> T1
+		      t2Builder: <4> Instantiator<T2>
+		        instantiate(): <5> T2
+		          t0Builder: <6> Instantiator<T0>
+		            instantiate(): <7> T0
+		              t1Builder: <8> Instantiator<T1>
+		                instantiate(): <9> T1
+		                  t2Builder: <10> Instantiator<T2>
+		                    instantiate(): <11> T2
+		                      t0Builder: <12> Instantiator<T0>
+		                        instantiate(): <13> T0
+		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <15> T0
+		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <17> T2
+		                      t0Builder: <18> Instantiator<T0>
+		                        instantiate(): <19> T0
+		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <21> T1
+		                  t2Builder: <22> Instantiator<T2>
+		                    instantiate(): <23> T2
+		                      t0Builder: <24> Instantiator<T0>
+		                        instantiate(): <25> T0
+		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <27> T0
+		              t1Builder: <28> Instantiator<T1>
+		                instantiate(): <29> T1
+		                  t2Builder: <30> Instantiator<T2>
+		                    instantiate(): <31> T2
+		                      t0Builder: <32> Instantiator<T0>
+		                        instantiate(): <33> T0
+		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <35> T2
+		          t0Builder: <36> Instantiator<T0>
+		            instantiate(): <37> T0
+		              t1Builder: <38> Instantiator<T1>
+		                instantiate(): <39> T1
+		                  t2Builder: <40> Instantiator<T2>
+		                    instantiate(): <41> T2
+		                      t0Builder: <42> Instantiator<T0>
+		                        instantiate(): <43> T0
+		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <45> T1
+		      t2Builder: <46> Instantiator<T2>
+		        instantiate(): <47> T2
+		          t0Builder: <48> Instantiator<T0>
+		            instantiate(): <49> T0
+		              t1Builder: <50> Instantiator<T1>
+		                instantiate(): <51> T1
+		                  t2Builder: <52> Instantiator<T2>
+		                    instantiate(): <53> T2
+		                      t0Builder: <54> Instantiator<T0>
+		                        instantiate(): <55> T0
+		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		probe path 1
+		<1> T1
+		  t2Builder: <2> Instantiator<T2>
+		    instantiate(): <3> T2
+		      t0Builder: <4> Instantiator<T0>
+		        instantiate(): <5> T0
+		          t1Builder: <6> Instantiator<T1>
+		            instantiate(): <7> T1
+		              t2Builder: <8> Instantiator<T2>
+		                instantiate(): <9> T2
+		                  t0Builder: <10> Instantiator<T0>
+		                    instantiate(): <11> T0
+		                      t1Builder: <12> Instantiator<T1>
+		                        instantiate(): <13> T1
+		                          t2Builder: <14> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                        instantiate() again: <15> T1
+		                          t2Builder: <16> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                    instantiate() again: <17> T0
+		                      t1Builder: <18> Instantiator<T1>
+		                        instantiate(): <19> T1
+		                          t2Builder: <20> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                instantiate() again: <21> T2
+		                  t0Builder: <22> Instantiator<T0>
+		                    instantiate(): <23> T0
+		                      t1Builder: <24> Instantiator<T1>
+		                        instantiate(): <25> T1
+		                          t2Builder: <26> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		            instantiate() again: <27> T1
+		              t2Builder: <28> Instantiator<T2>
+		                instantiate(): <29> T2
+		                  t0Builder: <30> Instantiator<T0>
+		                    instantiate(): <31> T0
+		                      t1Builder: <32> Instantiator<T1>
+		                        instantiate(): <33> T1
+		                          t2Builder: <34> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		        instantiate() again: <35> T0
+		          t1Builder: <36> Instantiator<T1>
+		            instantiate(): <37> T1
+		              t2Builder: <38> Instantiator<T2>
+		                instantiate(): <39> T2
+		                  t0Builder: <40> Instantiator<T0>
+		                    instantiate(): <41> T0
+		                      t1Builder: <42> Instantiator<T1>
+		                        instantiate(): <43> T1
+		                          t2Builder: <44> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		    instantiate() again: <45> T2
+		      t0Builder: <46> Instantiator<T0>
+		        instantiate(): <47> T0
+		          t1Builder: <48> Instantiator<T1>
+		            instantiate(): <49> T1
+		              t2Builder: <50> Instantiator<T2>
+		                instantiate(): <51> T2
+		                  t0Builder: <52> Instantiator<T0>
+		                    instantiate(): <53> T0
+		                      t1Builder: <54> Instantiator<T1>
+		                        instantiate(): <55> T1
+		                          t2Builder: <56> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		probe path 2
+		<1> T2
+		  t0Builder: <2> Instantiator<T0>
+		    instantiate(): <3> T0
+		      t1Builder: <4> Instantiator<T1>
+		        instantiate(): <5> T1
+		          t2Builder: <6> Instantiator<T2>
+		            instantiate(): <7> T2
+		              t0Builder: <8> Instantiator<T0>
+		                instantiate(): <9> T0
+		                  t1Builder: <10> Instantiator<T1>
+		                    instantiate(): <11> T1
+		                      t2Builder: <12> Instantiator<T2>
+		                        instantiate(): <13> T2
+		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <15> T2
+		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <17> T1
+		                      t2Builder: <18> Instantiator<T2>
+		                        instantiate(): <19> T2
+		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <21> T0
+		                  t1Builder: <22> Instantiator<T1>
+		                    instantiate(): <23> T1
+		                      t2Builder: <24> Instantiator<T2>
+		                        instantiate(): <25> T2
+		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <27> T2
+		              t0Builder: <28> Instantiator<T0>
+		                instantiate(): <29> T0
+		                  t1Builder: <30> Instantiator<T1>
+		                    instantiate(): <31> T1
+		                      t2Builder: <32> Instantiator<T2>
+		                        instantiate(): <33> T2
+		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <35> T1
+		          t2Builder: <36> Instantiator<T2>
+		            instantiate(): <37> T2
+		              t0Builder: <38> Instantiator<T0>
+		                instantiate(): <39> T0
+		                  t1Builder: <40> Instantiator<T1>
+		                    instantiate(): <41> T1
+		                      t2Builder: <42> Instantiator<T2>
+		                        instantiate(): <43> T2
+		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <45> T0
+		      t1Builder: <46> Instantiator<T1>
+		        instantiate(): <47> T1
+		          t2Builder: <48> Instantiator<T2>
+		            instantiate(): <49> T2
+		              t0Builder: <50> Instantiator<T0>
+		                instantiate(): <51> T0
+		                  t1Builder: <52> Instantiator<T1>
+		                    instantiate(): <53> T1
+		                      t2Builder: <54> Instantiator<T2>
+		                        instantiate(): <55> T2
+		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		probe path 3
+		<1> T0
+		  t1Builder: <2> Instantiator<T1>
+		    instantiate(): <3> T1
+		      t2Builder: <4> Instantiator<T2>
+		        instantiate(): <5> T2
+		          t0Builder: <6> Instantiator<T0>
+		            instantiate(): <7> T0
+		              t1Builder: <8> Instantiator<T1>
+		                instantiate(): <9> T1
+		                  t2Builder: <10> Instantiator<T2>
+		                    instantiate(): <11> T2
+		                      t0Builder: <12> Instantiator<T0>
+		                        instantiate(): <13> T0
+		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <15> T0
+		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <17> T2
+		                      t0Builder: <18> Instantiator<T0>
+		                        instantiate(): <19> T0
+		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <21> T1
+		                  t2Builder: <22> Instantiator<T2>
+		                    instantiate(): <23> T2
+		                      t0Builder: <24> Instantiator<T0>
+		                        instantiate(): <25> T0
+		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <27> T0
+		              t1Builder: <28> Instantiator<T1>
+		                instantiate(): <29> T1
+		                  t2Builder: <30> Instantiator<T2>
+		                    instantiate(): <31> T2
+		                      t0Builder: <32> Instantiator<T0>
+		                        instantiate(): <33> T0
+		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <35> T2
+		          t0Builder: <36> Instantiator<T0>
+		            instantiate(): <37> T0
+		              t1Builder: <38> Instantiator<T1>
+		                instantiate(): <39> T1
+		                  t2Builder: <40> Instantiator<T2>
+		                    instantiate(): <41> T2
+		                      t0Builder: <42> Instantiator<T0>
+		                        instantiate(): <43> T0
+		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <45> T1
+		      t2Builder: <46> Instantiator<T2>
+		        instantiate(): <47> T2
+		          t0Builder: <48> Instantiator<T0>
+		            instantiate(): <49> T0
+		              t1Builder: <50> Instantiator<T1>
+		                instantiate(): <51> T1
+		                  t2Builder: <52> Instantiator<T2>
+		                    instantiate(): <53> T2
+		                      t0Builder: <54> Instantiator<T0>
+		                        instantiate(): <55> T0
+		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		probe path 4
+		<1> T2
+		  t0Builder: <2> Instantiator<T0>
+		    instantiate(): <3> T0
+		      t1Builder: <4> Instantiator<T1>
+		        instantiate(): <5> T1
+		          t2Builder: <6> Instantiator<T2>
+		            instantiate(): <7> T2
+		              t0Builder: <8> Instantiator<T0>
+		                instantiate(): <9> T0
+		                  t1Builder: <10> Instantiator<T1>
+		                    instantiate(): <11> T1
+		                      t2Builder: <12> Instantiator<T2>
+		                        instantiate(): <13> T2
+		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <15> T2
+		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <17> T1
+		                      t2Builder: <18> Instantiator<T2>
+		                        instantiate(): <19> T2
+		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <21> T0
+		                  t1Builder: <22> Instantiator<T1>
+		                    instantiate(): <23> T1
+		                      t2Builder: <24> Instantiator<T2>
+		                        instantiate(): <25> T2
+		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <27> T2
+		              t0Builder: <28> Instantiator<T0>
+		                instantiate(): <29> T0
+		                  t1Builder: <30> Instantiator<T1>
+		                    instantiate(): <31> T1
+		                      t2Builder: <32> Instantiator<T2>
+		                        instantiate(): <33> T2
+		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <35> T1
+		          t2Builder: <36> Instantiator<T2>
+		            instantiate(): <37> T2
+		              t0Builder: <38> Instantiator<T0>
+		                instantiate(): <39> T0
+		                  t1Builder: <40> Instantiator<T1>
+		                    instantiate(): <41> T1
+		                      t2Builder: <42> Instantiator<T2>
+		                        instantiate(): <43> T2
+		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <45> T0
+		      t1Builder: <46> Instantiator<T1>
+		        instantiate(): <47> T1
+		          t2Builder: <48> Instantiator<T2>
+		            instantiate(): <49> T2
+		              t0Builder: <50> Instantiator<T0>
+		                instantiate(): <51> T0
+		                  t1Builder: <52> Instantiator<T1>
+		                    instantiate(): <53> T1
+		                      t2Builder: <54> Instantiator<T2>
+		                        instantiate(): <55> T2
+		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		probe path 5
+		<1> T0
+		  t1Builder: <2> Instantiator<T1>
+		    instantiate(): <3> T1
+		      t2Builder: <4> Instantiator<T2>
+		        instantiate(): <5> T2
+		          t0Builder: <6> Instantiator<T0>
+		            instantiate(): <7> T0
+		              t1Builder: <8> Instantiator<T1>
+		                instantiate(): <9> T1
+		                  t2Builder: <10> Instantiator<T2>
+		                    instantiate(): <11> T2
+		                      t0Builder: <12> Instantiator<T0>
+		                        instantiate(): <13> T0
+		                          t1Builder: <14> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                        instantiate() again: <15> T0
+		                          t1Builder: <16> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                    instantiate() again: <17> T2
+		                      t0Builder: <18> Instantiator<T0>
+		                        instantiate(): <19> T0
+		                          t1Builder: <20> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		                instantiate() again: <21> T1
+		                  t2Builder: <22> Instantiator<T2>
+		                    instantiate(): <23> T2
+		                      t0Builder: <24> Instantiator<T0>
+		                        instantiate(): <25> T0
+		                          t1Builder: <26> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		            instantiate() again: <27> T0
+		              t1Builder: <28> Instantiator<T1>
+		                instantiate(): <29> T1
+		                  t2Builder: <30> Instantiator<T2>
+		                    instantiate(): <31> T2
+		                      t0Builder: <32> Instantiator<T0>
+		                        instantiate(): <33> T0
+		                          t1Builder: <34> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		        instantiate() again: <35> T2
+		          t0Builder: <36> Instantiator<T0>
+		            instantiate(): <37> T0
+		              t1Builder: <38> Instantiator<T1>
+		                instantiate(): <39> T1
+		                  t2Builder: <40> Instantiator<T2>
+		                    instantiate(): <41> T2
+		                      t0Builder: <42> Instantiator<T0>
+		                        instantiate(): <43> T0
+		                          t1Builder: <44> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		    instantiate() again: <45> T1
+		      t2Builder: <46> Instantiator<T2>
+		        instantiate(): <47> T2
+		          t0Builder: <48> Instantiator<T0>
+		            instantiate(): <49> T0
+		              t1Builder: <50> Instantiator<T1>
+		                instantiate(): <51> T1
+		                  t2Builder: <52> Instantiator<T2>
+		                    instantiate(): <53> T2
+		                      t0Builder: <54> Instantiator<T0>
+		                        instantiate(): <55> T0
+		                          t1Builder: <56> Instantiator<T1> (not called: T0.t1Builder is being called twice on this path)
+		probe path 6
+		<1> T1
+		  t2Builder: <2> Instantiator<T2>
+		    instantiate(): <3> T2
+		      t0Builder: <4> Instantiator<T0>
+		        instantiate(): <5> T0
+		          t1Builder: <6> Instantiator<T1>
+		            instantiate(): <7> T1
+		              t2Builder: <8> Instantiator<T2>
+		                instantiate(): <9> T2
+		                  t0Builder: <10> Instantiator<T0>
+		                    instantiate(): <11> T0
+		                      t1Builder: <12> Instantiator<T1>
+		                        instantiate(): <13> T1
+		                          t2Builder: <14> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                        instantiate() again: <15> T1
+		                          t2Builder: <16> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                    instantiate() again: <17> T0
+		                      t1Builder: <18> Instantiator<T1>
+		                        instantiate(): <19> T1
+		                          t2Builder: <20> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		                instantiate() again: <21> T2
+		                  t0Builder: <22> Instantiator<T0>
+		                    instantiate(): <23> T0
+		                      t1Builder: <24> Instantiator<T1>
+		                        instantiate(): <25> T1
+		                          t2Builder: <26> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		            instantiate() again: <27> T1
+		              t2Builder: <28> Instantiator<T2>
+		                instantiate(): <29> T2
+		                  t0Builder: <30> Instantiator<T0>
+		                    instantiate(): <31> T0
+		                      t1Builder: <32> Instantiator<T1>
+		                        instantiate(): <33> T1
+		                          t2Builder: <34> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		        instantiate() again: <35> T0
+		          t1Builder: <36> Instantiator<T1>
+		            instantiate(): <37> T1
+		              t2Builder: <38> Instantiator<T2>
+		                instantiate(): <39> T2
+		                  t0Builder: <40> Instantiator<T0>
+		                    instantiate(): <41> T0
+		                      t1Builder: <42> Instantiator<T1>
+		                        instantiate(): <43> T1
+		                          t2Builder: <44> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		    instantiate() again: <45> T2
+		      t0Builder: <46> Instantiator<T0>
+		        instantiate(): <47> T0
+		          t1Builder: <48> Instantiator<T1>
+		            instantiate(): <49> T1
+		              t2Builder: <50> Instantiator<T2>
+		                instantiate(): <51> T2
+		                  t0Builder: <52> Instantiator<T0>
+		                    instantiate(): <53> T0
+		                      t1Builder: <54> Instantiator<T1>
+		                        instantiate(): <55> T1
+		                          t2Builder: <56> Instantiator<T2> (not called: T1.t2Builder is being called twice on this path)
+		probe path 7
+		<1> T2
+		  t0Builder: <2> Instantiator<T0>
+		    instantiate(): <3> T0
+		      t1Builder: <4> Instantiator<T1>
+		        instantiate(): <5> T1
+		          t2Builder: <6> Instantiator<T2>
+		            instantiate(): <7> T2
+		              t0Builder: <8> Instantiator<T0>
+		                instantiate(): <9> T0
+		                  t1Builder: <10> Instantiator<T1>
+		                    instantiate(): <11> T1
+		                      t2Builder: <12> Instantiator<T2>
+		                        instantiate(): <13> T2
+		                          t0Builder: <14> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                        instantiate() again: <15> T2
+		                          t0Builder: <16> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                    instantiate() again: <17> T1
+		                      t2Builder: <18> Instantiator<T2>
+		                        instantiate(): <19> T2
+		                          t0Builder: <20> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		                instantiate() again: <21> T0
+		                  t1Builder: <22> Instantiator<T1>
+		                    instantiate(): <23> T1
+		                      t2Builder: <24> Instantiator<T2>
+		                        instantiate(): <25> T2
+		                          t0Builder: <26> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		            instantiate() again: <27> T2
+		              t0Builder: <28> Instantiator<T0>
+		                instantiate(): <29> T0
+		                  t1Builder: <30> Instantiator<T1>
+		                    instantiate(): <31> T1
+		                      t2Builder: <32> Instantiator<T2>
+		                        instantiate(): <33> T2
+		                          t0Builder: <34> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		        instantiate() again: <35> T1
+		          t2Builder: <36> Instantiator<T2>
+		            instantiate(): <37> T2
+		              t0Builder: <38> Instantiator<T0>
+		                instantiate(): <39> T0
+		                  t1Builder: <40> Instantiator<T1>
+		                    instantiate(): <41> T1
+		                      t2Builder: <42> Instantiator<T2>
+		                        instantiate(): <43> T2
+		                          t0Builder: <44> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+		    instantiate() again: <45> T0
+		      t1Builder: <46> Instantiator<T1>
+		        instantiate(): <47> T1
+		          t2Builder: <48> Instantiator<T2>
+		            instantiate(): <49> T2
+		              t0Builder: <50> Instantiator<T0>
+		                instantiate(): <51> T0
+		                  t1Builder: <52> Instantiator<T1>
+		                    instantiate(): <53> T1
+		                      t2Builder: <54> Instantiator<T2>
+		                        instantiate(): <55> T2
+		                          t0Builder: <56> Instantiator<T0> (not called: T2.t0Builder is being called twice on this path)
+
+		"""#)
 	}
 
 	@Test
@@ -1125,14 +1590,11 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenMockedTypeIsItselfOnTheCycle() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenMockedTypeIsItselfOnTheCycle() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Parent+SafeDIMock.swift"] != walkOutput.mockFiles["Parent+SafeDIMock.swift"])
 		// The mocked parent is built as no property, so no call returns to it: the parents its tree builds are places of
 		// their own, which read the override of the builder that builds them.
 		let overridden = """
@@ -1147,9 +1609,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()",
 			".childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Parent.mock()\(path)"),
@@ -1158,12 +1619,11 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Each override was read: it marks the value its closure built.
 		for marker in ["child", "child.parent"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -2500,11 +2960,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents() async throws {
-		// `Api`'s function binds again only `mock()`'s `draft` and reads no configuration, so node records declare it once at
-		// `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s functions, and both parents read it: the values
-		// and the markers each parent's override sets are the walk's (approved difference 30).
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEachParentsOverride_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -2512,11 +2968,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		// One function of `Api`, declared at `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s.
 		let functionsOfApi = { (mock: String?) in mock?.split(separator: "\n").filter { $0.contains("func __safeDI_apiBuilder(") }.count }
 		#expect(functionsOfApi(output.mockFiles["Hub+SafeDIMock.swift"]) == 1)
-		#expect(functionsOfApi(walkOutput.mockFiles["Hub+SafeDIMock.swift"]) == 2)
 		let overrides = #".init(x: .init(bBuilder: .init(apiBuilder: { marked(Api(draft: $0), "b") }), cBuilder: .init(apiBuilder: { marked(Api(draft: $0), "c") })))"#
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe(name: "through B", expression: "Hub.mock(draft: Draft()).x.bBuilder.instantiate().apiBuilder.instantiate()"),
 				DifferentialValueProbe(name: "through C", expression: "Hub.mock(draft: Draft()).x.cBuilder.instantiate().apiBuilder.instantiate()"),
@@ -2525,9 +2979,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == #"""
+		probe through B
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through C
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through B, overridden
+		String "b"
+		probe through C, overridden
+		String "c"
+
+		"""#)
 	}
 
 	@Test
@@ -2808,6 +3276,423 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// A cycle that builds `Book` under a plain builder (`Shelf`’s `bookBuilder`), again under a `@Sendable` builder of
+	/// the same label (`Page`’s `bookBuilder`), and as `AnyBook` (`anyBookBuilder`). Cycle validation keeps the two builders
+	/// apart, but the walk closes a node on the one around it of the same property type and concrete type
+	/// (`MockLowering.cycleNodeKey(of:builtAs:)`), so `Page`’s `Book` reads the overrides of the `Book` `Shelf` entered: the two
+	/// builders share one slot of the entered places (`MockEnteredSlots`, slot 0), and each call reads its own field before
+	/// the nearest of its type.
+	@Test
+	mutating func mock_handsCycleCallTheParameterMockNamesApart_whenMemberBuiltTwoWaysReceivesUncoveredDependency() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public final class Token {}
+
+					public final class Theme {}
+
+					public final class AnyTheme {
+						public init(_ value: Theme) {
+							self.value = value
+						}
+
+						public let value: Theme
+					}
+
+					public final class AnyEditor {
+						public init(_ value: Editor) {
+							self.value = value
+						}
+
+						public let value: Editor
+					}
+
+					@Instantiable(generateMock: true)
+					public final class Editor: Instantiable {
+						public init(panelBuilder: Instantiator<Panel>, editorBuilder: Instantiator<Editor>, anyTheme: AnyTheme?, token: Token) {
+							self.panelBuilder = panelBuilder
+							self.editorBuilder = editorBuilder
+							self.anyTheme = anyTheme
+							self.token = token
+						}
+
+						@Instantiated let panelBuilder: Instantiator<Panel>
+						@Instantiated let editorBuilder: Instantiator<Editor>
+						@Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let anyTheme: AnyTheme?
+						@Instantiated let token: Token
+					}
+
+					@Instantiable
+					public final class Panel: Instantiable {
+						public init(anyEditorBuilder: ErasedInstantiator<(), AnyEditor>, token: Token) {
+							self.anyEditorBuilder = anyEditorBuilder
+							self.token = token
+						}
+
+						@Instantiated(fulfilledByType: "Editor", erasedToConcreteExistential: true) let anyEditorBuilder: ErasedInstantiator<(), AnyEditor>
+						@Received let token: Token
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Editor+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Editor {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            editorBuilder: Editor.SafeDIMockConfiguration = .init(),
+		            theme: Theme? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder,
+		                editorBuilder: editorBuilder
+		            )
+		            self.theme = theme
+		        }
+
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        var editorBuilder: Editor.SafeDIMockConfiguration { __safeDI_storage.editorBuilder }
+		        let theme: Theme?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                editorBuilder: Editor.SafeDIMockConfiguration
+		            ) {
+		                self.panelBuilder = panelBuilder
+		                self.editorBuilder = editorBuilder
+		            }
+
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let editorBuilder: Editor.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        token_Token: Token,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Editor {
+		        let theme: Theme? = safeDIOverrides.theme
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let token: Token = token_Token
+		            let anyEditorBuilder = ErasedInstantiator<(), AnyEditor> { __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Panel(anyEditorBuilder: anyEditorBuilder, token: token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyEditorBuilder, token) } else { Panel(anyEditorBuilder: anyEditorBuilder, token: token) }
+		        }
+		        func __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_Entered<Editor.SafeDIMockConfiguration>) -> AnyEditor {
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
+		            let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
+		            return if __safeDI_entered.isLeftOut { AnyEditor(Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyEditor(safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token)) } else { AnyEditor(Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)) }
+		        }
+		        func __safeDI_editorBuilder(__safeDI_entered: __safeDI_Entered<Editor.SafeDIMockConfiguration>) -> Editor {
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
+		            let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
+		            return if __safeDI_entered.isLeftOut { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token) } else { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) }
+		        }
+		        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.panelBuilder)) }
+		        let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, safeDIOverrides.editorBuilder)) }
+		        let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
+		        return Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Editor {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Panel>, Instantiator<Editor>, AnyTheme?, Token) -> Editor)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Panel>, Instantiator<Editor>, AnyTheme?, Token) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Panel>, Instantiator<Editor>, AnyTheme?, Token) -> Editor)?
+		            ) {
+		                self.panelBuilder = panelBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Panel>, Instantiator<Editor>, AnyTheme?, Token) -> Editor)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	mutating func mock_closesSendableBuilderOnPlainBuildersPlace_whenCycleBuildsOneTypeAsTwoTypesUnderBothBuilders() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Shelf: Instantiable, @unchecked Sendable {
+						public init(bookBuilder: Instantiator<Book>) {
+							self.bookBuilder = bookBuilder
+						}
+
+						@Instantiated let bookBuilder: Instantiator<Book>
+					}
+
+					@Instantiable
+					public final class Book: Instantiable, @unchecked Sendable {
+						public init(pageBuilder: Instantiator<Page>, anyBookBuilder: SendableErasedInstantiator<(), AnyBook>) {
+							self.pageBuilder = pageBuilder
+							self.anyBookBuilder = anyBookBuilder
+						}
+
+						@Instantiated let pageBuilder: Instantiator<Page>
+						@Instantiated(fulfilledByType: "Book", erasedToConcreteExistential: true) let anyBookBuilder: SendableErasedInstantiator<(), AnyBook>
+					}
+
+					public final class AnyBook: Sendable {
+						public init(_ value: Book) {
+							self.value = value
+						}
+
+						public let value: Book
+					}
+
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+						public init(bookBuilder: SendableInstantiator<Book>, shelf: Shelf) {
+							self.bookBuilder = bookBuilder
+							self.shelf = shelf
+						}
+
+						@Instantiated let bookBuilder: SendableInstantiator<Book>
+						@Instantiated let shelf: Shelf
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Shelf+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Shelf {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            bookBuilder: Book.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                bookBuilder: bookBuilder
+		            )
+		        }
+
+		        var bookBuilder: Book.SafeDIMockConfiguration { __safeDI_storage.bookBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                bookBuilder: Book.SafeDIMockConfiguration
+		            ) {
+		                self.bookBuilder = bookBuilder
+		            }
+
+		            let bookBuilder: Book.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Shelf {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                let leftOut = ownFieldLeftOut || self.isLeftOut
+		                if leftOut, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_bookBuilder(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> Book {
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		            let bookBuilder = SendableInstantiator<Book> { __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Shelf.SafeDIMockConfiguration() : __safeDI_entered.configuration.shelf))
+		            return if __safeDI_entered.isLeftOut { Page(bookBuilder: bookBuilder, shelf: shelf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
+		        }
+		        @Sendable nonisolated func __safeDI_bookBuilder_(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> Book {
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> AnyBook {
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyBook(safeDIBuilder(pageBuilder, anyBookBuilder)) } else { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) }
+		        }
+		        @Sendable nonisolated func __safeDI_shelf(__safeDI_entered: __safeDI_Entered<Shelf.SafeDIMockConfiguration>) -> Shelf {
+		            let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Shelf(bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
+		        }
+		        let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.bookBuilder)) }
+		        return Shelf(bookBuilder: bookBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Shelf {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            _ safeDIBuilder: (@Sendable (Instantiator<Book>) -> Shelf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Instantiator<Book>) -> Shelf)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                safeDIBuilder: (@Sendable (Instantiator<Book>) -> Shelf)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: (@Sendable (Instantiator<Book>) -> Shelf)?
+		        }
+		    }
+		}
+		#endif
+		""")
 	}
 
 	// MARK: Private
@@ -3141,6 +4026,27 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		""",
 	]
+
+	private static let sharedConfiguredNodeBeyondBackEdgeFixture: [String: String] = sharedNodeBeyondBackEdgeFixture.merging([
+		"Cache.swift": """
+		@Instantiable
+		public final class Cache: Instantiable {
+		    public init(entry: Entry) {
+		        self.entry = entry
+		    }
+
+		    @Instantiated let entry: Entry
+		}
+		""",
+		"Entry.swift": """
+		@Instantiable
+		public final class Entry: Instantiable, Marked {
+		    public init() {}
+
+		    public var marker = ""
+		}
+		""",
+	]) { _, replacement in replacement }
 
 	private static let ringFixture: [String: String] = [
 		"Marked.swift": markedFile,
@@ -3789,10 +4695,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

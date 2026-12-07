@@ -29,23 +29,6 @@ public enum NodeRecordsObservation {
 	/// and values.
 	@TaskLocal public static var laysOutRoots = false
 
-	/// Whether every root keeps its tree, as a reader of every tree's places would make it (`TreeReader.keptByTest`), so a
-	/// test that counts what a tree builds, or compares a plan with today's tree, has one to count. Off in every build: no
-	/// run reads a tree it does not need, the DOT graph included (`TypeFactsDOT.init(graph:)`).
-	@TaskLocal public static var keepsEveryTree = false
-
-	/// Whether a root of a module with seams, a seam's own root included, is laid out from its node records where they
-	/// accept its world (`DependencyTreeGenerator.seamWorldRootLayout`, `ownSeamRootLayout`), rather than from its tree. On
-	/// by default: records lay a root out only where they write its tree's bytes. Off builds every such root's tree, which
-	/// only a test or a timing comparison asks for.
-	@TaskLocal public static var laysOutSeamWorldRoots = true
-
-	/// Whether a run no test observes lays out each root of a module with seams that built its tree, a seam's own root or a
-	/// root a `TreeForcer` holds of, from its node records where they accept its world and the engine lays every statement
-	/// out, without planning its tree's body. A root no `TreeForcer` holds of builds no tree and is laid out from its records
-	/// whatever this says. A prototype's switch, for timing such a module: off unless the tool's environment turns it on.
-	@TaskLocal public static var laysOutSeamWorldRootsInRun = false
-
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
 	/// production roots are laid out from records. A mock root's filled calls are recorded always.
@@ -82,12 +65,6 @@ public enum NodeRecordsObservation {
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
-
-	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
-	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
-	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
-	/// captures the root's.
-	@TaskLocal public static var laysOutMockRoots = true
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
@@ -357,7 +334,4 @@ public struct NodeRecordsComparedTexts: Sendable {
 struct MockWorldRoot: Sendable {
 	let scope: ConstructionScope
 	let receivesPassedNil: MockReceivesPassedNil
-	/// The world built whole that the mock worlds' pre-pass named the root from, where the root keeps its tree, which its
-	/// walk lays it out from (`DependencyTreeGenerator.generateMockCode`); `nil` for every other root.
-	var worldBuiltWhole: TypeFactsGraph?
 }

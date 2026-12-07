@@ -230,7 +230,7 @@ struct ClosingPlaceRecord: Sendable {
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// What the place passes the parameters of the function it calls.
-	let cycleArguments: [PlaceRead]
+	var cycleArguments: [PlaceRead]
 	/// What the place hands the passed arguments of the function it calls (`BuiltPlaceRecord.passedArguments`), in order.
 	/// Unlike a built place's, these and their count are part of the closer's structural key: the closer's call must match
 	/// the function it closes on.
@@ -305,10 +305,12 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
-	/// The text of a rename only if available of a mock's world where no declaration answers its fulfilling label at the
-	/// place, which binds the rename to `nil`, as the walk writes it there: the variant's one record binds the label for
-	/// every call of its function, and a call that sees no declaration of it, as one made before the label is bound,
-	/// finds none at its place (`OnlyIfAvailableAnswers`). `nil` for every other place.
+	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
+	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
+	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member
+	/// declares it, finds none at its place (`OnlyIfAvailableAnswers`). The type key writes it only where its look-up
+	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
+	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
@@ -358,8 +360,45 @@ final class CallingFunction: Sendable {
 	/// Whether the wrapper the place binds around the function erases what it returns, which the engine spells after
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
+	/// What a mock's place hands the member's function beside what the wrapper forwards (the places entered, a level's
+	/// overrides), and what it hands each mate its rebindings make again, named apart
+	/// (`NodeRecords.receivedFunctionParameterName(of:rebinding:)`): the function takes them as parameters of its own,
+	/// after `parameters`, and is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`).
+	/// The binding passes each its value, read where the place is, and a mate's rebinding what its own function holds.
+	let bindingArguments: [PassedArgument]
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	/// Whether the function is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`): it
+	/// takes what its binding hands it as parameters (`bindingArguments`), or reads nothing of the body its statement is
+	/// in, each value its rebindings and its returned call read being `nil` or a mate an earlier rebinding makes again.
+	/// Declared there, the function is found by every function that calls it by name: a mate's function the type key
+	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
+	var isDeclaredWhereEveryFunctionIs: Bool {
+		guard bindingArguments.isEmpty else { return true }
+		var reboundLabels = Set<String>()
+		for rebinding in rebindings {
+			guard rebinding.cycleArguments.allSatisfy({ Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }) else { return false }
+			reboundLabels.insert(rebinding.property.label)
+		}
+		return returnedCall.cycleArguments.allSatisfy { Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }
+	}
+
+	private static func readsNothingOfTheBody(_ read: PlaceRead, reboundLabels: Set<String>) -> Bool {
+		switch read.source {
+		case .nil:
+			true
+		case let .binding(label):
+			reboundLabels.contains(label)
+		case .builderArgument, .forwardedSpread, .lazyInstance, .optionalWrapper, .spelledArgument, .wrapper:
+			false
+		}
+	}
+
+	/// The parameters the function takes of `bindingArguments`.
+	var passedParameters: [Property] {
+		bindingArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) }
+	}
+
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool, bindingArguments: [PassedArgument] = []) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
@@ -368,6 +407,7 @@ final class CallingFunction: Sendable {
 		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
+		self.bindingArguments = bindingArguments
 	}
 }
 

@@ -126,28 +126,6 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		)
 	}
 
-	/// Seed 3046's graph is rejected, and each remedy its error states makes a graph whose `T1` mock reaches the variant
-	/// from callers of two types; in each, the mock keeps the walk.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_keepsTheWalk_whenCallersOfTwoTypesSeeLabelOnlyIfAvailableOneOnlyHiddenInRemediedGraph() async throws {
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: 3_046)
-		guard case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
-			Issue.record("Seed 3046's graph is accepted, so no remedy is applied")
-			return
-		}
-		let remedies = GraphFuzzerRemedies.remedies(of: fixture, diagnostics: diagnostics)
-		#expect(remedies.map(\.kind) == [.removeReceive, .receiveOptionallyIfAvailable])
-		for remedy in remedies {
-			let walk = try await GraphFuzzerOracle.toolOutcome(of: remedy.fixture)
-			let (laidOut, refusals) = try await Self.withShipSet { try await GraphFuzzerOracle.toolOutcome(of: remedy.fixture) }
-			#expect(refusals["S3046_T1"]?.contains { $0.contains("onlyIfAvailableAnsweredApart") } == true, "\(remedy.kind): \(refusals)")
-			let laidOutMock = Self.mockOfS3046T1(in: laidOut)
-			#expect(laidOutMock != nil, "\(remedy.kind)")
-			#expect(laidOutMock == Self.mockOfS3046T1(in: walk), "\(remedy.kind)")
-		}
-	}
-
 	private static func mockOfS3046T1(in outcome: GraphFuzzerToolOutcome) -> String? {
 		switch outcome {
 		case let .accepted(generatedFiles, _):
@@ -171,13 +149,11 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// every refusal each mock root's world holds, by root.
 	private static func withShipSet<Result>(_ body: () async throws -> Result) async throws -> (Result, [String: [String]]) {
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let result = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-							try await body()
-						}
+		let result = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+						try await body()
 					}
 				}
 			}

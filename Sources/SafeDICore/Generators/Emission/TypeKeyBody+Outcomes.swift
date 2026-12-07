@@ -109,7 +109,7 @@ extension TypeKeyLayout {
 	/// wrapper the function by name, with only what the wrapper forwards.
 	func callingFunctionsTakeNoParameters() -> Bool {
 		membersByClass.indices.allSatisfy { owner in
-			!isCallingFunctionClass(owner) || !outcomes[owner].values.contains(.passed)
+			callingFunction(ofClass: owner) == nil || !outcomes[owner].values.contains(.passed)
 		}
 	}
 
@@ -377,12 +377,20 @@ extension TypeKeyLayout {
 			}
 			guard !changed else { continue }
 			// A cycle parameter that its calls pass only `nil` or what the function was itself passed for it has no type its
-			// calls give: it takes the type the path key's function takes it in, and the types that waited on it follow.
+			// calls give: it takes the type the path key's function takes it in, and the types that waited on it follow. A
+			// label no call provides, each passing `nil` or finding no declaration, as where the nearest declaration above
+			// the cycle is of another type, is none the function takes: it reads `nil`, as the path key's call passes it.
 			var typesCycleParameter = false
 			for owner in membersByClass.indices.dropFirst() {
 				for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed && parameterTypes[owner][label] == nil {
 					if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
 						parameterTypes[owner][label] = cycleParameter.typeDescription
+						typesCycleParameter = true
+					} else if callSitesByClass[owner].allSatisfy({ site in
+						labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true
+							|| typeLookUp(label, inClass: site.owner, before: site.index) == .none
+					}) {
+						outcomes[owner][label] = ReadOutcome.none
 						typesCycleParameter = true
 					}
 				}

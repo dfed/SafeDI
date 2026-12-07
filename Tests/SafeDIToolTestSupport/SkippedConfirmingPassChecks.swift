@@ -20,11 +20,14 @@
 
 import Foundation
 import SafeDICore
+import SafeDIToolLibrary
 import Testing
 
 /// The oracle of the skipped confirming pass: every seam the tool settles after its first signature pass is computed
 /// once more by the pass the tool skips (`SeamSignatureObservation.confirmsSkippedPasses`), and the two signatures must
-/// encode to the same bytes, `nil` included.
+/// encode to the same bytes, `nil` included. They are compared as a module info file writes them
+/// (`StoredSeamSignature.moduleInfoBytes`), each repeated value once; the JSON that spells out every repeat, which grows
+/// far faster than the signature, is made only for the message of a difference.
 enum SkippedConfirmingPassChecks {
 	/// An observer that records an issue for each skipped pass whose confirming pass threw or found another signature, then
 	/// hands the pass to `enclosingObserver`.
@@ -43,9 +46,9 @@ enum SkippedConfirmingPassChecks {
 		guard !skippedPass.confirmingPassThrew else {
 			return "The confirming signature pass the tool skipped for \(seam) threw."
 		}
+		guard skippedPass.skipped.moduleInfoBytes != skippedPass.confirmed.moduleInfoBytes else { return nil }
 		let skipped = encoded(skippedPass.skipped)
 		let confirmed = encoded(skippedPass.confirmed)
-		guard skipped != confirmed else { return nil }
 		return """
 		The confirming signature pass the tool skipped for \(seam) found another signature:
 		first pass:      \(skipped)

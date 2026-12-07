@@ -49,112 +49,13 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootEqualToWalk_whenMockOnlyMockTakesReceivedDependencysLabelOptionally() async throws {
-		let (sites, differences) = try await layingOut([
-			Self.rootInstantiatingLeaf,
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-		])
-
-		#expect(sites == [])
-		#expect(differences == ["Root": []])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootEqualToWalk_whenMockOnlyMockTakesInstantiatedDependencysLabelOptionally() async throws {
-		let (sites, differences) = try await layingOut([
-			Self.rootInstantiatingLeaf,
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Instantiated let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-		])
-
-		#expect(sites == [])
-		#expect(differences == ["Root": []])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootEqualToWalk_whenMockOnlyMockTakesDependencysLabelOptionallyBetweenFields() async throws {
-		let (sites, differences) = try await layingOut([
-			Self.rootInstantiatingLeaf,
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(name: String = "name", shared: Shared? = nil, count: Int = 1) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-		])
-
-		#expect(sites == [])
-		#expect(differences == ["Root": []])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRootPassingArgumentItsOwnName_whenBuildLeavesMockConditionInactive() async throws {
 		// Only `#if DEBUG`, which a release build leaves inactive, declares `analytics`, which `DefaultUserService`'s
 		// hand-written mock, outside the `#if`, takes with no default. The records pass it the value of its own name, as a
 		// fill's call of a hand-written mock does, where the walk reads a member of the node's override: the generated mock
 		// is under the same `#if DEBUG`, so no compiler reads either text, and only a run that leaves the mock condition
 		// inactive writes this one.
-		let (output, outcomes) = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { () -> (MultiModuleTestOutput, [String]) in
+		let (output, outcomes) = try await { () async throws -> (MultiModuleTestOutput, [String]) in
 			let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 			let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
 				if report.isMockRoot {
@@ -221,7 +122,7 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 				reports.append(report)
 			}
 			return (output, reports)
-		}
+		}()
 
 		#expect(outcomes == ["Screen laid out"])
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """

@@ -870,6 +870,62 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockPassesUpTwoPlacesOfItsOneBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Node.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable {
+			    init(part: Part, nodeBuilder: Instantiator<Node>) {
+			        self.part = part
+			        self.nodeBuilder = nodeBuilder
+			    }
+
+			    @Instantiated let part: Part
+			    @Instantiated let nodeBuilder: Instantiator<Node>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(node: Node) {
+			        self.node = node
+			    }
+
+			    @Instantiated let node: Node
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		// `Node`'s mock takes one builder for the two places of `Service` its tree holds, `part`'s and the one inside the node
+		// `nodeBuilder` builds, which `Node`'s module checks forward the same values. `Root`'s call passes both up, so `Root`
+		// takes that one builder and its world answers for its fills: nothing reads its tree.
+		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
+		#expect(mockFiles == mockFilesWithTrees)
+	}
+
+	@Test
 	mutating func mock_spellsFillOnceForTwentyRootsLeftUnbuilt_whenEachRootsCallFillsBuilderWithConstant() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builder of `Service` with `DefaultService`:
 		// the first root's lowering spells the fill's function, and every other root reads it from the module's call part.
@@ -2656,20 +2712,16 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 	"""
 
-	private mutating func filledCallError(of modules: [ModuleFixture], isCallShared: Bool, leavesTreesUnbuilt: Bool) async -> (error: String?, rootFile: String?, outcome: String?) {
+	private mutating func filledCallError(of modules: [ModuleFixture], isCallShared: Bool, leavesTreesUnbuilt _: Bool) async -> (error: String?, rootFile: String?, outcome: String?) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		var error: String?
 		var rootFile: String?
 		var filesMade = [URL]()
 		do {
 			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
-						try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
-							try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-								try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-							}
-						}
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
+					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 					}
 				}
 			}
@@ -2688,108 +2740,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		return (error, rootFile, outcome)
 	}
 
-	@Test(arguments: [false, true])
-	mutating func mock_walksKeptTreeOfRootWithFilledCallForNoCheck_whenWorldFindsNothingInItsFills(isCallShared: Bool) async {
-		// `Root` keeps its tree for the names its world cannot give (`mock()` binds its builder apart), and its world finds
-		// nothing in its fills, its captures or its cycles, so no check of its tree walks it.
-		let checks = await checksNeedingTreeOfRoot(in: Self.filledCallModules(isCallShared: isCallShared, appDeclarations: Self.rootBuildingServiceBuilderLabel), isCallShared: isCallShared)
-		#expect(checks == [])
-	}
-
-	@Test
-	mutating func mock_walksKeptTreeOfRootWithFilledCallForFills_whenItsWorldDeclinesItsFills() async {
-		// `DefaultWidget`, which fills `widget` of `Inner`'s tree, builds `pane` for `PaneA` again, closing a cycle on the
-		// path to its place, and calls `Deep`, whose `gizmo` it fills: `Root`'s world declines to judge the closer
-		// (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the tree's check of fills judges them.
-		let modules = [
-			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
-			import SafeDI
-
-			public protocol Pane {}
-
-			public protocol Widget {}
-
-			public protocol Gizmo {}
-
-			@Instantiable
-			public final class RowA: Instantiable {
-			    public init(widget: any Widget) {
-			        self.widget = widget
-			    }
-
-			    @Instantiated let widget: any Widget
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Pane).self])
-			public final class PaneA: Instantiable, Pane {
-			    public init(rowMaker: Instantiator<RowA>) {
-			        self.rowMaker = rowMaker
-			    }
-
-			    @Instantiated let rowMaker: Instantiator<RowA>
-			}
-
-			@Instantiable(generateMock: .public)
-			public final class Inner: Instantiable {
-			    init(pane: any Pane) {
-			        self.pane = pane
-			    }
-
-			    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
-			}
-
-			@Instantiable
-			public final class RowB: Instantiable {
-			    public init(gizmo: any Gizmo) {
-			        self.gizmo = gizmo
-			    }
-
-			    @Instantiated let gizmo: any Gizmo
-			}
-
-			@Instantiable(generateMock: .public)
-			public final class Deep: Instantiable {
-			    init(row: RowB) {
-			        self.row = row
-			    }
-
-			    @Instantiated let row: RowB
-			}
-			"""]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": """
-			import Feature
-			import SafeDI
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Widget).self])
-			public final class DefaultWidget: Instantiable, Widget {
-			    public init(pane: any Pane, deep: Deep) {
-			        self.pane = pane
-			        self.deep = deep
-			    }
-
-			    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
-			    @Instantiated let deep: Deep
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Gizmo).self])
-			public final class DefaultGizmo: Instantiable, Gizmo {
-			    public init() {}
-			}
-
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(inner: Inner) {
-			        self.inner = inner
-			    }
-
-			    @Instantiated let inner: Inner
-			}
-			"""], dependencies: ["Feature"]),
-		]
-		let checks = await checksNeedingTreeOfRoot(in: modules, isCallShared: false)
-		#expect(checks?.contains(.fills) == true)
-	}
-
 	/// The checks of `Root`'s tree that walk it, as its scopes and its world answer them, where node records lay out the
 	/// module's mock roots and leave each unbuilt that they can, or `nil` where `Root` keeps no tree. Where `isCallShared`,
 	/// the module shares its mock worlds. A run that throws reports too.
@@ -2797,13 +2747,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
 		var filesMade = [URL]()
 		_ = try? await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
-					try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(true) {
-						try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-						}
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
+				try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 				}
 			}
 		}
@@ -3240,11 +3186,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(fixtures["App"]!["Shelf.swift"]):15:5: error: `Badge` has a public `mock()` generated by `Feed`; a hand-written `mock` here makes every call ambiguous. Give it another name and pass it as `customMockName`.
 			"""
 		}) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 				}
 			}
 		}
@@ -3313,10 +3257,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(fixtures["App"]!["Shelf.swift"]):33:5: error: `Badge` has a public `mock()` generated by `Feed`; a hand-written `mock` here makes every call ambiguous. Give it another name and pass it as `customMockName`.
 			"""
 		}) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}
 	}
@@ -3611,11 +3553,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-					}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				}
 			}
 		}
@@ -3650,12 +3590,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-						}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 					}
 				}
 			}
@@ -3680,12 +3618,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				"""
 			},
 		) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService", throughLink: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-						}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService", throughLink: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 					}
 				}
 			}
@@ -3906,7 +3842,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
+	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsCallersOwnValue() async throws {
 		let modules = [
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
 			import SafeDI
@@ -3969,10 +3905,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			"""], dependencies: ["Feat"]),
 		]
-		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are.
-		func worldsBuilt(of modules: [ModuleFixture]) async throws -> Int {
+		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are, and
+		// the report of each mock root, and the code it generates for `App`.
+		func worldsBuilt(of modules: [ModuleFixture]) async throws -> (worlds: Int, reports: [MockRootTreeSkipReport], appOutput: String?) {
 			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			let (outputs, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
 					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
 						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules
@@ -3984,15 +3921,109 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			for await work in workStream where work.step == .buildingMockRootWorld {
 				worlds += 1
 			}
-			return worlds
+			return (worlds, reports, outputs["App"]?.generatedFiles["App.swift"])
 		}
 		let both = try await worldsBuilt(of: modules)
 		let featureAlone = try await worldsBuilt(of: [modules[0]])
 		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`, whose fill reads `service`, a value of
-		// `Root`'s own: its scopes keep its tree whatever its world answers, and its records refuse that call
-		// (`fillReadsCallersOwnValue`), so `Root` builds no world at all and its walk lays it out alone: the run over both
-		// modules builds only the worlds the run over `Feat` alone builds.
-		#expect(both - featureAlone == 0)
+		// `Root`'s own: the fill reads `Root`'s declaration, as the tree's does, so `Root` builds its world and is laid out
+		// from its records.
+		#expect(both.worlds - featureAlone.worlds == 1)
+		#expect(both.reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		// `LiveApi`'s fill reads `Root`'s own `service` where both of `Root`'s bodies declare it, and no level function
+		// takes it.
+		#expect(both.appOutput == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feat)
+		import Feat
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let service = Service()
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_6EF258D13597A1F7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
+		                .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		                .init(api: { scope_id in
+		                    let id = scope_id
+		                    let api: any Api = LiveApi(id: id, service: service)
+		                    return api
+		                })
+		            }
+		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(service: service, home: home)
+		    }
+		}
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: (() -> Service)? = nil,
+		            home: Home.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                home: home
+		            )
+		        }
+
+		        var service: (() -> Service)? { __safeDI_storage.service }
+		        var home: Home.SafeDIOverrides { __safeDI_storage.home }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: (() -> Service)?,
+		                home: Home.SafeDIOverrides
+		            ) {
+		                self.service = service
+		                self.home = home
+		            }
+
+		            let service: (() -> Service)?
+		            let home: Home.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
+		        func __safeDI_home() -> Home {
+		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(screenBuilder: { _ in __safeDI_apiBuilder_Home_Screen_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		                .init(api: { scope in
+		                    let id = scope.id
+		                    let api: any Api = LiveApi(id: id, service: service)
+		                    return api
+		                })
+		            }
+		            _ = Home.__safeDI_Home_mock_CA86C3F0D6609DD5.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), service: service, safeDIOverrides: safeDIOverrides.home)
+		        }
+		        let home: Home = __safeDI_home()
+		        return Root(service: service, home: home)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	// MARK: Private
@@ -4370,19 +4401,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		return (files, recordsMade, passedUpBuildersFound)
 	}
 
-	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
+	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt _: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-					try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
-						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							// Where the module shares its mock worlds, each world's joined answers are its world built whole's, its
-							// answer for its calls that fill builders among them.
-							try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { #expect($0.differences == []) }) {
-								try await body(&filesToDelete)
-							}
-						}
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					// Where the module shares its mock worlds, each world's joined answers are its world built whole's, its
+					// answer for its calls that fill builders among them.
+					try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { #expect($0.differences == []) }) {
+						try await body(&filesToDelete)
 					}
 				}
 			}
