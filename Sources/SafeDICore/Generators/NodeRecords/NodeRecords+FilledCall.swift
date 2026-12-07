@@ -899,10 +899,19 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// Whether only fills' trees build `declaration`: a fill's tree builds it (`isBuiltBeneathFill(_:in:)`), and no route
-	/// from the root that enters no fill reaches it. A declaration the root's own tree builds too, such as a leaf of one
-	/// label and type that the root and a node of a fill's tree both build, is built with its override outside the fills.
+	/// from the root that enters no fill reaches it.
 	mutating func isBuiltOnlyBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		isBuiltBeneathFill(declaration, in: world) && !declarationsReachedOutsideFills(in: world)[Int(declaration)]
+	}
+
+	/// Whether `declaration` is built as production builds it, reading no override (`insideFillClaim(of:in:filledCalls:)`):
+	/// a fill's tree builds it, unless it is a leaf its initializer builds that a route outside the fills reaches too, as
+	/// the root builds a value of the label and type a node of the tree builds. Such a leaf reads its override outside the
+	/// fills, and its place in a body only fills' trees write drops it
+	/// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+	mutating func readsNoOverrideBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		guard isBuiltBeneathFill(declaration, in: world) else { return false }
+		return !(world.edges(from: declaration).isEmpty && world.construction(of: declaration) == .initializer && declarationsReachedOutsideFills(in: world)[Int(declaration)])
 	}
 
 	/// Whether a route from the root that enters no fill reaches each declaration of `world`, by declaration: found in one
