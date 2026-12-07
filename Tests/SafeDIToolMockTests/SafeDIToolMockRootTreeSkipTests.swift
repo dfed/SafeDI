@@ -1566,9 +1566,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	@Test
 	mutating func mock_answersOnceForCallInsideFill_whenFillOfSharedCallCallsAnotherPublicMock() async throws {
 		// The fill of `Screen`'s builder calls `Panel`'s mock and fills its builder, a call the module judges with the fill
-		// that holds it.
+		// that holds it: the records lay out the inner call, and `mock()` takes a builder for the family it fills.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}

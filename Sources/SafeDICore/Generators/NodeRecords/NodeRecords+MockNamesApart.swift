@@ -33,7 +33,7 @@ extension NodeRecords {
 		let nameApart: Property?
 
 		/// The place of the binding, the first statement of the node's builder function, as the mock's walk writes it
-		/// (`MockLowering.ConstantNode.receiverBindingLines(indent:)`), read as a rename of the name is, so the function is
+		/// (as 2.4.6's tree walk did), read as a rename of the name is, so the function is
 		/// handed the name as it is any value it reads.
 		var place: GeneratedCode {
 			// A builder a call passes up is received `@escaping`, which no binding spells.
