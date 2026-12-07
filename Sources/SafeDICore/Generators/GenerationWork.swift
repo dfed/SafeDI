@@ -261,7 +261,7 @@ public struct GenerationWork: Sendable {
 		case findingSendableAutoclosureExtractionNodes
 		/// Listing the locals an extraction binds before its starting node's function, for an actor's argument in a public
 		/// mock's world or a `@Sendable` `@autoclosure` in an internal mock's
-		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:)`): each node beneath the starting node the walk
+		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:slots:)`): each node beneath the starting node the walk
 		/// visits, once per extraction it is asked for.
 		case findingPublicMockActorExtractionLocals
 		/// Promoting a mock root's received dependencies and checking its promoted scope
@@ -559,7 +559,7 @@ public struct GenerationWork: Sendable {
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
 		/// Gathering what the calls inside a filled call's fills refer to by name of its fills and dispatchers
-		/// (`FillReferences.of(fills:dispatchers:in:callingTreeHoldsHoles:)`): one element per declaration of a fill's tree
+		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
 		case gatheringFillReferences
 		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to

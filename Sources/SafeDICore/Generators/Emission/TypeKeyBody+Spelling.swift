@@ -371,6 +371,10 @@ extension TypeKeyLayout {
 			for function in hoistedFunctionCode(at: site, functionCode: functionCode) {
 				code.append(.indented(function, by: indentation))
 			}
+			// A place that binds nothing declares a function another statement's call declares too, where that call is.
+			if case let .function(record, _) = statement, record.bindsNothing {
+				continue
+			}
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
 			}

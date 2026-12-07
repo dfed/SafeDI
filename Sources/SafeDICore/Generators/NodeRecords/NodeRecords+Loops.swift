@@ -107,6 +107,13 @@ extension NodeRecords {
 				let home = mockLoopHome(amongLevels: levels, in: world)
 				guard !component.contains(where: { mockConfigurationLeavesOut($0, builtBy: home, in: world) && !mockConfigurationLeavesOut($0, builtBy: parent.parent, in: world) })
 				else { return false }
+				// A level of another type than the home's hands a value of the home's type made of the fields of its own overrides
+				// for the members the home's value holds (`mockLoopLevelValue(ofHome:component:placedBy:in:)`), so it must build
+				// each of them: a level that receives one, as a mock root's received builder, which the root builds, is received
+				// beneath it, has no field of it to read.
+				guard mockLoopLevelType(of: parent.parent, in: world) == mockLoopLevelType(of: home, in: world)
+					|| !mockLoopLevelLacksFieldOfHomeValue(parent.parent, home: home, component: component, in: world)
+				else { return false }
 			}
 		}
 		// A loop of `@Sendable` members and members that are not would hand one struct to functions of both kinds. A level
@@ -132,7 +139,10 @@ extension NodeRecords {
 		let home = mockLoopHome(amongLevels: levelsByMember, in: world)
 		let homeType = mockLoopLevelType(of: home, in: world)
 		let leavesMemberOut = component.contains { member in levels.union([home]).contains { mockConfigurationLeavesOut(member, builtBy: $0, in: world) } }
-		let handsValueOfHomeType = component.contains { member in
+		// A loop of `@Sendable` members is handed a struct of the members' fields alone at every level
+		// (`MockLoopLevels.sendableStructByLevel`), never a value of the home level's type, so no other field's default is
+		// evaluated again there.
+		let handsValueOfHomeType = sendableMembers == 0 && component.contains { member in
 			world.madeAgainByAnyVariant(from: member) != [member] && (levelsByMember[member] ?? []).contains { mockLoopLevelType(of: $0, in: world) != homeType }
 		}
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
@@ -142,6 +152,19 @@ extension NodeRecords {
 		})
 		else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
+	}
+
+	/// Whether `level`, a level of a loop whose members are `component` and whose home level is `home`, builds no member
+	/// under the label of a field the value of the home's type holds (`mockLoopLevelValue(ofHome:component:placedBy:in:)`),
+	/// which its overrides therefore have no field of.
+	private static func mockLoopLevelLacksFieldOfHomeValue(_ level: DeclarationID, home: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordMockLoopFacts) -> Bool {
+		let labels = Set(world.edges(from: level).compactMap { world.property(of: $0)?.label })
+		return world.edges(from: home).contains { field in
+			component.contains(field)
+				&& mockLoopOverridesType(of: field, in: world) != nil
+				&& !mockConfigurationLeavesOut(field, builtBy: home, in: world)
+				&& world.property(of: field).map { !labels.contains($0.label) } ?? false
+		}
 	}
 
 	/// The declarations whose configurations the value of `home`'s type made of the fields for `component`'s members makes
@@ -403,7 +426,10 @@ extension NodeRecords {
 		} else {
 			mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world)
 		}
-		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: true)
+		// A member whose every level is built inside a `@Sendable` function is handed that level's overrides there, the local
+		// the function captures, as a node's own overrides are read.
+		let readInSendableFunction = !parents.isEmpty && parents.allSatisfy { isBuiltInsideSendableFunction($0.parent, in: world) }
+		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: !readInSendableFunction)
 	}
 
 	/// The value of the home level's type that a level of another type hands the members of a loop, `component`, whose home
@@ -657,7 +683,10 @@ extension NodeRecords {
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
 				: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
 			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
-		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
+		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
+		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
+		          !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots)
+		{
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
@@ -860,6 +889,7 @@ extension NodeRecords {
 		rebindings: [ClosingPlaceRecord],
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		bindsNothing: Bool = false,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		// What a mock's call hands its function beside the forwarded values (the places entered, a level's overrides), the
@@ -872,14 +902,18 @@ extension NodeRecords {
 		}
 		// So does what a mock's rebinding of a mate hands the mate's function, which the function takes named apart
 		// (`receivedFunctionParameterName(of:rebinding:)`).
+		// A rebinding of the member itself calls this function again, handing each parameter its rebinding takes named apart
+		// on as it is (`NodeRecords.init`'s rebindings of a member that makes itself again).
 		var rebindings = rebindings
 		for index in rebindings.indices {
 			let label = rebindings[index].property.label
-			bindingArguments += rebindings[index].passedArguments.map { argument in
+			let namesApart = Set(rebindings[index].passedArguments.map { receivedFunctionParameterName(of: $0, rebinding: label) })
+			bindingArguments += rebindings[index].passedArguments.filter { !namesApart.contains($0.parameterName) }.map { argument in
 				PassedArgument(parameterName: receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			rebindings[index].passedArguments = rebindings[index].passedArguments.map { argument in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(receivedFunctionParameterName(of: argument, rebinding: label)), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				let parameterName = namesApart.contains(argument.parameterName) ? argument.parameterName : receivedFunctionParameterName(of: argument, rebinding: label)
+				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
@@ -892,6 +926,7 @@ extension NodeRecords {
 		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })
 		record.declaredFunctionNames = [name]
+		record.bindsNothing = bindsNothing
 		record.function = CallingFunction(
 			name: name,
 			isSendable: isSendable,
@@ -909,9 +944,23 @@ extension NodeRecords {
 	/// `place`, a `_received` function's statement (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`),
 	/// with `.handedToChildrenByPlacingBody` in what its binding hands the function resolved to `handed`, the overrides of
 	/// the body that writes it: a level's overrides its member takes are that body's, as a place of the member there reads.
-	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath) -> GeneratedCode {
+	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath, isWrittenByRootBody: Bool) -> GeneratedCode {
 		guard case let .place(plan) = place.node, case let .alias(unresolved)? = plan.record, let function = unresolved.function else { return place }
 		var record = unresolved
+		var bindingArguments = function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) }
+		// A function that takes what its binding hands it is declared where every other function is
+		// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), beside the root's statements, which it captures. Written by a
+		// level's body below the root, it is out of reach of that body, so it takes each value of the body its returned
+		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
+		// 2.4.5's function nested in that body captures.
+		if !isWrittenByRootBody, !bindingArguments.isEmpty {
+			let reboundLabels = Set(function.rebindings.map(\.property.label))
+			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
+			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
+				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
+				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+			}
+		}
 		record.function = CallingFunction(
 			name: function.name,
 			isSendable: function.isSendable,
@@ -921,7 +970,7 @@ extension NodeRecords {
 			rebindings: function.rebindings,
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
-			bindingArguments: function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) },
+			bindingArguments: bindingArguments,
 		)
 		return .place(PlacePlan(code: plan.code, record: .alias(record)))
 	}

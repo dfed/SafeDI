@@ -39,7 +39,7 @@ Spelling only, with no decision: a mock call preamble's splice of fill code, the
 
 ## A caller's argument per form
 
-A seam call's root dispatcher and a public mock call's root level functions hand each value a fill reads of the caller's scope as the caller declares it (an `ArgumentSource`): the label itself, its `instance` where the caller holds it lazily, a wrapper made of the caller's value where the fill reads a `LazilyInstantiated` the caller does not declare (`LazilyInstantiated<X>({ x })`, or `x.map { value in … }` for an optional), or `nil`. Every fill of one call reads the one scope enclosing the call (`Scope.Fill.callerNearestDeclarations`), so the caller's declaration in one form is the same for every fill, and nothing is chosen among spellings: two fills that take one label in different forms are each handed their own form, a form is passed as the declaration where any fill that takes it finds it available, and as `nil` where none does. `SafeDIToolSeamCallerArgumentFormTests` holds those shapes.
+A seam call's root dispatcher and a public mock call's root level functions hand each value a fill reads of the caller's scope as the caller declares it (an `ArgumentSource`): the label itself, its `instance` where the caller holds it lazily, a wrapper made of the caller's value where the fill reads a `LazilyInstantiated` the caller does not declare (`LazilyInstantiated<X>({ x })`, or `x.map { value in … }` for an optional), or `nil`. Every fill of one call reads the one scope enclosing the call (`FillFacts.callerDeclarations(of:handing:in:)`), so the caller's declaration in one form is the same for every fill, and nothing is chosen among spellings: two fills that take one label in different forms are each handed their own form, a form is passed as the declaration where any fill that takes it finds it available, and as `nil` where none does. `SafeDIToolSeamCallerArgumentFormTests` holds those shapes.
 
 ## Empty chunks
 
@@ -65,7 +65,6 @@ In `Sources/SafeDICore/Generators/Emission/`:
 - a builder function's statements, and whether it writes `return`: `BuilderBody`;
 - a root's initializer: `RootInitializer`;
 - the conditions of a fill's inlining that read no text: `FillInlining`;
-- a loop member's box and `_received` names: `LoopMemberNames`;
 - the plan these spell into: `GeneratedCode`, `BuilderFunctionGraph`, `Statement`, `BuilderNode`, and `BuilderKey`, whose `place` is the walk's index.
 
 A mock's builder functions keep their own `return` rule, and the two mock rows above keep their text tests, until the mock body is planned: the mock body is rewritten then, and its configuration structs before it.

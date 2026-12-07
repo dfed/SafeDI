@@ -405,7 +405,7 @@ struct SeamLoopPayloads {
 extension NodeRecords {
 	/// The payloads of the loops of builders of `world`, a seam's own, whose bodies are `bodies`' variants, as the seam's
 	/// tree binds them (`SeamLoopPayloads`). A box is named after its first member's builder function (`functionName`), as
-	/// `claimingName` names it, as the tree's allocator does (`LoopMemberNames`), or the world is refused where it returns
+	/// `claimingName` names it, or the world is refused where it returns
 	/// `nil`.
 	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
 	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member

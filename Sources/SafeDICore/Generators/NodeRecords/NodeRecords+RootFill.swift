@@ -617,8 +617,11 @@ struct FillFacts: Sendable {
 			// tree's `passesUpBuilder` and `holdsCallReenteringEnclosingFill` hold of the fill's own scope.
 			guard !(readsCallingTreesLevels && passesUpAPlace || reentersFill) else { return true }
 			for child in world.edges(from: declaration) where !(keysVisitedBeneath[child]?.isSuperset(of: keysBeneath) ?? false) {
-				keysVisitedBeneath[child, default: []].formUnion(keysBeneath)
-				pending.append((child, keysVisitedBeneath[child, default: []]))
+				// A child first met shares the keys above it rather than copying them: only a call beneath it, which declares
+				// a key of its own, copies them, so a walk grows with the calls times their keys, never the nodes times them.
+				let keys = keysVisitedBeneath[child].map { $0.union(keysBeneath) } ?? keysBeneath
+				keysVisitedBeneath[child] = keys
+				pending.append((child, keys))
 			}
 		}
 		return false
@@ -984,7 +987,11 @@ struct FillCallerSources {
 	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed (`SeamTree.rootDeclarations`), which answers
 	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
 	///   other root.
-	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+	/// - Parameter makesFactsAhead: Whether the facts of each call whose fills hold a call of a seam or a public mock are made
+	///   now, for the climbs from such calls that making records reads. Sources that making a call's facts itself makes,
+	///   through the fill findings beneath the call (`FillFindingsFromFacts.Routes`), make none ahead, or they would make
+	///   that call's facts again.
+	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, makesFactsAhead: Bool = true) {
 		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
@@ -1015,6 +1022,27 @@ struct FillCallerSources {
 			}
 		}
 		holdsPlaceByDeclaration = holdsPlace
+		// The facts of each call whose fills hold a call of a seam or a public mock, made once for the world: the sources of
+		// such a call's caller reads climb through every fill above it (`nearestDeclaration(of:above:)`), and made at each
+		// climb, the facts of a chain of k calls nested in each other's fills were made k times for each label each call reads.
+		var isAboveCall = [Bool](repeating: false, count: world.declarationCount)
+		for declaration in 0..<DeclarationID(world.declarationCount) where makesFactsAhead && (world.construction(of: declaration) == .seamCall || world.construction(of: declaration) == .publicMockCall) {
+			pending.append(declaration)
+		}
+		while let declaration = pending.popLast() {
+			for parent in world.parents(of: declaration).map(\.parent) where !isAboveCall[Int(parent)] {
+				isAboveCall[Int(parent)] = true
+				pending.append(parent)
+			}
+		}
+		var factsMadeAhead = [DeclarationID: [FillFacts]?]()
+		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
+			for call in world.parents(of: fill).map(\.parent) where factsMadeAhead[call] == nil {
+				// A call whose fills node records refuse has `nil` facts, and binds nothing a climb reads.
+				factsMadeAhead.updateValue(Self.factsOfFills(of: call, in: world), forKey: call)
+			}
+		}
+		self.factsMadeAhead = factsMadeAhead
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
 		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
@@ -1056,28 +1084,6 @@ struct FillCallerSources {
 				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 			guard let readIndex, readIndex < sources.count else { return nil }
 			return declaration(of: callerRead.label, answering: sources[readIndex], callee: variant)
-		}
-	}
-
-	/// Whether a label the fill `facts` are of reads from above `call`, reached as `variant`, is answered by a
-	/// `LazilyInstantiated` the call does not declare itself, declared above a type on a cycle: the function a lazy cycle
-	/// closes on there can take the label by value as a parameter (`CycleParameter`), which is the tree's
-	/// nearest declaration and which these sources do not read, so the fill would read `.instance` of a value.
-	func readsLazyInstanceThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		facts.readLabels.contains { label in
-			guard !facts.labelsHiddenByFieldsOfOtherForms.contains(label),
-			      callsOwnDeclaration(of: label, call: call) == nil,
-			      nearestDeclaration(of: label, above: variant)?.propertyType.isLazilyInstantiated == true
-			else { return false }
-			let number = ownDeclarations.number(ofLabel: label)
-			var variant = variant
-			while let (caller, _) = callerByVariant[Int(variant)] {
-				let binder = world.declaration(of: caller)
-				guard !ownDeclarations.builds(number, by: binder), !ownDeclarations.receives(number, by: binder, forwardedOnly: false) else { return false }
-				guard !world.isOnCycle(binder) else { return true }
-				variant = caller
-			}
-			return false
 		}
 	}
 
@@ -1151,7 +1157,7 @@ struct FillCallerSources {
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call`, reached as `variant`, declares its fills, binds
-	/// `property` and is not being built, as `NearestDeclarations.binds(_:)` answers it in the tree: one of the call's own
+	/// `property` and is not being built, as `FillFacts.callerDeclarations(of:handing:in:)` answers it in the tree: one of the call's own
 	/// children, else the nearest declaration of the scopes that enclose it (a property one of them builds, else one its type
 	/// receives or forwards), where the declaration on the route to the call is being built. What the call's type receives
 	/// is what its caller hands it, not a declaration where it declares its fills.
@@ -1194,6 +1200,11 @@ struct FillCallerSources {
 	private let holdsPlaceByDeclaration: [Bool]
 	/// Each declaration's own declarations of a label, by the label's number (`OwnDeclarations`).
 	private let ownDeclarations: OwnDeclarations
+	/// The facts of the fills of each call one of whose fills holds a call of a seam or a public mock, in the order of the
+	/// call's fill arguments, `nil` where node records refuse them, made ahead where the sources were asked to: what a climb
+	/// from such a call through the fills above it reads (`fillFacts(of:)`). The facts of any other call are made where a
+	/// climb reads them.
+	private let factsMadeAhead: [DeclarationID: [FillFacts]?]
 
 	/// What each declaration of a world declares itself, by label: the properties of its children that are not fills, in
 	/// edge order, then those its type receives or forwards, in their order. Made once for the world, so a question of a
@@ -1410,11 +1421,17 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		guard case let .facts(allFacts) = FillFacts.of(call: call, in: world) else { return nil }
+		guard let allFacts = factsMadeAhead[call] ?? Self.factsOfFills(of: call, in: world) else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
 		return allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
+	}
+
+	/// The facts of the fills of `call`, in the order of its fill arguments, or `nil` where node records refuse them.
+	private static func factsOfFills(of call: DeclarationID, in world: TypeFactsGraph) -> [FillFacts]? {
+		guard case let .facts(facts) = FillFacts.of(call: call, in: world) else { return nil }
+		return facts
 	}
 
 	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
@@ -1440,21 +1457,44 @@ struct FillCallerSources {
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
+		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
+		// lazy cycle closes on, which may take the label as a parameter.
+		var cycleMembersPassed = [DeclarationID]()
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
 			if let declared = ownDeclarations.built(number, by: binder) {
-				return declared
+				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return bound
+				return declaration(bound, seenThrough: cycleMembersPassed)
 			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
-				return fillParameter(ofLabel: label, fill: caller)
-					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-					?? declared
+				return declaration(
+					fillParameter(ofLabel: label, fill: caller)
+						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
+						?? declared,
+					seenThrough: cycleMembersPassed,
+				)
 			} else {
+				if world.isOnCycle(binder) {
+					cycleMembersPassed.append(binder)
+				}
 				variant = caller
 			}
 		}
-		return rootDeclarations.first { $0.label == label }
+		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
+	}
+
+	/// What the scopes beneath `cycleMembersPassed`, nearest first, see of `declared`, a declaration above them all: the
+	/// declaration itself, unless it is a `LazilyInstantiated` and the function of one of them, which a lazy cycle closes on,
+	/// takes its label as a parameter (`CycleParameter`), a label a declaration between the function and a call that closes
+	/// on it declares. Such a function whose body receives the label only by value takes the value, and its parameter is
+	/// the nearest declaration beneath it: a read there of the instance of the wrapper above would read `.instance` of a
+	/// value. A body that receives the wrapper takes the wrapper, whose instance the read takes as it would above.
+	private func declaration(_ declared: Property, seenThrough cycleMembersPassed: [DeclarationID]) -> Property {
+		guard declared.propertyType.isLazilyInstantiated, !cycleMembersPassed.isEmpty, let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding else { return declared }
+		for member in cycleMembersPassed where world.labelsDeclaredBetweenFunctionAndItsClosers(of: member).contains(declared.label) {
+			return FilledCallRecords.receivedForms(ofLabel: declared.label, beneath: member, in: world).contains { $0.property.propertyType.isLazilyInstantiated } ? declared : instance
+		}
+		return declared
 	}
 
 	/// What `call`, reached as `variant`, hands `parameter` read of its own scope: its own declaration of the label, else the
