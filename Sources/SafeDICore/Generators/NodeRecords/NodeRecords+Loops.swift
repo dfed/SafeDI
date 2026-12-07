@@ -126,7 +126,7 @@ extension NodeRecords {
 		// default-valued parameter into its configuration keeps the walk, whose values a default with a side effect would
 		// otherwise tell apart, unless every such default makes the same value on every evaluation
 		// (`defaultValueIsTheSameOnEveryEvaluation(of:)`), or every construction evaluates it, in the walk as in these
-		// records (`mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_:in:)`).
+		// records (`mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction(_:of:in:)`).
 		let levelsByMember = loopLevels(of: component)
 		let levels = levelsByMember.values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
 		let home = mockLoopHome(amongLevels: levelsByMember, in: world)
@@ -140,8 +140,8 @@ extension NodeRecords {
 		}
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
 			.union(handsValueOfHomeType ? declarationsConfiguredAgain(byValueOfHome: home, component: component, in: world) : [])
-		guard !configuredAgain.contains(where: {
-			mockConfigurationFieldArguments(of: $0, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) && !mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction($0.argument, in: world) }
+		guard !configuredAgain.contains(where: { declaration in
+			mockConfigurationFieldArguments(of: declaration, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) && !mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction($0.argument, of: declaration, in: world) }
 		})
 		else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
