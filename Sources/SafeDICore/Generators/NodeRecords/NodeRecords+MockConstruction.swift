@@ -288,7 +288,7 @@ extension NodeRecords {
 			)]
 			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
-		if !readsConfigurationOfEnteredPlaces(declaration, slots: enteredSlots), let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+		if let start = publicMockActorExtractionStart(of: declaration, in: world), !readsConfigurationOfEnteredPlaces(declaration, inExtractionStartedBy: start, in: world, slots: enteredSlots), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
 			// which its function captures, and is handed nothing but the places its world's cycles enter, where its function
 			// takes them: a call inside it that closes a cycle hands them on (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
@@ -323,7 +323,7 @@ extension NodeRecords {
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
-			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`). A function that
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
 			// takes the places its world's cycles enter reads its configuration there instead, which is `Sendable` where the
 			// places must be.
 			let sendableLocals = record.isSendable && !takesEnteredPlaces ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []

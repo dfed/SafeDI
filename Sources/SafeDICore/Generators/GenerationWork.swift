@@ -261,7 +261,7 @@ public struct GenerationWork: Sendable {
 		case findingSendableAutoclosureExtractionNodes
 		/// Listing the locals an extraction binds before its starting node's function, for an actor's argument in a public
 		/// mock's world or a `@Sendable` `@autoclosure` in an internal mock's
-		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:)`): each node beneath the starting node the walk
+		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:slots:)`): each node beneath the starting node the walk
 		/// visits, once per extraction it is asked for.
 		case findingPublicMockActorExtractionLocals
 		/// Promoting a mock root's received dependencies and checking its promoted scope
