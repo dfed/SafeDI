@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -145,6 +145,27 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 		let modules = Self.requiredForm(checkout: checkout)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.requiredForm(checkout: checkout, visible: true))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootsFromNodeRecords_whenSeamCallInsideFillReadsAValueOfTheFillsCase() async throws {
+		// `Checkout`, called again inside the fill of its own place, reads `cart`, a value of that fill's case. Records cannot
+		// tell what such a call refers to of the enclosing call's functions, so they take those references as unknown and lay
+		// the root out as they did before gathering them, rather than leaving it to the tree.
+		let checkout = Self.requiredFormCheckout
+			.replacingOccurrences(of: "public init(payments: any Payments, cartScreenBuilder: Instantiator<CartScreen>) {\n        self.payments = payments", with: "public init(cart: Cart, payments: any Payments, cartScreenBuilder: Instantiator<CartScreen>) {\n        self.cart = cart\n        self.payments = payments")
+			.replacingOccurrences(of: "@Instantiated public let payments: any Payments                    // the app supplies this; no cart here", with: "@Received public let cart: Cart\n    @Instantiated public let payments: any Payments")
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield("\(root): \(fallback.kind)") }) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.requiredForm(checkout: checkout), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var seamWorldRootTrees = [String]()
+		for await fallback in stream where fallback.hasSuffix(": seam-world root tree") {
+			seamWorldRootTrees.append(fallback)
+		}
+		#expect(seamWorldRootTrees == [])
 	}
 
 	@Test
