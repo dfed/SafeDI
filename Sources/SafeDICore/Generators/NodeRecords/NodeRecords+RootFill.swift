@@ -1059,28 +1059,6 @@ struct FillCallerSources {
 		}
 	}
 
-	/// Whether a label the fill `facts` are of reads from above `call`, reached as `variant`, is answered by a
-	/// `LazilyInstantiated` the call does not declare itself, declared above a type on a cycle: the function a lazy cycle
-	/// closes on there can take the label by value as a parameter (`CycleParameter`), which is the tree's
-	/// nearest declaration and which these sources do not read, so the fill would read `.instance` of a value.
-	func readsLazyInstanceThroughCycleFunction(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		facts.readLabels.contains { label in
-			guard !facts.labelsHiddenByFieldsOfOtherForms.contains(label),
-			      callsOwnDeclaration(of: label, call: call) == nil,
-			      nearestDeclaration(of: label, above: variant)?.propertyType.isLazilyInstantiated == true
-			else { return false }
-			let number = ownDeclarations.number(ofLabel: label)
-			var variant = variant
-			while let (caller, _) = callerByVariant[Int(variant)] {
-				let binder = world.declaration(of: caller)
-				guard !ownDeclarations.builds(number, by: binder), !ownDeclarations.receives(number, by: binder, forwardedOnly: false) else { return false }
-				guard !world.isOnCycle(binder) else { return true }
-				variant = caller
-			}
-			return false
-		}
-	}
-
 	/// Whether some caller read of `facts`, where `call` is reached as `variant`, is answered by no declaration from the call
 	/// up to the root: the read reaches the root as what its caller would hand it, or no scope that encloses the call
 	/// declares its label, and nothing the mock's body is declared inside declares a form it takes
@@ -1440,21 +1418,44 @@ struct FillCallerSources {
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
+		// The types on a cycle the walk passes before it meets a declaration, nearest first: each is built by a function a
+		// lazy cycle closes on, which may take the label as a parameter.
+		var cycleMembersPassed = [DeclarationID]()
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
 			if let declared = ownDeclarations.built(number, by: binder) {
-				return declared
+				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return bound
+				return declaration(bound, seenThrough: cycleMembersPassed)
 			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
-				return fillParameter(ofLabel: label, fill: caller)
-					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
-					?? declared
+				return declaration(
+					fillParameter(ofLabel: label, fill: caller)
+						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
+						?? declared,
+					seenThrough: cycleMembersPassed,
+				)
 			} else {
+				if world.isOnCycle(binder) {
+					cycleMembersPassed.append(binder)
+				}
 				variant = caller
 			}
 		}
-		return rootDeclarations.first { $0.label == label }
+		return rootDeclarations.first { $0.label == label }.map { declaration($0, seenThrough: cycleMembersPassed) }
+	}
+
+	/// What the scopes beneath `cycleMembersPassed`, nearest first, see of `declared`, a declaration above them all: the
+	/// declaration itself, unless it is a `LazilyInstantiated` and the function of one of them, which a lazy cycle closes on,
+	/// takes its label as a parameter (`CycleParameter`), a label a declaration between the function and a call that closes
+	/// on it declares. Such a function whose body receives the label only by value takes the value, and its parameter is
+	/// the nearest declaration beneath it: a read there of the instance of the wrapper above would read `.instance` of a
+	/// value. A body that receives the wrapper takes the wrapper, whose instance the read takes as it would above.
+	private func declaration(_ declared: Property, seenThrough cycleMembersPassed: [DeclarationID]) -> Property {
+		guard declared.propertyType.isLazilyInstantiated, !cycleMembersPassed.isEmpty, let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding else { return declared }
+		for member in cycleMembersPassed where world.labelsDeclaredBetweenFunctionAndItsClosers(of: member).contains(declared.label) {
+			return FilledCallRecords.receivedForms(ofLabel: declared.label, beneath: member, in: world).contains { $0.property.propertyType.isLazilyInstantiated } ? declared : instance
+		}
+		return declared
 	}
 
 	/// What `call`, reached as `variant`, hands `parameter` read of its own scope: its own declaration of the label, else the
