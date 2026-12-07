@@ -978,40 +978,6 @@ struct NodeRecords: Sendable {
 		let mockKeepsPlacesOfTwins = world.isMockWorld && Self.cycleBuildsIdentityLazilyAndByValue(in: world)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
-		// The labels only the root's own children declare, which every read in the world resolves to the root's declaration.
-		var labelsOnlyTheRootDeclares: Set<String>?
-		func labelsOnlyRootDeclares() -> Set<String> {
-			if let labelsOnlyTheRootDeclares {
-				return labelsOnlyTheRootDeclares
-			}
-			let rootChildren = Set(world.edges(from: world.rootDeclaration))
-			var declaredByRoot = Set<String>()
-			var declaredElsewhere = Set<String>()
-			for declaration in 0..<Int32(world.declarationCount) where declaration != world.rootDeclaration {
-				if let label = world.property(of: declaration)?.label {
-					if rootChildren.contains(declaration) {
-						declaredByRoot.insert(label)
-					} else {
-						declaredElsewhere.insert(label)
-					}
-				}
-				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .forwarded {
-					declaredElsewhere.insert(dependency.property.label)
-				}
-				// A fill binds the fields of the place it fills: one the seam's call does not pass it from above is the seam's own
-				// declaration.
-				let passedToSeam = Set(world.scope(of: declaration).seamCall?.parameters.map(\.property.label) ?? [])
-				let edges = world.edges(from: declaration)
-				for index in world.fillIndices(ofEdgesIn: edges.indices) {
-					for field in world.fields(ofFill: index) where !passedToSeam.contains(world.text(ofLabel: field.label)) {
-						declaredElsewhere.insert(world.text(ofLabel: field.label))
-					}
-				}
-			}
-			let labels = declaredByRoot.subtracting(declaredElsewhere)
-			labelsOnlyTheRootDeclares = labels
-			return labels
-		}
 		// The labels the fill at `child`, which the seam call at `parent` passes, binds from the place it fills: inside the
 		// fill each is nearer than any declaration above the call, so a place above that a closer inside the fill closes on
 		// takes it as a parameter, as it takes what a place between declares, and the closer hands it the fill's field.
@@ -2175,7 +2141,7 @@ struct NodeRecords: Sendable {
 		/// whose functions the root declares around every fill it lays out on its own. A label such a function's tree reads
 		/// that is nearer inside the fill, a field the fill binds or a declaration of its own tree, is a declaration between
 		/// the place and the closer (`labelsBetweenDeclared(byFrameAt:of:)`): the function takes it as a parameter and the
-		/// closer hands it the fill's, as a closer in the root's own body hands its own, unless only the root declares it. A function that captures a label it
+		/// closer hands it the fill's, as a closer in the root's own body hands its own. A function that captures a label it
 		/// reads instead (a seam call's pass-through) is not called by name: the fill declares its own.
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
 			let rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
@@ -2187,24 +2153,20 @@ struct NodeRecords: Sendable {
 			})
 			var names = Set<String>()
 			// Only a function whose tree reads from above nothing but the labels of the cycle itself (the places it closes on,
-			// and the fill's own), the labels its own children declare, labels only the root declares, and the labels it takes as
-			// parameters: inside the fill another label can resolve to a nearer declaration than the root's, which a function
-			// that captures it would not read.
+			// and the fill's own) and the labels it takes as parameters: inside the fill another label can resolve to a nearer
+			// declaration than the root's, which a function that captures it would not read.
 			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
 			let cycleLabels = Set((closedOnVariants.union([fillVariant])).compactMap { world.property(of: world.declaration(of: $0))?.label })
 			func readsOnlyCycleLabelsAndParameters(_ closedOn: VariantID) -> Bool {
-				let declaration = world.declaration(of: closedOn)
 				let parameterLabels = Set(cycleParameters(of: closedOn).map(\.property.label))
 				// A seam call's function takes the call's own arguments and no cycle parameter: a closer in the fill would hand it
 				// labels it does not take.
-				guard parameterLabels.isEmpty || world.construction(of: declaration) != .seamCall else { return false }
-				// What the place's own children declare, as a seam call's fills, its function answers itself.
-				let ownLabels = Set(world.edges(from: declaration).compactMap { world.property(of: $0)?.label })
-				return world.reads(of: declaration).allSatisfy { read in
+				guard parameterLabels.isEmpty || world.construction(of: world.declaration(of: closedOn)) != .seamCall else { return false }
+				return world.reads(of: world.declaration(of: closedOn)).allSatisfy { read in
 					let label = world.read(read).label
 					guard label >= 0 else { return false }
 					let text = world.text(ofLabel: label)
-					return cycleLabels.contains(text) || ownLabels.contains(text) || labelsOnlyRootDeclares().contains(text) || parameterLabels.contains(text)
+					return cycleLabels.contains(text) || parameterLabels.contains(text)
 				}
 			}
 			for closedOn in closedOnVariants where rootPlaces.contains(closedOn) && readsOnlyCycleLabelsAndParameters(closedOn) {
