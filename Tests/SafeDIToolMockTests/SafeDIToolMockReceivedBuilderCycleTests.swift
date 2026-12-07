@@ -1531,6 +1531,26 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsSendableCaptureError_whenTypeInsideSendableBuilderReadsBuilderThatIsNotSendableThroughOnlyIfAvailableRename() async {
+		// Nothing declares `outerBuilder`, so production passes the rename `nil`; the root's mock binds it from its overrides,
+		// which the `@Sendable` function would capture, and reports the error 2.4.6 reports, as for a receive of the label itself.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Inner.swift"]):7:5: error: @Received property `outerBuilder: Instantiator<Outer>` cannot be received inside a `@Sendable` function in chain: Root -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `Root` in a `@Sendable` function, which cannot capture `outerBuilder: Instantiator<Outer>`, which the tree of `Root` receives from outside it, because `Instantiator<Outer>` is not `Sendable`. Declare `outerBuilder` as `SendableInstantiator<Outer>` where it is declared and where it is received as `Instantiator<Outer>` to fix. `SendableInstantiator<Outer>` builds `Outer` in a `@Sendable` function, so what the tree of `Outer` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(swiftFileContent: [
+				Self.type("Outer"),
+				Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"),
+				Self.type("Inner", #"@Received(fulfilledByDependencyNamed: "outerBuilder", ofType: Instantiator<Outer>.self, onlyIfAvailable: true) let renamedOuterBuilder: Instantiator<Outer>?"#),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – Builders whose functions take cycle parameters
 
 	@Test

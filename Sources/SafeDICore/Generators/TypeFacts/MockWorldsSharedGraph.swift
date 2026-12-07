@@ -313,6 +313,13 @@ struct MockWorldsSharedGraph: Sendable {
 	/// for is counted apart from generation's (`GenerationWork.Step.standingInForTests`). Set only around those readers.
 	@TaskLocal static var standsInForTests = false
 
+	/// What `read` returns, run with `standsInForTests` set: a test's oracle or report reading the worlds. Never inlined, for
+	/// the reason `GenerationWork.unobserved(_:)` gives: an async function sets no synchronous scope of a task-local value.
+	@inline(never)
+	static func standingInForTests<Result>(_ read: () throws -> Result) rethrows -> Result {
+		try $standsInForTests.withValue(true, operation: read)
+	}
+
 	/// The shared graph of every world of `table`, added in one round, with the facts joined over them.
 	/// - Parameters:
 	///   - table: The module's mock worlds' table.
