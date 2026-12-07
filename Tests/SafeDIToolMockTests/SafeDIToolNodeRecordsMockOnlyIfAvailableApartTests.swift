@@ -840,10 +840,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	private static let uncoveredLazyValueOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
 		name: "uncoveredLazyValueOnCycleBackToMockedType",
 		mockRoot: "Screen",
-		mockCall: "Screen.mock(token_LazilyInstantiated__Token: Token())",
+		mockCall: "Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() })",
 		laterProbes: [
-			"Screen.mock(token_LazilyInstantiated__Token: Token()).detailBuilder.instantiate()",
-			"Screen.mock(token_LazilyInstantiated__Token: Token()).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
+			"Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() }).detailBuilder.instantiate()",
+			"Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() }).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
 		],
 		files: [
 			"Token.swift": """
