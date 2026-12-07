@@ -82,8 +82,7 @@ struct FillPlaceBindings: Hashable {
 	}
 
 	/// The name the mock root binds each property it binds apart from its label under, by label and type: a flat
-	/// parameter, an override, a promoted dependency, or a `LazilyInstantiated` it wraps a parameter in. A fill that reads
-	/// the caller's own value from the root's binding binds the label to that name (`FillCallerReads.mockRootBindingByLabel`).
+	/// parameter, an override, a promoted dependency, or a `LazilyInstantiated` it wraps a parameter in.
 	let rootBindingNames: [String: [TypeDescription: String]]
 
 	static let none = FillPlaceBindings(bindingsByGenerator: [:])

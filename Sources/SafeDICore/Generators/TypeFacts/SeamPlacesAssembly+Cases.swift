@@ -207,33 +207,14 @@ extension SeamPlacesLevelAssembly {
 	}
 
 	/// The own case of the seam that holds the places the case at `index` of `cases`, a seam's graph, presents: the case
-	/// itself where it is the seam's own, else the called seam's case its reference names, or the first case presenting the
-	/// same places there, followed through the references of the seams beneath, and of the seam's own graph where a ring of
-	/// seams leads back to it, until a case of a seam's own places. Each step is a lookup, and a case seen twice ends the
-	/// walk, so it is bounded by the cases of the seams beneath.
+	/// itself where it is the seam's own, else the called seam's case its reference names, followed through the references
+	/// of the seam's own graph where a ring of seams leads back to it. A called seam's stored graph holds no case, so a
+	/// reference to another seam's case ends the walk. Each step is a lookup, and a case seen twice ends the walk.
 	static func origin(ofCaseAt index: Int, in cases: [SeamSignature.Places.Case], calledBuildersByCase: [Int: CalledBuilders], seamType: TypeDescription) -> SeamSignature.Places.CalledCase {
 		var current = SeamSignature.Places.CalledCase(seamType: seamType, isPublicMock: false, caseIndex: index)
 		var seen = Set<SeamSignature.Places.CalledCase>()
-		// The graph `current` is a case of, and how its seams beneath are found: `nil` for the seam's own.
-		var calledBuilders: CalledBuilders?
-		var places: SeamSignature.Places?
-		while seen.insert(current).inserted {
-			let next: SeamSignature.Places.CalledCase
-			if current.seamType == seamType, !current.isPublicMock {
-				guard cases.indices.contains(current.caseIndex), let passedUp = cases[current.caseIndex].passedUp, let builders = calledBuildersByCase[current.caseIndex] else { return current }
-				next = passedUp
-				calledBuilders = builders
-				places = builders.places
-			} else {
-				guard let calledPlaces = places, calledPlaces.cases.indices.contains(current.caseIndex) else { return current }
-				let firstIndex = calledPlaces.cases[current.caseIndex].firstCasePresentingSamePlaces ?? current.caseIndex
-				guard calledPlaces.cases.indices.contains(firstIndex), let passedUp = calledPlaces.cases[firstIndex].passedUp else {
-					return SeamSignature.Places.CalledCase(seamType: current.seamType, isPublicMock: current.isPublicMock, caseIndex: firstIndex)
-				}
-				next = passedUp
-				places = calledBuilders?.placesOfSeamsBeneath(passedUp)?.places
-			}
-			current = next
+		while seen.insert(current).inserted, current.seamType == seamType, !current.isPublicMock, cases.indices.contains(current.caseIndex), let passedUp = cases[current.caseIndex].passedUp, calledBuildersByCase[current.caseIndex] != nil {
+			current = passedUp
 		}
 		return current
 	}

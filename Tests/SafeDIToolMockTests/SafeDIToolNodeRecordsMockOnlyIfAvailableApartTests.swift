@@ -54,6 +54,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.requiredReceiveAbovePins,
 		Self.renameOfRenameBuiltBesideAndBeneathItsFulfillingRename,
 		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
+		Self.instantiatedBuilderBesideAliasReadingOverride,
+		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
+		Self.builderCalledWhereNoDeclarationSitsAbove,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -65,7 +68,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: (["\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
+			probes: ([shape.mockCall ?? "\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.
@@ -566,6 +569,214 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		],
 	)
 
+	/// The mocked type receives a label in one form and instantiates a builder whose tree receives it only if available in
+	/// another, which the mock root binds from its override; a received alias of that builder reads the override. The
+	/// instantiated builder’s call passes `nil`, since the type’s own receive hides the override, and the alias’s call
+	/// passes the override, though one function serves both.
+	private static let instantiatedBuilderBesideAliasReadingOverride: OnlyIfAvailableApartShape = .init(
+		name: "instantiatedBuilderBesideAliasReadingOverride",
+		mockRoot: "Panel",
+		mockCall: "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() }))",
+		laterProbes: ["Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilder.instantiate()", "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilderAlias?.instantiate()"],
+		files: [
+			"Value.swift": """
+			public final class Value: Instantiable {}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, pageBuilderAlias: Instantiator<Page>?, items: LazilyInstantiated<Value>) {
+			        self.pageBuilder = pageBuilder
+			        self.pageBuilderAlias = pageBuilderAlias
+			        self.items = items
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Received let pageBuilderAlias: Instantiator<Page>?
+			    @Received let items: LazilyInstantiated<Value>
+			}
+			""",
+			"Page.swift": """
+			@Instantiable(generateMock: true)
+			public final class Page: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>, items: Instantiator<Value>?) {
+			        self.leafBuilder = leafBuilder
+			        self.items = items
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			    @Received(onlyIfAvailable: true) let items: Instantiator<Value>?
+			}
+			""",
+		],
+	)
+
+	/// A place built beneath an instantiated child receives itself only if available beneath its own builder, and a later
+	/// sibling instantiates a builder of the same type: no declaration sits above the first place’s call, which passes
+	/// `nil` already, and the builder’s call passes the mock root’s override.
+	private static let builderCalledWhereNoDeclarationSitsAbove: OnlyIfAvailableApartShape = .init(
+		name: "builderCalledWhereNoDeclarationSitsAbove",
+		mockRoot: "Panel",
+		laterProbes: ["Panel.mock().second.holder.badgeBuilder.instantiate()", "Panel.mock().first.holderBuilder.instantiate().badgeBuilder.instantiate()"],
+		files: [
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(second: Second, first: First) {
+			        self.second = second
+			        self.first = first
+			    }
+
+			    @Instantiated let second: Second
+			    @Instantiated let first: First
+			}
+			""",
+			"Second.swift": """
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"First.swift": """
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>) {
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(badgeBuilder: Instantiator<Badge>) {
+			        self.badgeBuilder = badgeBuilder
+			    }
+
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
+			}
+			""",
+		],
+	)
+
+	/// The mock root’s own call of a member of a builder loop comes after the root binds the label the member receives only
+	/// if available, while the variant’s first call, beneath a lazy instance the root binds before that label, passes `nil`:
+	/// the root’s call passes the root’s binding, as the walk does.
+	private static let rootCallAfterRootBindsLabelFirstCallPassedNil: OnlyIfAvailableApartShape = .init(
+		name: "rootCallAfterRootBindsLabelFirstCallPassedNil",
+		mockRoot: "Panel",
+		laterProbes: ["Panel.mock().pageBuilder.instantiate()", "Panel.mock().pageBuilder.instantiate().shelf.pageBuilder.instantiate()"],
+		files: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(lazyShelf: LazilyInstantiated<Shelf>, hub: Hub, pageBuilder: Instantiator<Page>, host: Host) {
+			        self.lazyShelf = lazyShelf
+			        self.hub = hub
+			        self.pageBuilder = pageBuilder
+			        self.host = host
+			    }
+
+			    @Instantiated let lazyShelf: LazilyInstantiated<Shelf>
+			    @Instantiated let hub: Hub
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let host: Host
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(cardBuilder: Instantiator<Card>, lazyShelf: LazilyInstantiated<Shelf>?) {
+			        self.cardBuilder = cardBuilder
+			        self.lazyShelf = lazyShelf
+			    }
+
+			    @Instantiated let cardBuilder: Instantiator<Card>
+			    @Received(onlyIfAvailable: true) let lazyShelf: LazilyInstantiated<Shelf>?
+			}
+			""",
+			"Host.swift": """
+			@Instantiable
+			public final class Host: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, hub: Hub) {
+			        self.pageBuilder = pageBuilder
+			        self.hub = hub
+			    }
+
+			    @Received let pageBuilder: Instantiator<Page>
+			    @Received let hub: Hub
+			}
+			""",
+			"Page.swift": """
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(shelf: Shelf, hub: Hub?) {
+			        self.shelf = shelf
+			        self.hub = hub
+			    }
+
+			    @Instantiated let shelf: Shelf
+			    @Received(onlyIfAvailable: true) let hub: Hub?
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			}
+			""",
+			"Card.swift": """
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(hub: Hub?, pageBuilder: Instantiator<Page>, lazyShelf: LazilyInstantiated<Shelf>) {
+			        self.hub = hub
+			        self.pageBuilder = pageBuilder
+			        self.lazyShelf = lazyShelf
+			    }
+
+			    @Forwarded let hub: Hub?
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Received let lazyShelf: LazilyInstantiated<Shelf>
+			}
+			""",
+		],
+	)
+
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
 	private static func layingOutMockRoots<Output>(
@@ -591,6 +802,8 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
 	let name: String
 	let mockRoot: String
+	/// The call of the mock root’s `mock()`, where it takes a parameter.
+	var mockCall: String?
 	/// Values the mock builds only when a builder it returns is called, such as a cycle’s second lap.
 	var laterProbes: [String] = []
 	let files: [String: String]
