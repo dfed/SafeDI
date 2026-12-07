@@ -48,36 +48,36 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		// declaration fulfills, is a place of its own tree, which the world names as a site and its facts shape a builder for:
 		// the root is left unbuilt, and its world reports the finding.
 		do {
-				_ = try await executeSafeDIToolTest(swiftFileContent: [
-					"""
-					@Instantiable(generateMock: .public)
-					public struct Service: Instantiable {
-					    init(left: Left, widget: Widget) {
-					        self.left = left
-					        self.widget = widget
-					    }
+			_ = try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(generateMock: .public)
+				public struct Service: Instantiable {
+				    init(left: Left, widget: Widget) {
+				        self.left = left
+				        self.widget = widget
+				    }
 
-					    @Instantiated let left: Left
-					    @Instantiated let widget: Widget
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Left: Instantiable {
-					    init(token: Token) {
-					        self.token = token
-					    }
+				    @Instantiated let left: Left
+				    @Instantiated let widget: Widget
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Left: Instantiable {
+				    init(token: Token) {
+				        self.token = token
+				    }
 
-					    @Received let token: Token
-					}
-					""",
-					"struct Token {}",
-					"public struct Widget {}",
-				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				Issue.record("The public mock of `Service` was generated")
-			} catch {
-				#expect("\(error)".contains("cannot take `token: Token`, which the initializer of `Left` receives"), "\(error)")
-			}
+				    @Received let token: Token
+				}
+				""",
+				"struct Token {}",
+				"public struct Widget {}",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			Issue.record("The public mock of `Service` was generated")
+		} catch {
+			#expect("\(error)".contains("cannot take `token: Token`, which the initializer of `Left` receives"), "\(error)")
+		}
 	}
 
 	// MARK: Refused
@@ -185,5 +185,4 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }
