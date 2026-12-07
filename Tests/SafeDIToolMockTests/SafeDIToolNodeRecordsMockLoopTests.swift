@@ -1732,8 +1732,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// last type builds after the mate that receives it only if available: the mate's `_received` function makes the root's
 	/// type again first and hands it on, where the body holds no such builder yet. In
 	/// `sendableRootTypeIsMemberBuiltAfterItsMate`, the members are `@Sendable`: the root's type has no configuration, and
-	/// the loop's last type, a level of another type than the root, hands the struct of the root's level made afresh.
-	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle", "sendableLevelOnCycle", "rootTypeIsMember", "rootTypeIsMemberBuiltAfterItsMate", "sendableRootTypeIsMemberBuiltAfterItsMate"])
+	/// the loop's last type, a level of another type than the root, hands the struct of the root's level made afresh. In
+	/// `sendableMemberBuiltAfterItsMateBeneathRoot`, the same loop sits beneath a mock root that builds its first type: the
+	/// last type hands the struct of the root's level with the root's own field that both levels keep, as its body holds it.
+	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle", "sendableLevelOnCycle", "rootTypeIsMember", "rootTypeIsMemberBuiltAfterItsMate", "sendableRootTypeIsMemberBuiltAfterItsMate", "sendableMemberBuiltAfterItsMateBeneathRoot"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryMemberOfLoopIsOverriddenOnEveryLap(name: String) async throws {
 		let fixture = try #require(Self.valueFixtures[name])
@@ -2800,6 +2802,69 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		],
+		"sendableMemberBuiltAfterItsMateBeneathRoot": [
+			"A.swift": """
+			@Instantiable
+			public struct A: Instantiable, Marked {
+			    public init(bBuilder: SendableInstantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Received public let bBuilder: SendableInstantiator<B>
+
+			    public var marker = "built"
+			}
+			""",
+			"R.swift": """
+			@Instantiable(generateMock: true)
+			public struct R: Instantiable, Marked {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+
+			    public var marker = "built"
+			}
+			""",
+			"Types.swift": """
+			public protocol Marked {
+			    var marker: String { get set }
+			}
+
+			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+			    var value = value
+			    value.marker = marker
+			    return value
+			}
+
+			@Instantiable
+			public struct B: Instantiable, Marked {
+			    public init(aBuilder: SendableInstantiator<A>?, cBuilder: SendableInstantiator<C>) {
+			        self.aBuilder = aBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) public let aBuilder: SendableInstantiator<A>?
+			    @Instantiated public let cBuilder: SendableInstantiator<C>
+
+			    public var marker = "built"
+			}
+
+			@Instantiable
+			public struct C: Instantiable, Marked {
+			    public init(bBuilder: SendableInstantiator<B>, aBuilder: SendableInstantiator<A>) {
+			        self.bBuilder = bBuilder
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated public let bBuilder: SendableInstantiator<B>
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+
+			    public var marker = "built"
+			}
+			""",
+		],
 		"leftOutAtLevelOnCycle": [
 			"A.swift": """
 			@Instantiable(generateMock: true)
@@ -3396,6 +3461,21 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 				DifferentialValueProbe(name: "all overridden, the member made again, lap 3", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
 			],
 			["b", "c", "cA"],
+		),
+		"sendableMemberBuiltAfterItsMateBeneathRoot": (
+			[
+				DifferentialValueProbe(name: "nothing overridden, the member", expression: "R.mock().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the member", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the level's member", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the member built again beside it", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the member built again beside it", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the member made again by the member, lap 2", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the member made again by the member, lap 2", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the level's member, lap 2", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the level's member, lap 2", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+			],
+			["b", "c", "cA", "rA"],
 		),
 		"sendableRootTypeIsMemberBuiltAfterItsMate": (
 			[
