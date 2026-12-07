@@ -757,6 +757,7 @@ struct NodeRecords: Sendable {
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 			seamTree: seamTree,
+			madeFilledCalls: filledCalls,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
