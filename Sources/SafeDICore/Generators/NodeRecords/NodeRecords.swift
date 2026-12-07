@@ -2139,7 +2139,12 @@ struct NodeRecords: Sendable {
 					// A call no mate of the body's loops wraps, closing on a member whose function takes a label it makes again at
 					// its top, where today's tree re-enters the function, which makes the mate again on every lap, is wrapped
 					// through a `_received` function that makes those mates again first, through their own functions: the call
-					// hands the function what the tree's function makes, never the mates the body holds.
+					// hands the function what the tree's function makes, never the mates the body holds. The body is one for
+					// every chain that reaches it, so a chain the tree builds beneath another place of the member's type, one that
+					// makes no mate again, is handed a builder made again too, where the tree's hands it the one above: a builder
+					// holds nothing, so either one builds the same values from the same function and captures. A mate made again
+					// is always a builder: a loop of received values through a `LazilyInstantiated` is a dependency cycle
+					// validation rejects (`DependencyTreeGenerator+Errors.swift`, "A lazily instantiated dependency is created once").
 					if madeAgain.isEmpty {
 						madeAgain = zip(world.madeAgain(of: callee), world.madeAgainProperties(of: callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) }
 					}
