@@ -120,16 +120,16 @@ enum NodeRecordsChecks {
 			}
 		} : nil)
 		return try await FillNamesObservation.$observer.withValue(namesObserver) {
-				guard assemblesPlacesFromFacts else {
-					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-					} }
-				}
-				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-					} }
-				}
+			guard assemblesPlacesFromFacts else {
+				return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+				} }
+			}
+			return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+				} }
+			}
 		}
 	}
 
