@@ -264,12 +264,15 @@ extension NodeRecords {
 		guard world.isMockWorld else { return levels }
 		let members = (0..<world.declarationCount).map { DeclarationID($0) }.filter { isMockLoopMember($0, in: world) }
 		guard !members.isEmpty else { return levels }
+		// A member built beneath a fill is in no overrides tree: the fill's tree reads no override, so its function takes
+		// no level's, as 2.4.5 writes it.
+		let isBeneathFill = FilledCallRecordsMemo.declarationsBuiltBeneathFill(in: world)
 		var changed = true
 		while changed {
 			changed = false
 			// A member that makes again only itself hands its rebinding its own overrides (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
 			// so it takes no level, whichever levels build it.
-			for member in members where !levels.takingLevel.contains(member) && world.madeAgainByAnyVariant(from: member) != [member] {
+			for member in members where !isBeneathFill[Int(member)] && !levels.takingLevel.contains(member) && world.madeAgainByAnyVariant(from: member) != [member] {
 				let makesAgainMemberTakingOverrides = world.madeAgainByAnyVariant(from: member).contains { madeAgain in
 					!mockLoopMemberTakesNothing(madeAgain, in: world) || levels.takingLevel.contains(madeAgain)
 				}
