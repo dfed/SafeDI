@@ -2022,19 +2022,11 @@ struct NodeRecords: Sendable {
 					   let name = receivedFunctionNames[variant]?[builtDeclaration],
 					   entries[Int(variant)].contains(where: { Self.isPlace($0, ofMateMakingAgain: builtDeclaration, makesMatesAgain: makesMatesAgain, in: world) })
 					{
-						// The function makes the mates again before its returned call, which passes each such label what the function
-						// binds rather than what the body held at the call, `nil` before a mate placed after it.
-						let reboundLabels = Set(rebindings.map(\.property.label))
-						var returned = call
-						returned.cycleArguments = call.cycleArguments.map { argument in
-							guard reboundLabels.contains(argument.label) else { return argument }
-							return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .binding(label: argument.label), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-						}
 						children.append(.indented(Self.receivedFunctionPlace(
 							of: builtDeclaration,
 							property: call.property,
 							named: name,
-							returning: returned,
+							returning: call,
 							rebindings: rebindings,
 							isSendable: call.property.propertyType.isSendable,
 							typesDeclaredEscaping: typesDeclaredEscaping[Int(callee)],
