@@ -664,19 +664,38 @@ extension TypeKeyLayout {
 	/// The name each cycle parameter's label the call that builds `place` passes is read by, where the place's record names
 	/// one apart from the label (`PlaceRead.label`): a name the mock root binds a form of the label apart by, which the
 	/// nearest declaration of the label, built for another form or another type, is not.
-	func namesRead(byCallOf place: Int) -> [String: String] {
+	func namesRead(byCallOf place: Int, atEdge edge: (parent: Int, position: Int)) -> [String: String] {
 		guard let record = bodies[place].record else { return [:] }
 		var namesRead = [String: String]()
-		for argument in record.callCycleArguments where argument.label != argument.argumentLabel {
+		for argument in record.callCycleArguments where argument.label != argument.argumentLabel && nameSeen(by: argument, atEdge: edge) != argument.argumentLabel {
 			namesRead[argument.argumentLabel] = argument.label
 		}
 		return namesRead
 	}
 
+	/// The name a call of `place` made where the place stands reads `argument` by: its name apart, unless a body between the
+	/// call and the mock root's declares the argument's label in a form the argument reads, which hides the name apart
+	/// there, as the walk's names beneath that body do. A place of a mock with no cycle that two bodies hold passes each
+	/// body's own (`NodeRecords.cycleArguments(of:holding:at:inBodyOf:)`).
+	func nameSeen(by argument: PlaceRead, atEdge edge: (parent: Int, position: Int)) -> String {
+		var body = edge.parent
+		let form = Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription)
+		while body != 0 {
+			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,
+			   let property = property(of: bodies[body].statements[position], label: argument.argumentLabel),
+			   ScopeGenerator.provides(property, aFormReadBy: form)
+			{
+				return argument.argumentLabel
+			}
+			body = bodies[body].parent
+		}
+		return argument.label
+	}
+
 	/// The name the call at `index` of `owner`'s body reads `label` by (`namesRead(byCallOf:)`), or the label itself.
 	func nameRead(_ label: String, byCallInClass owner: Int, at index: Int) -> String {
 		guard case let .built(place) = statements(ofClass: owner)[index] else { return label }
-		return namesRead(byCallOf: place)[label] ?? label
+		return namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))[label] ?? label
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -686,7 +705,7 @@ extension TypeKeyLayout {
 		var arguments = [String]()
 		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
 		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] {
-			namesRead(byCallOf: place)
+			namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))
 		} else {
 			[:]
 		}

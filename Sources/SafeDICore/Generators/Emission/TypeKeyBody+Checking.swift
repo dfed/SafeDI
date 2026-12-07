@@ -326,7 +326,7 @@ extension TypeKeyLayout {
 			siblingEdges = edges
 		}
 		// A call that passes a name the mock root binds apart passes that name's declaration (`namesRead(byCallOf:)`).
-		let namesRead = closer == nil ? namesRead(byCallOf: place) : [:]
+		let namesRead = closer == nil ? namesRead(byCallOf: place, atEdge: (parent: body, position: index)) : [:]
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
 			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a

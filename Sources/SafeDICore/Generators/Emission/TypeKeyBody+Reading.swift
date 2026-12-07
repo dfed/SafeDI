@@ -825,7 +825,7 @@ extension TypeKeyLayout {
 		if bodies[body].cycleParameterLabels.contains(label) {
 			// A call that passes a name apart for the parameter (`namesRead(byCallOf:)`) names the parameter by its argument label.
 			bodies[body].record.flatMap { record in record.callCycleArguments.first(where: { $0.label == label }) ?? record.callCycleArguments.first(where: { $0.argumentLabel == label }) }.map {
-				cycleArgumentValue(of: $0, atEdge: edge)
+				cycleArgumentValue(of: nameSeen(by: $0, atEdge: edge) == $0.label ? $0 : PlaceRead(argumentLabel: $0.argumentLabel, label: $0.argumentLabel, property: Property(label: $0.argumentLabel, typeDescription: $0.property.typeDescription), source: .binding(label: $0.argumentLabel), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions), atEdge: edge)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
 			.none
