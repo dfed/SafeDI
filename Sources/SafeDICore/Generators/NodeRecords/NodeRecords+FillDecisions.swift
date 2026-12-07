@@ -275,16 +275,6 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	}
 }
 
-/// A seam call's decisions as the tree made them, beside the decisions made from the same call's fills and dispatchers
-/// (`FillEmissionDecisions`), each described as text.
-public struct FillEmissionDecisionsObservation: Sendable {
-	public let tree: String
-	public let fromRecords: String
-
-	/// Called with each call a root's decisions are made for, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void>?
-}
-
 extension FillEmissionDecisions: CustomStringConvertible {
 	var description: String {
 		[
