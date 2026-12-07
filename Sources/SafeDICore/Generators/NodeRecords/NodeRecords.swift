@@ -818,7 +818,7 @@ struct NodeRecords: Sendable {
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
-			functionsClosedOnOutsideOf: (VariantID) throws(NodeRecordRefusal) -> Set<String> = { _ in [] },
+			functionsClosedOnOutsideOf: ((VariantID) throws(NodeRecordRefusal) -> Set<String>)? = nil,
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -2288,10 +2288,8 @@ struct NodeRecords: Sendable {
 				while let variant = toVisit.popLast() {
 					for entry in entries[Int(variant)] {
 						switch entry {
-						case let .closer(closingOn: callee, building: _) where callee == closedOn:
-							return true
-						case .closer:
-							continue
+						case let .closer(closingOn: callee, building: _):
+							guard callee != closedOn else { return true }
 						case let .place(placed) where world.construction(of: world.declaration(of: placed)) != .seamCall && visited.insert(placed).inserted:
 							toVisit.append(placed)
 						case .place:
@@ -2893,7 +2891,8 @@ extension NodeRecords {
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-			functionsClosedOnOutsideOf: (VariantID) throws(NodeRecordRefusal) -> Set<String> = { _ in [] },
+			// `nil` where no filled seam call is among the records, as in a row of the shared graph.
+			functionsClosedOnOutsideOf: ((VariantID) throws(NodeRecordRefusal) -> Set<String>)? = nil,
 			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws(NodeRecordRefusal) -> (record: PlaceRecord, escaping: Set<TypeDescription>) {
