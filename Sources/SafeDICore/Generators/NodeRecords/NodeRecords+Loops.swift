@@ -403,7 +403,10 @@ extension NodeRecords {
 		} else {
 			mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world)
 		}
-		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: true)
+		// A member whose every level is built inside a `@Sendable` function is handed that level's overrides there, the local
+		// the function captures, as a node's own overrides are read.
+		let readInSendableFunction = !parents.isEmpty && parents.allSatisfy { isBuiltInsideSendableFunction($0.parent, in: world) }
+		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: !readInSendableFunction)
 	}
 
 	/// The value of the home level's type that a level of another type hands the members of a loop, `component`, whose home
@@ -657,7 +660,10 @@ extension NodeRecords {
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
 				: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
 			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
-		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
+		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
+		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
+		          !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots)
+		{
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
