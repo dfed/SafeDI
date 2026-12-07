@@ -1009,10 +1009,6 @@ struct NodeRecords: Sendable {
 		var cycleVariantsBuilt = CycleVariantsBuilt(variantCount: world.variantCount)
 		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
-		// A mock world whose cycle builds one identity lazily and by value keeps its places: the per-type plan's one function
-		// of such twins would build the lazy one's body where the value twin is built, while a mock's place serves each twin
-		// (`mockPlace`).
-		let mockKeepsPlacesOfTwins = world.isMockWorld && Self.cycleBuildsIdentityLazilyAndByValue(in: world)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared and
@@ -1200,11 +1196,11 @@ struct NodeRecords: Sendable {
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
-					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A mock that keeps the places of
-					// twins (`mockKeepsPlacesOfTwins`) declares the twins' concrete type twice, so its new places read so too. A
-					// production world lays the member built two ways out from the per-type plan of its cycles.
+					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A member built two ways, in either
+					// world, is laid out from the per-type plan of its cycles, a mock's twins (one identity built lazily and by value)
+					// included: each call of the twins' one function binds its own declaration's form.
 					let calleesCycleVariantsBuilt = cycleVariantsBuilt.variants(builtBy: callee, isOnCycle: isOnCycle)
-					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
+					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// The shared place's closers close on places above on this path too, so what this path's places between
@@ -2151,9 +2147,15 @@ struct NodeRecords: Sendable {
 							children.append(.indented(maker.closurePlace(makesFromBinding: makesFromBinding), by: indentation))
 						}
 					}
+					// The call builds its own declaration's property, which a twin of the callee's declaration (one cycle identity built
+					// lazily and by value) binds in its own form, calling the variant's one function.
+					let builtDeclaration: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
+					}
 					let record = try Self.callPlaceRecord(
 						callingVariant: index,
-						of: world.declaration(of: callee),
+						of: builtDeclaration,
 						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 },
 						from: variant,
 						in: world,
@@ -2166,13 +2168,9 @@ struct NodeRecords: Sendable {
 					}
 					// A member of a loop of builders wrapped through a `_received` function hands its wrapper that function, which
 					// makes the mates the variant makes again and then calls the variant's function.
-					let calledDeclaration: DeclarationID = switch entry {
-					case let .place(placed): world.declaration(of: placed)
-					case let .closer(closingOn: _, building: declaration): declaration
-					}
-					if case let .closer(call) = record, let rebindings = receivedFunctionRebindingsByBody[variant]?[calledDeclaration], let name = receivedFunctionNames[variant]?[calledDeclaration] {
+					if case let .closer(call) = record, let rebindings = receivedFunctionRebindingsByBody[variant]?[builtDeclaration], let name = receivedFunctionNames[variant]?[builtDeclaration] {
 						children.append(.indented(Self.receivedFunctionPlace(
-							of: calledDeclaration,
+							of: builtDeclaration,
 							property: call.property,
 							named: name,
 							returning: call,
