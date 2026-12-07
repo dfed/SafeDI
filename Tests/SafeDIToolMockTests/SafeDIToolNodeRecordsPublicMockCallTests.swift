@@ -1148,12 +1148,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksCallThatFillsPlacesIsBuiltBeneathAnotherNode() async throws {
+	mutating func mock_laysOutRootFromRecords_whenPublicMocksCallThatFillsPlacesIsBuiltBeneathAnotherNode() async throws {
 		// `Root`'s public mock builds `Holder`, which calls `Screen`'s public mock, whose place of `Service` `DefaultService`
-		// fills: the records hand `Holder` its configuration through a struct the root's body does not declare, so the root
-		// keeps the walk's body, whose text compiles.
+		// fills: the records hand `Holder`'s function its configuration as an argument, as they hand every node of a public
+		// mock its own, and lay the root out; the generated code compiles.
 		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootBuildingHolderCallingScreenFillingService)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
