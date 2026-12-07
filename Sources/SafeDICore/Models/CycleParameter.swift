@@ -67,14 +67,6 @@ struct CycleParameter: Hashable, Sendable {
 		!requiredForms.isEmpty
 	}
 
-	/// The forms the parameter provides to the function's body: its property, the optional form of a non-optional
-	/// one, and the instance of a non-optional lazily instantiated one, as `ScopeGenerator.provides` decides for a
-	/// declaration. A parameter made optional also provides the non-optional form it was made from, which the
-	/// function's body reads as a value that may be `nil`, as a seam's tree reads an optional parameter.
-	var providedForms: Set<Property> {
-		Self.forms(providedBy: property, receivedForms: receivedForms)
-	}
-
 	/// The forms a parameter of `property` provides to a function's body that receives `receivedForms` of its label: those
 	/// a declaration of `property` provides, and, for an optional one, the non-optional form it is made from where the
 	/// body receives it.
@@ -142,58 +134,6 @@ struct CycleParameter: Hashable, Sendable {
 		}
 		guard let property, passesEveryFormACallCanProvide else { return nil }
 		return (property, passedForms)
-	}
-
-	/// The parameters of the builder function of a scope whose tree receives `receivedProperties` from the scopes
-	/// enclosing it, for each label of `firstReceives` – those a scope between it and one of its cycle-closing scopes
-	/// declares that the tree receives, each with its first receive and that declaration – in that order, and the labels
-	/// among them that no one parameter can pass.
-	///
-	/// A parameter takes the form of its label that provides every other form the tree receives: a declaration of that
-	/// form does, so each scope that calls the function passes one value. Where a receiver requires the label, the
-	/// parameter takes the required form that provides every other required form, which each call's nearest declaration
-	/// provides, as validation has checked. A form received only if available that it does not provide is passed `nil` in
-	/// the function's body, as it is beneath any declaration that does not provide it, where no declaration that provides
-	/// the required forms could provide it too: such as `x: Y?` or `x: Instantiator<X>?` beside a required `x: X`. One
-	/// that such a declaration could provide – `x: LazilyInstantiated<X>?` beside a required `x: X` – would be handed a
-	/// value by a call whose nearest declaration provides it, which the parameter cannot carry, so the label is
-	/// unpassable. The parameter cannot tell which declarations its calls see, so a call whose nearest declaration
-	/// provides only the required form, where `nil` would be right, is rejected too. Where every form is received only if
-	/// available and no one parameter provides them all – such as `x: X?` and `x: Instantiator<X>?` – the label is
-	/// unpassable as well. `DependencyTreeGenerator` reports an unpassable label (see `UnpassableCycleLabel`).
-	static func parameters(
-		firstReceives: [(label: String, receiver: Receiver, redeclaration: Redeclaration)],
-		receivedProperties: Set<Property>,
-		requiredReceivedProperties: Set<Property>,
-		requiredAliasFulfillingProperties: Set<Property>,
-		onlyIfAvailableUnwrappedReceivedProperties: Set<Property>,
-		builtType: TypeDescription,
-	) -> (parameters: [CycleParameter], unpassableLabels: [UnpassableCycleLabel]) {
-		let labels = Set(firstReceives.map(\.label))
-		var formsByLabel = [String: Set<Property>]()
-		for receivedProperty in receivedProperties where labels.contains(receivedProperty.label) {
-			formsByLabel[receivedProperty.label, default: []].insert(receivedProperty)
-		}
-		var parameters = [CycleParameter]()
-		var unpassableLabels = [UnpassableCycleLabel]()
-		for (label, receiver, redeclaration) in firstReceives {
-			let forms = formsByLabel[label, default: []]
-			let requiredForms = forms.intersection(requiredReceivedProperties)
-			guard let (property, passedForms) = Self.property(passing: forms, requiredForms: requiredForms) else {
-				unpassableLabels.append(UnpassableCycleLabel(builtType: builtType, receiver: receiver, forms: forms.sorted(), redeclaration: redeclaration))
-				continue
-			}
-			parameters.append(CycleParameter(
-				property: property,
-				receivedForms: passedForms,
-				requiredForms: requiredForms,
-				requiredAliasFulfillingForms: passedForms.intersection(requiredAliasFulfillingProperties),
-				onlyIfAvailableUnwrappedForms: Set(passedForms.map(\.asUnwrappedProperty)).intersection(onlyIfAvailableUnwrappedReceivedProperties),
-				receiver: receiver,
-				redeclaration: redeclaration,
-			))
-		}
-		return (parameters, unpassableLabels)
 	}
 }
 
