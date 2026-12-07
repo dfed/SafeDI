@@ -76,7 +76,7 @@ enum MockTreeNamesFromWorld {
 		/// A call of a seam, or a fill whose tree holds a call or a fill of its own: the places the tree reads from its
 		/// generator, which the world does not hold. A call of another module's public mock that fills builders is answered
 		/// (`filledFamilies`), with the places inside its fills (`FillTreeNames`), and so is one that passes builders up
-		/// (`passedUpBuilderFamilies`), and one that does both, but in a public mock, whose builders for those places only its tree shapes.
+		/// (`passedUpBuilderFamilies`), and one that does both; but not a public mock whose calls pass a builder up to a leaf that receives it, whose builders for those places only its tree shapes.
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
 		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
@@ -366,8 +366,6 @@ enum MockTreeNamesFromWorld {
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		// The family of each builder a call that passes builders up passes, by the property its leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		// Whether a call that fills some builders and passes the others up is reached.
-		var reachesCallThatFillsAndPassesUpBuilders = false
 		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable || reach.isInSendableCycle[Int($0.declaration)]) }
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
@@ -387,7 +385,6 @@ enum MockTreeNamesFromWorld {
 				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 			}
 			let isCallThatFillsAndPassesUpBuilders = Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world)
-			reachesCallThatFillsAndPassesUpBuilders = reachesCallThatFillsAndPassesUpBuilders || isCallThatFillsAndPassesUpBuilders
 			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
 				fillPlaces += reach.fillTreeNamesByCall[visit.declaration]?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
@@ -519,11 +516,11 @@ enum MockTreeNamesFromWorld {
 				creatingTypes: creatingTypesByProperty[property] ?? [],
 			))
 		}
-		// A public mock takes a builder for each builder its calls pass up, which only its tree shapes
-		// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)` shapes its own
-		// hole sites, those inside its calls' fills included, the places `fillPlaces` names), and so does one whose call fills
-		// some builders and passes the others up, whose level functions only its tree lays out, so such a root keeps its tree.
-		guard instantiable.generateMock != .public || (passedUpBuilderFamilies.isEmpty && !reachesCallThatFillsAndPassesUpBuilders) else { return .refused(.callOrPlace) }
+		// A public mock takes a builder for each builder its calls pass up to a leaf that receives it, which only its tree
+		// shapes (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)` shapes
+		// its own hole sites, those inside its calls' fills included, the places `fillPlaces` names), so such a root keeps its
+		// tree. A call that fills some builders and passes the others up is named as both kinds of call are.
+		guard instantiable.generateMock != .public || passedUpBuilderFamilies.isEmpty else { return .refused(.callOrPlace) }
 		var names = ScopeGenerator.MockTreeNames(
 			rootProperties: rootChildren.built.map(\.property),
 			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
