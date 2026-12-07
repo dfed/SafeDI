@@ -131,12 +131,14 @@ extension NodeRecords {
 		// (`.fill` is stage 1's refusal of any hole argument).
 		// A call held in a `Sendable` wrapper is built in a `@Sendable` function of its own, which reads its override from a
 		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`). A call that
-		// takes the called mock's own overrides reads them so only where every parent's configuration holds them as a
-		// `@Sendable` closure (`callReadsOverridesOfSendableForm(_:in:)`): the called mock's `SafeDIOverrides` is not
-		// `Sendable`, so a function that captures them as they are, from `mock()`'s own overrides, does not compile, and the
-		// call keeps its `sendable` refusal there.
+		// takes the called mock's own overrides reads a `@Sendable` closure that makes them, and calls it inside the function
+		// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:isSendable:)`). In a public mock's
+		// world it reads them so only where every parent's configuration holds them as a `@Sendable` closure
+		// (`callReadsOverridesOfSendableForm(_:in:)`), since the locals of its extraction read the module-level configuration:
+		// a deliberate gap, stated under "A call of another module's public mock" in `mock-node-records-layout.md`, where
+		// the call keeps its `sendable` refusal.
 		var discharges: Set<NodeRecordRefusal> = fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable]
-		if !call.takesOverrides || callReadsOverridesOfSendableForm(declaration, in: world) == true {
+		if !call.takesOverrides || world.mockRootNames.publicMock == nil || callReadsOverridesOfSendableForm(declaration, in: world) == true {
 			discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
 			refusals += mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		}
@@ -224,10 +226,13 @@ extension NodeRecords {
 	/// `overrideClosureType`). The call's record and the member of its parent's configuration both ask here.
 	///
 	/// The closure is `@Sendable` where `isSendable`, the call built in a `@Sendable` function of its own, which captures
-	/// the local its override is read into.
+	/// the local its override is read into. The called mock's own overrides are not `Sendable`, so there the member is a
+	/// `@Sendable` closure that makes them, which the call calls inside the function, as the walk writes it.
 	static func publicMockCallOverrideType(of call: PublicMockCall, calledType: TypeDescription, instantiable: Instantiable, calledFunction: Initializer, builtAs property: Property, isSendable: Bool = false) -> TypeDescription {
 		if call.takesOverrides {
-			.nested(name: ReservedName.mockOverridesTypeName, parentType: calledType, generics: [])
+			isSendable
+				? .unknown(text: "(@Sendable () -> \(calledType.asSource).\(ReservedName.mockOverridesTypeName))?")
+				: .nested(name: ReservedName.mockOverridesTypeName, parentType: calledType, generics: [])
 		} else {
 			.unknown(text: "(\(isSendable ? "@Sendable " : "")\(publicMockCallOverrideClosureType(of: call, instantiable: instantiable, calledFunction: calledFunction, builtAs: property)))?")
 		}
@@ -499,7 +504,7 @@ extension NodeRecords {
 			hasFunction: hasFunction,
 			isSendable: isSendable,
 			slot: slot,
-			callsField: call.takesOverrides && callReadsOverridesOfSendableForm(declaration, in: world) == true,
+			callsField: call.takesOverrides && (isSendable || callReadsOverridesOfSendableForm(declaration, in: world) == true),
 			isErased: world.isErased(declaration),
 			isMockErased: isMockErased(declaration, in: world),
 			typesDeclaredEscaping: typesDeclaredEscaping,
@@ -714,7 +719,7 @@ extension NodeRecords {
 	/// a `@Sendable` closure, reads them made by it, as the walk writes the call in each body: where the call reads the
 	/// field, and where it hands its function the overrides.
 	static func callReadingOverrides(of built: BuiltPlaceRecord, declaration: DeclarationID, placedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> BuiltPlaceRecord {
-		guard built.target.isPublicMockCall, world.scope(of: declaration).publicMockCall?.takesOverrides == true, callReadsOverridesOfSendableForm(declaration, in: world) == nil, callReadsOverridesOfSendableForm(declaration, placedBy: parent, in: world) else { return built }
+		guard built.target.isPublicMockCall, world.scope(of: declaration).publicMockCall?.takesOverrides == true, !isBuiltInSendableFunction(declaration, in: world), callReadsOverridesOfSendableForm(declaration, in: world) == nil, callReadsOverridesOfSendableForm(declaration, placedBy: parent, in: world) else { return built }
 		var record = built
 		// A call that has a function is handed its overrides, which the function reads as its parameter.
 		if record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
