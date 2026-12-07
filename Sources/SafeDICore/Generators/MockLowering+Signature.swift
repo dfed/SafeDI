@@ -224,13 +224,6 @@ extension MockLowering {
 			return names
 		}
 
-		/// The wrappers `mock()` binds, in each form their receives read, which the tree's receives of them find in scope.
-		var lazilyInstantiatedProperties: Set<Property> {
-			Set(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in
-				names.keys.map { Property(label: label, typeDescription: $0) }
-			})
-		}
-
 		/// The lines that bind the wrappers around the instances `mock()` is passed, at `indent`.
 		func lazilyInstantiatedBindingLines(indent: String) -> [String] {
 			lazilyInstantiatedBindings.map { "\(indent)let \($0.name) = \($0.value)" }

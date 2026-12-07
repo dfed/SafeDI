@@ -786,51 +786,6 @@ extension DependencyTreeGenerator {
 		return property.asUnwrappedProperty
 	}
 
-	/// What a scope on a site's path declares for each of its children, as `fields(of:)` finds it before it knows where the
-	/// site is among them, and the children that hold a place.
-	private struct ChildDeclarations {
-		/// Each child's declaration, in the scope's child order, or `nil` for a child that declares nothing there.
-		let declarations: [PathDeclaration?]
-		/// The properties of the children that start as carriers (`ScopeGenerator.startsAsCarrier(_:)`).
-		let carrierProperties: [Property]
-
-		/// Each carrier property's first position among `carrierProperties`, and the carrier there.
-		private let firstCarrierByProperty: [Property: (position: Int, carrier: Property)]
-
-		init(declarations: [PathDeclaration?], carrierProperties: [Property]) {
-			self.declarations = declarations
-			self.carrierProperties = carrierProperties
-			firstCarrierByProperty = Dictionary(
-				carrierProperties.enumerated().map { ($0.element, (position: $0.offset, carrier: $0.element)) },
-				uniquingKeysWith: { first, _ in first },
-			)
-		}
-	}
-
-	/// A type's dependencies, looked up by property: what a scan of them in declaration order for the first of a property
-	/// finds, and the labels the type declares other than by receiving them.
-	struct DependenciesByProperty {
-		init(of instantiable: Instantiable) {
-			var dependencyByProperty = [Property: Dependency]()
-			var labelsNotReceived = Set<String>()
-			for dependency in instantiable.dependencies {
-				if dependencyByProperty[dependency.property] == nil {
-					dependencyByProperty[dependency.property] = dependency
-				}
-				if !dependency.source.isReceived {
-					labelsNotReceived.insert(dependency.property.label)
-				}
-			}
-			self.dependencyByProperty = dependencyByProperty
-			self.labelsNotReceived = labelsNotReceived
-		}
-
-		/// The first dependency of each property, in declaration order.
-		let dependencyByProperty: [Property: Dependency]
-		/// The labels of the dependencies that are not received.
-		let labelsNotReceived: Set<String>
-	}
-
 	/// Whether a mock binds `dependency`, a dependency of a scope beneath its root, again under its label at the top of that
 	/// scope, given `nearestDeclaration`, the nearest declaration of the label above the scope: the dependency is received,
 	/// and `nearestDeclaration` provides no form it reads. The mock then supplies it from a parameter or override of its own,
@@ -849,54 +804,6 @@ extension DependencyTreeGenerator {
 		case .instantiated, .forwarded, .aliased:
 			false
 		}
-	}
-
-	/// A declaration on a site's path: the value it binds and whether it is bound before the site.
-	struct PathDeclaration {
-		let property: Property
-		var isBoundBeforeSite: Bool
-		/// How many `@Sendable` functions on the path enclose it.
-		let sendableDepth: Int
-		let access: AccessLevel
-		let accessCause: TypeAccessProof.Cause?
-		let declaringType: TypeDescription
-		let declarationLocation: Dependency.DeclarationLocation?
-		var isReceivedOnlyIfAvailable = false
-		var parameterTakingType: TypeDescription?
-		var deferral = SeamSignature.Parameter.Deferral.none
-		var builtAfter: Property?
-		var reason = SeamSignature.Hole.UncarriedDeclaration.Reason.other
-		/// The position on the site's path of the scope that declares it, or whose builder function takes it as a parameter, or
-		/// `-1` for a parameter of the seam.
-		var frameLevel = -1
-		/// Whether it is a parameter of the builder function of the scope at `frameLevel` that a lazy cycle closes on.
-		var isCycleParameter = false
-		/// Whether the builder function of the scope at `frameLevel` wraps it again as a member of a loop of builders.
-		var isReboundByBuilderFunction = false
-		/// Whether its type forwards it.
-		var isForwarded = false
-		/// Where it is a parameter of a builder function a lazy cycle closes on: whose, and what the cycle passes it.
-		var cycleParameterOrigin: SeamSignature.Hole.UncarriedDeclaration.CycleParameterOrigin?
-		/// Where its type, the seam or a type in its tree, receives it under an alias: what fulfills it.
-		var alias: SeamSignature.Hole.UncarriedDeclaration.AliasOrigin?
-		/// For a parameter of a seam, its receives and the seam's declaration (`SeamSignature.Hole.Field.seamParameterOrigin`).
-		var seamParameterOrigin: SeamSignature.Hole.Field.SeamParameterOrigin?
-		/// Whether it is a received value a public mock binds at its root from the argument its caller passes
-		/// (`SeamSignature.Hole.UncarriedDeclaration.isBoundFromCallersArgument`).
-		var isBoundFromCallersArgument = false
-		/// Where a type above the seam could build the tree it instantiates
-		/// (`SeamSignature.Hole.UncarriedDeclaration.isBuildableAboveSeam`), that tree's generator, and the properties from the
-		/// seam's root to the scope that declares it, which the sites of the places the tree holds start with.
-		var treeBuildableAboveSeam: (generator: ScopeGenerator, pathToDeclaringScope: [Property])?
-		/// Whether a public mock's root binds it from a value it receives (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
-		var isBoundByPublicMockRoot = false
-		/// For a fill's field bound from a parameter of the filled seam, the seams a declaration it hides is named with
-		/// (`SeamSignature.Places.Declaration.fillFieldHiding`).
-		var fillFieldHiding: SeamSignature.Places.FillFieldHiding?
-		/// For a child of its scope, while the place graph is drafted: what decides its facts before each next property.
-		var childFacts: SeamSignature.Places.ChildFacts?
-		/// Whether it is a fill's field bound from a parameter of the filled seam.
-		var isFieldOfSeamParameter = false
 	}
 
 	/// A declaration between the builder function of a scope a cycle closes on and a cycle-closing scope that calls it.

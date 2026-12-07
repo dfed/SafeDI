@@ -48,42 +48,6 @@ extension MockLowering {
 			return (label: argument.label.spelledAsArgumentLabel, value: value)
 		}
 	}
-
-	/// The binding of a wrapper whose type is `typeDescription`, named `bindingName`, around the builder function named
-	/// `functionName`, which takes `forwardedProperties` from the wrapper's argument, then `cycleParameterArguments`; the
-	/// lines after the first at `indent`. A rename of the wrapper, `declaredProperty`, is bound as its own declaration.
-	static func wrapperBindingLines(
-		of typeDescription: TypeDescription,
-		named bindingName: String,
-		declaredAs declaredProperty: Property? = nil,
-		handing functionName: String,
-		forwardedProperties: [Property],
-		cycleParameterArguments: [String] = [],
-		indent: String,
-	) -> [String] {
-		let unwrappedType = typeDescription.unwrapped
-		let binding = if let declaredProperty {
-			declaredProperty.asSource
-		} else if unwrappedType.isConstructedByAnnotation {
-			"\(bindingName): \(unwrappedType.asSource)"
-		} else {
-			bindingName
-		}
-		let wrapperType = unwrappedType.spelledForConstruction
-		guard !forwardedProperties.isEmpty || !cycleParameterArguments.isEmpty else {
-			return ["\(indent)let \(binding) = \(wrapperType)(\(functionName))"]
-		}
-		let arguments = forwardedProperties.map {
-			forwardedProperties.count > 1
-				? "\($0.label.spelledAsArgumentLabel): $0.\($0.label)"
-				: "\($0.label.spelledAsArgumentLabel): $0"
-		} + cycleParameterArguments
-		return [
-			"\(indent)let \(binding) = \(wrapperType) {",
-			"\(indent)\(ScopeGenerator.standardIndent)\(functionName)(\(arguments.joined(separator: ", ")))",
-			"\(indent)}",
-		]
-	}
 }
 
 extension ScopeGenerator {}

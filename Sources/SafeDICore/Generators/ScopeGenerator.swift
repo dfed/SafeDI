@@ -1499,12 +1499,6 @@ actor ScopeGenerator: Sendable {
 			let generator: ScopeGenerator
 			/// Whether the node is built inside a `@Sendable` builder function: its own, or one around it.
 			let isInsideSendableFunction: Bool
-
-			/// Whether the node builds its type with the type's hand-written mock: where the mock returns the type the
-			/// property builds, as `MockConstruction` decides it.
-			var usesMockInitializer: Bool {
-				instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
-			}
 		}
 	}
 
