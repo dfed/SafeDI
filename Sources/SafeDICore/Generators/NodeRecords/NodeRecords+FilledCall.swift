@@ -221,7 +221,6 @@ struct FilledCallRecords: Sendable {
 				fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 				dispatchers: levels.dispatchers.map(\.dispatcher),
 				in: world,
-				callingTreeHoldsHoles: false,
 				memo: &fillReferences,
 			)
 			referencesFromSendableFunctions = FillReferences(referencesByFillKey: references.referencesByFillKey, referencedFromSendableFunctions: references.referencedFromSendableFunctions)
