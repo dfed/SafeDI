@@ -40,12 +40,11 @@ extension DependencyTreeGenerator {
 		// test fails where the plan finds a member built two ways the walk missed
 		// (`NodeRecordsObservation.cycleVariantsWalkObserver`).
 		let walk = TypeFactsWalk(root: constructionScope)
-		let walkFindsMemberMayBeBuiltTwoWays: Bool
-		switch walk.cycleShape {
+		let walkFindsMemberMayBeBuiltTwoWays = switch walk.cycleShape {
 		case .none, .everyMemberBuiltOneWay:
-			walkFindsMemberMayBeBuiltTwoWays = false
+			false
 		case .memberMayBeBuiltTwoWays:
-			walkFindsMemberMayBeBuiltTwoWays = true
+			true
 		}
 		// The world is read by the labels, the records and the layout made here, and kept in the module's type facts for any
 		// reader after them, where one can look the root up (`RootScopeInfo.kept(_:)`): otherwise it dies with this step.

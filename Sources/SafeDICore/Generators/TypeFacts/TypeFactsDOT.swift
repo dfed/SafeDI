@@ -272,7 +272,6 @@ struct TypeFactsDOT {
 		}
 		return lines.joined(separator: "\n")
 	}
-
 }
 
 extension TypeFactsDOT.Item {
