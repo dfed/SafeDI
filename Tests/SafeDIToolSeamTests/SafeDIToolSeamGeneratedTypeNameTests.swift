@@ -553,8 +553,8 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		// `Home`, a seam with a place, holds `Detail` in `serviceBuilder_Other`, whose builder function is
 		// `__safeDI_serviceBuilder_Other`, and calls `Other`, a seam of `Lib` whose place `Home` fills with `LiveService`. The
 		// call's dispatcher of `Other`'s `serviceBuilder` takes that name first, so the builder function of
-		// `serviceBuilder_Other`, which the scope declares after the call, takes `__safeDI_serviceBuilder_Other_`, as 2.4.4
-		// names it.
+		// `serviceBuilder_Other`, which the scope declares after the call, takes the name of the type it builds after it,
+		// `__safeDI_serviceBuilder_Other_Detail`.
 		let lib = [
 			"public protocol Service: AnyObject {}",
 			seamFixtureType(named: "Gadget", isFinalClass: true, declarations: ["@Instantiated public let service: any Service"]),
@@ -620,11 +620,11 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		        }
 		        let other: Other = __safeDI_other()
 		        let __safeDI_apiBuilder_serviceBuilder_Other = __safeDI_apiBuilder.serviceBuilder_Other(other)
-		        @inline(never) func __safeDI_serviceBuilder_Other_() -> Detail {
+		        @inline(never) func __safeDI_serviceBuilder_Other_Detail() -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_serviceBuilder_Other.api()
 		            return Detail(api: api)
 		        }
-		        let serviceBuilder_Other = Instantiator<Detail>(__safeDI_serviceBuilder_Other_)
+		        let serviceBuilder_Other = Instantiator<Detail>(__safeDI_serviceBuilder_Other_Detail)
 		        self.init(serviceBuilder_Other: serviceBuilder_Other, other: other)
 		    }
 		}
