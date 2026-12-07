@@ -78,11 +78,16 @@ struct FilledCallRecords: Sendable {
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
 	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
 	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
+	/// A fill that binds a memo deferred as not `@Sendable` captures it in what it builds, which a `@Sendable` function's
+	/// caller cannot take (graph fuzzer seed 272), so its other places stay plain and a `@Sendable` call naming one keeps the tree.
 	var sendableKeys: Set<String> {
 		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
-		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
+		let fillNamesBindingNonSendableMemo = Set(fills.filter { fill in
+			fill.facts.memberParameters.contains { $0.bindsMemo && $0.deferral == .deferred(isSendable: false) }
+		}.map(\.functionName))
+		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value)).subtracting(fillNamesBindingNonSendableMemo)
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
