@@ -178,7 +178,8 @@ extension NodeRecords {
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
 			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
-		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		// A call through which the root passes a place up has no member (`isCallNothingConfigures(_:in:)`), so no local.
+		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
 		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
