@@ -60,10 +60,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: []))
 		""")
-		// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
-		// (`MockRootTreeChecks.asksWorldForFillFindings`); a root laid out from node records asks it fewer questions.
+		// Its world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock
+		// is laid out.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: layout == .byTheWalk ? 5 : 2,
+			questionsAskedOfWorld: 4,
 			sendableCapture: CaptureFinding(foldClears: true, world: false),
 			cycleLabel: CycleLabelFinding(foldClears: true, world: false, factsFind: false),
 		))

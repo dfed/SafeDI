@@ -999,14 +999,6 @@ public enum MockProofSizeBound {
 		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
 		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
 		"run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
-		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
-		// every caller, so its text grows threefold a layer (7 MB at eight). The four-layer case of the same test proves the
-		// shape, and expects its walk to run the proof; eight layers are there for the cost of fan-out.
-		"generate_visitsEachGeneratorOnceCollectingTypesOfMock_whenEveryScreenBuildsEveryScreenOfNextLayer()",
-		// Six layers of four seams, each building three of the next: the walk declares a builder for each path, 1.2 MB at
-		// six. The three-layer case of the same test proves the shape, and expects its walk to run the proof; six layers are
-		// there for the compiler's memory.
-		"mock_compilesWithinMemoryLimit_whenTwentyFourChainedSeamsEachBuildThreeOfTheNextLayer()",
 	]
 
 	public enum Judgment: Equatable {
