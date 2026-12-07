@@ -334,6 +334,14 @@ extension NodeRecords {
 		return valueType.isOptional ? valueType : .optional(valueType)
 	}
 
+	/// Whether `declaration` reads its configuration of the places its world's cycles enter, where those must be `Sendable`
+	/// (`MockEnteredSlots.handsPlacesToSendableFunction`): it takes them (`takesMockEnteredPlaces(_:in:)`), or is built
+	/// beneath a node that does, whose configuration holds its own (`mockOverridesStayOutsideSendableFunctions(of:in:)`).
+	static func readsConfigurationOfEnteredPlaces(_ declaration: DeclarationID, slots: MockEnteredSlots?) -> Bool {
+		guard let slots, slots.handsPlacesToSendableFunction else { return false }
+		return takesMockEnteredPlaces(declaration, in: slots) || slots.isBuiltBeneathEnteredPlacesByDeclaration[Int(declaration)]
+	}
+
 	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
 	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), has two parents inside the extraction, off every
 	/// cycle: the walk builds it once per path, each reading the override of its own path, while the records' function reads
@@ -341,25 +349,27 @@ extension NodeRecords {
 	/// would hand it another path's overrides. A node built by one parent inside and others outside shares its function, as
 	/// a place in its tree does: each parent hands it its own overrides and the struct of the place's level it binds. Each
 	/// node beneath a start visited once.
-	/// Throws `sendable` too where the places a world's cycles enter must be `Sendable` (`MockEnteredSlots.handsPlacesToSendableFunction`)
-	/// and a start, or a node beneath one, takes them (`takesMockEnteredPlaces(_:in:)`): such a function is handed its
-	/// configuration with the places, and no parent's body binds the locals of the extraction its construction would read.
+	/// Where the places a world's cycles enter must be `Sendable` (`MockEnteredSlots.handsPlacesToSendableFunction`), a node
+	/// that takes them, or is built beneath one (`readsConfigurationOfEnteredPlaces(_:slots:)`), reads its configuration of
+	/// them rather than the extraction's locals
+	/// (`mockConstructionRecord(of:variant:in:unavailableProperties:lazilyInstantiatedInstanceProperties:receivesBoundAgain:enteredSlots:hasConfigurationByDeclaration:sendableAutoclosureExtractionStartByDeclaration:wrapperArgumentNames:typesDeclaredEscaping:children:)`),
+	/// which no parent's body binds for it: as the walk's function captures its locals, each call
+	/// that closes a cycle on it finds the configuration its place was entered with. So a start that takes them is laid out
+	/// where every node beneath it reads them too. Throws `sendable` where a node beneath a start reads them and the start
+	/// does not, or the start does and the node does not: the one would read a configuration its parent, reading locals,
+	/// cannot hand, and the other locals no parent binds.
 	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
-		let slotsHandedToSendableFunctions = slots.flatMap { $0.handsPlacesToSendableFunction ? $0 : nil }
-		func takesSendablePlaces(_ declaration: DeclarationID) -> Bool {
-			slotsHandedToSendableFunctions.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
-		}
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
 		// meets it: a node a second start meets too is built by parents in two extractions.
 		var startByMember = [DeclarationID: DeclarationID]()
 		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
-			guard !takesSendablePlaces(start) else { throw .sendable }
+			let startReadsPlaces = readsConfigurationOfEnteredPlaces(start, slots: slots)
 			var members = [DeclarationID]()
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
-				guard !takesSendablePlaces(node) else { throw .sendable }
+				guard readsConfigurationOfEnteredPlaces(node, slots: slots) == startReadsPlaces else { throw .sendable }
 				if let memberOf = startByMember[node] {
 					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
 					continue
@@ -369,7 +379,8 @@ extension NodeRecords {
 				members.append(node)
 				beneath.append(contentsOf: world.edges(from: node))
 			}
-			for node in members where !world.isOnCycle(node) {
+			// A node that reads its configuration of the places is handed it by each parent, so it reads no path's locals.
+			for node in members where !startReadsPlaces && !world.isOnCycle(node) {
 				var hasParentInside = false
 				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
 					guard !hasParentInside else { throw .sendable }

@@ -26,7 +26,7 @@
 /// label is hidden only where its answer is fixed, as an edge that opens a `@Sendable` function fixes the family.
 enum ReadChannel: UInt8, Sendable {
 	/// The nearest declaration of a label: its form, whether it is still being built, and whether it is read as the
-	/// instance of a lazy wrapper. Today `NearestDeclarations.resolving(_:)`.
+	/// instance of a lazy wrapper.
 	case value
 	/// Whether a receive of a label only if available is handed a value or `nil`: the declaration may be built later, or
 	/// still be building. Today `NearestDeclarations.resolvingBinding(of:)`.
