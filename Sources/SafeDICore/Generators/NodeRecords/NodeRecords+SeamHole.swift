@@ -250,15 +250,12 @@ extension NodeRecords {
 		for grandparent in world.parents(of: parent).map(\.parent) where !grandparents.contains(grandparent) {
 			grandparents.append(grandparent)
 		}
-		for grandparent in grandparents.isEmpty ? [nil] : grandparents.map(Optional.some) {
+		return (grandparents.isEmpty ? [nil] : grandparents.map(Optional.some)).lazy.compactMap { grandparent -> [SeamHoles.ValuesBinding]? in
 			let routeSegments = segments(above: declaration, through: [parent] + (grandparent.map { [$0] } ?? []), in: world)
 			let routeBindings = seamHoles.memberCallsInsideFunction(at: routeSegments.reversed().flatMap(\.segment))
-			guard routeBindings.map(\.bindingName) == bindings.map(\.bindingName),
-			      readsStructsBoundAboveEveryPlace(of: parent, bindings: routeBindings, path: routeSegments, in: world, seamHoles: seamHoles)
-			else { continue }
+			guard routeBindings.map(\.bindingName) == bindings.map(\.bindingName), readsStructsBoundAboveEveryPlace(of: parent, bindings: routeBindings, path: routeSegments, in: world, seamHoles: seamHoles) else { return nil }
 			return routeBindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }
-		}
-		return nil
+		}.first
 	}
 
 	/// A read of the binding or parameter `name`, as a place that reads a struct of a hole's route spells it.
