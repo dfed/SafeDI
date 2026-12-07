@@ -24,10 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The cases of a seam's place graph drafted from its facts world (`SeamPlacesDrafts`) come in the order of its stored
-/// cases: `Hub`, a seam in `Feature`, builds types that hold `api: any Api`, which only `App` fulfills, along routes whose
-/// labels join with `_` into one string, or in line and inside a `@Sendable` function, and the cases go by their routes in
-/// source order, as the tree's walk reaches their sites.
+/// The cases of a seam's place graph assembled from its facts world (`SeamPlacesDrafts`), as the drafts report counts
+/// them (`SeamPlacesCaseAssembly.caseReport(of:)`).
 struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -41,11 +39,10 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
+	mutating func drafts_assembleOneCase_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
 		// `DefaultFirst` builds `SubB` again in a `SendableInstantiator`'s `@Sendable` function, which refers to the fill of
 		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a case of that family
-		// alone, whose naming route reaches it through the fill. `Host`'s own root is laid out from its records, so no tree
-		// stores cases to compare the assembled ones with.
+		// alone, whose naming route reaches it through the fill. The drafts assemble that one case.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol First {}",
@@ -65,7 +62,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
-		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 0 stored, 1 assembled, 0 alike, 0 stored with additions, cases differ; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 assembled")
 	}
 
 	/// The assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
