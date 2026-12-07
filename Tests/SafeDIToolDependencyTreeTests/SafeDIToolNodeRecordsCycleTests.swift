@@ -940,23 +940,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"R+SafeDI.swift": generatedFileHeader + """
 			extension R {
 			    public convenience init() {
+			        func __safeDI_a0Builder_received() -> A0 {
+			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
+			            return __safeDI_a0Builder(a1Builder: a1Builder)
+			        }
 			        func __safeDI_a0Builder(a1Builder: Instantiator<A1>) -> A0 {
 			            let detail = Detail0(a1Builder: a1Builder)
 			            let stepBuilder = Instantiator<Step0>(__safeDI_stepBuilder)
 			            return A0(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder() -> Step0 {
-			            func __safeDI_a1Builder_received() -> A1 {
-			                let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			                return __safeDI_a1Builder(a0Builder: a0Builder)
-			            }
 			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            func __safeDI_a0Builder_received() -> A0 {
-			                let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			                return __safeDI_a0Builder(a1Builder: a1Builder)
-			            }
 			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
 			            return Step0(a1Builder: a1Builder, a0Builder: a0Builder)
+			        }
+			        func __safeDI_a1Builder_received() -> A1 {
+			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
+			            return __safeDI_a1Builder(a0Builder: a0Builder)
 			        }
 			        func __safeDI_a1Builder(a0Builder: Instantiator<A0>) -> A1 {
 			            let detail = Detail1(a0Builder: a0Builder)
@@ -964,27 +964,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return A1(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> Step1 {
-			            func __safeDI_a0Builder_received() -> A0 {
-			                let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			                return __safeDI_a0Builder(a1Builder: a1Builder)
-			            }
 			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            func __safeDI_a1Builder_received() -> A1 {
-			                let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			                return __safeDI_a1Builder(a0Builder: a0Builder)
-			            }
 			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
 			            return Step1(a0Builder: a0Builder, a1Builder: a1Builder)
 			        }
-			        func __safeDI_a0Builder_received() -> A0 {
-			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            return __safeDI_a0Builder(a1Builder: a1Builder)
-			        }
 			        let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			        func __safeDI_a1Builder_received() -> A1 {
-			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            return __safeDI_a1Builder(a0Builder: a0Builder)
-			        }
 			        let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
 			        self.init(a0Builder: a0Builder, a1Builder: a1Builder)
 			    }

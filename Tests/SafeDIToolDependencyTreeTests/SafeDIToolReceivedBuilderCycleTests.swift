@@ -2317,6 +2317,73 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		])
 	}
 
+	/// The loop of `generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember` beneath `Holder`, which the
+	/// root builds in a `@Sendable` function and in a plain one: each twin's `_received` functions read nothing of their
+	/// body, so the root declares both twins', and names the plain twin's apart from the `@Sendable` twin's.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesReceivedFunctionsApart_whenSendableAndPlainTwinsOfLoopAreDeclaredAtTheRoot() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
+			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Step", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+			Self.type("Holder", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let holderBuilder: SendableInstantiator<Holder>", "@Instantiated let holder: Holder"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_screenBuilder_received() -> Screen {
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder_received)
+			            return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder(otherBuilder: Instantiator<Other>) -> Screen {
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            return Screen(otherBuilder: otherBuilder, stepBuilder: stepBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_stepBuilder() -> Step {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder_received)
+			            return Step(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_otherBuilder_received() -> Other {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return __safeDI_otherBuilder(screenBuilder: screenBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_otherBuilder(screenBuilder: Instantiator<Screen>) -> Other {
+			            Other(screenBuilder: screenBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_holderBuilder() -> Holder {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder_received)
+			            return Holder(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			        }
+			        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
+			        func __safeDI_screenBuilder_received_() -> Screen {
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder_received_)
+			            return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			        }
+			        func __safeDI_otherBuilder_received_() -> Other {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
+			            return __safeDI_otherBuilder_(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_otherBuilder_(screenBuilder: Instantiator<Screen>) -> Other {
+			            Other(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_holder() -> Holder {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder_received_)
+			            return Holder(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			        }
+			        let holder: Holder = __safeDI_holder()
+			        self.init(holderBuilder: holderBuilder, holder: holder)
+			    }
+			}
+			""",
+		])
+	}
+
 	/// The loop of `generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember`, whose closer on
 	/// `Screen` beneath `Step` makes `Other` again through `Screen`'s `_received` function rather than passing `nil` for
 	/// it, as 2.4.5's code does: the root laid out from its records builds 2.4.5's values.

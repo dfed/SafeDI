@@ -65,17 +65,35 @@ extension TypeKeyLayout {
 		// a call's site up to the body declaring its callee. The classes beneath a leaf are declared in the root's body and
 		// claimed right after the leaf, where a walk into the leaf would number them. Each name is spelled as its slot,
 		// which the root's text replaces once it is spelled (`NameSlots`).
-		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper.
+		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper. Its body
+		// named it apart only from that body's names, so a function declared in the root's body beside every other
+		// (`isHoistedCallingFunctionClass`) whose name another class's function has too, such as a `@Sendable` member's
+		// `_received` function and its twin's, is named apart there: each class after the first to have the name. One declared
+		// at its statement in a body beneath hides the root's of its name there, as the tree's hid the one around it.
+		var callingFunctionNames = [String?](repeating: nil, count: membersByClass.count)
 		for owner in membersByClass.indices {
 			if let function = callingFunction(ofClass: owner) {
 				namesEveryBodyAvoids.insert(function.name)
+				callingFunctionNames[owner] = function.name
+			}
+		}
+		var hoistedNames = Set<String>()
+		for owner in membersByClass.indices where isHoistedCallingFunctionClass(owner) {
+			if let name = callingFunctionNames[owner] {
+				if hoistedNames.contains(name) {
+					var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids)
+					let nameApart = allocator.claim(name)
+					namesEveryBodyAvoids.insert(nameApart)
+					callingFunctionNames[owner] = nameApart
+				}
+				hoistedNames.insert(name)
 			}
 		}
 		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
 		var classesByDeclaringBody: [Int: [Int]] = [0: []]
 		for owner in membersByClass.indices.dropFirst() {
-			if let function = callingFunction(ofClass: owner) {
-				claimedFunctionNames[owner] = function.name
+			if let name = callingFunctionNames[owner] {
+				claimedFunctionNames[owner] = name
 			} else {
 				classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
 			}
@@ -397,24 +415,24 @@ extension TypeKeyLayout {
 			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
-		case let .function(record, _):
+		case let .function(record, functionBody):
 			// `spelledStatements` writes the function before its binding, which hands it the values its binding arguments
 			// read here.
-			guard let function = record.function, !function.bindingArguments.isEmpty else { return Self.spelledBinding(ofFunctionOf: record) }
+			guard let function = record.function, !function.bindingArguments.isEmpty else { return Self.spelledBinding(ofFunctionOf: record, named: functionNames[classByBody[functionBody]]) }
 			var arguments = Self.spreadForwardedArguments(of: function.parameters)
 			for argument in function.bindingArguments {
 				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
-			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: function.name, forwardedArguments: arguments.joined(separator: ", "))
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[classByBody[functionBody]], forwardedArguments: arguments.joined(separator: ", "))
 		}
 	}
 
 	/// The binding of the wrapper of a place written as text around the function it declares (`AliasPlaceRecord.function`),
-	/// handed what the wrapper forwards.
-	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord) -> String {
+	/// handed what the wrapper forwards: the function's own name, or `name`, the one the layout names its class by.
+	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord, named name: String? = nil) -> String {
 		guard let function = record.function else { return record.text }
-		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
+		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
 	}
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
@@ -439,7 +457,7 @@ extension TypeKeyLayout {
 		else { return nil }
 		let forwardedArguments = returnedCall.forwardedProperties.map { CallArgument(label: $0.label, source: .binding(label: $0.label)).spelled }
 		return BuilderNode(
-			name: function.name,
+			name: functionNames[owner],
 			isSendable: isDecorated[owner],
 			parameters: function.parameters + function.passedParameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
