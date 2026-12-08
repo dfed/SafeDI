@@ -415,7 +415,13 @@ extension DependencyTreeGenerator {
 					foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 					unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 					continue
-				case let .keepsTree(refusal, _):
+				case let .keepsTree(refusal, worldBuiltWhole):
+					// A root whose world holds an erased instantiator that does not forward the properties of the type it builds
+					// reports that error, as its tree did where it built the place.
+					if refusal == .erasedInstantiator, let worldBuiltWhole, let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: worldBuiltWhole, declaredTypeNames: declaredTypeNames) {
+						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
+						throw error
+					}
 					// A mock root its world does not name, which the place tree named before it was deleted.
 					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
 				}
