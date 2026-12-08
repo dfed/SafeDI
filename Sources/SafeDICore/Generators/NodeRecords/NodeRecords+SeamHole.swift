@@ -600,7 +600,7 @@ extension NodeRecords {
 				}
 				let isBoxed = seamHoles.holdsLoopPayloadsInBoxes && boxedBindings.count > 1 && !members.contains { buildsInSendableFunction($0.declaration, in: world) }
 				guard isBoxed else {
-					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances, bindsLoopPayloads: true) ?? [] }
+					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances) ?? [] }
 					continue
 				}
 				guard let firstMember = first.member, let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
@@ -612,7 +612,7 @@ extension NodeRecords {
 				var arguments = [String]()
 				var reads = [PlaceRead]()
 				for (member, memberBindings, instances) in bindings {
-					places += HoleSitePlaces.valuesBindingPlaces(of: memberBindings.filter { $0.formsRunAfter != nil }, readingInstancesOf: instances, bindsLoopPayloads: true) ?? []
+					places += HoleSitePlaces.valuesBindingPlaces(of: memberBindings.filter { $0.formsRunAfter != nil }, readingInstancesOf: instances) ?? []
 					let boxed = memberBindings.filter { $0.formsRunAfter == nil }
 					for binding in boxed {
 						arguments.append("\(binding.bindingName): \(binding.expression(readingInstancesOf: instances))")

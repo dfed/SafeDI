@@ -2592,6 +2592,170 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFulfillingSeamItsStructBesideItsFill_whenFulfillingSeamAlsoHasHoleTheFillingModuleFills() async throws {
+		try await expectOutput(
+			of: Self.fulfillingSeamWithWidgetModules(),
+			[
+				"App": ["App.swift": """
+				#if canImport(Gear)
+				import Gear
+				#endif
+				#if canImport(Mid)
+				import Mid
+				#endif
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_gadgetBuilder_Feature() -> Feature.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+				            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_GadgetSeam_Inner() })
+				        }
+				        func __safeDI_gadgetBuilder_GadgetSeam() -> GadgetSeam.__safeDI_GadgetCarrier<any Gadget> {
+				            .init(gadget: {
+				                let gadget: any Gadget = LiveGadget()
+				                return gadget
+				            })
+				        }
+				        func __safeDI_gadgetBuilder_GadgetSeam_Inner() -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>> {
+				            .init(service: { __safeDI_gadgetBuilder_GadgetSeam() })
+				        }
+				        func __safeDI_feature() -> Feature {
+				            _ = Feature.__safeDI_Feature_A4111B92CE60BA82.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Feature(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Feature())
+				        }
+				        let feature: Feature = __safeDI_feature()
+				        self.init(feature: feature)
+				    }
+				}
+				"""],
+				"Gear": ["Gear.swift": """
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension GadgetSeam {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
+				        public let gadget: () -> __safeDI_Built
+
+				        public init(gadget: @escaping () -> __safeDI_Built) {
+				            self.gadget = gadget
+				        }
+				    }
+
+				    // SafeDI counts `Gadget` and `Widget` as `public`: no module it reads declares them narrower. If one is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
+				        public let widget: (any Gadget) -> __safeDI_Built
+
+				        public init(widget: @escaping (any Gadget) -> __safeDI_Built) {
+				            self.widget = widget
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+				        let gadget: any Gadget = __safeDI_gadgetBuilder.gadget()
+				        let widget: any Widget = __safeDI_widgetBuilder.widget(gadget)
+				        self.init(gadget: gadget, widget: widget)
+				    }
+				}
+
+				extension GadgetSeam {
+				    public enum __safeDI_GadgetSeam_53039CC9C100544C {}
+				}
+				"""],
+				"Mid": ["Mid.swift": """
+				#if canImport(Gear)
+				import Gear
+				#endif
+				#if canImport(Up)
+				import Up
+				#endif
+
+				extension Feature {
+				    nonisolated public enum SafeDIScope_Gadget {
+				        nonisolated public struct inner_serviceBuilder_Values {}
+
+				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+				            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<__safeDI_Built>>
+
+				            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<__safeDI_Built>>) {
+				                self.inner_serviceBuilder = inner_serviceBuilder
+				            }
+				        }
+				    }
+
+				    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
+				        @inline(never) func __safeDI_widgetBuilder_GadgetSeam() -> GadgetSeam.__safeDI_WidgetCarrier<any Widget> {
+				            .init(widget: { scope_gadget in
+				                let widget: any Widget = LiveWidget()
+				                return widget
+				            })
+				        }
+				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values())
+				        @inline(never) func __safeDI_inner() -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> any Service {
+				                @inline(never) func __safeDI_service() -> GadgetSeam {
+				                    _ = GadgetSeam.__safeDI_GadgetSeam_53039CC9C100544C.self // If this line does not compile, compile the code SafeDI generates for module Gear into Gear: under Bazel, add Gear’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				                    return GadgetSeam(__safeDI_gadgetBuilder: __safeDI_inner_serviceBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_GadgetSeam())
+				                }
+				                let service: any Service = __safeDI_service()
+				                return service
+				            }
+				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: up.service()) })
+				            }
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        }
+				        let inner: Inner = __safeDI_inner()
+				        self.init(inner: inner)
+				    }
+				}
+
+				extension Feature {
+				    public enum __safeDI_Feature_A4111B92CE60BA82 {}
+				}
+				"""],
+				"Up": ["Up.swift": """
+				extension Inner {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
+				        public let service: () -> __safeDI_Built
+
+				        public init(service: @escaping () -> __safeDI_Built) {
+				            self.service = service
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
+				        let service: any Service = __safeDI_serviceBuilder.service()
+				        self.init(service: service)
+				    }
+				}
+
+				extension Inner {
+				    public enum __safeDI_Inner_99BD917DA5EDFC3D {}
+				}
+				"""],
+			],
+			inline: Self.fulfillingSeamWithWidgetModules(fulfillersInGear: true),
+			probes: [DifferentialValueProbe("{ let feature = Root().feature; let service = feature.inner.service as! GadgetSeam; return service.gadget is LiveGadget && service.widget is LiveWidget }()")],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFulfillingSeamItsSendableStruct_whenFulfillingSeamsHoleIsHeldInSendableWrapper() async throws {
 		try await expectOutput(
 			of: Self.fulfillingSeamModules(gadgetPlace: "sendableWrapper"),
@@ -3279,6 +3443,59 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 			ModuleFixture(name: "Up", packageName: "Shop", swiftFileContent: up),
 			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: mid.map { "import Up\n\n" + $0 }, dependencies: ["Up"]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Mid\nimport Up\n\n" + $0 }, dependencies: ["Up", "Mid"]),
+		]
+	}
+
+	/// `fulfillingSeamModules()` with `GadgetSeam` in `Gear`, a module between `Up` and `Mid`, where it also instantiates
+	/// `widget: any Widget`: `Mid`, which fills `Inner`'s `service` with `GadgetSeam`, fills `widget` with `LiveWidget` and
+	/// passes `gadget` up to `App`, which fills it with `LiveGadget`. With `fulfillersInGear`, both fulfillers are in `Gear`,
+	/// where `GadgetSeam` builds them.
+	private static func fulfillingSeamWithWidgetModules(fulfillersInGear: Bool = false) -> [ModuleFixture] {
+		let liveGadget = """
+		@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+		public final class LiveGadget: Instantiable, Gadget {
+		    public init() {}
+		}
+		"""
+		let liveWidget = """
+		@Instantiable(fulfillingAdditionalTypes: [Widget.self])
+		public final class LiveWidget: Instantiable, Widget {
+		    public init() {}
+		}
+		"""
+		let up = [
+			"public protocol Service: AnyObject {}",
+			"public protocol Gadget: AnyObject {}",
+			"public protocol Widget: AnyObject {}",
+			seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let service: any Service"]),
+		]
+		var gear = [
+			"""
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Service.self])
+			public final class GadgetSeam: Instantiable, Service {
+			    public init(gadget: any Gadget, widget: any Widget) {
+			        self.gadget = gadget
+			        self.widget = widget
+			    }
+
+			    @Instantiated public let gadget: any Gadget
+			    @Instantiated public let widget: any Widget
+			}
+			""",
+		]
+		var mid = [seamFixtureType(named: "Feature", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"])]
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let feature: Feature"])]
+		if fulfillersInGear {
+			gear += [liveGadget, liveWidget]
+		} else {
+			mid.insert(liveWidget, at: 0)
+			app.insert(liveGadget, at: 0)
+		}
+		return [
+			ModuleFixture(name: "Up", packageName: "Shop", swiftFileContent: up),
+			ModuleFixture(name: "Gear", packageName: "Shop", swiftFileContent: gear.map { "import Up\n\n" + $0 }, dependencies: ["Up"]),
+			ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: mid.map { "import Gear\nimport Up\n\n" + $0 }, dependencies: ["Up", "Gear"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Gear\nimport Mid\nimport Up\n\n" + $0 }, dependencies: ["Up", "Gear", "Mid"]),
 		]
 	}
 
