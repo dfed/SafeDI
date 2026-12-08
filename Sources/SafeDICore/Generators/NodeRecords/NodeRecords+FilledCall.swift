@@ -83,16 +83,10 @@ struct FilledCallRecords: Sendable {
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
 	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
 	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
-	/// Where a `@Sendable` fill of the call binds a memo deferred as not `@Sendable`, a call inside it that re-enters the call
-	/// would capture that memo (graph fuzzer seed 272), so the call's other places stay plain and such a call keeps the tree.
 	var sendableKeys: Set<String> {
 		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
-		let sendableFillBindsNonSendableMemo = fills.contains { fill in
-			fill.signature.isSendable && fill.facts.memberParameters.contains { $0.bindsMemo && $0.deferral == .deferred(isSendable: false) }
-		}
-		guard !sendableFillBindsNonSendableMemo else { return keys }
 		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
@@ -252,6 +246,7 @@ struct FilledCallRecords: Sendable {
 					call: call,
 					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 					dispatchers: levels.dispatchers.map(\.dispatcher),
+					enclosingKeys: Set(enclosing.functionNameByKey.keys),
 					in: world,
 					memo: &fillReferences,
 				)
@@ -425,7 +420,16 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
-		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction else { throw .fillHoldsCall }
+		// A plain function an enclosing call declares is named from the `@Sendable` function the call is spelled in where that
+		// function encloses the enclosing calls too: where the enclosing call declares it in its body, or where the outermost
+		// enclosing call is itself built inside a `@Sendable` function, whose body holds every function the calls declare. No
+		// `@Sendable` function lies between them, so none captures it, as 2.4.6 names it there. The routes are read only where
+		// the call names a plain enclosing function.
+		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction
+			|| isSpelledInsideSendableFunction
+			&& (keysNamedFromSendableFunctions.subtracting(enclosing.sendableKeys).isSubset(of: enclosing.keysDeclaredInPlace) || EnclosingFilledCalls.calls(enclosing: call, in: world).first.map(world.isBuiltInsideSendableFunction) == true)
+			&& !Self.holdsSendableFunctionBetweenEnclosingCalls(and: call, in: world, sendableKeys: enclosing.sendableKeys)
+		else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -474,6 +478,31 @@ struct FilledCallRecords: Sendable {
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
 		)
+	}
+
+	/// Whether a `@Sendable` function may lie between the outermost seam call whose fills enclose `call`, along its first
+	/// route, and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make
+	/// `@Sendable`, a fill of the route among `sendableKeys`, which its call makes `@Sendable`, or a node that another route
+	/// reaches, whose functions that route may make `@Sendable`. A parent inside the route is a call re-entering it.
+	private static func holdsSendableFunctionBetweenEnclosingCalls(and call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
+		let route = world.firstRoute(to: call)
+		guard let outermost = route.indices.dropLast().first(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return true }
+		let segment = Set(route[outermost...])
+		for (caller, child) in zip(route[outermost...], route[outermost...].dropFirst()) {
+			// A node reached from outside the route, or from its caller through two fills, is reached on another route too, which
+			// this walk does not read (graph fuzzer seed 4686: one fill node beneath a plain place and a `@Sendable` one).
+			let parents = world.parents(of: child)
+			guard parents.allSatisfy({ segment.contains($0.parent) }), parents.count(where: { $0.parent == caller }) == 1, !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
+			guard world.construction(of: child) == .fill else { continue }
+			let holeArguments = world.scope(of: caller).holeArguments
+			let edges = world.edges(from: caller)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == child {
+				// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
+				// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
+				guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
+			}
+		}
+		return false
 	}
 
 	/// Whether `call` is built beneath a builder function a cycle makes `@Sendable`: a member of a cycle that a member of a
@@ -801,12 +830,12 @@ struct FilledCallRecordsMemo {
 		return nearest ?? nil
 	}
 
-	/// The labels of the inner seams' functions the fill reached as `variant` is handed and calls first with the value its
+	/// The inner seams' functions the fill reached as `variant` is handed and calls first with the value its
 	/// instantiator forwards, in the order it takes them: a fill that returns an instantiator's builder binds each struct of
 	/// its own level from the function it takes for it, at the top of the instantiator's builder function, as the tree does
 	/// (`ScopeGenerator`'s `innerScopesCalledWithForwardedValue`). Empty for any other node, and where the records of the
 	/// fill's call are not made.
-	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
+	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Property] {
 		let declaration = world.declaration(of: variant)
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
@@ -815,7 +844,7 @@ struct FilledCallRecordsMemo {
 		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
-		return fill.facts.innerScopeParameters.map(\.property.label)
+		return fill.facts.innerScopeParameters.map(\.property)
 	}
 
 	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
@@ -882,6 +911,9 @@ struct FilledCallRecordsMemo {
 		// The structs the seam tree's calls pass their builders up in are made by the first call of a run that passes one up,
 		// as the walk makes them, and read by each call of that run after it.
 		let seamCallRoutes = memo.seamCallRoutes
+		// The calls that re-enter an enclosing call are found here, once for every task: a task that found them itself would
+		// walk every call's ancestors again, at the same time as every other task, over the objects they all share.
+		let reenteringCalls = FilledCallRecords.reenteringCalls(in: world, memo: &memo.fillReferences)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' records are made at once; each is read by its route, in no completion order.
 		let width = NodeRecordsObservation.observer == nil ? NodeRecordsObservation.filledCallRecordsWidth ?? ProcessInfo.processInfo.activeProcessorCount : 1
 		// Calls are made in runs of neighbors, about four runs per processor, so a world of many small calls starts few
@@ -896,6 +928,7 @@ struct FilledCallRecordsMemo {
 			var (taskCallerSources, taskSeamCallRoutes, taskFindingRoutes): (FillCallerSources?, SeamCallRoutes?, FillFindingsFromFacts.Routes?) = (callerSources, seamCallRoutes, findingRoutes)
 			// What the walks of the run's calls find for the calls inside their fills, whose records the walk makes after.
 			var taskFillReferences = FillReferencesMemo()
+			taskFillReferences.reenteringCalls = reenteringCalls
 			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
 			for deferredCall in run {
 				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)

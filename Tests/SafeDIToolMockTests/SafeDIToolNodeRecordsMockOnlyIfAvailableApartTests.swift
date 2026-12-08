@@ -61,6 +61,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
+		Self.nearestFunctionAboveRendererTakesRootsName,
+		Self.nearestFunctionAboveRenameReaderTakesRootsName,
+		Self.nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts,
+		Self.lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts,
 		Self.renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -79,6 +83,109 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(shape.name): \(comparison.report)")
+	}
+
+	/// `Pane`’s one function serves its place beneath `Plain`, which sees the mock root’s `token`, and its places beneath
+	/// `Opener` and `Drawer`, each of which builds its own: the lazy `Reader` each builds reads the `token` its caller
+	/// passes, as 2.4.5 builds it, where the mock’s walk reads the mock root’s for all three (corpus seed 938).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsTokenItsCallerBuilds_whenOneFunctionServesPlacesThatSeeTheMockRootsNameApart() async throws {
+		let shape = Self.mergedFunctionReadsItsOwnParameterBesideRootsName
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == shape.mockRoot }.map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
+			probes: shape.laterProbes.map { DifferentialValueProbe($0) },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock().opener.paneBuilder.instantiate().reader.instance.token?.instance
+		<1> Token
+		probe Screen.mock().drawer.pane.instance.reader.instance.token?.instance
+		<1> Token
+
+		""")
+	}
+
+	/// `Cache` receives `session` only if available, by value, and is built before `Feed`, whose lazy `session` the mock
+	/// root names apart from `Entry`’s `session` of another type. The walk passes `Cache` `nil`, since no `session` is
+	/// declared where it is built, so its builder function binds no wrapper under the label: the records lay the root out
+	/// and pass `nil`, as 2.4.5 does (public corpus seed 591).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenLazyWrapperRootNamesApartIsDeclaredAfterIt() async throws {
+		let files = [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(cache: Cache, feed: Feed) {
+			        self.cache = cache
+			        self.feed = feed
+			    }
+			    @Instantiated let cache: Cache
+			    @Instantiated let feed: Feed
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(session: Session?, entry: Entry) {
+			        self.session = session
+			        self.entry = entry
+			    }
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let entry: Entry
+			}
+
+			@Instantiable
+			public final class Entry: Instantiable {
+			    public init(session: Mark) {
+			        self.session = session
+			    }
+			    @Received let session: Mark
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+			    @Received let session: LazilyInstantiated<Session>
+			}
+
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Screen.mock().cache.session"), DifferentialValueProbe("Screen.mock().feed.session.instance")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock().cache.session
+		nil
+		probe Screen.mock().feed.session.instance
+		<1> Session
+
+		""")
 	}
 
 	// MARK: Private
@@ -665,6 +772,495 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiable
 			public final class Token: Instantiable {
 			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// A constant beneath the mock root’s call of a function, `Reader` built by `Feed`, receives `session` only if available,
+	/// and a sibling, `Profile`, builds its own `session` lazily beside another `Reader`: the two calls of `Reader` see the
+	/// label under the names apart the mock binds (the override’s wrapper) and `Profile`’s own. `Feed`’s function takes
+	/// `session`, which the mock root’s body passes its wrapper of the override, as the walk’s nested function reads it.
+	private static let nearestFunctionAboveRendererTakesRootsName: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRendererTakesRootsName",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
+			        self.reader = reader
+			        self.session = session
+			    }
+			    @Instantiated let reader: Reader
+			    @Instantiated let session: LazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(feed: Feed, profile: Profile) {
+			        self.feed = feed
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// As above, where `Reader` builds a `Gauge` first and reads `session` through a rename only if available: `Feed`’s
+	/// function takes the label in the optional form the rename receives.
+	private static let nearestFunctionAboveRenameReaderTakesRootsName: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRenameReaderTakesRootsName",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.renamedSession?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Gauge.swift": """
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(gauge: Gauge, renamedSession: LazilyInstantiated<Session>?) {
+			        self.gauge = gauge
+			        self.renamedSession = renamedSession
+			    }
+			    @Instantiated let gauge: Gauge
+			    @Received(fulfilledByDependencyNamed: "session", ofType: LazilyInstantiated<Session>.self, onlyIfAvailable: true) let renamedSession: LazilyInstantiated<Session>?
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
+			        self.reader = reader
+			        self.session = session
+			    }
+			    @Instantiated let reader: Reader
+			    @Instantiated let session: LazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(feed: Feed, profile: Profile) {
+			        self.feed = feed
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// As above, where the world holds builders whose facts the records fold (`Inbox` holds an `Instantiator<Store>`): the
+	/// function the root’s body calls above `Store`, `Feed`’s, takes the label too.
+	/// A type that holds a wrapper that is not `Sendable` is `@unchecked Sendable` here only so that the fixture compiles:
+	/// SafeDI reads no conformance.
+	private static let nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.store.reader.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
+			}
+			""",
+			"Avatar.swift": """
+			@Instantiable
+			public final class Avatar: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Store.swift": """
+			@Instantiable
+			public final class Store: Instantiable, Sendable {
+			    public init(avatar: SendableLazilyInstantiated<Avatar>, badge: Badge, reader: Reader) {
+			        self.avatar = avatar
+			        self.badge = badge
+			        self.reader = reader
+			    }
+			    @Instantiated let avatar: SendableLazilyInstantiated<Avatar>
+			    @Instantiated let badge: Badge
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable, Sendable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"Inbox.swift": """
+			@Instantiable
+			public final class Inbox: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, storeBuilder: Instantiator<Store>) {
+			        self.session = session
+			        self.storeBuilder = storeBuilder
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let storeBuilder: Instantiator<Store>
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable, @unchecked Sendable {
+			    public init(store: LazilyInstantiated<Store>, session: SendableLazilyInstantiated<Session>) {
+			        self.store = store
+			        self.session = session
+			    }
+			    @Instantiated let store: LazilyInstantiated<Store>
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable, Sendable {
+			    public init(feed: Feed, inbox: Inbox, profile: Profile) {
+			        self.feed = feed
+			        self.inbox = inbox
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let inbox: Inbox
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// A `LazilyInstantiated<Reader>`, whose own function builds `Reader`, is built beneath `Shelf`, where `Reader` reads the
+	/// mock root’s `session` override, and beneath `Store`, which instantiates `session` itself: the function takes `session`,
+	/// which each call passes the name its body sees.
+	private static let lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
+		name: "lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts",
+		mockRoot: "Profile",
+		laterProbes: ["Profile.mock(safeDIOverrides: .init(session: Session())).shelf.reader.instance.session?.instance", "Profile.mock().store.reader.instance.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
+			}
+			""",
+			"Store.swift": """
+			@Instantiable
+			public final class Store: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, badge: Badge, reader: LazilyInstantiated<Reader>) {
+			        self.session = session
+			        self.badge = badge
+			        self.reader = reader
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let badge: Badge
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(reader: LazilyInstantiated<Reader>) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Desk.swift": """
+			@Instantiable
+			public final class Desk: Instantiable, @unchecked Sendable {
+			    public init(badgeBuilder: Instantiator<Badge>, reader: Reader, shelfBuilder: SendableInstantiator<Shelf>) {
+			        self.badgeBuilder = badgeBuilder
+			        self.reader = reader
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			    @Instantiated let reader: Reader
+			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable, @unchecked Sendable {
+			    public init(storeBuilder: Instantiator<Store>, shelf: Shelf, session: SendableLazilyInstantiated<Session>) {
+			        self.storeBuilder = storeBuilder
+			        self.shelf = shelf
+			        self.session = session
+			    }
+			    @Instantiated let storeBuilder: Instantiator<Store>
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Inbox.swift": """
+			@Instantiable
+			public final class Inbox: Instantiable, Sendable {
+			    public init(deskBuilder: SendableInstantiator<Desk>, session: SendableLazilyInstantiated<Session>) {
+			        self.deskBuilder = deskBuilder
+			        self.session = session
+			    }
+			    @Instantiated let deskBuilder: SendableInstantiator<Desk>
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable(generateMock: true)
+			public final class Profile: Instantiable, @unchecked Sendable {
+			    public init(desk: LazilyInstantiated<Desk>, store: Store, shelf: Shelf) {
+			        self.desk = desk
+			        self.store = store
+			        self.shelf = shelf
+			    }
+			    @Instantiated let desk: LazilyInstantiated<Desk>
+			    @Instantiated let store: Store
+			    @Instantiated let shelf: Shelf
+			}
+			""",
+			"Outbox.swift": """
+			@Instantiable
+			public final class Outbox: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, shelfBuilder: Instantiator<Shelf>) {
+			        self.session = session
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable, @unchecked Sendable {
+			    public init(feedBuilder: Instantiator<Feed>, inbox: Inbox, profile: Profile, outbox: Outbox) {
+			        self.feedBuilder = feedBuilder
+			        self.inbox = inbox
+			        self.profile = profile
+			        self.outbox = outbox
+			    }
+			    @Instantiated let feedBuilder: Instantiator<Feed>
+			    @Instantiated let inbox: Inbox
+			    @Instantiated let profile: Profile
+			    @Instantiated let outbox: Outbox
+			}
+			""",
+		],
+	)
+
+	/// `Pane`’s one function serves its place beneath `Plain`, which sees the mock root’s `token`, and its places beneath
+	/// `Opener` and `Drawer`, which build their own: it takes `token` as a parameter, and its lazy `Reader` reads that
+	/// parameter, not the mock root’s name apart (corpus seed 938).
+	private static let mergedFunctionReadsItsOwnParameterBesideRootsName: OnlyIfAvailableApartShape = .init(
+		name: "mergedFunctionReadsItsOwnParameterBesideRootsName",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock().opener.paneBuilder.instantiate().reader.instance.token?.instance", "Screen.mock().drawer.pane.instance.reader.instance.token?.instance"],
+		files: [
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: SendableLazilyInstantiated<Token>?
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable(generateMock: true)
+			public final class Reader: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>?, helper: Instantiator<Helper>?, leaf: Leaf) {
+			        self.token = token
+			        self.helper = helper
+			        self.leaf = leaf
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: SendableLazilyInstantiated<Token>?
+			    @Received(onlyIfAvailable: true) let helper: Instantiator<Helper>?
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Pane.swift": """
+			@Instantiable
+			public final class Pane: Instantiable {
+			    public init(reader: LazilyInstantiated<Reader>) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>, panel: Panel, helper: Instantiator<Helper>) {
+			        self.token = token
+			        self.panel = panel
+			        self.helper = helper
+			    }
+
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let panel: Panel
+			    @Instantiated let helper: Instantiator<Helper>
+			}
+			""",
+			"Plain.swift": """
+			@Instantiable
+			public final class Plain: Instantiable {
+			    public init(helper: Instantiator<Helper>, pane: Pane, panel: Panel) {
+			        self.helper = helper
+			        self.pane = pane
+			        self.panel = panel
+			    }
+
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let pane: Pane
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Opener.swift": """
+			@Instantiable(generateMock: true)
+			public final class Opener: Instantiable {
+			    public init(paneBuilder: Instantiator<Pane>, token: SendableLazilyInstantiated<Token>, helper: Instantiator<Helper>) {
+			        self.paneBuilder = paneBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let paneBuilder: Instantiator<Pane>
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let helper: Instantiator<Helper>
+			}
+			""",
+			"Drawer.swift": """
+			@Instantiable(generateMock: true)
+			public final class Drawer: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>, helper: Instantiator<Helper>, pane: LazilyInstantiated<Pane>) {
+			        self.token = token
+			        self.helper = helper
+			        self.pane = pane
+			    }
+
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let pane: LazilyInstantiated<Pane>
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(holder: Holder, plain: Plain, opener: Opener, helper: Instantiator<Helper>, drawer: Drawer) {
+			        self.holder = holder
+			        self.plain = plain
+			        self.opener = opener
+			        self.helper = helper
+			        self.drawer = drawer
+			    }
+
+			    @Instantiated let holder: Holder
+			    @Instantiated let plain: Plain
+			    @Instantiated let opener: Opener
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let drawer: Drawer
 			}
 			""",
 		],

@@ -429,6 +429,13 @@ extension TypeKeyLayout {
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
+			// A rename that reads a wrapper's instance through an optional parameter reads it from the wrapper itself where the
+			// class's look-up finds the label declared non-optional.
+			if let textReadingNonOptionalWrapper = record.textReadingNonOptionalWrapper, let fulfillingProperty = record.fulfillingProperty,
+			   let type = type(of: typeLookUp(fulfillingProperty.label, inClass: owner, before: index), label: fulfillingProperty.label), !type.isOptional
+			{
+				return textReadingNonOptionalWrapper
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
@@ -437,18 +444,31 @@ extension TypeKeyLayout {
 					return textBoundToNil
 				}
 			}
+			// A rename that reads a lazy wrapper's instance through its function's optional parameter, where the class's look-up
+			// finds the wrapper declared non-optional instead, reads its instance directly.
+			if let textReadingDeclaredWrapper = record.textReadingDeclaredWrapper, let fulfillingProperty = record.fulfillingProperty,
+			   case let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true),
+			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label),
+			   !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType != nil
+			{
+				return textReadingDeclaredWrapper
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, functionBody):
 			// `spelledStatements` writes the function before its binding, which hands it the values its binding arguments
 			// read here.
-			guard let function = record.function, !function.bindingArguments.isEmpty else { return Self.spelledBinding(ofFunctionOf: record, named: functionNames[classByBody[functionBody]]) }
-			var arguments = Self.spreadForwardedArguments(of: function.parameters)
+			let functionClass = classByBody[functionBody]
+			guard let function = record.function,
+			      let readsHanded = spelledArguments(forReadsTakenFromCallersBy: functionClass, inClass: owner, at: index)
+			else { return nil }
+			guard !function.bindingArguments.isEmpty || !readsHanded.isEmpty else { return Self.spelledBinding(ofFunctionOf: record, named: functionNames[functionClass]) }
+			var arguments = Self.spreadForwardedArguments(of: function.parameters) + readsHanded
 			for argument in function.bindingArguments {
 				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
-			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[classByBody[functionBody]], forwardedArguments: arguments.joined(separator: ", "))
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "))
 		}
 	}
 
@@ -483,7 +503,7 @@ extension TypeKeyLayout {
 		return BuilderNode(
 			name: functionNames[owner],
 			isSendable: isDecorated[owner],
-			parameters: function.parameters + function.passedParameters,
+			parameters: function.parameters + parametersTakenFromCallers(byCallingFunctionOf: owner) + function.passedParameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
 			body: BuilderBody(statements: body),
@@ -649,10 +669,10 @@ extension TypeKeyLayout {
 	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		if let function = callingFunction(ofClass: callee) {
 			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
-			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`), and in a
-			// mock what the call hands it beside them (`CallingFunction.bindingArguments`), and returns the member's
-			// concrete type.
-			var arguments = [String]()
+			// function, which takes what the wrapper forwards, what it reads from its callers
+			// (`labelsTakenFromCallers(byCallingFunctionOf:)`), and in a mock what the call hands it beside them
+			// (`CallingFunction.bindingArguments`), and returns the member's concrete type.
+			guard var arguments = spelledArguments(forReadsTakenFromCallersBy: callee, inClass: owner, at: index) else { return nil }
 			for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
 				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
@@ -688,6 +708,12 @@ extension TypeKeyLayout {
 		var body = edge.parent
 		let form = Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription)
 		while body != 0 {
+			// A function of several places takes the label as a parameter where its calls see it under different names,
+			// and its body reads that parameter (corpus seed 938: `M1`'s one function, called beneath a type that builds
+			// `x0` and beneath one that sees the mock root's, reads its own `x0`).
+			if classByBody.indices.contains(body), classByBody[body] != 0, outcomes.indices.contains(classByBody[body]), parameterTypes.indices.contains(classByBody[body]), outcomes[classByBody[body]][argument.argumentLabel] == .passed, parameterTypes[classByBody[body]][argument.argumentLabel] == argument.property.typeDescription {
+				return argument.argumentLabel
+			}
 			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,
 			   let property = property(of: bodies[body].statements[position], label: argument.argumentLabel),
 			   ScopeGenerator.provides(property, aFormReadBy: form)
@@ -728,12 +754,45 @@ extension TypeKeyLayout {
 		}
 	}
 
+	/// The labels a `_received` function of class `owner` reads from its callers beside what its binding hands it
+	/// (`CallingFunction.passedParameters`): a value the function it calls takes from its own callers that no mate the
+	/// function makes again holds, such as a declaration each family of a loop of builders binds of its own. The function
+	/// takes each as a parameter, and its binding and each rebinding that makes its member again hand it the declaration
+	/// they see.
+	func labelsTakenFromCallers(byCallingFunctionOf owner: Int) -> [String] {
+		guard let function = callingFunction(ofClass: owner) else { return [] }
+		let passedParameterLabels = Set(function.passedParameters.map(\.label))
+		return reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed && !passedParameterLabels.contains($0) }
+	}
+
+	/// The parameters of `labelsTakenFromCallers(byCallingFunctionOf:)`, in the types their calls give them.
+	func parametersTakenFromCallers(byCallingFunctionOf owner: Int) -> [Property] {
+		labelsTakenFromCallers(byCallingFunctionOf: owner).compactMap { label in
+			parameterTypes[owner][label].map { Property(label: label, typeDescription: $0) }
+		}
+	}
+
+	/// What a binding or a rebinding of class `callee`'s `_received` function, made at `index` of `owner`'s body, hands it
+	/// for each label it takes from its callers (`labelsTakenFromCallers(byCallingFunctionOf:)`): the declaration visible
+	/// there.
+	func spelledArguments(forReadsTakenFromCallersBy callee: Int, inClass owner: Int, at index: Int) -> [String]? {
+		var arguments = [String]()
+		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
+		for label in labelsTakenFromCallers(byCallingFunctionOf: callee) {
+			guard let parameterType = parameterTypes[callee][label],
+			      let value = passedNil.contains(label) ? "nil" : spelledArgument(label, passing: typeLookUp(label, inClass: owner, before: index), to: parameterType)
+			else { return nil }
+			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
+		}
+		return arguments
+	}
+
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
 	/// each read the function takes as a parameter. A call that passes a name the mock root binds the label's form apart by
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
+		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label

@@ -404,9 +404,9 @@ extension CalledBuilders {
 struct ScopeGeneratorUnderConstruction: Sendable {
 	/// The fills and dispatchers of a call that passes fills, and the names the call's one pass gave them.
 	struct CallFills {
-		var fills = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
-		var dispatchers = [ScopeGenerator.FillDispatcher]()
-		var names = GeneratedNameAllocator(reserving: [])
+		var fills: [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]
+		var dispatchers: [ScopeGenerator.FillDispatcher]
+		var names: GeneratedNameAllocator
 	}
 
 	/// The fills and dispatchers of the call `scope` makes, which passes `holeArguments`, at `callPath` in the tree of the
@@ -1439,7 +1439,7 @@ struct SeamHoles: Sendable {
 
 		/// What `line(readingInstancesOf:)` reads, as the type key lists a text place's reads: the struct its member is called
 		/// on, the run struct a carrier's member takes or the run before this one, and each field it reads of the scope.
-		func reads(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [PlaceRead] {
+		func reads(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:]) -> [PlaceRead] {
 			var names = [String]()
 			if let formsRunAfter {
 				names.append(contentsOf: formsRunAfter.map { [$0] } ?? [])
@@ -1463,14 +1463,29 @@ struct SeamHoles: Sendable {
 			for field in readFields {
 				let label = field.property.label
 				let readsInstance = !field.isDeferredParameter && lazilyInstantiatedInstanceProperties.contains(field.property.asUnwrappedProperty)
+				// A field passed by a name apart reads that name, as a construction reads a value `mock()` binds apart.
+				let name = bindingNamesPassedByName[label] ?? label
 				reads.append(PlaceRead(
 					argumentLabel: label,
-					label: label,
-					property: field.property,
-					source: readsInstance ? .lazyInstance(label: label, throughOptional: false) : .binding(label: label),
+					label: name,
+					property: name == label ? field.property : Property(label: name, typeDescription: field.property.typeDescription),
+					source: readsInstance ? .lazyInstance(label: name, throughOptional: false) : .binding(label: name),
 				))
 			}
 			return reads
+		}
+
+		/// The names apart, by label, that the fields of this binding read of `namesReadApart`, the names a construction is
+		/// passed for each property it receives.
+		func bindingNamesPassedByName(reading namesReadApart: [Property: String]) -> [String: String] {
+			guard !namesReadApart.isEmpty else { return [:] }
+			var names = [String: String]()
+			for field in fields {
+				if let name = namesReadApart[field.property] {
+					names[field.property.label] = name
+				}
+			}
+			return names
 		}
 
 		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.

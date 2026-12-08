@@ -464,6 +464,7 @@ struct MockWorldsRows: Sendable {
 				mockNamesReadApart: noNamesReadApart,
 				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 				mockLoopLevels: mockLoopLevels,
+				loopsOfBuilders: world.loopsOfBuilders,
 				enteredSlots: nil,
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
@@ -788,10 +789,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.declarationCount
 	}
 
-	var loopMembersSharedApart: [Int32] {
-		graph.loopMembersSharedApart
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
@@ -813,12 +810,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
 	}
 
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.madeAgain(from: declaration)
-	}
-
-	var hasLoopOfBuilders: Bool {
-		graph.hasLoopOfBuilders
+	/// The shared graph holds no part of a loop of builders.
+	var loopsOfBuilders: TypeFactsGraph? {
+		nil
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
@@ -831,11 +825,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
 		graph.parents(of: declaration)
-	}
-
-	/// The shared graph’s, whose parents a row answers.
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
-		graph.callsOnCycle(child, from: parent)
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
@@ -994,7 +983,10 @@ extension MockWorldsRows {
 			return .built(built)
 		case (.makesRowsClosers, _):
 			return .closer(ClosingPlaceRecord(property: record.boundProperty, isErased: false, isExtension: false, closedOnFunctionName: "", forwardedProperties: [], cycleArguments: []))
-		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
+		case var (.bindsRowsRenameAgain, .alias(alias)):
+			alias.otherBindings.append(alias.property)
+			return .alias(alias)
+		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.bindsRowsRenameAgain, .built), (.bindsRowsRenameAgain, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
 			return record
 		}
 	}
@@ -1134,6 +1126,8 @@ public enum MockWorldsOracleMutation: Sendable {
 	case retypesRowsFunction
 	/// Makes each row's record a closer.
 	case makesRowsClosers
+	/// Adds the property of each row's rename to the values its record binds besides.
+	case bindsRowsRenameAgain
 	/// Drops the last row made after the roots are lowered.
 	case dropsLastRowAfterLowering
 	/// Drops the code of each clean lowering the oracle compares.

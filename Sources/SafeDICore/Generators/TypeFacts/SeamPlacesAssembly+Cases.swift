@@ -31,16 +31,8 @@ struct SeamPlacesCaseAssembly {
 		let isSendable: Bool
 	}
 
-	/// A passed-up case by the level of its call, its family and the called case it refers to.
-	struct PassedUpKey: Hashable {
-		let owner: SeamPlacesLevelID
-		let isSendable: Bool
-		let calledCase: SeamSignature.Places.CalledCase
-	}
-
 	let cases: [SeamSignature.Places.Case]
 	let ownCaseByKey: [OwnKey: Int]
-	let passedUpCaseByKey: [PassedUpKey: Int]
 }
 
 extension SeamPlacesLevelAssembly {
@@ -67,7 +59,6 @@ extension SeamPlacesLevelAssembly {
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
 		var ownCaseByKey = [SeamPlacesCaseAssembly.OwnKey: Int]()
-		var passedUpCaseByKey = [SeamPlacesCaseAssembly.PassedUpKey: Int]()
 		for draftCase in drafts.cases {
 			// A case's owner is the level before its site's hole, which a route builds in line: one of the drafts' `levels`.
 			let owner = inLineLevelByLevelIndex[drafts.levelIndex(of: draftCase.owner)]
@@ -113,7 +104,6 @@ extension SeamPlacesLevelAssembly {
 			let owner = passingUpLevelByLevelIndex[drafts.levelIndex(of: draftCase.owner)]
 			let callRoute = assembledRoute(route, of: drafts)
 			calledBuildersByCase[cases.count] = calledBuilders
-			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			if let access {
 				// The holes of a called case are its places' sites, which share one place type and one scope, and whose owners
@@ -192,7 +182,7 @@ extension SeamPlacesLevelAssembly {
 				narrowestAccess: placeCase.narrowestAccess,
 			)
 		}
-		return SeamPlacesCaseAssembly(cases: cases, ownCaseByKey: ownCaseByKey, passedUpCaseByKey: passedUpCaseByKey)
+		return SeamPlacesCaseAssembly(cases: cases, ownCaseByKey: ownCaseByKey)
 	}
 
 	/// The own case of the seam that holds the places the case at `index` of `cases`, a seam's graph, presents: the case

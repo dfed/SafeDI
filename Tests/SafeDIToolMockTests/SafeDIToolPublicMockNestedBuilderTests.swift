@@ -2429,6 +2429,67 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPublicCallersFillCallsAPublicMockWhoseTierOmitsAValueItsCallerProvidesBesideAliasOfAnotherValue() async {
+		// As above, with `Board` also reading `title` under another label: an alias of another value in the mock's world does
+		// not make `filter` read, so no tier of `Board`'s mock takes the `filter` `Screen` forwards.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):13:5: error: `Screen` provides `filter: [3 of Int]`, but no mock SafeDI generated for `Board` takes it: `Board`’s mock tree calls the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `Mid` can call, which takes `filter` only on its `package` tier, so calling it would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panel]),
+					ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
+					ModuleFixture(name: "Mid", packageName: "mid", swiftFileContent: [
+						"""
+						import Core
+						import SafeDI
+
+						@Instantiable(generateMock: .public)
+						public struct Board: Instantiable, Sendable {
+						    package init(panel: Panel, heading: String) {
+						        self.panel = panel
+						        self.heading = heading
+						    }
+
+						    @Instantiated let panel: Panel
+						    @Received(fulfilledByDependencyNamed: "title", ofType: String.self) let heading: String
+						}
+						""",
+					], dependencies: ["Core", "Impl"]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+						"""
+						import Core
+						import Mid
+						import SafeDI
+
+						@Instantiable(generateMock: true)
+						public struct Screen: Instantiable {
+						    public init(filter: [3 of Int], board: Board, title: String) {
+						        self.filter = filter
+						        self.board = board
+						        self.title = title
+						    }
+
+						    @Forwarded let filter: [3 of Int]
+						    @Instantiated let board: Board
+						    @Forwarded let title: String
+						}
+						""",
+					], dependencies: ["Core", "Impl", "Mid"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	// MARK: Tests – an internal caller's passed-up builders
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsThePassedUpBuilderApart_whenInternalCallerInstantiatesAPropertyUnderTheBuildersLabel() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(app: [
 			Self.thing,

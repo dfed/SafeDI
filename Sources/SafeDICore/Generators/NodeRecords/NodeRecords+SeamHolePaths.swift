@@ -29,10 +29,10 @@ struct SeamHolePathPlace: Hashable {
 /// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, and the payloads the seam's
 /// tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body writes before the place
 /// it makes of the variant's record, as it writes those of a variant placed once (`payloadPlacesBeforeVariant`): empty
-/// where `place` holds them.
+/// where `place` holds them. The body writing them hands the names apart it passes the constructions of its own node.
 struct PlaceOnPath {
 	let place: GeneratedCode
-	let payloadsBefore: [GeneratedCode]
+	let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode]
 }
 
 extension NodeRecords {
@@ -84,6 +84,17 @@ extension NodeRecords {
 				}
 			}
 		}
+		// A variant whose call closes a cycle on a place made per path is made per path too, with every variant between it
+		// and that place: each path's call hands the function of its own path's place what that place takes there
+		// (`structsReadOnPath`), as 2.4.6 writes each path's function.
+		for variant in postOrder where !isPlacedPerPath[Int(variant)] {
+			isPlacedPerPath[Int(variant)] = entries[Int(variant)].contains { entry in
+				switch entry {
+				case let .place(callee), let .closer(closingOn: callee, building: _):
+					isPlacedPerPath[Int(callee)]
+				}
+			}
+		}
 		return isPlacedPerPath
 	}
 
@@ -107,6 +118,7 @@ extension NodeRecords {
 		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
+		entered: (_ variant: VariantID, _ structsBoundAbove: [Property]) -> Void = { _, _ in },
 		rootBody: (_ childPlaces: [VariantID: PlaceOnPath]) throws -> RootBody,
 	) throws -> RootBody {
 		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.
@@ -144,9 +156,21 @@ extension NodeRecords {
 				let calls = world.calls(of: frame.variant)
 				sitePath += sitePathSegment(to: world.declaration(of: callee), building: property, from: world.declaration(of: frame.variant), in: world, isEdge: { calls[calls.startIndex + $0] == callee })
 			}
+			// The structs the place's member calls read that a place above it on this path binds, rather than the seam's
+			// builders: each path's place reads its own path's (`entered`).
+			let bindings = seamHoles.memberCallsInsideFunction(at: sitePath)
+			let namesBoundHere = Set(bindings.map(\.bindingName))
+			var structsBoundAbove = [Property]()
+			for binding in bindings where !namesBoundHere.contains(binding.memberCall.parentName) && !structsBoundAbove.contains(where: { $0.label == binding.memberCall.parentName }) {
+				if let type = stack.lazy.reversed().compactMap({ $0.structsBound[binding.memberCall.parentName] }).first {
+					structsBoundAbove.append(Property(label: binding.memberCall.parentName, typeDescription: type))
+				}
+			}
+			entered(callee, structsBoundAbove)
 			stack.append(SeamHolePathFrame(
 				variant: callee,
 				sitePathCount: sitePathCount,
+				structsBound: Dictionary(bindings.map { ($0.bindingName, $0.boundType) }, uniquingKeysWith: { first, _ in first }),
 				instancePropertiesAbove: lazilyInstantiatedInstanceProperties(
 					handedBy: world.scope(of: world.declaration(of: frame.variant)),
 					takingCycleParameters: heldInstanceProperties.cycleParameters(ofVariant: frame.variant),
@@ -199,6 +223,8 @@ extension NodeRecords {
 		var next = 0
 		/// How many properties lead to the place's parent.
 		var sitePathCount = 0
+		/// The types of the structs the place's member calls bind, by name.
+		var structsBound = [String: TypeDescription]()
 		let instancePropertiesAbove: Set<Property>
 		var childSites = [VariantID: SeamSiteID]()
 		var firstSite: SeamSiteID?
