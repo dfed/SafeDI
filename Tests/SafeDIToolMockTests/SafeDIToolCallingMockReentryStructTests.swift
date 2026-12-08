@@ -2811,7 +2811,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service() -> any Service {
 			                func __safeDI_service() -> DefaultService {
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store() -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store() -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let analytics: any Analytics = analyticsSendableBuilder()
 			                                func __safeDI_book() -> Book {
@@ -2826,9 +2826,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { _ in __safeDI_storeBuilder_Chapter_store() })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Chapter.__safeDI_mock(storeBuilder: storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter())
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -2900,7 +2901,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    let analytics: any Analytics = analyticsSendableBuilder()
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store() -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store() -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                func __safeDI_book() -> Book {
 			                                    @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book() -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
@@ -2914,9 +2915,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { _ in __safeDI_storeBuilder_Chapter_store() })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Chapter.__safeDI_mock(storeBuilder: storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter())
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
