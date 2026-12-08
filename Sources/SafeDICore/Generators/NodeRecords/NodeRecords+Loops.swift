@@ -145,8 +145,11 @@ extension NodeRecords {
 		let handsValueOfHomeType = sendableMembers == 0 && component.contains { member in
 			world.madeAgainByAnyVariant(from: member) != [member] && (levelsByMember[member] ?? []).contains { mockLoopLevelType(of: $0, in: world) != homeType }
 		}
+		// The mock root's own default-valued parameters are `mock()`'s, evaluated once per call as the walk does, unless a
+		// member makes the root again from a configuration.
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
 			.union(handsValueOfHomeType ? declarationsConfiguredAgain(byValueOfHome: home, component: component, in: world) : [])
+			.subtracting(component.contains(world.rootDeclaration) ? [] : [world.rootDeclaration])
 		guard !configuredAgain.contains(where: { declaration in
 			mockConfigurationFieldArguments(of: declaration, in: world).contains { !defaultValueIsTheSameOnEveryEvaluation(of: $0.argument) && !mockConfigurationFieldEvaluatesItsDefaultOnEveryConstruction($0.argument, of: declaration, in: world) }
 		})
