@@ -22,7 +22,10 @@ extension TypeKeyLayout {
 	// MARK: Outcomes
 
 	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body.
-	func typeLookUp(_ label: String, inClass owner: Int, before index: Int) -> TypeDeclaration {
+	/// - Parameter readByItsOwnDeclaration: Whether the statement at `index` declares `label` and reads it from above, as a
+	///   rename that keeps its fulfilling label does (`let x: X? = x`): Swift resolves that read past the statement's own
+	///   declaration, so the statement hides nothing above it from its own read; a later statement of the label still does.
+	func typeLookUp(_ label: String, inClass owner: Int, before index: Int, readByItsOwnDeclaration: Bool = false) -> TypeDeclaration {
 		if let position = lastPosition(of: label, inClass: owner, before: index) {
 			.statement(owner: owner, index: position)
 		} else if owner == 0 {
@@ -31,7 +34,7 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= index {
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByItsOwnDeclaration ? index + 1 : index) {
 			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
 			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
 			// none. A
