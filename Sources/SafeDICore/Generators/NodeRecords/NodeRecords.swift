@@ -2505,7 +2505,13 @@ struct NodeRecords: Sendable {
 			if world.isMockWorld, world.cycleFacts == nil, nearestDeclarations[.firstCall(of: callee)] == nil, !cycleParameters(of: callee).isEmpty {
 				let firstArguments = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(callee)])
 				let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant)
-				return ([], zip(firstArguments, arguments).compactMap { first, argument in argument.source == first.source ? nil : argument })
+				// A place passes `nil` for the label it builds (as its first call does), and where one call passes `nil` the
+				// labels each call answers `nil` say so already: only a name apart differs here.
+				let ownLabel = world.property(of: world.declaration(of: callee))?.label
+				return ([], zip(firstArguments, arguments).compactMap { first, argument in
+					guard argument.argumentLabel != ownLabel, argument.source != first.source, argument.source != .nil, first.source != .nil else { return nil }
+					return argument
+				})
 			}
 			guard let seen = nearestDeclarations[.laterPlace(inBodyOf: variant, entry: entry)], let seenFirst = nearestDeclarations[.firstCall(of: callee)] else { return ([], []) }
 			let parameters = Set(cycleParameters(of: callee).map(\.property.label))
