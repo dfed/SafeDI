@@ -117,6 +117,28 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesThroughCallersLevelFunctions_whenAnotherModuleCallsPublicMockWhoseReenteringFillIsBuiltInSendableFunction() async throws {
+		// The graph above with `Book`, and `DefaultService`, holding `Page` in a `SendableInstantiator`: the fill of `Page`’s
+		// place in `Screen`’s own tree is built in the `@Sendable` function of `Book`’s builder, with `analytics` beneath it,
+		// so `Screen`’s `.public` mock takes `analyticsSendableBuilder` and lays its body out from its records. `Root`’s mock
+		// fills it with `Top`’s `LiveAnalytics`, and the values are those of the same types built inline.
+		let graph = Self.calledFromAnotherModuleGraph(builder: .sendableInstantiator)
+		let modules = graph.modules(.mock)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		for module in ["Core", "Mid", "App", "Top"] {
+			#expect(output.modules[module]?.generatedFiles == [module + ".swift": Self.expectedFilesCalledFromAnotherModuleThroughSendableBuilder[module] ?? ""], "\(module)")
+		}
+		if compileVerificationIsEnabled {
+			let read = { (root: String, module: String) in
+				"{ let root = \(root); let service = root.screen.page.service as! \(module).DefaultService; return (root, service.book.pageBuilder.instantiate()) }()"
+			}
+			try await expectCompilesAndBuildsInlineValues(of: graph, output: output, modules: modules, probes: [DifferentialValueProbe(name: "(Root, the Page Book builds)", expression: read("Top.Root.mock()", "App"), knownRightExpression: read("Top.Root()", "Top"))])
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -160,7 +182,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 	/// The graph of `siblingPlacesFillInstantiatesIt` with a `.public` `Screen` whose initializer only `App` calls, and a
 	/// fourth module, `Top`, whose `Root` builds `Screen`, and whose `LiveAnalytics` fulfills `Analytics`: `Root`’s internal
 	/// mock calls `Screen`’s public mock and fills its place of `Analytics`.
-	private static func calledFromAnotherModuleGraph() -> GraphFuzzerCallingMockGraph {
+	private static func calledFromAnotherModuleGraph(builder: ReenteringFillBuilder = .instantiator) -> GraphFuzzerCallingMockGraph {
 		let layout = Layout.siblingPlacesFillInstantiatesIt
 		func top(rootAttribute: String) -> String {
 			"""
@@ -185,8 +207,8 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		func files(calledTypeAttribute: String, rootAttribute: String) -> [GraphFuzzerCallingMockGraph.File] {
 			[
 				GraphFuzzerCallingMockGraph.File(module: "Core", dependencies: [], content: ReenteringFillFixtures.core(of: layout, attribute: calledTypeAttribute)),
-				GraphFuzzerCallingMockGraph.File(module: "Mid", dependencies: ["Core"], content: ReenteringFillFixtures.mid(of: layout, attribute: calledTypeAttribute)),
-				GraphFuzzerCallingMockGraph.File(module: "App", dependencies: ["Core", "Mid"], content: ReenteringFillFixtures.app(of: layout, callerAttribute: calledTypeAttribute, access: "public ", analyticsIsInstantiable: nil)),
+				GraphFuzzerCallingMockGraph.File(module: "Mid", dependencies: ["Core"], content: ReenteringFillFixtures.mid(of: layout, attribute: calledTypeAttribute, builder: builder)),
+				GraphFuzzerCallingMockGraph.File(module: "App", dependencies: ["Core", "Mid"], content: ReenteringFillFixtures.app(of: layout, callerAttribute: calledTypeAttribute, access: "public ", analyticsIsInstantiable: nil, builder: builder)),
 				GraphFuzzerCallingMockGraph.File(module: "Top", dependencies: ["Core", "Mid", "App"], content: top(rootAttribute: rootAttribute)),
 			]
 		}
@@ -3378,7 +3400,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
 			                    let __safeDI_analyticsSendableBuilder_book_storeBuilder = __safeDI_page_serviceBuilder.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values())
 			                    func __safeDI_book() -> Book {
-			                        func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let analytics: any Analytics = __safeDI_book_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
 			                                return DefaultStore(analytics: analytics)
@@ -3389,9 +3411,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
 			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
 			                        }
-			                        func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope, __safeDI_book_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Book.__safeDI_Book_mock_2B1CDD7A4DD23EFB.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder), storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_storeBuilder))
 			                    }
 			                    let book: Book = __safeDI_book()
@@ -3518,7 +3541,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
 			                                func __safeDI_book() -> Book {
@@ -3534,9 +3557,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -3663,7 +3687,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
 			                                func __safeDI_book() -> Book {
@@ -3678,9 +3702,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -4229,4 +4254,377 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			}
 		}
 	}
+
+	private static let expectedFilesCalledFromAnotherModuleThroughSendableBuilder = [
+		"Core": generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Page {
+		    nonisolated public enum SafeDIMockScope_Logger {
+		        nonisolated public struct logger_Values {
+		            public let service: any Service
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let logger: (logger_Values) -> __safeDI_Built
+
+		            public init(logger: @escaping (logger_Values) -> __safeDI_Built) {
+		                self.logger = logger
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(logger: { _ in __safeDI_builder() })
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDIMockScope_Service {
+		        nonisolated public struct service_Values {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let service: (service_Values) -> __safeDI_Built
+
+		            public init(service: @escaping (service_Values) -> __safeDI_Built) {
+		                self.service = service
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(service: { _ in __safeDI_builder() })
+		            }
+		        }
+		    }
+
+		    public static func mock(
+		        loggerBuilder: @escaping () -> any Logger,
+		        serviceBuilder: @escaping () -> any Service
+		    ) -> Page {
+		        Page.__safeDI_mock(loggerBuilder: .init(__safeDI_noScope: loggerBuilder), serviceBuilder: .init(__safeDI_noScope: serviceBuilder))
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        loggerBuilder __safeDI_loggerBuilder: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>,
+		        serviceBuilder __safeDI_serviceBuilder: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>
+		    ) -> Page {
+		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values())
+		        let logger: any Logger = __safeDI_loggerBuilder.logger(SafeDIMockScope_Logger.logger_Values(service: service))
+		        return Page(service: service, logger: logger)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_mock_D554EC7204DBF437 {}
+		}
+		#endif
+		""",
+		"Mid": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Book {
+		    nonisolated public enum SafeDISendableMockScope_Logger {
+		        nonisolated public struct pageBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let pageBuilder: @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built>
+
+		            public init(pageBuilder: @escaping @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built>) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_Service {
+		        nonisolated public struct pageBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let pageBuilder: @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built>
+
+		            public init(pageBuilder: @escaping @Sendable (pageBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built>) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        loggerSendableBuilder: @escaping @Sendable () -> any Logger,
+		        serviceSendableBuilder: @escaping @Sendable () -> any Service,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Book {
+		        Book.__safeDI_mock(loggerSendableBuilder: .init(__safeDI_noScope: loggerSendableBuilder), serviceSendableBuilder: .init(__safeDI_noScope: serviceSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        loggerSendableBuilder __safeDI_loggerSendableBuilder: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger>,
+		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Book {
+		        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Book(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Book {
+		    public enum __safeDI_Book_mock_6C2F648D40CDEBB9 {}
+		}
+		#endif
+		""",
+		"App": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    nonisolated public enum SafeDIMockScope_Analytics {
+		        nonisolated public enum DefaultLogger_Scope {
+		            nonisolated public struct analytics_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let analytics: (analytics_Values) -> __safeDI_Built
+
+		                public init(analytics: @escaping (analytics_Values) -> __safeDI_Built) {
+		                    self.analytics = analytics
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(analytics: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum DefaultService_Scope {
+		            nonisolated public struct book_loggerSendableBuilder_Values {}
+
+		            nonisolated public struct book_serviceSendableBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
+		                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(book_loggerSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_serviceSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_Analytics {
+		        nonisolated public struct page_loggerBuilder_Values: Sendable {}
+
+		        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let page_serviceBuilder: @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.page_loggerBuilder = page_loggerBuilder
+		                self.page_serviceBuilder = page_serviceBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        analyticsSendableBuilder: @escaping @Sendable () -> any Analytics,
+		        loggerBuilder: (() -> any Logger)? = nil,
+		        loggerSendableBuilder: (@Sendable () -> any Logger)? = nil,
+		        serviceBuilder: (() -> any Service)? = nil,
+		        serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(analyticsSendableBuilder: .init(__safeDI_noScope: analyticsSendableBuilder), loggerBuilder: loggerBuilder, loggerSendableBuilder: loggerSendableBuilder, serviceBuilder: serviceBuilder, serviceSendableBuilder: serviceSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        analyticsSendableBuilder __safeDI_analyticsSendableBuilder: Screen.SafeDISendableMockScope_Analytics.__safeDI_Builder<any Analytics>,
+		        loggerBuilder __safeDI_loggerBuilder: (() -> any Logger)? = nil,
+		        loggerSendableBuilder __safeDI_loggerSendableBuilder: (@Sendable () -> any Logger)? = nil,
+		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
+		        serviceSendableBuilder __safeDI_serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_page() -> Page {
+		            let __safeDI_analyticsSendableBuilder_page_loggerBuilder = __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableMockScope_Analytics.page_loggerBuilder_Values())
+		            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    let __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder = __safeDI_page_serviceBuilder.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values())
+		                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
+		                    func __safeDI_book() -> Book {
+		                        @Sendable nonisolated func __safeDI_loggerSendableBuilder_Book(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger> {
+		                            .init(pageBuilder: { values in __safeDI_loggerBuilder_Page(up: up.pageBuilder(values)) })
+		                        }
+		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+		                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
+		                        }
+		                        return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
+		                    }
+		                    let book: Book = __safeDI_book()
+		                    return DefaultService(book: book)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            @Sendable nonisolated func __safeDI_loggerBuilder_Page_logger(_ scope: Page.SafeDIMockScope_Logger.logger_Values, __safeDI_page_loggerBuilder: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
+		                func __safeDI_logger() -> DefaultLogger {
+		                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+		                    return DefaultLogger(analytics: analytics)
+		                }
+		                let logger: any Logger = __safeDI_logger()
+		                return logger
+		            }
+		            @Sendable nonisolated func __safeDI_loggerBuilder_Page(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+		                .init(logger: { scope in __safeDI_loggerBuilder_Page_logger(scope, __safeDI_page_loggerBuilder: up.logger(scope)) })
+		            }
+		            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
+		            }
+		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+		        }
+		        let page: Page = __safeDI_page()
+		        return Screen(page: page)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_50D1F62B5AABFF76 {}
+		}
+		#endif
+		""",
+		"Top": generatedFileHeader + """
+		#if canImport(App)
+		import App
+		#endif
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        analyticsSendableBuilder: (@Sendable () -> any Analytics)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_screen() -> Screen {
+		            @Sendable nonisolated func __safeDI_analyticsSendableBuilder_Screen() -> Screen.SafeDISendableMockScope_Analytics.__safeDI_Builder<any Analytics> {
+		                .init(page_loggerBuilder: { _ in __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Logger() }, page_serviceBuilder: { _ in __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Service() })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Logger() -> Page.SafeDIMockScope_Logger.__safeDI_Builder<Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>> {
+		                .init(logger: { _ in __safeDI_analyticsBuilder_Screen_DefaultLogger_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_DefaultLogger_Scope() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
+		                .init(analytics: { _ in
+		                    let analytics: any Analytics = LiveAnalytics()
+		                    return analytics
+		                })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Service() -> Page.SafeDIMockScope_Service.__safeDI_Builder<Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>> {
+		                .init(service: { _ in __safeDI_analyticsBuilder_Screen_DefaultService_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_DefaultService_Scope() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
+		                .init(book_loggerSendableBuilder: { _ in __safeDI_analyticsBuilder_Screen_Book_SafeDISendableMockScope_Logger() }, book_serviceSendableBuilder: { _ in __safeDI_analyticsBuilder_Screen_Book_SafeDISendableMockScope_Service() })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_Book_SafeDISendableMockScope_Logger() -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>> {
+		                .init(pageBuilder: { _ in __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Logger() })
+		            }
+		            @Sendable nonisolated func __safeDI_analyticsBuilder_Screen_Book_SafeDISendableMockScope_Service() -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>> {
+		                .init(pageBuilder: { _ in __safeDI_analyticsBuilder_Screen_Page_SafeDIMockScope_Service() })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_50D1F62B5AABFF76.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
+		            return Screen.__safeDI_mock(analyticsSendableBuilder: analyticsSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsSendableBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""",
+	]
 }
