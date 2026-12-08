@@ -1256,7 +1256,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		]
 	}
 
-
 	/// `HoleSeam`, whose `HoleOwner` case hands its deferred `holeLogger`, filled by `HoleImpl`, which builds `HoleLoggerReader`,
 	/// a reader of `holeLogger`, in a `SendableInstantiator` and calls `HoleSeam` again beneath `HoleInner2`'s fill.
 	private static var fillReadingMemoInsideSendableBuilderModules: [ModuleFixture] {
@@ -1391,7 +1390,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 			], dependencies: ["Feature"]),
 		]
 	}
-
 
 	/// `SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)`, with `Inner` building `Reader` in a
 	/// `SendableInstantiator`, so that it defers `token` as a `@Sendable` closure.
