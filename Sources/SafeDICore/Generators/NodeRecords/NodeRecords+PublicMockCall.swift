@@ -200,6 +200,10 @@ extension NodeRecords {
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
+			// Every node the walk meets beneath the fill is the fill's own or a re-entering call's, so a fill met here is a fill
+			// of an enclosing call, which a re-entering call builds with that call's level functions, as the walk builds it;
+			// its own tree is judged as that fill's.
+			guard world.construction(of: node) != .fill else { continue }
 			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
 			// A call of another module's public mock in the tree has records of its own, its fills' trees included, unless it
 			// reaches a level an enclosing call fills, whose functions build its tree.
@@ -218,6 +222,7 @@ extension NodeRecords {
 			node == fill
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
+				|| world.construction(of: node) == .fill
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
 				|| world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
