@@ -662,10 +662,8 @@ extension TypeKeyLayout {
 
 	/// Whether the type key can lay out a place recorded as `record` and every place beneath it, from what each statement
 	/// of its function's body recorded when it was built.
-	static func laysOut(placeRecordedAs record: PlaceRecord?) -> Bool {
+	static func laysOut(placeRecordedAs record: PlaceRecord) -> Bool {
 		switch record {
-		case nil:
-			false
 		case let .built(built):
 			built.children.allSatisfy(\.statementsAreLaidOutByTypeKey)
 		case .closer:
