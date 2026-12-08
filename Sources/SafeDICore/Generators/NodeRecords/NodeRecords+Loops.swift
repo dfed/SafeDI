@@ -149,8 +149,11 @@ extension NodeRecords {
 		// the members' fields instead (`mockLoopHandsMembersStruct(component:levelsByMember:home:in:)`), as a loop of
 		// `@Sendable` members is, so only a member left out still makes one.
 		let handsStruct = mockLoopHandsMembersStruct(component: component, levelsByMember: levelsByMember, home: home, in: world)
+		// The mock root's own default-valued parameters are `mock()`'s, evaluated once per call as the walk does, unless a
+		// member makes the root again from a configuration.
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
 			.union(handsValueOfHomeType && !handsStruct ? declarationsConfiguredAgain(byValueOfHome: home, component: component, in: world) : [])
+			.subtracting(component.contains(world.rootDeclaration) ? [] : [world.rootDeclaration])
 		guard !configuresAgainDefaultEvaluatedOnce(configuredAgain, in: world) else { return false }
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
