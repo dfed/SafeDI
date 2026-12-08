@@ -88,17 +88,11 @@ struct PromotionRecordFacts: Sendable {
 		private(set) var passesUpHoleTypeOfTwoCalledTypes = false
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
-		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
-		/// `callPassingOnlyIfAvailable`.
+		/// (`PublicMockTierOmissionsFromPlaces`).
 		var callThatNeedsTree = false
 		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
 		/// is, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
 		var callUnderOtherMockCondition = false
-		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
-		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
-		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
-		/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
-		var callPassingOnlyIfAvailable = false
 
 		init(sendableWrapper: Bool = false) {
 			self.sendableWrapper = sendableWrapper
@@ -124,7 +118,6 @@ struct PromotionRecordFacts: Sendable {
 				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
 				// `nil` for (`PublicMockTierOmissionsFromPlaces`).
 				callThatNeedsTree = !publicMockCall.omittedParameters.isEmpty
-				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 				callUnderOtherMockCondition = !publicMockCall.mockConditionsAgree
 			}
 		}
@@ -141,7 +134,6 @@ struct PromotionRecordFacts: Sendable {
 			}
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
-			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
 		}
 
 		/// Records that a call of `calledType` passes up a place of `holeType`.
@@ -581,13 +573,11 @@ extension DependencyTreeGenerator {
 			return reaches
 		}
 		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
-		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
 		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
 		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is.
 		let reachesHoleSite = reaching(ownHoldings.map(\.holeSite))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
-			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
 			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
 			holdingsByIndex[index].holeSite = holdingsByIndex[index].holeSite || reachesHoleSite[index]
 		}

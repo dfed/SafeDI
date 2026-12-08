@@ -785,7 +785,7 @@ extension TypeKeyLayout {
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
+		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
