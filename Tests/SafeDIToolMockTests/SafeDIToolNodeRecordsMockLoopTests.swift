@@ -448,6 +448,100 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(walks == Array(repeating: leafCount + 1, count: 3))
 	}
 
+	/// A loop of plain builders whose home is `T0`, not the mock root `T2`, which receives `t8Builder` only if available
+	/// and which `T0` makes again leaving out its edge back to `T0`, where every member takes a `Sendable` default with a
+	/// side effect. `T2` made again with no override rebinds `T1` with `T0`'s own field, not left out, so no configuration
+	/// is made again where the walk makes none: the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsNotMockRoot() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp: Sendable {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t7Builder: Instantiator<T2>, t8Builder: Instantiator<T1>) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t7Builder: Instantiator<T2>
+			    @Instantiated let t8Builder: Instantiator<T1>
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t7Builder: Instantiator<T2>, t8Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t7Builder: Instantiator<T2>
+			    @Instantiated let t8Builder: Instantiator<T1>
+			    let stamp: Stamp
+			}
+			""",
+			"T1.swift": """
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t7Builder: Instantiator<T2>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
+			        self.stamp = stamp
+			    }
+			    @Received let t7Builder: Instantiator<T2>
+			    let stamp: Stamp
+			}
+			""",
+			"T2.swift": """
+			@Instantiable(generateMock: true)
+			public final class T2: Instantiable {
+			    public init(t8Builder: Instantiator<T1>?, t9Builder: Instantiator<T0>, stamp: Stamp = Stamp()) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let t8Builder: Instantiator<T1>?
+			    @Instantiated let t9Builder: Instantiator<T0>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".t9Builder.instantiate()",
+			".t9Builder.instantiate().t7Builder.instantiate().t8Builder?.instantiate()",
+			".t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+			".t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+		]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: paths.flatMap { path in
+				[
+					DifferentialValueProbe(name: "t9Builder.t8Builder.stamp reaches \(path)", expression: "{ let given = Stamp(); let built = T2.mock(safeDIOverrides: .init(t9Builder: .init(t8Builder: .init(stamp: given))))\(path); return (built as AnyObject?).map { ($0 as? T1)?.stamp === given } ?? nil }()"),
+					DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = T2.mock()\(path); return DefaultCount.value - before }()"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as

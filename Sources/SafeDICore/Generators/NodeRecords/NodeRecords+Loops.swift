@@ -125,9 +125,11 @@ extension NodeRecords {
 		// evaluates each default once, when `mock()` makes the configuration. They make one in two places. Where a level or
 		// the home level leaves a member out: the field of the home level's type that such a level hands (`.init()`), the
 		// member made again with an empty one, and the member made beneath an edge left out, which takes its own defaults on
-		// every call where the walk reads its level's configuration, unless the home is the mock root and the level is built
-		// beneath a place of the member on every path, where every member made again finds that place and reads no field
-		// (`mockLoopLeftOutFieldValue(of:level:in:levels:)`). And where a level of another type than the home's builds
+		// every call where the walk reads its level's configuration, but only where the home is the mock root: beneath a home
+		// that is not, the member made again rebinds its mates with the home's own fields, not left out
+		// (`mockLoopRebindingArguments`), and its own empty configuration reads no field another default is made from. Nor
+		// where the level is built beneath a place of the member on every path, where every member made again finds that
+		// place and reads no field (`mockLoopLeftOutFieldValue(of:level:in:levels:)`). And where a level of another type than the home's builds
 		// a member that takes its level: every level then hands the value of the home level's type made of the members'
 		// fields (`mockLoopLevelValue(ofHome:component:placedBy:in:levels:)`), whose other fields take their defaults on every call
 		// (`declarationsConfiguredAgain(byValueOfHome:component:in:)`). Elsewhere every configuration a member takes is one
@@ -143,8 +145,8 @@ extension NodeRecords {
 		var reachedAvoidingPlacesByMember = [DeclarationID: Set<DeclarationID>]()
 		let leavesMemberOut = component.contains { member in
 			levels.union([home]).contains { level in
-				guard mockConfigurationLeavesOut(member, builtBy: level, in: world) else { return false }
-				guard home == world.rootDeclaration, sendableMembers == 0 else { return true }
+				guard mockConfigurationLeavesOut(member, builtBy: level, in: world), home == world.rootDeclaration else { return false }
+				guard sendableMembers == 0 else { return true }
 				let reached = reachedAvoidingPlacesByMember[member] ?? mockLoopDeclarationsReached(avoidingPlacesOf: member, component: component, in: world)
 				reachedAvoidingPlacesByMember[member] = reached
 				return reached.contains(level)
