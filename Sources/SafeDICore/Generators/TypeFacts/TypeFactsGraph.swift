@@ -1817,7 +1817,7 @@ struct TypeFactsGraph: Sendable {
 			self.ids = ids
 			var reaching = [UInt8](repeating: 0, count: Int(slotCount))
 			// What each edge's optional reads are bound to, by slot of the target, and the caller's slot each passes through.
-			var edgeClasses = [(target: Int, slot: Int, bound: UInt8, passedFrom: Int?)]()
+			var edgeClasses = [(target: Int, slot: Int, bound: UInt8, passedFrom: Int?, isFill: Bool)]()
 			var edgeIndex = 0
 			for node in graph.nodes.indices {
 				for target in graph.edges(from: node) {
@@ -1827,14 +1827,14 @@ struct TypeFactsGraph: Sendable {
 						guard isOptionalRead[Int(read)], let slot = optionalSlot(of: read, in: Int(target)) else { continue }
 						if let bound = binding(at: edge, of: read) {
 							// A binding answered none passes `nil`, as a read nothing answers does.
-							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil))
+							edgeClasses.append((Int(target), slot, bound.answer < 0 ? 8 : bit(of: bound.answer), nil, false))
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
-							edgeClasses.append((Int(target), slot, 0, callerSlot))
+							edgeClasses.append((Int(target), slot, 0, callerSlot, fieldsByEdge[edge] != nil))
 						} else {
 							// A mock root hands its own calls a value for every label its tree reads from above it (`rootHandsValues`),
 							// as its slots say. Only the root's own edges: a read of any other node with no slot of its caller's is
 							// beneath a declaration of its label, which hides what the root hands, so `nil` reaches it.
-							edgeClasses.append((Int(target), slot, node == 0 && hasRoot && rootHandsValues ? 1 : 8, nil))
+							edgeClasses.append((Int(target), slot, node == 0 && hasRoot && rootHandsValues ? 1 : 8, nil, false))
 						}
 					}
 				}
@@ -1872,7 +1872,10 @@ struct TypeFactsGraph: Sendable {
 			changed = true
 			while changed {
 				changed = false
-				for edge in edgeClasses.reversed() {
+				// A fill's function takes no optional wrapper of a label its call passes through: only its case binds one, so a
+				// wrapper beneath a fill keys no `nil` that reaches its call alike (graph fuzzer seed 4686: a case binding the
+				// wrapper and one binding nothing, whose fill spells `nil`, as 2.4.6 does).
+				for edge in edgeClasses.reversed() where !edge.isFill {
 					guard let callerSlot = edge.passedFrom else { continue }
 					let joined = beneath[callerSlot] | beneath[edge.slot]
 					if joined != beneath[callerSlot] {

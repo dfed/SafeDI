@@ -33,9 +33,11 @@ extension TypeFactsGraph {
 		var passUpOffsets: [Int32] = [0]
 		var passUps = [TypeFactsPassUp]()
 		for node in nodes {
-			if node.key.leaf == .none, let calledBuilders = node.scope.calledBuilders {
-				for case let (index, .passUp(hole)) in node.scope.holeArguments.enumerated() {
-					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: Int32(calledBuilders.caseIndexBySite[hole.site] ?? -1)))
+			// A called signature numbers no case of its own (`HolesAndPlaces.caseIndexBySite` is never set), so no place a call
+			// passes up is a case of the called graph.
+			if node.key.leaf == .none, node.scope.calledBuilders != nil {
+				for case let (index, .passUp) in node.scope.holeArguments.enumerated() {
+					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: -1))
 				}
 			}
 			passUpOffsets.append(Int32(passUps.count))

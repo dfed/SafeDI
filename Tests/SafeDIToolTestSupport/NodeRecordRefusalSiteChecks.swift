@@ -28,7 +28,7 @@ import Testing
 public enum NodeRecordRefusalSiteChecks {
 	/// Runs `body` with node records laying out mock roots, and making the records of filled calls where
 	/// `recordsFilledCalls` holds (`NodeRecordsObservation.recordsFilledCalls`), and returns its output with every site
-	/// that refused a mock root's world, each once, as `<root> <site id> <refusal> <file of the site>`, by root and then in the order the sites are
+	/// that refused a mock root's world, each once, as `<root> <site id>`, by root and then in the order the sites are
 	/// declared. The `withValue` calls stay out of line and unoptimized, as `FulfillmentFoldChecks.comparing(_:)` says why.
 	@inline(never) @_optimize(none)
 	public static func layingOutMockRoots<Output>(
@@ -49,11 +49,11 @@ public enum NodeRecordRefusalSiteChecks {
 		for await report in stream {
 			reports.insert(report)
 		}
-		return (output, sorted(reports).map { "\($0.root) \($0.site.rawValue) \($0.site.refusalName) \($0.site.file)" })
+		return (output, sorted(reports).map { "\($0.root) \($0.site.rawValue)" })
 	}
 
 	/// Where `SAFEDI_REFUSAL_SITES_REPORT` names a file, appends to it a line for each site that refuses a mock root's world
-	/// while `body` runs, the test, the root, the site's id and its file, so that a run of a suite counts the roots each
+	/// while `body` runs, the test, the root and the site's id, so that a run of a suite counts the roots each
 	/// site refuses. It records no issue. A run that names no file observes nothing.
 	@inline(never) @_optimize(none)
 	static func sweeping<Result>(_ body: () async throws -> Result) async rethrows -> Result {
@@ -63,7 +63,7 @@ public enum NodeRecordRefusalSiteChecks {
 		let testName = Test.current?.name ?? "unknown test"
 		let enclosingObserver = NodeRecordRefusalSiteObservation.observer
 		return try await NodeRecordRefusalSiteObservation.$observer.withValue(TaskLocalFunction { report in
-			TreeForcerSweep.append("\(testName)\t\(report.root)\t\(report.site.rawValue)\t\(report.site.file)\n", toFileAt: reportPath)
+			TreeForcerSweep.append("\(testName)\t\(report.root)\t\(report.site.rawValue)\n", toFileAt: reportPath)
 			enclosingObserver?(report)
 		}) {
 			try await body()

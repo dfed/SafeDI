@@ -2405,6 +2405,155 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillReadsCallersValueOfLabel_whenMockNamesApartInstantiatedClosureOfLabelThatFulfillerReceives() async throws {
+		// `Detail` instantiates `handler: () -> Void` and `Panel`, in its tree, `handler: () -> Int`, which nothing builds:
+		// `mock()` takes both, named apart, so the root level holds no field of `handler`, and the fill of `api`'s place,
+		// whose fulfiller `Live` receives `handler`, reads the caller's: `Root.mock()` takes it.
+		try await expectPublicMock(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated public let handler: () -> Int"]),
+				Self.publicMockType(named: "Detail", declarations: ["@Instantiated public let handler: () -> Void", "@Instantiated public let panel: Panel", "@Instantiated public let api: any Api"]),
+			],
+			app: [
+				Self.fulfillingType(named: "Live", declarations: ["@Received public let handler: () -> Void"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let detail: Detail"]),
+			],
+			probes: [],
+			expectedFeature: """
+			#if DEBUG
+			extension Detail {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct api_Values {
+			            public let panel: Panel
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let api: (api_Values) -> __safeDI_Built
+
+			            public init(api: @escaping (api_Values) -> __safeDI_Built) {
+			                self.api = api
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(api: { _ in __safeDI_builder() })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            panel: ((@escaping () -> Int) -> Panel)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        public var panel: ((@escaping () -> Int) -> Panel)? { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: ((@escaping () -> Int) -> Panel)?
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: ((@escaping () -> Int) -> Panel)?
+			        }
+			    }
+
+			    public static func mock(
+			        handler_Void_to_Void: @escaping () -> Void,
+			        handler_Void_to_Int: @escaping () -> Int,
+			        apiBuilder: @escaping () -> any Api,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Detail {
+			        Detail.__safeDI_mock(handler_Void_to_Void: handler_Void_to_Void, handler_Void_to_Int: handler_Void_to_Int, apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        handler_Void_to_Void: @escaping () -> Void,
+			        handler_Void_to_Int: @escaping () -> Int,
+			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Detail {
+			        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(handler_Void_to_Int) } else { Panel(handler: handler_Void_to_Int) }
+			        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values(panel: panel))
+			        return Detail(handler: handler_Void_to_Void, panel: panel, api: api)
+			    }
+			}
+
+			extension Detail {
+			    public enum __safeDI_Detail_mock_6306552ABAD2ADAB {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detail: Detail.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detail: detail
+			            )
+			        }
+
+			        var detail: Detail.SafeDIOverrides { __safeDI_storage.detail }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detail: Detail.SafeDIOverrides
+			            ) {
+			                self.detail = detail
+			            }
+
+			            let detail: Detail.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        handler: @escaping () -> Void,
+			        handler_Void_to_Int: @escaping () -> Int,
+			        handler_Void_to_Void: @escaping () -> Void,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_detail() -> Detail {
+			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(api: { _ in
+			                    let api: any Api = Live(handler: handler)
+			                    return api
+			                })
+			            }
+			            _ = Detail.__safeDI_Detail_mock_6306552ABAD2ADAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(handler_Void_to_Void: handler_Void_to_Void, handler_Void_to_Int: handler_Void_to_Int, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), safeDIOverrides: safeDIOverrides.detail)
+			        }
+			        let detail: Detail = __safeDI_detail()
+			        return Root(detail: detail)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
 	// MARK: RootValue
 
 	/// The two graphs whose root binds `id` in two forms.

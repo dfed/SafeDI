@@ -122,7 +122,7 @@ extension NodeRecords {
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
 		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
+			refusals.append(.mockOverrideNotParentField)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
@@ -176,17 +176,39 @@ extension NodeRecords {
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
+		// A fill whose tree builds the called type of an enclosing call again reads the labels of that call's places, which the
+		// fill declares in its place (`publicMockFilledCallRecord`'s `enclosingCallsReenteredByFills`).
+		var labelsOfEnclosingCallsPlaces = Set<String>()
+		for enclosingCall in enclosingPublicMockCalls(of: declaration, in: world) {
+			for variant in filledCalls.variants(of: enclosingCall, in: world) {
+				if case let .success(records) = filledCalls.publicMockRecords(of: enclosingCall, variant: variant, in: world) {
+					labelsOfEnclosingCallsPlaces.formUnion(records.fills.map(\.facts.hole.property.label))
+				}
+			}
+		}
 		// Each route the call is reached on has records of its own (`publicMockRecords(of:variant:in:)`): the claim covers the
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
 			}
 		}
 		return nil
+	}
+
+	/// The calls of other modules' public mocks above `declaration` on any route from the root, each once, in declaration
+	/// order: a walk of the declarations above it, each visited once.
+	private static func enclosingPublicMockCalls(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [DeclarationID] {
+		var visited = Set<DeclarationID>()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return visited.filter { world.construction(of: $0) == .publicMockCall }.sorted()
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
@@ -198,16 +220,13 @@ extension NodeRecords {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
-		var enclosingCallsFills = [DeclarationID]()
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
 			// Every node the walk meets beneath the fill is the fill's own or a re-entering call's, so a fill met here is a fill
 			// of an enclosing call, which a re-entering call builds with that call's level functions, as the walk builds it;
-			// its own tree is judged as that fill's.
-			guard world.construction(of: node) != .fill else {
-				enclosingCallsFills.append(node)
-				continue
-			}
+			// its own tree is judged as that fill's. Such a fill takes required each value the enclosing call's level
+			// functions take, whatever its own tree reads of it (`FillFacts.of(call:in:levelsOfCallingTree:enclosing:madeDispatchers:)`).
+			guard world.construction(of: node) != .fill else { continue }
 			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
 			// A call of another module's public mock in the tree has records of its own, its fills' trees included, unless it
 			// reaches a level an enclosing call fills, whose functions build its tree.
@@ -222,14 +241,6 @@ extension NodeRecords {
 		// again, is one. A leaf call that fills no builder and passes none up, which another fill's tree or the root's builds
 		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
 		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree).
-		// The enclosing call's level functions take each value its fills' trees read, and a fill whose tree holds the
-		// re-entering call takes each as they take it, whatever its own tree reads of it
-		// (`Scope.labelsHandedToReenteredFunctions(by:)`), which the records do not make: the fill's own tree reads each
-		// alike, or the walk keeps it.
-		if !enclosingCallsFills.isEmpty {
-			let ownReads = valueReadsOfLabels(of: tree.filter { $0 == fill || world.construction(of: $0) != .fill }, in: world)
-			guard valueReadsOfLabels(of: declarations(beneath: enclosingCallsFills, in: world), in: world).isSubset(of: ownReads) else { return false }
-		}
 		return tree.allSatisfy { node in
 			node == fill
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
@@ -238,31 +249,6 @@ extension NodeRecords {
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
 				|| world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
-	}
-
-	/// The reads of the value of a label (`ReadChannel.readsValueOfLabel`) that `declarations` make, other than a
-	/// declaration's read of its own property's label, which finds it still being built and hands a level function nothing.
-	private static func valueReadsOfLabels(of declarations: some Sequence<DeclarationID>, in world: some NodeRecordVariantFacts) -> Set<Read> {
-		var reads = Set<Read>()
-		for declaration in declarations {
-			let ownLabel = world.property(of: declaration)?.label
-			for read in world.reads(of: declaration).map(world.read) where read.channel.readsValueOfLabel && world.text(ofLabel: read.label) != ownLabel {
-				reads.insert(read)
-			}
-		}
-		return reads
-	}
-
-	/// `roots` and every declaration their trees build, each once.
-	private static func declarations(beneath roots: [DeclarationID], in world: some NodeRecordVariantFacts) -> Set<DeclarationID> {
-		var seen = Set(roots)
-		var pending = roots
-		while let declaration = pending.popLast() {
-			for child in world.edges(from: declaration) where seen.insert(child).inserted {
-				pending.append(child)
-			}
-		}
-		return seen
 	}
 
 	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
@@ -642,10 +628,11 @@ extension NodeRecords {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
-		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world) {
+		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world), !readsCapturedLocalAsSendableNode(declaration, in: world, slots: enteredSlots) {
 			// A call spelled in place in a `@Sendable` function of its own is declared in its parent's body, after the local that
 			// body binds its override to, so the function captures the local and is handed nothing, as the walk writes it: its
-			// function takes no parameter to hand it through.
+			// function takes no parameter to hand it through. A call beneath a `@Sendable` function that captures its own local
+			// binds none, and reads its field of that local, as the slot spells it.
 			(.read(mockOverridesLocal(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), isConfigured: isConfigured(declaration, in: world), in: world)), [])
 		} else if readsOverridesAsFunction, let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 			// A call whose function takes the places entered is handed its overrides with them, in one argument, by every
