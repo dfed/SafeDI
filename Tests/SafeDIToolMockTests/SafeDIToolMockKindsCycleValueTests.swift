@@ -50,6 +50,110 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenRootChildNamedApartBuiltInSendableFunctionHandsItsChildrenItsOwnOverrides() async throws {
+		// `T0`'s mock builds its own `t0Builder` (a `T4` instantiator) and, for `T1`'s receive, a `T0` instantiator under
+		// the same label, named apart. That `T0`'s `@Sendable` function hands its `t0Builder` the overrides it reads under
+		// its own name apart, which the local it binds holds, never the plain label's.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(generateMock: true)
+			public final class T0: Instantiable, @unchecked Sendable {
+			    public init(t0Builder: SendableInstantiator<T4>, t3Builder: SendableInstantiator<T1>) {
+			        self.t0Builder = t0Builder
+			        self.t3Builder = t3Builder
+			    }
+
+			    @Instantiated let t0Builder: SendableInstantiator<T4>
+			    @Received let t3Builder: SendableInstantiator<T1>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable, @unchecked Sendable {
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT3>, t0Builder: SendableInstantiator<T0>) {
+			        self.anyT1Builder = anyT1Builder
+			        self.t0Builder = t0Builder
+			    }
+
+			    @Forwarded let anyT1Builder: ErasedInstantiator<(), AnyT3>
+			    @Received let t0Builder: SendableInstantiator<T0>
+			}
+
+			@Instantiable
+			public final class T4: Instantiable, @unchecked Sendable {
+			    public init(t4Builder: SendableInstantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: SendableInstantiator<T4>
+			}
+
+			public final class AnyT3: Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		let t1 = "T0.mock().t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() })"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let t0 = \(t1).t0Builder.instantiate(); return t0.t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate().t0Builder.instantiate().t4Builder.instantiate() !== t0.t0Builder.instantiate() }()"),
+			DifferentialValueProbe("{ let t4 = \(t1).t0Builder.instantiate().t0Builder.instantiate(); return t4.t4Builder.instantiate().t4Builder.instantiate() !== t4 }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenCycleCloserPassesValueMockTakesUnderNameApart() async throws {
+		// `Screen`'s mock binds its override of `token`, which `Editor` receives only if available, and takes the `Token`
+		// `Panel` instantiates, which it cannot build, as a parameter named apart. The cycle `Panel` closes on `Editor`'s
+		// function passes it `Panel`'s token under that name, as the walk does.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(editorBuilder: Instantiator<Editor>) {
+			        self.editorBuilder = editorBuilder
+			    }
+
+			    @Instantiated let editorBuilder: Instantiator<Editor>
+			}
+
+			@Instantiable
+			public final class Editor: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, token: Token?) {
+			        self.panelBuilder = panelBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, token: Token) {
+			        self.screenBuilder = screenBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let token: Token
+			}
+
+			public final class Token {
+			    public init() {}
+			}
+			""",
+		]
+		let panel = "Screen.mock(token_Token: Token()).editorBuilder.instantiate().panelBuilder.instantiate()"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let panel = \(panel); return panel.screenBuilder.instantiate().editorBuilder.instantiate().token === panel.token }()"),
+			DifferentialValueProbe("Screen.mock(token_Token: Token()).editorBuilder.instantiate().token == nil"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfFiveTypesBuildsTheNextThree() async throws {
 		// Five types, each builds the next three through `Instantiator`s: the lap-two difference.
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [

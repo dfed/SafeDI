@@ -34,8 +34,8 @@ import Testing
 /// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
 /// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
-/// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
-/// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
+/// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's report of its place graph's drafts
+/// (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
 enum NodeRecordsChecks {
 	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
 	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it

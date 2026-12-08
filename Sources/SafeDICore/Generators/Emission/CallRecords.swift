@@ -107,8 +107,9 @@ enum PassedOnMember: Hashable, Sendable {
 	/// (`SeamSignature.CallRoute.handsFillLevelStruct`), `<struct>`.
 	case wholeStruct
 
-	/// The read, as a value of the construction whose argument reads `structRead`, the struct the member is called on.
-	func value(reading structRead: PlaceRead, caseName: String) -> ValuePath {
+	/// The read, as a value of the construction whose argument reads `structRead`, the struct the member is called on; `nil`
+	/// for the struct itself, which is the argument's own read.
+	func value(reading structRead: PlaceRead, caseName: String) -> ValuePath? {
 		switch self {
 		case .carrierChild:
 			.member(caseName, of: .read(structRead))
@@ -117,7 +118,7 @@ enum PassedOnMember: Hashable, Sendable {
 		case let .member(valuesType):
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: valuesType)
 		case .wholeStruct:
-			.read(structRead)
+			nil
 		}
 	}
 

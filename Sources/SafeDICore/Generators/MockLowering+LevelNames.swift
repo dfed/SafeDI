@@ -131,8 +131,7 @@ extension MockLowering {
 
 /// The one rule of what a mock root binds beside its nodes and passes the mocked type, and of whether it binds nothing
 /// node records do not read, which the walk calls with the nodes of its generator tree and a root left unbuilt
-/// (`UnbuiltMockRoot`) and the tree names comparison (`MockTreeNamesObservation`) with those of its world, each beside the
-/// signature of `mock()` it lowered.
+/// (`UnbuiltMockRoot`) with those of its world, each beside the signature of `mock()` it lowered.
 extension MockLowering {
 	/// The mocked type's `@Instantiated` dependencies the mock cannot build, each a parameter of `mock()`.
 	static func mockedTypeUncoveredProperties(of instantiable: Instantiable, signature: RootSignature) -> [Property] {
