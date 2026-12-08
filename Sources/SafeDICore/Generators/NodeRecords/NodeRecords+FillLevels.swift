@@ -179,9 +179,11 @@ struct FillInnerScopes: Sendable {
 		return false
 	}
 
-	/// Whether the only call above `call`, along every path from the root, is `call` itself, which its cycle re-enters.
+	/// Whether no call above `call`, along every path from the root, but `call` itself reaches a level of a seam `call`
+	/// reaches: its cycle re-enters its own levels alone, though the fill of another call it builds may hold it, which
+	/// names none of that call's functions.
 	static func reentersOnlyItself(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		ancestors(of: call, in: world).allSatisfy { $0 == call || world.scope(of: $0).calledBuilders == nil }
+		!reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world).lazy.filter { $0 != call }, in: world)
 	}
 
 	/// The nodes above `declaration` along every path from the root, read from the world's parents

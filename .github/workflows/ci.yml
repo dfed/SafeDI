@@ -1569,14 +1569,25 @@ jobs:
           # side by side they swapped (up to 1.2 GB of swap in use) and took
           # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
           # 46767555731, against 20.2 without swap in main's run 46726447301.
-          # Building the test product alone compiles the first form only, and
-          # the second command then finds it built and compiles the other. A
+          # Building the test product alone compiles the first form only. A
           # compiler that refuses to build the test product by name leaves
           # the whole build to the second command, as before.
+          #
+          # The second form is the SafeDITool executable's alone, which the
+          # parts' tests run as a process (the graph fuzzer's comparison of
+          # two processes' output). "Build SafeDITool for the Xcode 26 Tests"
+          # builds it on a runner of its own meanwhile, so this job stops
+          # after the test product: the second command took 17.4 minutes of
+          # this step's 45.8 in run 47938888941 (28.3 for the test product),
+          # all of it before any part could start.
+          tests_built=true
           # shellcheck disable=SC2086 # The arguments are words to split.
-          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
-          # shellcheck disable=SC2086 # The arguments are words to split.
-          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || tests_built=false
+          if [ "$tests_built" = false ]; then
+            echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
+            # shellcheck disable=SC2086 # The arguments are words to split.
+            xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
+          fi
           kill "$sampler" 2>/dev/null || true
           exit "$status"
       # After the build, so the cache holds the build alone. Only a run on
@@ -1589,8 +1600,9 @@ jobs:
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
       # The whole build directory, as the cache above holds it, so that a
       # part's `swift test --skip-build` finds what it finds after a build of
-      # its own: the bundle, SafeDITool and the macro plugin, SafeDI's
-      # module, the resolved dependencies. With it goes the compiler's own
+      # its own: the bundle, the macro plugin, SafeDI's module, the resolved
+      # dependencies. The SafeDITool executable comes from "Build SafeDITool
+      # for the Xcode 26 Tests". With it goes the compiler's own
       # description of itself, which a part compares with its runner's.
       # Already compressed, so the upload does not compress it again.
       # Packing took 14 seconds and the upload 11 in the first run; the upload's
@@ -1614,15 +1626,98 @@ jobs:
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
 
+  # Builds the SafeDITool executable the Xcode 26 tests run as a process,
+  # beside "Build Tests on Xcode 26" and not after it in that job: SwiftPM
+  # compiles SafeDICore a second time for the executable (12 of the 17.4
+  # minutes the build job's second command took in run 47938888941), one
+  # compile fills a runner's memory, and every part waited for both. On a
+  # runner of its own the executable is ready before the test product is
+  # (28.3 minutes in that run), so the parts start that much sooner. It
+  # restores main's saved build as that job does and saves none: that build
+  # holds the dependencies' objects, and SafeDICore's other form is compiled
+  # here on every run.
+  spm-tool-build:
+    name: Build SafeDITool for the Xcode 26 Tests
+    needs: [changes, stack-position]
+    # Runs whenever "Build Tests on Xcode 26" does.
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    # Runs on macOS because it builds the executable with Xcode's Swift, the
+    # compiler that builds the tests which run it.
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      # What "Build Tests on Xcode 26" passes its build, so that the
+      # executable is the one that job's `swift build --build-tests` made.
+      SWIFT_TEST_ARGUMENTS: *xcode-test-arguments
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Select Xcode Version
+        run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      # The steps "Build Tests on Xcode 26" restores main's newest build
+      # with, for the dependencies' objects: swift-syntax alone built for
+      # about 8 minutes where no build was restored. This job saves none.
+      - name: Stamp Source Times
+        run: .github/scripts/stamp-source-times.sh
+      - name: Read Runner Image Version
+        id: runner-image
+        run: echo "version=${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
+      - name: Hash Build Arguments
+        id: build-arguments
+        run: |
+          compiler=$(xcrun swift --version 2>&1)
+          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | shasum -a 256 | cut -c1-16)
+          test "${#arguments}" -eq 16
+          echo "hash=$arguments" >> "$GITHUB_OUTPUT"
+      - name: Restore Build Directory
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-${{ github.sha }}
+          restore-keys: |
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      - name: Build SafeDITool
+        run: |
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDITool
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
+          test -x "$products/SafeDITool"
+          mkdir xcode-test-tool
+          cp "$products/SafeDITool" xcode-test-tool/SafeDITool
+          xcrun swift --version > xcode-test-tool/built-with-compiler.txt 2>&1
+          ls -l xcode-test-tool
+      # Kept three days, as the test build is.
+      - name: Upload SafeDITool
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-test-tool
+          path: xcode-test-tool
+          retention-days: 3
+          if-no-files-found: error
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
+
   spm-tests:
     name: Build and Test on Xcode 26 (${{ matrix.part }})
-    needs: [changes, spm-build, spm-plan, stack-position]
+    needs: [changes, spm-build, spm-tool-build, spm-plan, stack-position]
     # Also runs on every push to main, Markdown-only or not, so the
     # Codecov report behind the README badge always comes from a real
     # test run. It runs when "Choose How the Xcode 26 Tests Run" failed too,
     # as one job, `all`.
-    # Only after "Build Tests on Xcode 26" built what it tests.
-    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.spm-build.result == 'success' }}
+    # Only after "Build Tests on Xcode 26" built what it tests and "Build
+    # SafeDITool for the Xcode 26 Tests" the executable its tests run.
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.spm-build.result == 'success' && needs.spm-tool-build.result == 'success' }}
     # Runs on macOS because it builds and tests SafeDI with Xcode's Swift,
     # the compiler adopters use, and compiles every test's generated code
     # with it: Xcode's Swift 6.2 and Linux's have disagreed about the same
@@ -1802,6 +1897,39 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: xcrun swift package resolve
+      # The executable "Build SafeDITool for the Xcode 26 Tests" built, into
+      # the place `swift build --build-tests` leaves it: beside the macro
+      # plugin, where the graph fuzzer looks for it. An artifact keeps no
+      # file mode, so the step makes it executable again.
+      - name: Download SafeDITool
+        id: download-test-tool
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-tool
+          path: ${{ runner.temp }}/xcode-test-tool
+      - name: Download SafeDITool Again
+        if: steps.download-test-tool.outcome != 'success'
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-tool
+          path: ${{ runner.temp }}/xcode-test-tool
+      - name: Put SafeDITool Beside the Test Build
+        run: |
+          if ! xcrun swift --version 2>&1 | diff - "$RUNNER_TEMP/xcode-test-tool/built-with-compiler.txt"; then
+            echo "::error::\"Build SafeDITool for the Xcode 26 Tests\" built with another compiler than this runner's (the lines above). Re-run all jobs, so that the builds and the parts take runners of one image."
+            exit 1
+          fi
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
+          test -e "$products/SafeDIMacros-tool"
+          # Over whatever is there: a build restored from main's holds the
+          # executable of main's commit.
+          cp -f "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
+          chmod +x "$products/SafeDITool"
+          ls -l "$products/SafeDITool"
       # Compile verification skips each check that passed in an earlier
       # run of the same build (PassedCompileCheckCache.swift), which the
       # file SAFEDI_COMPILE_CHECK_PASSED_CACHE names lists. The cache is
