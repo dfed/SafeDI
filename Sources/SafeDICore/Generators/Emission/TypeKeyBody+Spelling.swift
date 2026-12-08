@@ -697,6 +697,12 @@ extension TypeKeyLayout {
 		var body = edge.parent
 		let form = Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription)
 		while body != 0 {
+			// A function of several places takes the label as a parameter where its calls see it under different names,
+			// and its body reads that parameter (corpus seed 938: `M1`'s one function, called beneath a type that builds
+			// `x0` and beneath one that sees the mock root's, reads its own `x0`).
+			if classByBody.indices.contains(body), classByBody[body] != 0, outcomes.indices.contains(classByBody[body]), parameterTypes.indices.contains(classByBody[body]), outcomes[classByBody[body]][argument.argumentLabel] == .passed, parameterTypes[classByBody[body]][argument.argumentLabel] == argument.property.typeDescription {
+				return argument.argumentLabel
+			}
 			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,
 			   let property = property(of: bodies[body].statements[position], label: argument.argumentLabel),
 			   ScopeGenerator.provides(property, aFormReadBy: form)
