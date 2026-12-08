@@ -1028,6 +1028,7 @@ extension NodeRecords {
 		mockLoopLevels: MockLoopLevels,
 		ownFunctionArguments: [PassedArgument],
 		enteredSlots: MockEnteredSlots?,
+		namesApartSeen: [String: [TypeDescription: String]] = [:],
 	) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
@@ -1053,7 +1054,9 @@ extension NodeRecords {
 				in: world,
 			)
 			// A member named apart binds its name apart, which a receive of its label bound again reads (`MockReceiveBoundAgain`).
-			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : rebound
+			// A rename the function sees under a name apart, as one the mock root names apart from a sibling of its label,
+			// is rebound under that name, which the receives and renames in the function read, as the walk rebinds it.
+			closer.rebindsRenameAs = rebound.label == property.label || nameApart != nil ? nil : namesApartSeen[rebound.label]?[rebound.typeDescription].map { Property(label: $0, typeDescription: rebound.typeDescription) } ?? rebound
 			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
 			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
 			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
