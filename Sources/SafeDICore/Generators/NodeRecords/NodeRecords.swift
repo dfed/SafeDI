@@ -121,8 +121,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A public mock's root whose world holds a form its records do not lay out yet
-	/// (`NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
+	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`,
+	/// `NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
 	case publicMockForm
 	/// A place of another module's public mock that an internal mock's world builds inline, whose builder the world does not
 	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one of a hole
