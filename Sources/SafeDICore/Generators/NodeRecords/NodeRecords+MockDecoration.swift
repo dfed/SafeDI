@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`) or is handed those fields by each of its parents
 		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), or where a public mock builds the node with its type's construction
