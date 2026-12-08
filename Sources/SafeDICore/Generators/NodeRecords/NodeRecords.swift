@@ -2087,14 +2087,6 @@ struct NodeRecords: Sendable {
 		// The names the seam's initializer binds for its builders and deferred parameters, which no name the tree gives a
 		// loop may hide (`ScopeGenerator.namesReceivedFunctionsAvoid`).
 		let namesBoundBySeam = seamHoles.map { GenerationWork.taking($0.namesBoundBySeam, by: nil) } ?? []
-		// `name`, with underscores appended while the seam binds it.
-		func nameApart(fromNamesBoundBySeam name: String) -> String {
-			var name = name
-			while namesBoundBySeam.contains(name) {
-				name = "\(name)_".spelledAsJoinedIdentifier
-			}
-			return name
-		}
 		// The property of a place that declares a builder function where a body holds it, as the tree's child does
 		// (`ScopeGenerator.declaresBuilderFunction`): every property but an alias's, and a hole's only where it is not constant.
 		func propertyDeclaringFunction(of variant: VariantID) -> Property? {
@@ -2144,13 +2136,13 @@ struct NodeRecords: Sendable {
 			return names
 		}
 		// A fill's function that a call inside the fill refers to by name is avoided too, which these records do not collect:
-		// in a world that holds a fill, a name the allocator moves past what the seam binds keeps the tree.
+		// in a world that holds a fill, a name the allocator moves at all keeps the tree.
 		let holdsFill = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill }
 		func claimName(_ base: String, inBodyOf body: VariantID) -> String? {
 			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: namesAvoided(inBodyOf: body))
 			let name = names.claim(base)
 			namesByBody[body] = names
-			guard !holdsFill || name == nameApart(fromNamesBoundBySeam: base) else { return nil }
+			guard !holdsFill || name == base else { return nil }
 			return name
 		}
 		for parent in [world.rootVariant] + postOrder {
@@ -3241,47 +3233,6 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
-	}
-
-	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
-	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
-		var refusals = Set<NodeRecordRefusal>()
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
-		for declaration in 0..<Int32(world.declarationCount) {
-			refusals.formUnion(kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals)
-			if owesFacts(declaration, in: world) {
-				refusals.insert(.readAnsweredTwoWays)
-			}
-			do {
-				try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			} catch {
-				refusals.insert(error)
-			}
-			do {
-				try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
-			} catch {
-				refusals.insert(error)
-			}
-		}
-		// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs. Any other
-		// world's build order (`NodeBuildOrder`) refuses only a fill whose tree receives the place the fill builds, which
-		// step 0's sibling order does not follow: the plugin rejects that receive before any root is planned or mocked, where
-		// this runs: a builder as a fill finding (`receivesInstantiatorBuildingSite`), a value as a dependency cycle
-		// (`dependencyReceivedInSameChainItIsInstantiated`).
-		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle), refusals.isEmpty,
-		   case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) })
-		{
-			refusals.insert(refusal)
-		}
-		do {
-			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [], seamTree: seamTree)
-		} catch {
-			refusals.insert(error)
-		}
-		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its world's check
-		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
-		return NodeRecordRefusal.allCases.filter(refusals.contains)
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
