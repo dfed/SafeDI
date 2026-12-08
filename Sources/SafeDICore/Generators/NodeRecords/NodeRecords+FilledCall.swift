@@ -425,7 +425,16 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
-		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction else { throw .fillHoldsCall }
+		// A plain function an enclosing call declares is named from the `@Sendable` function the call is spelled in where that
+		// function encloses the enclosing calls too: where the enclosing call declares it in its body, or where the outermost
+		// enclosing call is itself built inside a `@Sendable` function, whose body holds every function the calls declare. No
+		// `@Sendable` function lies between them, so none captures it, as 2.4.6 names it there. The routes are read only where
+		// the call names a plain enclosing function.
+		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction
+			|| isSpelledInsideSendableFunction
+			&& (keysNamedFromSendableFunctions.subtracting(enclosing.sendableKeys).isSubset(of: enclosing.keysDeclaredInPlace) || EnclosingFilledCalls.calls(enclosing: call, in: world).first.map(world.isBuiltInsideSendableFunction) == true)
+			&& !Self.holdsSendableFunctionBetweenEnclosingCalls(and: call, in: world, sendableKeys: enclosing.sendableKeys)
+		else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -474,6 +483,26 @@ struct FilledCallRecords: Sendable {
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
 		)
+	}
+
+	/// Whether a `@Sendable` function lies between the outermost seam call whose fills enclose `call`, along its first route,
+	/// and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make `@Sendable`, or a
+	/// fill of the route among `sendableKeys`, which its call makes `@Sendable`.
+	private static func holdsSendableFunctionBetweenEnclosingCalls(and call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
+		let route = world.firstRoute(to: call)
+		guard let outermost = route.indices.dropLast().first(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return true }
+		for (caller, child) in zip(route[outermost...], route[outermost...].dropFirst()) {
+			guard !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
+			guard world.construction(of: child) == .fill else { continue }
+			let holeArguments = world.scope(of: caller).holeArguments
+			let edges = world.edges(from: caller)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == child {
+				// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
+				// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
+				guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
+			}
+		}
+		return false
 	}
 
 	/// Whether `call` is built beneath a builder function a cycle makes `@Sendable`: a member of a cycle that a member of a
