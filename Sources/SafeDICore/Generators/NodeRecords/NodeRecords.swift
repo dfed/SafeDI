@@ -845,6 +845,7 @@ struct NodeRecords: Sendable {
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])?,
+			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -892,6 +893,7 @@ struct NodeRecords: Sendable {
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
+				filledCallsClosedOnBy: filledCallsClosedOnBy,
 				sitePath: path?.sitePath,
 				filledCalls: &filledCalls,
 			)
@@ -2719,6 +2721,16 @@ struct NodeRecords: Sendable {
 			}
 			return cycleVariantRecordsMade
 		}
+		/// The filled seam calls a fill's tree closes cycles on, which the fill builds again in its place, naming their
+		/// dispatchers (`inPlaceCallRecords(of:variant:in:records:answers:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:)`).
+		func filledCallsClosedOnBy(_ fillVariant: VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)] {
+			variantsClosedOn[Int(fillVariant)].sorted().compactMap { closedOn in
+				let declaration = world.declaration(of: closedOn)
+				guard kinds[Int(declaration)] == .seamCall, NodeRecords.fillsAPlace(declaration, in: world) else { return nil }
+				return (closedOn, declaration, instancePropertiesInFunction[Int(closedOn)])
+			}
+		}
+
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
@@ -2771,6 +2783,7 @@ struct NodeRecords: Sendable {
 				path: path,
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
+				filledCallsClosedOnBy: filledCallsClosedOnBy,
 			)
 		}
 		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
@@ -3299,6 +3312,7 @@ extension NodeRecords {
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
+			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws(NodeRecordRefusal) -> (record: PlaceRecord, escaping: Set<TypeDescription>) {
@@ -3378,7 +3392,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, loopRebindings: Array(children.dropLast(builtChildren.count)))
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, loopRebindings: Array(children.dropLast(builtChildren.count)))
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
@@ -3423,6 +3437,19 @@ extension NodeRecords {
 			// fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
 			func filledSeamCallRecords() -> Result<FilledCallRecords, NodeRecordRefusal> {
 				world.wholeWorld.map { filledCalls.records(of: declaration, variant: variant, in: $0) } ?? .failure(.fill)
+			}
+			// The filled calls enclosing this one that a fill of it builds again, each as the fill declares it in its place
+			// (`inPlaceCallRecords(of:variant:in:records:answers:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:)`), by
+			// its function's name.
+			func reenteredCallsClosedOnBy(_ fillVariant: VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal> {
+				var calls = [String: AliasPlaceRecord]()
+				for closedOn in filledCallsClosedOnBy(fillVariant) where closedOn.declaration != declaration {
+					guard let wholeWorld = world.wholeWorld, case let .success(records) = filledCalls.records(of: closedOn.declaration, variant: closedOn.variant, in: wholeWorld) else { return .failure(.fill) }
+					let reentered = Result { () throws(NodeRecordRefusal) in try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: [])) }
+					guard case let .success(made) = reentered else { return reentered.map { _ in [:] } }
+					calls[made.construction.functionName] = made.reentered
+				}
+				return .success(calls)
 			}
 			// A row of the mock worlds' shared graph holds no call of another module's public mock (`MockWorldsTable`), so only a
 			// whole world's walk makes the record of one.
