@@ -60,6 +60,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
+		Self.uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
 		Self.nearestFunctionAboveRendererTakesRootsName,
 		Self.nearestFunctionAboveRenameReaderTakesRootsName,
@@ -1596,6 +1597,64 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			    }
 
 			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		],
+	)
+
+	/// The mocked type declares `token`, which the mock cannot build, so `mock()` takes it, and makes a lazy wrapper of it
+	/// apart for the promoted `Helper`, which receives the wrapper; the mocked type opens a cycle back to itself, and
+	/// `Detail`, built from the root and on the cycle, receives `token` by value. The mocked type built again on the cycle
+	/// declares `token` by value, which hides the wrapper from what it builds, but nothing beneath reads the wrapper, so
+	/// both calls of `Detail` read `token` alike and its one function serves them.
+	private static let uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
+		name: "uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(token: Token())",
+		laterProbes: [
+			"Screen.mock(token: Token()).detailBuilder.instantiate()",
+			"Screen.mock(token: Token()).screenBuilder.instantiate().detailBuilder.instantiate()",
+		],
+		files: [
+			"Token.swift": """
+			public final class Token: Sendable {
+			    public init() {}
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, detailBuilder: Instantiator<Detail>, token: Token, helper: Helper) {
+			        self.screenBuilder = screenBuilder
+			        self.detailBuilder = detailBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let token: Token
+			    @Received let helper: Helper
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(token: LazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received let token: LazilyInstantiated<Token>
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
 			}
 			""",
 		],
