@@ -721,13 +721,28 @@ struct NodeRecords: Sendable {
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
 		let order: NodeBuildOrder? = holdsCycle ? nil : try NodeBuildOrder(world: world)
 		// A mock root's functions on a cycle are handed the places entered above them (`NodeRecords+MockCycle.swift`), except
-		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`).
-		var madeEnteredSlots = holdsCycle && world.isMockWorld && !filledCalls.holdsCyclesOnlyInsideFills(in: world) ? MockEnteredSlots(world: world) : nil
+		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`), or
+		// is a public mock call that a fill's tree builds again, which re-enters the call's functions and enters no place
+		// (`reenteredCallCycleDischarges(of:in:)`).
+		let everyCycleReentersPublicMockCall = holdsCycle && (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !Self.reenteredCallCycleDischarges(of: $0, in: world).isEmpty }
+		var madeEnteredSlots = holdsCycle && world.isMockWorld && !everyCycleReentersPublicMockCall && !filledCalls.holdsCyclesOnlyInsideFills(in: world) ? MockEnteredSlots(world: world) : nil
 		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
 		if let seamHoles, let slots = madeEnteredSlots {
 			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 		}
 		let enteredSlots = madeEnteredSlots
+		// A body only fills' trees write hands its children no override (`insideFillClaim(of:in:filledCalls:)`): a leaf the
+		// root's own tree builds too reads its override there, and is built inside the fill as production builds it.
+		var isWrittenOnlyInsideFills = [Bool]()
+		var readsOverrideOutsideFills = [Bool]()
+		if world.isMockWorld {
+			isWrittenOnlyInsideFills.reserveCapacity(world.declarationCount)
+			readsOverrideOutsideFills.reserveCapacity(world.declarationCount)
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				isWrittenOnlyInsideFills.append(world.construction(of: declaration) == .fill || filledCalls.isBuiltOnlyBeneathFill(declaration, in: world))
+				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
+			}
+		}
 		if let enteredSlots {
 			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
 				throw NodeRecordRefusal.builderLoop
@@ -957,7 +972,7 @@ struct NodeRecords: Sendable {
 			}
 			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, callsNothingConfigures: callsNothingConfigures)
 			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
-			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.isBuiltBeneathFill(declaration, in: world)
+			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
@@ -2199,15 +2214,29 @@ struct NodeRecords: Sendable {
 			}
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				// A mock's member that takes its level's overrides makes its mates again from them, and its function takes none
-				// (`cycleParameters(of:)`): its `_received` function makes none again.
-				let madeAgain = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? [] : call.madeAgain
+				// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
+				// which takes none of them (`cycleParameters(of:)`): its `_received` function makes none again. But a place outside
+				// the cycle calls its type's one function, the first member's (`entryParameters(of:)`), which takes the mates where
+				// that member takes no level: its `_received` function makes them again, as any member's does, or the call would
+				// pass a mate not built yet.
+				let takesLevel = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration)
+				let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
+					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
+				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
+				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
 				// the same values, as each level of the recursion closes on the same call.
 				if let enteredSlots {
+					// A mate such a member makes again through a `_received` function of its own that takes its level's overrides is
+					// handed the level its place in the body is handed.
+					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
+						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, levels: mockLoopLevels) {
+							rebindings[index].passedArguments = [levelArgument]
+						}
+					}
 					for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
 						let label = rebindings[index].property.label
 						let closing = Self.mockArgumentsOfCallClosingOn(member, labeled: label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
@@ -2432,6 +2461,14 @@ struct NodeRecords: Sendable {
 				switch entry {
 				case let .closer(closingOn: callee, building: builtDeclaration):
 					let closedOnDeclaration = world.declaration(of: callee)
+					// A fill's tree that builds again the public mock call it fills re-enters the call's function, whose route structs
+					// the fill binds again from the builder it is handed, before the call, as 2.4.5 writes it: the payloads at the
+					// closer's own path.
+					if world.isMockWorld, let seamHoles, !Self.reenteredCallCycleDischarges(of: closedOnDeclaration, in: world).isEmpty {
+						for place in Self.payloadPlacesOnEdge(to: closedOnDeclaration, from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
+					}
 					let functionName = functionNames?.closedOnFunctionName(of: callee, inBodyOf: variant)
 					let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant)
 					var closer = try Self.closingRecord(
@@ -2512,7 +2549,7 @@ struct NodeRecords: Sendable {
 						}
 					}
 					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
-						for place in try Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+						for place in Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 							children.append(.indented(place, by: indentation))
 						}
 					}
@@ -2591,7 +2628,7 @@ struct NodeRecords: Sendable {
 					if variant == world.rootVariant, let label = world.property(of: world.declaration(of: callee))?.label {
 						labelsPlacedByRoot.insert(label)
 					}
-					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || sendableLevelValue != nil || bindsMemberTheRootBindsNowhere) : placeOnPath
+					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, bindsLoopOverridesLocalAhead: bindsLoopOverridesLocalAhead, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || sendableLevelValue != nil || bindsMemberTheRootBindsNowhere, isWrittenInsideFillOnly: !isWrittenOnlyInsideFills.isEmpty && isWrittenOnlyInsideFills[Int(world.declaration(of: variant))] && readsOverrideOutsideFills[Int(world.declaration(of: callee))]) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
 					// A member's `_received` function is handed the places each body enters, and its level's overrides as each body
 					// that writes it hands its children. The body reads one level of a sequence of places as its statements
@@ -2668,13 +2705,13 @@ struct NodeRecords: Sendable {
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
 		// The places the root's body builds, made once for the root, and only where a fill's call closes a cycle on a place
 		// above it: a set made per call would grow with the fills times the root's places.
-		lazy var rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
-			if case let .place(placed) = entry {
-				placed
-			} else {
-				nil
+		lazy var rootPlaces: Set<VariantID> = {
+			var places = Set<VariantID>()
+			for case let .place(placed) in entries[Int(world.rootVariant)] {
+				places.insert(placed)
 			}
-		})
+			return places
+		}()
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
@@ -3152,8 +3189,9 @@ struct NodeRecords: Sendable {
 				// world holds no place, only values `mock()` takes that its tree cannot build.
 				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
 				?? renameClaim(of: declaration, in: world)
-				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
-				?? fillClaim(of: declaration, in: world)
+				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`). A row
+				// holds no fill.
+				?? world.wholeWorld.flatMap { fillClaim(of: declaration, in: $0) }
 				// So is each node only a fill's tree builds (`insideFillClaim(of:in:filledCalls:)`).
 				?? insideFillClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.

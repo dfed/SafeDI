@@ -168,6 +168,13 @@ struct MockRootNames: Sendable {
 		namesApart[property.label]?[property.typeDescription]
 	}
 
+	/// The name the mock root binds `property`, a value of its level, under apart from its label: a lazy wrapper it makes of
+	/// an instance it takes (`wrapperBindingNames`), or a child or parameter it names apart (`nameApart(of:)`). `nil` where
+	/// it binds the property under its label or does not bind it.
+	func bindingNameApart(of property: Property) -> String? {
+		wrapperBindingNames[property.label]?[property.typeDescription] ?? nameApart(of: property)
+	}
+
 	/// Whether production passes `nil` to the receive of `property` only if available that `type` declares wherever `type`
 	/// is built beneath the mock root's bindings of the label: a required receive on `type`, or beneath it, pins the
 	/// declaration the receive reads to a form it cannot read (`MockReceivesPassedNil.pinnedWhereverBuilt`).
