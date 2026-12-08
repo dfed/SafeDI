@@ -1673,6 +1673,231 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueItsCaseCarries_whenFillBuildingCalledTypeAgainAlsoEntersCycleWhoseFunctionTakesParameter() async throws {
+		// `generate_handsFillTheValueItsCaseCarries_whenFillBuildingCalledTypeAgainDeclaresValueAgainInRootWithNoMock` where
+		// `Live2` also builds `T`, which builds `C`, which builds `T` again: `T`’s function takes `mark`, which `C` declares and
+		// `T`’s `reader` receives only if available. The walk for what calls inside `F`’s fills hide enters that cycle at `T`,
+		// whose one place takes `mark`, and goes on beneath it, as 2.4.6’s does.
+		let feature = """
+		import SafeDI
+
+		public protocol Api {}
+
+		public protocol Api2 {}
+
+		@Instantiable
+		public final class Log: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Z: Instantiable {
+		    init(log: Log) {
+		        self.log = log
+		    }
+
+		    @Received public let log: Log
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated public let api: any Api
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    init(api2: any Api2) {
+		        self.api2 = api2
+		    }
+
+		    @Instantiated public let api2: any Api2
+		}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class F: Instantiable {
+		    public init(a: A, b: B, z: Z) {
+		        self.a = a
+		        self.b = b
+		        self.z = z
+		    }
+
+		    @Instantiated public let a: A
+		    @Instantiated public let b: B
+		    @Instantiated public let z: Z
+		}
+
+		public protocol GApi {}
+
+		@Instantiable
+		public final class GA: Instantiable {
+		    init(gapi: any GApi) {
+		        self.gapi = gapi
+		    }
+
+		    @Instantiated public let gapi: any GApi
+		}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class G: Instantiable {
+		    public init(ga: GA) {
+		        self.ga = ga
+		    }
+
+		    @Instantiated public let ga: GA
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable {
+		    public init(log: Log) {
+		        self.log = log
+		    }
+
+		    @Received public let log: Log
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Api2.self])
+		public final class Live2: Api2, Instantiable {
+		    public init(log: Log, builder: Instantiator<F>, tBuilder: Instantiator<T>) {
+		        self.log = log
+		        self.builder = builder
+		        self.tBuilder = tBuilder
+		    }
+
+		    @Instantiated public let log: Log
+		    @Instantiated public let builder: Instantiator<F>
+		    @Instantiated public let tBuilder: Instantiator<T>
+		}
+
+		@Instantiable
+		public final class Mark: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class MarkReader: Instantiable {
+		    public init(mark: Mark?) {
+		        self.mark = mark
+		    }
+
+		    @Received(onlyIfAvailable: true) public let mark: Mark?
+		}
+
+		@Instantiable
+		public final class T: Instantiable {
+		    public init(reader: MarkReader, cBuilder: Instantiator<C>) {
+		        self.reader = reader
+		        self.cBuilder = cBuilder
+		    }
+
+		    @Instantiated public let reader: MarkReader
+		    @Instantiated public let cBuilder: Instantiator<C>
+		}
+
+		@Instantiable
+		public final class C: Instantiable {
+		    public init(mark: Mark, tBuilder: Instantiator<T>) {
+		        self.mark = mark
+		        self.tBuilder = tBuilder
+		    }
+
+		    @Instantiated public let mark: Mark
+		    @Instantiated public let tBuilder: Instantiator<T>
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(log: Log, f: F) {
+		        self.log = log
+		        self.f = f
+		    }
+
+		    @Instantiated public let log: Log
+		    @Instantiated public let f: F
+		}
+		"""
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feature]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feat)
+		import Feat
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(a: { values_log, values_z in __safeDI_apiBuilder_F_A_Scope(log: values_log) })
+		        }
+		        func __safeDI_apiBuilder_F_A_Scope(log: LazilyInstantiated<Log>) -> F.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: {
+		                let api: any Api = Live(log: log.instance)
+		                return api
+		            })
+		        }
+		        let log = Log()
+		        func __safeDI_f() -> F {
+		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_api2Builder_F_B_Scope_api2() -> any Api2 {
+		                func __safeDI_api2() -> Live2 {
+		                    let log = Log()
+		                    func __safeDI_builder() -> F {
+		                        _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder_F(), __safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		                    }
+		                    let builder = Instantiator<F>(__safeDI_builder)
+		                    func __safeDI_tBuilder(mark: Mark?) -> T {
+		                        let reader = MarkReader(mark: mark)
+		                        func __safeDI_cBuilder() -> C {
+		                            let mark = Mark()
+		                            let tBuilder = Instantiator<T> {
+		                                __safeDI_tBuilder(mark: mark)
+		                            }
+		                            return C(mark: mark, tBuilder: tBuilder)
+		                        }
+		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		                        return T(reader: reader, cBuilder: cBuilder)
+		                    }
+		                    let tBuilder = Instantiator<T> {
+		                        __safeDI_tBuilder(mark: nil)
+		                    }
+		                    return Live2(log: log, builder: builder, tBuilder: tBuilder)
+		                }
+		                let api2: any Api2 = __safeDI_api2()
+		                return api2
+		            }
+		            func __safeDI_api2Builder_F() -> F.__safeDI_Api2Carrier<any Api2> {
+		                .init(b: { values_log, values_z, values_a in __safeDI_api2Builder_F_B_Scope() })
+		            }
+		            func __safeDI_api2Builder_F_B_Scope() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		                .init(api2: { __safeDI_api2Builder_F_B_Scope_api2() })
+		            }
+		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder_F(), __safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		        }
+		        let f: F = __safeDI_f()
+		        self.init(log: log, f: f)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsReenteredFillsLevelTheMemoOfTheCalledTypeBuiltAgain_whenFillBuildingCalledTypeAgainDeclaresValueAgain() async throws {
 		// The primary shape of `generate_handsReenteredFillsNearestDeclaration_whenFillBuildingCalledTypeAgainDeclaresValueAgain`:
 		// built again by the fill, a copy by value, `Root` holding `log` by value. The member of `api`’s level hands
