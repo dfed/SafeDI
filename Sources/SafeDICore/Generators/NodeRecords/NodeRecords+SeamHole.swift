@@ -138,10 +138,12 @@ extension NodeRecords {
 	/// `@Sendable` one on a route to a hole's place (`SeamHoles.memberCallsInsideFunction(at:)`), each a place of its own,
 	/// the first statements of the function's body, as the tree writes them (`ScopeGenerator.memberCallPlaces`); empty off
 	/// every such route. A node more than one parent builds, whose member calls read a struct some of its places do not
-	/// have in scope, reads the struct each parent's body binds before its one shared place instead
+	/// have in scope, or whose parents' routes read the structs of other levels, reads the struct each parent's body binds
+	/// before its one shared place instead
 	/// (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`), and `readsLevelsWrittenByEachParent` says so.
 	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where such a node's member calls hand their case values, which differ
-	///   from level to level.
+	///   from level to level, or where its parents' routes read the structs of other levels and one of them binds other
+	///   names.
 	static func memberCallPlaces(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
@@ -151,22 +153,30 @@ extension NodeRecords {
 		guard seamHoles.makesMemberCallsInsideFunctions else { return ([], false) }
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
 		let bindings = seamHoles.memberCallsInsideFunction(at: path)
-		let parentCount = Set(world.parents(of: declaration).map(\.parent)).count
-		guard parentCount > 1, !bindings.isEmpty, !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
-			// The one shared place makes the member calls of the first route. Another parent's route that binds the same names
-			// on the struct of another level would read the first route's struct, which is in scope there too, where 2.4.6
-			// places the node once for each route: refused. A route that binds none of them, as a cycle's, reads nothing here.
-			if parentCount > 1, !bindings.isEmpty {
-				let names = bindings.map(\.bindingName)
-				let lines = bindings.map { $0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties) }
-				for parent in Set(world.parents(of: declaration).map(\.parent)) {
-					let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
-					let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
-					guard parentBindings.map(\.bindingName) != names || parentBindings.map({ $0.line(readingInstancesOf: parentInstances) }) == lines else { throw .fillHoldsCall }
-				}
-			}
+		let parents = Set(world.parents(of: declaration).map(\.parent))
+		guard parents.count > 1, !bindings.isEmpty else {
 			return (memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties), false)
 		}
+		// The binding names and lines of each parent's route: a route that binds the same names reads the struct of its own
+		// level, which can be another level's than the first route's even where both are bound above every place, as a fill
+		// that each of two fills re-enters reads the level of the fill it is built in. A route that binds none of them, as a
+		// cycle's, reads nothing here.
+		let names = bindings.map(\.bindingName)
+		let lines = bindings.map { $0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties) }
+		let parentRoutes = parents.map { parent in
+			let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
+			let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
+			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) })
+		}
+		let routesReadOtherStructs = parentRoutes.contains { $0.names == names && $0.lines != lines }
+		guard routesReadOtherStructs || !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
+			// Every route reads the structs the first route reads, bound above every place: the one shared place makes the
+			// member calls of the first route.
+			return (memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties), false)
+		}
+		// Each parent binds the struct its own route reads before the shared place (`memberLevelPlacesOnEdge`), which a route
+		// that binds other names than the first route's does not: 2.4.6 places the node once for each route there.
+		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
 		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }
