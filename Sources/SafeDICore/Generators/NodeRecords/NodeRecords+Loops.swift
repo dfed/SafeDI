@@ -1240,7 +1240,7 @@ extension NodeRecords {
 	/// with `.handedToChildrenByPlacingBody` in what its binding hands the function resolved to `handed`, the overrides of
 	/// the body that writes it: a level's overrides its member takes are that body's, as a place of the member there reads.
 	static func receivedFunctionPlace(_ place: GeneratedCode, resolvingHandedToChildrenByPlacingBodyTo handed: ValuePath, isWrittenByRootBody: Bool) -> GeneratedCode {
-		guard case let .place(plan) = place.node, case let .alias(unresolved)? = plan.record, let function = unresolved.function else { return place }
+		guard case let .place(plan) = place.node, case let .alias(unresolved) = plan.record, let function = unresolved.function else { return place }
 		var record = unresolved
 		var bindingArguments = function.bindingArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: { (_: String) -> ValuePath? in nil }, otherwise: handed) }
 		// A function that takes what its binding hands it is declared where every other function is

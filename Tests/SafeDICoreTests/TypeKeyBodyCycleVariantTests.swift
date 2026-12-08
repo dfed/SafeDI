@@ -828,7 +828,8 @@ struct TypeKeyBodyCycleVariantTests {
 	/// each of which its construction reads.
 	private static func variant(_ label: String, building type: String, reading: [String], answers: [Answer]? = nil, children: [GeneratedCode]) -> CycleVariantRecord {
 		let childReads = children.compactMap { child -> PlaceRead? in
-			guard case let .place(plan) = child.node, let record = plan.record else { return nil }
+			guard case let .place(plan) = child.node else { return nil }
+			let record = plan.record
 			let property = switch record {
 			case let .built(built):
 				built.property
