@@ -64,7 +64,7 @@ extension NodeRecords {
 	}
 
 	/// What the override of `declaration`, a node of a mock root's world, discharges of stage 1's refusals, and the
-	/// refusals of shapes it does not make yet, which `refusals(in:)` lists as it lists a kind's: a hand-written mock builds
+	/// refusals of shapes it does not make yet, as a kind's are listed: a hand-written mock builds
 	/// the type with or without an initializer (a fake has none); a receive only if available is passed what the mock's
 	/// walk passes it (`mockOnlyIfAvailableDischarges(of:in:)`); a rename the type declares is a node of its own
 	/// (`mockRenameDischargesAndRefusals(of:in:)`); a node built in a `@Sendable` function of its own reads its override
