@@ -697,7 +697,7 @@ struct NodeRecords: Sendable {
 		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree, publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
 		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
-		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
+		var mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
 		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
 		// their routes (`placeOnRouteToHole`).
@@ -728,6 +728,11 @@ struct NodeRecords: Sendable {
 			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 		}
 		let enteredSlots = madeEnteredSlots
+		// A loop's home other than the mock root that may be entered left out hands its overrides optionally
+		// (`MockLoopLevels.optionalHomes`).
+		if let enteredSlots {
+			mockLoopLevels.optionalHomes = Set(mockLoopLevels.homeLevelByMember.values.filter { $0 != world.rootDeclaration && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] })
+		}
 		// A body only fills' trees write hands its children no override (`insideFillClaim(of:in:filledCalls:)`): a leaf the
 		// root's own tree builds too reads its override there, and is built inside the fill as production builds it.
 		var isWrittenOnlyInsideFills = [Bool]()
@@ -856,6 +861,7 @@ struct NodeRecords: Sendable {
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String> = [],
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
+			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
@@ -904,6 +910,7 @@ struct NodeRecords: Sendable {
 				cycleParameters: cycleParameters,
 				labelsTakenAsParameters: labelsTakenAsParameters,
 				rebindingCalls: rebindingCalls,
+				rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 				callCycleArguments: callCycleArguments,
 				instanceProperties: instanceProperties,
 				childPlaces: childPlaces,
@@ -2265,6 +2272,10 @@ struct NodeRecords: Sendable {
 		// that makes the mate again first, through the mate's own `_received` function, so each mate made again is wrapped
 		// too: the rebindings of each member each body wraps, by its declaration.
 		var receivedFunctionRebindingsByBody = [VariantID: [DeclarationID: [ClosingPlaceRecord]]]()
+		// In a mock, the members each body wraps through a `_received` function whose call takes no level's overrides: the
+		// variant it closes on takes none (`mockLoopLevelArgument(of:variant:in:levels:)`), so a loop rebinding of the
+		// member hands it none either.
+		var receivedFunctionsTakingNoLevelByBody = [VariantID: Set<DeclarationID>]()
 		// The parameters a place's call of its function passes: a variant on the cycle's own, every other its type's.
 		func parametersOfCall(of variant: VariantID) -> [TypeFactsParameter] {
 			cycleVariantIndex[Int(variant)] == nil ? entryParameters(of: variant) : twoWaysParameters(of: variant)
@@ -2302,6 +2313,9 @@ struct NodeRecords: Sendable {
 				}
 			}
 			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
+			if world.isMockWorld, mockLoopLevels.takingLevel.contains(closer.declaration), Self.mockLoopLevelArgument(of: closer.declaration, variant: closer.callee, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil {
+				receivedFunctionsTakingNoLevelByBody[closer.parent, default: []].insert(closer.declaration)
+			}
 		}
 		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays {
 			let parentDeclaration = world.declaration(of: parent)
@@ -2421,17 +2435,21 @@ struct NodeRecords: Sendable {
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
 			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
-			guard let nearest = nearestDeclarations[call] else { return arguments }
-			return arguments.map { argument in
-				let nearestDeclaration = nearest[argument.label]
-				guard argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration?.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
-				var frame = callingVariant
-				while frame >= 0, walkDepth[Int(frame)] > (nearestDeclaration?.depth ?? -1) {
-					guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
-					frame = walkParent[Int(frame)]
-				}
-				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
+			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
+		}
+		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
+		// declaration at the call is still being built or provides no form the receive reads, unless a function between
+		// holds the label as its parameter (`Scope.cycleArgumentBinding`): `parameters` are the parameters each function
+		// between takes. A label the walk declares nowhere above the call is left to the layout, which finds what the
+		// root's own declarations around the walk hold of it, as a seam's world holds its fill's parameters.
+		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
+			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
+			var frame = callingVariant
+			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
+				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+				frame = walkParent[Int(frame)]
 			}
+			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		// A call of a variant whose calls see the argument's label under different names apart
 		// (`MockNamesReadApart.labelsReadSeenApart`) passes the name apart the body it is made in sees for the parameter's
@@ -2561,21 +2579,24 @@ struct NodeRecords: Sendable {
 					}
 					// The call builds its own declaration's property, which a twin of the callee's declaration (one cycle identity built
 					// lazily and by value) binds in its own form, calling the variant's one function.
-					let builtDeclaration: DeclarationID = switch entry {
-					case let .place(placed): world.declaration(of: placed)
-					case let .closer(closingOn: _, building: declaration): declaration
+					let (builtDeclaration, call): (DeclarationID, CallIntoCycle) = switch entry {
+					case let .place(placed): (world.declaration(of: placed), .firstCall(of: placed))
+					case let .closer(closingOn: _, building: declaration): (declaration, .closer(inBodyOf: variant, entry: entryIndex))
 					}
+					// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
+					// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`), rather than a label its body would
+					// look up past the declaration still being built.
 					var record = try Self.callPlaceRecord(
 						callingVariant: index,
 						of: builtDeclaration,
-						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 },
+						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: variant, parameters: twoWaysParameters(of:)) },
 						from: variant,
 						in: world,
 						enteredSlots: enteredSlots,
 					)
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
-					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
 						call.passedArguments.append(level)
 						record = .closer(call)
 					}
@@ -2643,7 +2664,7 @@ struct NodeRecords: Sendable {
 					// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
 						record.passedArguments.append(level)
 						closer = .closer(record)
 					}
@@ -2988,6 +3009,7 @@ struct NodeRecords: Sendable {
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
 				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
+				rebindingCallsTakingNoLevel: parentByVariant[variant].flatMap { receivedFunctionsTakingNoLevelByBody[$0] } ?? [],
 				callCycleArguments: (isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : []).filter { $0.label != ownLabel } + structsTaken.map(Self.structRead),
@@ -3542,6 +3564,7 @@ extension NodeRecords {
 			cycleParameters: [Property],
 			labelsTakenAsParameters: Set<String>,
 			rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
+			rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
@@ -3596,6 +3619,7 @@ extension NodeRecords {
 					cycleParameters: cycleParameters,
 					labelsTakenAsParameters: labelsTakenAsParameters,
 					rebindingCalls: rebindingCalls,
+					rebindingCallsTakingNoLevel: rebindingCallsTakingNoLevel,
 					in: world,
 					mockLoopLevels: mockLoopLevels,
 					ownFunctionArguments: ownFunctionArguments,

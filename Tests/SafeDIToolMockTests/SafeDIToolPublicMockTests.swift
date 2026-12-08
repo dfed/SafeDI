@@ -4639,6 +4639,23 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			    return [hub.mark.instance, hub.t, tc, tc.tBuilder.instantiate(), hub.tBuilder.instantiate(), c, c.tBuilder.instantiate()]
 			}()
 			""",
+		), DifferentialValueProbe(
+			// Each `C` the cycle builds again hands its `T` a fill made from the first `C`'s, which builds a new `api` for
+			// every `T`, as each `C` making its fill again does.
+			name: "T's api at each build down the cycle",
+			expression: """
+			{ () -> [Any] in
+			    let hub = Screen.mock().hub
+			    let t1 = hub.cBuilder.instantiate().tBuilder.instantiate()
+			    let t2 = t1.cBuilder.instantiate().tBuilder.instantiate()
+			    let t3 = t2.cBuilder.instantiate().tBuilder.instantiate()
+			    let u1 = hub.t.cBuilder.instantiate().tBuilder.instantiate()
+			    let u2 = u1.cBuilder.instantiate().tBuilder.instantiate()
+			    let v1 = hub.tBuilder.instantiate().cBuilder.instantiate().tBuilder.instantiate()
+			    let v2 = v1.cBuilder.instantiate().tBuilder.instantiate()
+			    return [t1.api, t2.api, t3.api, u1.api, u2.api, v1.api, v2.api, t1, t2, t3, u1, u2, v1, v2]
+			}()
+			""",
 		)] + [
 			("tBuilder", ".init(tBuilder: .init(reader: { _ in MarkReader(mark: Mark()) }))"),
 			("cBuilder.tBuilder", ".init(cBuilder: .init(tBuilder: .init(reader: { _ in MarkReader(mark: Mark()) })))"),

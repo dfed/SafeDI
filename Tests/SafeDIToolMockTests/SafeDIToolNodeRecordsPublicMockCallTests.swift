@@ -117,6 +117,205 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLeafInsideFillWithDefaultsOfConfigurationMadeAfresh_whenRootBuildsLeafWithDefaultValuedParameterToo() async throws {
+		// `Root` builds a `Token`, which takes a default-valued parameter, and so does `Middle`, in the fill of `Page`’s place.
+		// No override reaches the fill, so the fill’s `Token` is handed a configuration made afresh, whose field holds
+		// the default production’s call takes, never a field of overrides no body around the fill holds.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Page.swift": """
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated public let service: any Service
+			}
+			"""]),
+			ModuleFixture(name: "Mid", packageName: "midpkg", swiftFileContentByFilePath: ["Book.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Book: Instantiable {
+			    init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import Mid
+			import SafeDI
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(stamp: Int = 7) { self.stamp = stamp }
+			    let stamp: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+			final class DefaultService: Service, Instantiable {
+			    init(token: Token, middle: Middle) { self.token = token; self.middle = middle }
+			    @Received let token: Token
+			    @Instantiated let middle: Middle
+			}
+
+			@Instantiable
+			final class Middle: Instantiable {
+			    init(token: Token, book: Book) { self.token = token; self.book = book }
+			    @Instantiated let token: Token
+			    @Instantiated let book: Book
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(token: Token, page: Page) { self.token = token; self.page = page }
+			    @Instantiated let token: Token
+			    @Instantiated let page: Page
+			}
+			"""], dependencies: ["Core", "Mid"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: Token.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token
+		            )
+		        }
+
+		        var token: Token.SafeDIMockConfiguration { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: Token.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		            }
+
+		            let token: Token.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { Token(stamp: safeDIOverrides.stamp) }
+		        }
+		        let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		        func __safeDI_page() -> Page {
+		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_middle() -> Middle {
+		                        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		                            return Token(stamp: safeDIOverrides.stamp)
+		                        }
+		                        let token: Token = __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration())
+		                        func __safeDI_book() -> Book {
+		                            func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
+		                            }
+		                            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
+		                        }
+		                        let book: Book = __safeDI_book()
+		                        return Middle(token: token, book: book)
+		                    }
+		                    let middle: Middle = __safeDI_middle()
+		                    return DefaultService(token: token, middle: middle)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
+		            }
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(token: token))
+		        }
+		        let page: Page = __safeDI_page()
+		        return Root(token: token, page: page)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Token {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: Int = 7,
+		            _ safeDIBuilder: ((Int) -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: Int { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int) -> Token)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: Int,
+		                safeDIBuilder: ((Int) -> Token)?
+		            ) {
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: Int
+		            let safeDIBuilder: ((Int) -> Token)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(),

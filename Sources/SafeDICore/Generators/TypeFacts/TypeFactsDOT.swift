@@ -32,19 +32,8 @@ struct TypeFactsDOT {
 		/// An edge to the node of another declaration of the graph, drawn with that declaration's lines beneath it: an
 		/// instantiated edge, or a fill's (`isFill`), beneath which a path closes cycles only on the fills above it.
 		case declaration(node: String, target: Int, isFill: Bool)
-		/// An edge to a node no declaration of the graph stands for (an alias, a hole's site, a fill drawn where another
-		/// place's stands for it), with the lines of what that node's place draws beneath it, or `nil` where it draws none.
-		case leaf(node: String, lines: String?)
-
-		/// Whether the item is a fill's edge.
-		var isFill: Bool {
-			switch self {
-			case let .declaration(_, _, isFill):
-				isFill
-			case .leaf:
-				false
-			}
-		}
+		/// An edge to a node no declaration of the graph stands for (an alias or a hole), which draws nothing beneath it.
+		case leaf(node: String)
 	}
 
 	/// What a declaration draws where a path builds its children.
@@ -87,7 +76,7 @@ struct TypeFactsDOT {
 				case .none:
 					items.append((fact.buildPosition, .declaration(node: targetNode, target: target, isFill: fact.isFill)))
 				case .alias, .hole:
-					items.append((fact.buildPosition, .leaf(node: targetNode, lines: nil)))
+					items.append((fact.buildPosition, .leaf(node: targetNode)))
 				}
 			}
 			let forwarded = index == 0 ? [] : nodes[index].scope.instantiable.dependencies
@@ -139,57 +128,53 @@ struct TypeFactsDOT {
 	/// one of its fills) re-enters that fill by name, as generation does (`SeamSiteWalk.reenteredFills(of:)`), so it draws
 	/// no edge for it either. Walked on an explicit stack, one frame per path.
 	var unfolded: String {
-		enum Frame {
-			case declaration(node: Int, route: [Int], fills: [FillEdge], fillsOfCallsAbove: [Int])
-			case lines(String)
+		struct Frame {
+			let node: Int
+			let route: [Int]
+			let fills: [FillEdge]
+			let fillsOfCallsAbove: [Int]
 		}
 		var lines = [String]()
-		var frames = [Frame.declaration(node: 0, route: [0], fills: [], fillsOfCallsAbove: [])]
+		var frames = [Frame(node: 0, route: [0], fills: [], fillsOfCallsAbove: [])]
 		while let frame = frames.popLast() {
-			switch frame {
-			case let .lines(text):
-				lines.append(text)
-			case let .declaration(node, route, fills, fillsOfCallsAbove):
-				let routeKeys = route.dropLast().map { graph.cycleKey(ofNode: $0) }
-				if route.count > 1, routeKeys.contains(graph.cycleKey(ofNode: node)) {
-					if let closing = closingColumns[node] {
-						lines.append(contentsOf: closing.forwarded.map { "    \(closing.node) -- \($0)" })
-					}
+			let (node, route, fills, fillsOfCallsAbove) = (frame.node, frame.route, frame.fills, frame.fillsOfCallsAbove)
+			let routeKeys = route.dropLast().map { graph.cycleKey(ofNode: $0) }
+			if route.count > 1, routeKeys.contains(graph.cycleKey(ofNode: node)) {
+				if let closing = closingColumns[node] {
+					lines.append(contentsOf: closing.forwarded.map { "    \(closing.node) -- \($0)" })
+				}
+				continue
+			}
+			guard let column = columns[node] else { continue }
+			var childFrames = [Frame]()
+			let fillsOfCall = column.items.compactMap { item -> Int? in
+				guard case let .declaration(_, target, true) = item else { return nil }
+				return target
+			}
+			for item in column.items {
+				if case let .declaration(_, target, true) = item,
+				   fills.contains(where: { $0.callScope == graph.graph.nodes[node].key.record }) || fillsOfCallsAbove.contains(target)
+				{
 					continue
 				}
-				guard let column = columns[node] else { continue }
-				var childFrames = [Frame]()
-				let fillsOfCall = column.items.compactMap { item -> Int? in
-					guard case let .declaration(_, target, true) = item else { return nil }
-					return target
-				}
-				for item in column.items {
-					if case let .declaration(_, target, true) = item,
-					   fills.contains(where: { $0.callScope == graph.graph.nodes[node].key.record }) || fillsOfCallsAbove.contains(target)
-					{
-						continue
+				lines.append("    \(column.node) -- \(item.node)")
+				switch item {
+				case let .declaration(_, target, isFill):
+					if isFill {
+						// The fill's route holds only the fills above it of the same call's holes: a fill of another call's hole
+						// of the same property and type closes no cycle on it.
+						let callScope = graph.graph.nodes[node].key.record
+						let routeOfFills = fills.filter { $0.callScope == callScope }.map(\.target)
+						childFrames.append(Frame(node: target, route: routeOfFills + [target], fills: fills + [FillEdge(callScope: callScope, target: target)], fillsOfCallsAbove: fillsOfCallsAbove + fillsOfCall))
+					} else {
+						childFrames.append(Frame(node: target, route: route + [target], fills: fills, fillsOfCallsAbove: fillsOfCallsAbove))
 					}
-					lines.append("    \(column.node) -- \(item.node)")
-					switch item {
-					case let .declaration(_, target, isFill):
-						if isFill {
-							// The fill's route holds only the fills above it of the same call's holes: a fill of another call's hole
-							// of the same property and type closes no cycle on it.
-							let callScope = graph.graph.nodes[node].key.record
-							let routeOfFills = fills.filter { $0.callScope == callScope }.map(\.target)
-							childFrames.append(.declaration(node: target, route: routeOfFills + [target], fills: fills + [FillEdge(callScope: callScope, target: target)], fillsOfCallsAbove: fillsOfCallsAbove + fillsOfCall))
-						} else {
-							childFrames.append(.declaration(node: target, route: route + [target], fills: fills, fillsOfCallsAbove: fillsOfCallsAbove))
-						}
-					case let .leaf(_, text):
-						if let text {
-							childFrames.append(.lines(text))
-						}
-					}
+				case .leaf:
+					break
 				}
-				lines.append(contentsOf: column.forwarded.map { "    \(column.node) -- \($0)" })
-				frames.append(contentsOf: childFrames.reversed())
 			}
+			lines.append(contentsOf: column.forwarded.map { "    \(column.node) -- \($0)" })
+			frames.append(contentsOf: childFrames.reversed())
 		}
 		return lines.joined(separator: "\n")
 	}
@@ -198,7 +183,7 @@ struct TypeFactsDOT {
 extension TypeFactsDOT.Item {
 	var node: String {
 		switch self {
-		case let .declaration(node, _, _), let .leaf(node, _):
+		case let .declaration(node, _, _), let .leaf(node):
 			node
 		}
 	}
