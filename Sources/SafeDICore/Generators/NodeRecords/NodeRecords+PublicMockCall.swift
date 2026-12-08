@@ -211,12 +211,15 @@ extension NodeRecords {
 		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
 		// A call of another module's public mock that reaches a level an enclosing call fills is laid out with the functions
 		// that call declares, wherever its parents are, as the walk lays it out: the call itself, which the fill's tree builds
-		// again, is one.
+		// again, is one. A leaf call that fills no builder and passes none up, which another fill's tree or the root's builds
+		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
+		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree).
 		return tree.allSatisfy { node in
 			node == fill
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
+				|| world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
 	}
 
