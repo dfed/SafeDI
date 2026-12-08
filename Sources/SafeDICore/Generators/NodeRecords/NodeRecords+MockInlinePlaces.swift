@@ -40,8 +40,11 @@ extension NodeRecords {
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
-			// A wrapper's function is handed the value its wrapper forwards, its construction's one argument, which the builder takes.
-			use: record.forwardedProperties.isEmpty ? .calledWithNoArguments : .calledWithConstructionArguments,
+			// A wrapper's function is handed the value its wrapper forwards, which the builder takes alone: the construction's
+			// argument of the forwarded label, beside any value the construction receives.
+			use: record.forwardedProperties.isEmpty ? .calledWithNoArguments : .calledWithArguments(at: record.arguments.indices.filter { position in
+				record.forwardedProperties.contains { $0.label == record.arguments[position].label }
+			}),
 			resultWrapper: nil,
 		), at: 0)
 		return record

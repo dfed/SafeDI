@@ -160,6 +160,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
+		// The renames whose binding is a `LazilyInstantiated`, not `Sendable`, which no `@Sendable` copy of the rename's function
+		// takes as a parameter.
+		var renamesBoundToPlainLazyWrapper = Set<Int>()
 		// Per variant, the labels of its renames only if available that its calls answer apart in a production world: its
 		// function takes each as one optional parameter, which each call passes, `nil` where it sees no declaration.
 		var renamedLabelsAnsweredApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
@@ -606,14 +609,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
 						// declaration the records hand the rename's type, where the walk reads the mock's own binding of the form
-						// the rename reads, the override the mock root names apart from the receive's: the rename reads that name.
-						// Without such a name it is not laid out here yet.
+						// the rename reads: the override the mock root names apart from the receive's, or, where the root binds
+						// that form under the label itself and names the receive's form apart, that binding, which the context
+						// holds. Without either it is not laid out here yet.
 						let isAboveInFormNotRead = childBindings.isEmpty && (onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
 							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
 						})
 						if isAboveInFormNotRead {
-							guard world.isMockWorld, let (form, nameApart) = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap({ form in world.rootLevelNames.nameApart(of: form).map { (form, $0) } }).first else { throw .onlyIfAvailableAnsweredApart }
-							binding = Binding(property: Property(label: nameApart, typeDescription: form.typeDescription), state: .available)
+							let bindingApart = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap { form in world.rootLevelNames.nameApart(of: form).map { Binding(property: Property(label: $0, typeDescription: form.typeDescription), state: .available) } }.first
+							guard world.isMockWorld, let rootsBinding = bindingApart ?? Self.declaration(reading: fulfillingProperty, in: context) else { throw .onlyIfAvailableAnsweredApart }
+							binding = rootsBinding
 						} else {
 							var renameContext = context
 							if !childBindings.isEmpty {
@@ -629,6 +634,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// rename reads that parameter, whatever the call's declaration is. A lazy wrapper the call declares is the
 						// parameter itself, as it is declared, whose instance the rename reads (`TypeFactsWorld.parameterType(of:_:arrivals:)`).
 						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && binding.property.asLazilyInstantiatedInstanceProperty == nil && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						if binding.property.propertyType == .lazilyInstantiated {
+							renamesBoundToPlainLazyWrapper.insert(Int(callee))
+						}
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
@@ -671,7 +679,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
 				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance)
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToPlainLazyWrapper.contains(rename))
 			}
 		}
 		oneVariantsAnswers = nil

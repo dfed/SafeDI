@@ -27,8 +27,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	case callReadsOverridesOfBothForms = "A5"
 	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
 	case callBindsBuilderBeforeNodes = "B3"
-	/// A root whose `mock()` binds an adapter of a builder a call passes up.
-	case passedUpBuilderAdapter = "B4"
 	/// A root that binds before its nodes another count of values than its records bind there
 	/// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`). The mocked type's receive of a builder a
 	/// call passes up, bound again under its label, both bind (`MockLowering.passedUpBuilderReceivesBoundAgain(of:signature:bodyIndent:)`).
@@ -47,7 +45,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
-		case .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
+		case .callBindsBuilderBeforeNodes, .bindingsBeforeNodesDifferFromRecords:
 			.mockRootBindsOtherThanNodes
 		case .sendableAutoclosureArgument:
 			.mockDefaultValuedParameter
@@ -59,7 +57,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .callReadsOverridesOfBothForms:
 			"NodeRecords/NodeRecords+PublicMockCall.swift"
-		case .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
+		case .callBindsBuilderBeforeNodes, .bindingsBeforeNodesDifferFromRecords:
 			"MockLowering+LevelNames.swift"
 		case .sendableAutoclosureArgument:
 			"NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"

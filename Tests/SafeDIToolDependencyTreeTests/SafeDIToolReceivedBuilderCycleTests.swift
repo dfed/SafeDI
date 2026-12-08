@@ -3091,6 +3091,122 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTheMateAgainInEveryChain_whenRootBuildsALoopMembersTypeAgainUnderAnotherLabel() async throws {
+		// The root's `panelBuilder` makes `screenBuilder` again at the top of its function, and its `otherPanelBuilder` holds
+		// the root's: both chains share `Row`'s one body, whose call of `Panel` makes `screenBuilder` again first, so the
+		// `otherPanelBuilder` chain is handed a fresh builder where the path key hands it the root's. An `Instantiator`
+		// holds nothing, so both build the same values from the same function and captures.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.rootBuildingLoopMembersTypeUnderTwoLabels(), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+			            return Screen(panelBuilder: panelBuilder)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            __safeDI_screenBuilder()
+			        }
+			        func __safeDI_panelBuilder_received() -> Panel {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_panelBuilder(screenBuilder: Instantiator<Screen>) -> Panel {
+			            let rowBuilder = Instantiator<Row> {
+			                __safeDI_rowBuilder(screenBuilder: screenBuilder)
+			            }
+			            return Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder)
+			        }
+			        func __safeDI_rowBuilder(screenBuilder: Instantiator<Screen>) -> Row {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+			            return Row(panelBuilder: panelBuilder, screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_panelBuilder_received_() -> Panel {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+			        let otherPanelBuilder = Instantiator<Panel> {
+			            __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        self.init(screenBuilder: screenBuilder, panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRowItsOwnPanelsLazyInstance_whenRootBuildsALoopMembersTypeAgainUnderAnotherLabel() async throws {
+		// As above, with a `LazilyInstantiated` in the loop: each `Panel` makes its own `badge`, which each `Row` it builds
+		// receives, in both chains, as the path key does. Only builders are made again: a lazy holds its one instance.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.rootBuildingLoopMembersTypeUnderTwoLabels(panelHoldsLazyBadge: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+			            return Screen(panelBuilder: panelBuilder)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            __safeDI_screenBuilder()
+			        }
+			        func __safeDI_panelBuilder_received() -> Panel {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_panelBuilder(screenBuilder: Instantiator<Screen>) -> Panel {
+			            let badge = LazilyInstantiated<Badge>(__safeDI_badge)
+			            let rowBuilder = Instantiator<Row> {
+			                __safeDI_rowBuilder(screenBuilder: screenBuilder, badge: badge)
+			            }
+			            return Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder, badge: badge)
+			        }
+			        func __safeDI_rowBuilder(screenBuilder: Instantiator<Screen>, badge: LazilyInstantiated<Badge>) -> Row {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
+			            return Row(panelBuilder: panelBuilder, screenBuilder: screenBuilder, badge: badge)
+			        }
+			        func __safeDI_panelBuilder_received_() -> Panel {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_badge() -> Badge {
+			            Badge()
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+			        let otherPanelBuilder = Instantiator<Panel> {
+			            __safeDI_panelBuilder(screenBuilder: screenBuilder)
+			        }
+			        self.init(screenBuilder: screenBuilder, panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTheSameMatesAgain_whenRootBuildingALoopMembersTypeUnderTwoLabelsIsRenamed() async throws {
+		// Which call makes a mate again follows from the graph, not from names: renamed so that every name sorts the other
+		// way, the root's code is the same code under the new names.
+		let names = [("screenBuilder", "zoneBuilder"), ("otherPanelBuilder", "aPanelBuilder"), ("panelBuilder", "yPanelBuilder"), ("rowBuilder", "bRowBuilder"), ("Screen", "Zone"), ("Panel", "Pane"), ("Row", "Cell")]
+		func renamed(_ text: String) -> String {
+			names.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.rootBuildingLoopMembersTypeUnderTwoLabels(), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let renamedOutput = try await executeSafeDIToolTest(swiftFileContent: Self.rootBuildingLoopMembersTypeUnderTwoLabels().map(renamed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let code = try #require(output.generatedFiles?["Root+SafeDI.swift"])
+		let renamedCode = try #require(renamedOutput.generatedFiles?["Root+SafeDI.swift"])
+		#expect(renamedCode.split(separator: "\n").sorted() == renamed(code).split(separator: "\n").sorted())
+	}
+
 	/// `aBuilder` and `bBuilder` receive each other, and `A` receives `cBuilder` only if available; `cBuilder` waits on `v`,
 	/// which waits on `aBuilder`.
 	private static let twoBuilderLoopBesideReceiveWaitingOnItThroughValue = [
@@ -3109,6 +3225,18 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		type("T3", "@Received let t4Builder: Instantiator<T4>"),
 		type("T4", "@Received(onlyIfAvailable: true) let t4Builder: Instantiator<T4>?", "@Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?"),
 	]
+
+	/// A root that builds `Panel` as `panelBuilder`, whose function makes `screenBuilder` again since `Screen` and `Panel`
+	/// receive each other's builders, and again as `otherPanelBuilder`, which holds the root's; `Panel`'s `Row` builds a
+	/// `Panel` of its own. Where `panelHoldsLazyBadge` is set, each `Panel` builds a lazy `Badge` its `Row` receives.
+	private static func rootBuildingLoopMembersTypeUnderTwoLabels(panelHoldsLazyBadge: Bool = false) -> [String] {
+		[
+			type("Root", attributes: "(isRoot: true)", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let otherPanelBuilder: Instantiator<Panel>"),
+			type("Screen", "@Received let panelBuilder: Instantiator<Panel>"),
+			type("Panel", ["@Received let screenBuilder: Instantiator<Screen>", "@Instantiated let rowBuilder: Instantiator<Row>"] + (panelHoldsLazyBadge ? ["@Instantiated let badge: LazilyInstantiated<Badge>"] : [])),
+			type("Row", ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Received let screenBuilder: Instantiator<Screen>"] + (panelHoldsLazyBadge ? ["@Received let badge: LazilyInstantiated<Badge>"] : [])),
+		] + (panelHoldsLazyBadge ? [type("Badge")] : [])
+	}
 
 	private static func type(_ name: String, attributes: String = "", _ declarations: String..., conformances: String = "") -> String {
 		type(name, attributes: attributes, declarations, conformances: conformances)

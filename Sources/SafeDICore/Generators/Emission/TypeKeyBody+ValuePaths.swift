@@ -412,6 +412,8 @@ extension TypeKeyLayout {
 				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
+			case let .calledWithArguments(positions):
+				"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
 			case .boundValue:
 				callee
 			case let .wrapped(wrapperType):
