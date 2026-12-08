@@ -549,12 +549,20 @@ extension NodeRecords {
 		// A fill's node that calls a public mock reads no override, nor does a call inside a fill's tree: no configuration holds
 		// a field for a place a fill builds, and the walk calls the mock with none.
 		let fillsAPlace = world.construction(of: declaration) == .fill || isInsideFillTree
+		/// The slot as the call reads it: a call spelled in place declares its function in the body that builds it, after the
+		/// local a `@Sendable` function's override is read into (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
+		/// so its function captures what a function the root's body declares would be handed, and is handed nothing.
+		func readInPlace(_ handed: (value: ValuePath, passedArguments: [PassedArgument])) -> (value: ValuePath, passedArguments: [PassedArgument]) {
+			isSpelledInPlace ? (handed.passedArguments.first?.value ?? handed.value, []) : handed
+		}
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if !(call.takesOverrides || !isSpelledInPlace || takesOverrideFills) || publicMockRootPassesPlaceUp(through: declaration, in: world) || fillsAPlace {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
 		} else {
-			mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction || isSendable, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots)
+			readInPlace(
+				mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction || isSendable, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots)
+			)
 		}
 		return PublicMockCallInputs(
 			scope: scope,
