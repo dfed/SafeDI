@@ -594,7 +594,7 @@ extension DependencyTreeGenerator {
 				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
 				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
 				// every root find nothing (`RootsNotLaidOut`).
-				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
+				let world = layoutWorld ?? TypeFactsGraph(walk: Self.walkOfRootNotLaidOut(constructionScope), forMockGeneration: false)
 				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 					throw error
 				}
@@ -1258,7 +1258,7 @@ extension DependencyTreeGenerator {
 					// it builds, at a place of its own or at a hole one of its seam calls fills.
 					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
 					factsRootRecords = rootRecords
-					let walk = TypeFactsWalk(root: ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
+					let walk = Self.walkOfRootNotLaidOut(ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
 					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
 						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
 					{
@@ -2637,6 +2637,12 @@ extension DependencyTreeGenerator {
 		)
 		leaf.sourceFilePath = seam.sourceFilePath
 		return leaf
+	}
+
+	/// The walk of a root whose records or facts do not lay it out, a seam world's root or a seam's own, read only for the
+	/// errors and findings its tree reported before it was deleted.
+	private static func walkOfRootNotLaidOut(_ root: ConstructionScope) -> TypeFactsWalk {
+		TypeFactsWalk(root: root)
 	}
 }
 
