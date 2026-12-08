@@ -1991,6 +1991,25 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
+			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
+			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
+			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
+			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
+			// being asked answers what it takes so far, so a cycle of callers ends.
+			if world.isMockWorld {
+				twoWaysParametersByVariant[Int(variant)] = parameters
+				let declaration = world.declaration(of: variant)
+				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
+					.subtracting(Self.labelsDeclared(by: declaration, in: world))
+				if !labelsReadFromAbove.isEmpty {
+					for caller in callingVariants(of: variant).sorted() where caller != world.rootVariant && caller != variant {
+						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
+						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+							parameters.append(parameter)
+						}
+					}
+				}
+			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
