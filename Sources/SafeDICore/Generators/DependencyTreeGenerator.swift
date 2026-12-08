@@ -707,12 +707,6 @@ public actor DependencyTreeGenerator {
 			}
 		}
 
-		/// For a seam's own tree, what node records read of it beside its world, worked out only where it is read; `nil` for
-		/// every other root.
-		var seamTree: SeamTree? {
-			ownSeamRoot.map { SeamTree(seam: instantiable, seamRoot: $0, namesBoundForBuilders: []) }
-		}
-
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = []
 		/// The root's DOT graph drawn from its world's facts, where the caller draws the trees and the root builds no tree

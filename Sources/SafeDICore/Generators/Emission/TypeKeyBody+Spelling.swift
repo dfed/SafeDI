@@ -429,6 +429,13 @@ extension TypeKeyLayout {
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
+			// A rename that reads a wrapper's instance through an optional parameter reads it from the wrapper itself where the
+			// class's look-up finds the label declared non-optional.
+			if let textReadingNonOptionalWrapper = record.textReadingNonOptionalWrapper, let fulfillingProperty = record.fulfillingProperty,
+			   let type = type(of: typeLookUp(fulfillingProperty.label, inClass: owner, before: index), label: fulfillingProperty.label), !type.isOptional
+			{
+				return textReadingNonOptionalWrapper
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {

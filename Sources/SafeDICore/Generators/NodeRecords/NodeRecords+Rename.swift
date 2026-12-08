@@ -146,6 +146,10 @@ extension NodeRecords {
 					record.textReadingDeclaredWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: nil, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference).text
 				}
 			}
+			// A function's `@Sendable` copy that only calls handing the wrapper reach takes it non-optional.
+			if readsWrapperFromOptionalParameter, !readsRootWrappersInstance {
+				record.textReadingNonOptionalWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference).text
+			}
 			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.

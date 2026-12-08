@@ -253,9 +253,14 @@ extension NodeRecords {
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool = false) -> GeneratedCode {
 		// A leaf the root's own tree builds too, with its override, is built as production builds it in a body only fills'
-		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`).
-		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty {
+		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`). A leaf built in a function of
+		// its own that reads a default-valued parameter of its configuration is handed a configuration made afresh, whose
+		// fields hold the defaults production's call takes, since no configuration around the fill's body holds its field.
+		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
 			built.alternatives = []
+			built.passedArguments = built.passedArguments.map { argument in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .emptyInitialization(argument.type), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)

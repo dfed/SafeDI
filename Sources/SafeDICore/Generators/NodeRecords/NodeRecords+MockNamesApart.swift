@@ -93,9 +93,9 @@ extension NodeRecords {
 		/// takes the name apart as its cycle parameter, which each call passes the binding nearest it.
 		var labelsSeenApartByCalls: Set<String> = []
 
-		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
-		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
-		/// binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
+		/// Leaves each variant only the receives it binds again or reads by a wrapper's name that it is not passed `nil` for:
+		/// a receive only if available whose name apart is not built where the variant is, as `answers` find it, binds and
+		/// reads nothing, as the walk binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
 		mutating func removeReceivesBoundAgain(passedNilBy answers: OnlyIfAvailableAnswers) {
 			for variant in receivesBoundAgain.indices {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
@@ -104,6 +104,11 @@ extension NodeRecords {
 				// is not passed `nil`.
 				receivesBoundAgain[variant].removeAll { receive in
 					unavailableProperties.contains(receive.property) || receive.property.asLazilyInstantiatedInstanceProperty.map { instance in unavailableProperties.contains { $0.asUnwrappedProperty == instance } } == true
+				}
+				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
+				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
+				for property in unavailableProperties {
+					wrapperArgumentNames[variant][property] = nil
 				}
 			}
 		}
@@ -463,7 +468,24 @@ extension NodeRecords {
 			for callee in calls {
 				if let calleeNames = visibleNames[Int(callee)] {
 					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.namesApart, and: functionNames.namesApart))
-					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames))
+					// A wrapper `mock()` makes is read by a receive or rename of the wrapper, optional or not (a call of another
+					// module's public mock beneath is a leaf that receives the wrapper it passes), or as the instance a receive by
+					// value reads where the root holds the label apart; a declaration by value of the label hides the wrappers of
+					// its instance from every other read beneath it (`removingLazyWrappers(ofInstancesDeclaredBy:from:)`), so two
+					// calls that see those wrappers apart, beneath which nothing reads them, read the label alike. A value read a
+					// wrapper declaration answers, which a function on a cycle takes as the wrapper, is keyed by that
+					// declaration, so calls that answer it apart are variants apart already.
+					for label in Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames) {
+						let wrappersSeenApart = Self.typesNamedApart(ofLabel: label, differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames)
+						let readsWrapperSeenApart = Self.typesRead(ofLabel: label, beneath: callee, includingIt: true, in: world).contains { typeRead in
+							wrappersSeenApart.contains { $0.unwrapped == typeRead.unwrapped }
+								|| rootChildrenHoldingLabelApart.contains(label)
+								|| world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped != typeRead.unwrapped }
+						}
+						if readsWrapperSeenApart {
+							labelsSeenApartByVariant[Int(callee)].insert(label)
+						}
+					}
 				} else {
 					visibleNames[Int(callee)] = functionNames
 					isInsideSendableFunction[Int(callee)] = requiresSendable
@@ -610,6 +632,13 @@ extension NodeRecords {
 		return labels
 	}
 
+	/// The types whose names apart of `label` differ between `first` and `second`, a name one of them lacks included.
+	private static func typesNamedApart(ofLabel label: String, differentlyIn first: [String: [TypeDescription: String]], and second: [String: [TypeDescription: String]]) -> Set<TypeDescription> {
+		let firstNames = first[label] ?? [:]
+		let secondNames = second[label] ?? [:]
+		return Set(firstNames.keys.filter { secondNames[$0] != firstNames[$0] }).union(secondNames.keys.filter { firstNames[$0] == nil })
+	}
+
 	/// The labels a variant receives or renames whose names apart two calls of it, or of a variant above it, see apart
 	/// (`labelsSeenApartByVariant`): the variant's one function reads one of them for every call. A
 	/// variant whose own declarations hide a label (`labelsHiddenByVariant`) hands it to none of the variants it calls, as
@@ -653,13 +682,13 @@ extension NodeRecords {
 		return labelsReadApart
 	}
 
-	/// The types in which the receives and renames beneath `variant` read `label`, up to a variant that declares it: those
-	/// a binding again first in `variant`'s builder function reaches. Asked only where a world's calls see a name apart of
-	/// the label apart (`mockNamesReadApart(in:bindingAgainNamesForwarded:)`).
-	private static func typesRead(ofLabel label: String, beneath variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Set<TypeDescription> {
+	/// The types in which the receives and renames beneath `variant`, and `variant`'s own where `includingIt` is set, read
+	/// `label`, up to a variant that declares it: those a binding again first in `variant`'s builder function reaches. Asked
+	/// only where a world's calls see a name apart of the label apart (`mockNamesReadApart(in:bindingAgainNamesForwarded:)`).
+	private static func typesRead(ofLabel label: String, beneath variant: VariantID, includingIt: Bool = false, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Set<TypeDescription> {
 		var typesRead = Set<TypeDescription>()
-		var visited: Set<VariantID> = [variant]
-		var variantsToVisit = Array(world.calls(of: variant))
+		var visited: Set<VariantID> = includingIt ? [] : [variant]
+		var variantsToVisit = includingIt ? [variant] : Array(world.calls(of: variant))
 		while let callee = variantsToVisit.popLast() {
 			guard visited.insert(callee).inserted else { continue }
 			let declaration = world.declaration(of: callee)
