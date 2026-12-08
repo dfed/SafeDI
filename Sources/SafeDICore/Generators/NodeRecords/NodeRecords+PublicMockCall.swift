@@ -338,9 +338,11 @@ extension NodeRecords {
 	/// a value's `LazilyInstantiated` as a parameter (`PublicMockRootNames.instancesReadThroughWrapperParameters`) hands the
 	/// call its instance, as the walk does
 	/// (mock_laysOutCallReadingInstance_whenPublicMockTakesWrapperOfValueCallReceivesOnlyIfAvailable). A call that passes a
-	/// builder is answered only by a declaration (`passesBuilder`), but at the root's body inside a `@Sendable` function,
-	/// which passes `nil`: a place built inside the builder can read the label only if available where a value of the called
-	/// scope hides it, which the records do not tell apart.
+	/// builder is answered only by a declaration (`passesBuilder`), but where the root's body passes `nil`, inside a
+	/// `@Sendable` function or for a label every call is passed `nil`
+	/// (mock_passesNilToEveryCallPassingHoleBuilder_whenOneCallReceivesLabelOnlyIfAvailableInSendableFunction): a place
+	/// built inside the builder can read the label only if available where a value of the called scope hides it, which the
+	/// records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -355,7 +357,7 @@ extension NodeRecords {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
-		let isPassedNil = !passesBuilder && world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
+		let isPassedNil = world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
