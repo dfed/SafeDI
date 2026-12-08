@@ -765,9 +765,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// the call as `child` would inline, so the caller builds a required one first; the parameter the fill takes for it,
 	/// optional where no read requires it, so a route on which the caller declares none passes `nil`; and the argument the
 	/// root dispatcher passes: the caller's declaration of the parameter's form, its instance where the caller holds it
-	/// lazily, or `nil`. `labelsHandedToReenteredFunctions` are the labels of the values a call in `child`'s tree that
-	/// re-enters a root level function of an enclosing call hands it non-optional.
-	static func callerReads(of fill: Fill, child: FillTreeReadFacts, labelsHandedToReenteredFunctions: Set<String>) -> ScopeGenerator.FillCallerReads {
+	/// lazily, or `nil`.
+	static func callerReads(of fill: Fill, child: FillTreeReadFacts) -> ScopeGenerator.FillCallerReads {
 		var reads = ScopeGenerator.FillCallerReads()
 		// The inner scope, only where the fill's tree builds a place or a call that passes one up, whose case carries it, or a
 		// call that re-enters an enclosing call's fill, whose case's member is called on it.
@@ -782,21 +781,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			// again, which the scope that builds the loop declares, a scope inside the fill, since a fill's own generator finds
 			// no loops; or a parameter a lazy cycle closes on, whose declaration is inside the fill, since a cycle a fill closes
 			// on a declaration of the seam's tree is an error (`FillFinding.Kind.closesCycleInSeamTree`).
-			var forms = Set(child.received.filter { $0.label == label })
-			// A call in `child`'s tree that re-enters a root level function hands it the fill's value of each label the function
-			// takes (`PublicMockLevelFunctions.Reentry`), so the fill takes that value as a required read where the function takes
-			// it non-optional, whatever the fill's own tree reads of it: as where a fill of a called type that holds no copy of the
-			// caller's value builds the called type again, itself or through another call's fill, and reads the value only if
-			// available, beside a fill of another place that reads it by value. Where such a fill reads none of a value the
-			// module holds lazily, the place is passed up before any fill is built
-			// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`).
-			let isHandedToReenteredFunction = labelsHandedToReenteredFunctions.contains(label)
-			if isHandedToReenteredFunction {
-				forms.insert(field.property)
-			}
+			let forms = Set(child.received.filter { $0.label == label })
 			guard !forms.isEmpty else { continue }
 			func isRequired(_ form: Property) -> Bool {
-				child.required.contains(form) || (isHandedToReenteredFunction && form == field.property)
+				child.required.contains(form)
 			}
 			let parameter = !fill.optionalLazilyInstantiatedLabels.contains(label) && (forms.contains(where: isRequired) || field.property.typeDescription.isOptional)
 				? field

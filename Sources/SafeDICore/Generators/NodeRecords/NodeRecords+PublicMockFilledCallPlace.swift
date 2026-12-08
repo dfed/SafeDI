@@ -199,7 +199,7 @@ extension NodeRecords {
 		record.callFields = CallFields(leadingStatement: reentersEnclosingFunctionsOnly ? nil : CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
 		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and
 		// what its fills read of it, which a fill reads where routes to its case nested by type hold different labels
-		// (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`): the case then has
+		// (`ScopeGeneratorUnderConstruction.callerReads(of:child:)`): the case then has
 		// a place on each route, each a fill of one type, written whole, as the walk writes each.
 		var reads = callerReads.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }

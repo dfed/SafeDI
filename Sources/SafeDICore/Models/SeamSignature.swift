@@ -2707,15 +2707,10 @@ struct CalledBuilders: Sendable {
 		self.everyPlace = everyPlace
 		holeTypes = holes.map(\.holeType)
 		var holeBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
-		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
-		for (index, hole) in holes.enumerated() where holeBySite[hole.site] == nil {
+		for hole in holes where holeBySite[hole.site] == nil {
 			holeBySite[hole.site] = hole
-			if caseIndexByHole.indices.contains(index), caseIndexByHole[index] >= 0 {
-				caseIndexBySite[hole.site] = caseIndexByHole[index]
-			}
 		}
 		self.holeBySite = holeBySite
-		self.caseIndexBySite = caseIndexBySite
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		self.enumsByKey = enumsByKey
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
@@ -2999,9 +2994,6 @@ struct CalledBuilders: Sendable {
 	/// The place graph of the called seam (`SeamSignature.places`) or public mock (`StoredPublicMockPlan.places`), which
 	/// answers what the routes to a case hand its places.
 	let places: SeamSignature.Places
-	/// The case in `places` of the place at each site (`SeamSignature.caseIndexByHole`). A place a call passes up, which
-	/// is no case of the graph yet, and every place of a call whose graph was not built, has no entry.
-	let caseIndexBySite: [SeamSignature.Hole.Site: Int]
 	/// The case in `places` of each of `holes` (`SeamSignature.caseIndexByHole`), as given.
 	let caseIndexByHole: [Int]
 

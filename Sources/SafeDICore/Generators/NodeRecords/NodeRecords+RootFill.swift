@@ -851,7 +851,7 @@ struct FillFacts: Sendable {
 		// field gives it, which the forms the fill's own tree receives (`formsRead`) leave out.
 		let labelsReadByPublicMockCalls = labelsReadByPublicMockCalls(beneath: node, in: world)
 		// The tree reads such a label in the caller's form, which the fill takes from the caller where a route to its case holds
-		// no level of the label (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+		// no level of the label (`ScopeGeneratorUnderConstruction.callerReads(of:child:)`).
 		let labelsReadInCallersForm = Set(memoFieldsNotRead.map(\.label))
 		let received = Set(boundFill.fields.map(\.property).filter { field in
 			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !memoFieldsNotRead.contains(field)
@@ -872,7 +872,7 @@ struct FillFacts: Sendable {
 			readsInnerScopes: readsInnerScopes,
 			fieldsCarriedBySites: [],
 		)
-		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads, labelsHandedToReenteredFunctions: [])
+		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads)
 		var parametersTaken = [SeamSignature.Hole.Field]()
 		var payloadFields = [SeamSignature.Hole.Field]()
 		if let selection = ScopeGenerator.FillFieldSelection(hole: boundFill.hole, boundLabels: boundFill.boundLabels, fields: boundFill.fields, treeReads: treeReads) {
