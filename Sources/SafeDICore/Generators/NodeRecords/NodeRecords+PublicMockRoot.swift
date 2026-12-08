@@ -60,19 +60,33 @@ extension NodeRecords {
 				return .publicMockForm
 			}
 		}
-		// A node built in a `@Sendable` function of its own that captures the local its override is read into
-		// (`capturesOverridesLocal(_:in:)`) hands a configured child it shares with another parent that local's field of it
-		// (`mockOverridesOfChildren(of:in:slots:)`), as the argument of the function both parents call, where a cycle reaches
-		// the child or a parent (otherwise each parent hands the child the locals of its own extraction,
-		// `isSharedChildOfSendableFunction(_:in:)`). A public mock binds no such local: its configurations are not
-		// `Sendable`, so the walk reads each field into a local of its own before the function, which the records do not yet
-		// hand that call.
-		for parent in 1..<DeclarationID(world.declarationCount) where parent != world.rootDeclaration && isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world) {
-			for child in world.edges(from: parent) where isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world) {
-				return .publicMockForm
-			}
-		}
 		return nil
+	}
+
+	/// Throws `publicMockForm` where a node of a public mock's world built in a `@Sendable` function of its own that
+	/// captures the local its override is read into (`capturesOverridesLocal(_:in:)`) hands a configured child it shares
+	/// with another parent that local's field of it (`mockOverridesOfChildren(of:in:slots:)`), as the argument of the
+	/// function both parents call, where a cycle reaches the child or a parent (otherwise each parent hands the child the
+	/// locals of its own extraction, `isSharedChildOfSendableFunction(_:in:)`). A public mock binds no such local: its
+	/// configurations are not `Sendable`, so the walk reads each field into a local of its own before the function, which
+	/// the records do not yet hand that call. A node that reads the configuration the places its world's cycles enter are
+	/// handed with (`readsConfigurationOfEnteredPlaces(_:slots:)`) hands the child that configuration's member, as each
+	/// parent's body hands its own.
+	static func checkPublicMockSharedChildrenOfSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.mockRootNames.publicMock != nil else { return }
+		for parent in 1..<DeclarationID(world.declarationCount) where !readsConfigurationOfEnteredPlaces(parent, slots: slots) && handsSharedConfiguredChildTheLocalItCaptures(parent, in: world) {
+			throw .publicMockForm
+		}
+	}
+
+	/// Whether `parent`, a node other than the root built in a `@Sendable` function of its own that captures the local its
+	/// override is read into, builds a configured child that a parent outside every `@Sendable` function builds too, and
+	/// that is not built in an extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`).
+	private static func handsSharedConfiguredChildTheLocalItCaptures(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world) else { return false }
+		return world.edges(from: parent).contains { child in
+			isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world)
+		}
 	}
 
 	/// Whether `declaration`, or a node beneath it, is a place.
@@ -146,10 +160,14 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
+	/// - Parameter sendableAutoclosureExtractionStartByDeclaration: By declaration, the node that starts the extraction whose
+	///   locals it reads (`checkSendableAutoclosureExtractions(in:slots:)`).
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
 		// A node of an extraction for an actor's argument reads locals its starting node's parent binds before it, as does an
-		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`).
+		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`),
+		// unless it keeps no extraction and is handed its fields as arguments instead, so reads no local.
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
+			guard sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] == declaration else { return [] }
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {

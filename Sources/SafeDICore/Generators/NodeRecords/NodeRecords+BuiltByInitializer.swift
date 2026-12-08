@@ -104,6 +104,9 @@ extension NodeRecords {
 	///   binds the value under another name than its label and passes it by that name: a dependency the type instantiates
 	///   that its scope does not build, whose parameter of `mock()` is named apart, or a receive of a lazy wrapper `mock()`
 	///   makes of an instance it takes.
+	/// - Parameter instanceArgumentNames: The lazy wrapper whose instance each receive by value of the node's type reads, by
+	///   its property, where a mock binds the wrapper under a name apart and the label to another value
+	///   (`MockNamesReadApart.instanceArgumentNames`).
 	/// - Parameter alwaysDeclaresFunction: Whether a kind builds the node in a function of its own whatever its body holds.
 	static func builtByInitializerRecord(
 		of declaration: DeclarationID,
@@ -117,6 +120,7 @@ extension NodeRecords {
 		argumentsOfOtherValues: [(position: Int, argument: Initializer.Argument)] = [],
 		argumentsPassedDependencyOfTheirLabel: [(position: Int, argument: Initializer.Argument, dependency: Dependency)] = [],
 		argumentNamesApart: [Property: String] = [:],
+		instanceArgumentNames: [Property: String] = [:],
 		alwaysDeclaresFunction: Bool = false,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -148,7 +152,10 @@ extension NodeRecords {
 			(false, false)
 		}
 		func read(of argument: CallArgument, passing dependency: Dependency) -> PlaceRead {
-			if let name = argumentNamesApart[dependency.property] {
+			if let name = instanceArgumentNames[dependency.property] {
+				// The instance of the wrapper `mock()` binds under its name apart.
+				PlaceRead(argumentLabel: argument.label, label: name, property: dependency.property, source: .lazyInstance(label: name, throughOptional: false))
+			} else if let name = argumentNamesApart[dependency.property] {
 				// The value `mock()` binds under its name apart.
 				PlaceRead(argumentLabel: argument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name))
 			} else {

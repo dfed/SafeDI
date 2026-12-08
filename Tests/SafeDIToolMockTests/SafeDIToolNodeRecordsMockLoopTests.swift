@@ -85,53 +85,100 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// The loop of `mock_makesMemberAgainWithNoOverride_whenLevelOnCycleLeavesMemberOutOfItsConfiguration`, whose member
-	/// `B` takes a default-valued parameter into its configuration. The records would make `B` beneath the edge `Holder`
-	/// leaves out with its own default on every call, where the walk reads the one default `Holder`'s configuration made,
-	/// so the root keeps the walk.
+	/// `B` takes a default with a side effect into its configuration. The loop's home is `Holder`, not the mock root, so the
+	/// `A` that `Holder` makes again with no override rebinds `B` with `Holder`'s own field, as 2.4.5 reads the one default
+	/// `Holder`'s configuration made, and no configuration is made again: the records lay the root out, and each probe's
+	/// count of defaults evaluated is 2.4.5's.
 	@Test
-	mutating func mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration() async throws {
+	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration() async throws {
 		let fixture = [
-			"""
+			"A.swift": """
 			@Instantiable(generateMock: true)
 			public final class A: Instantiable {
 			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
+			        self.holderBuilder = holderBuilder
+			        self.bBuilder = bBuilder
 			    }
 			    @Instantiated let holderBuilder: Instantiator<Holder>
 			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
 			}
 			""",
-			"""
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
 			public final class Stamp {
-			    public init() {}
+			    public init() {
+			        DefaultCount.value += 1
+			    }
 			}
 			""",
-			"""
+			"B.swift": """
 			@Instantiable
 			public final class B: Instantiable {
 			    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
+			        self.aBuilder = aBuilder
+			        self.stamp = stamp
 			    }
 			    @Received let aBuilder: Instantiator<A>
+			    let stamp: Stamp
 			}
 			""",
-			"""
+			"Holder.swift": """
 			@Instantiable
 			public final class Holder: Instantiable {
 			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
 			    }
 			    @Instantiated let aBuilder: Instantiator<A>
 			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.mockFiles["A+SafeDIMock.swift"] == walkOutput.mockFiles["A+SafeDIMock.swift"])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".holderBuilder.instantiate().bBuilder.instantiate()",
+			".holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()",
+			".holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()",
+			".holderBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.flatMap { path in
+				[
+					DifferentialValueProbe(name: "holderBuilder.bBuilder.stamp reaches \(path)", expression: "{ let given = Stamp(); return A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: .init(stamp: given))))\(path).stamp === given }()"),
+					DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = A.mock()\(path); return DefaultCount.value - before }()"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// 2.4.5 evaluates `B`'s default once, when `mock()` makes `Holder`'s configuration, and every `B` reads it.
+		#expect(description == """
+		probe holderBuilder.bBuilder.stamp reaches .holderBuilder.instantiate().bBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by .holderBuilder.instantiate().bBuilder.instantiate()
+		Int 1
+		probe holderBuilder.bBuilder.stamp reaches .holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()
+		Bool true
+		probe defaults evaluated by .holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()
+		Int 1
+		probe holderBuilder.bBuilder.stamp reaches .holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by .holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()
+		Int 1
+		probe holderBuilder.bBuilder.stamp reaches .holderBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()
+		Bool true
+		probe defaults evaluated by .holderBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()
+		Int 1
+
+		""")
 	}
 
 	/// `A` and `B` form a loop that `Root`, its home level, and `C` both build, and `A` receives `B` only if available, so
@@ -732,7 +779,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
+	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
 	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
 	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
 	/// out, and its values equal the walk's.
@@ -1333,21 +1380,25 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// A mock root `A` builds the loop of `aBuilder` and `bBuilder`, the second of which it receives in production and builds
-	/// in `mock()`. `B` builds `A` again, a level of `A`'s configuration type rather than the root's overrides, and that `A`
-	/// receives `bBuilder`, so its configuration has no field of the member the value of the root's type it hands is made
-	/// of: the root is refused rather than laid out with a value that does not compile.
+	/// in `mock()`. `B` builds `A` again, a level of `A`'s configuration type rather than the root's overrides, whose
+	/// configuration leaves `aBuilder` out, and that `A` receives `bBuilder`, which only the root builds. The `A` that level
+	/// makes again reads the level's own configuration, the nearest of its type, every `B` reads `mock()`'s own override,
+	/// and `A`'s default is evaluated once, where `mock()` makes each configuration, as 2.4.5's are: the records lay the root
+	/// out, and its values equal the walk's.
 	@Test
-	mutating func mock_refusesLoop_whenLevelOfAnotherTypeReceivesMemberRootBuilds() async throws {
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelOfMembersOwnTypeReceivesMemberOnlyRootBuilds() async throws {
 		let fixture = [
 			"A.swift": """
 			@Instantiable(generateMock: true)
 			public final class A: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
 			        self.aBuilder = aBuilder
 			        self.bBuilder = bBuilder
+			        self.stamp = stamp
 			    }
 			    @Instantiated let aBuilder: Instantiator<A>
 			    @Received let bBuilder: Instantiator<B>
+			    let stamp: Stamp
 			}
 			""",
 			"B.swift": """
@@ -1361,20 +1412,92 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			    @Received let aBuilder: Instantiator<A>
 			}
 			""",
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `A`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".aBuilder.instantiate()",
+			".bBuilder.instantiate().aBuilder.instantiate()",
+			".bBuilder.instantiate().childBuilder.instantiate()",
+			".bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()",
+			".bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()",
+			".bBuilder.instantiate().childBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
+			".aBuilder.instantiate().bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.flatMap { path in
+				[
+					// Tens count calls of the root's override of `aBuilder`, units calls of `childBuilder`'s.
+					DifferentialValueProbe(name: "overrides called by \(path)", expression: "{ var rootCalls = 0; var childCalls = 0; let root = A.mock(safeDIOverrides: .init(aBuilder: .init { rootCalls += 1; return A(aBuilder: $0, bBuilder: $1, stamp: $2) }, bBuilder: .init(childBuilder: .init { childCalls += 1; return A(aBuilder: $0, bBuilder: $1, stamp: $2) }))); _ = root\(path); return rootCalls * 10 + childCalls }()"),
+					DifferentialValueProbe(name: "childBuilder.stamp reaches \(path)", expression: "{ let given = Stamp(); return A.mock(safeDIOverrides: .init(bBuilder: .init(childBuilder: .init(stamp: given))))\(path).stamp === given }()"),
+					DifferentialValueProbe(name: "defaults evaluated by mock and \(path)", expression: "{ let before = DefaultCount.value; _ = A.mock()\(path); return DefaultCount.value - before }()"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// 2.4.5 makes `A` beneath `childBuilder` from that level's configuration, and every other `A` from the root's; it
+		// evaluates the root's own default and each configuration's once, when `mock()` is called.
+		#expect(description == """
+		probe overrides called by .aBuilder.instantiate()
+		Int 10
+		probe childBuilder.stamp reaches .aBuilder.instantiate()
+		Bool false
+		probe defaults evaluated by mock and .aBuilder.instantiate()
+		Int 3
+		probe overrides called by .bBuilder.instantiate().aBuilder.instantiate()
+		Int 10
+		probe childBuilder.stamp reaches .bBuilder.instantiate().aBuilder.instantiate()
+		Bool false
+		probe defaults evaluated by mock and .bBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+		probe overrides called by .bBuilder.instantiate().childBuilder.instantiate()
+		Int 1
+		probe childBuilder.stamp reaches .bBuilder.instantiate().childBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by mock and .bBuilder.instantiate().childBuilder.instantiate()
+		Int 3
+		probe overrides called by .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Int 2
+		probe childBuilder.stamp reaches .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by mock and .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+		probe overrides called by .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+		probe childBuilder.stamp reaches .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by mock and .bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+		probe overrides called by .bBuilder.instantiate().childBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()
+		Int 11
+		probe childBuilder.stamp reaches .bBuilder.instantiate().childBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()
+		Bool false
+		probe defaults evaluated by mock and .bBuilder.instantiate().childBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+		probe overrides called by .aBuilder.instantiate().bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Int 12
+		probe childBuilder.stamp reaches .aBuilder.instantiate().bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Bool true
+		probe defaults evaluated by mock and .aBuilder.instantiate().bBuilder.instantiate().childBuilder.instantiate().aBuilder.instantiate()
+		Int 3
+
+		""")
 	}
 
 	/// A loop of plain builders, `A` and `B`, whose level `Holder` the mock root builds in a `@Sendable` function. The members'
