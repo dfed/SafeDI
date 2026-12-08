@@ -318,6 +318,232 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenMockedTypeIsMadeAgainBeneathReceiveOfItsLabelAsAnotherType() async throws {
+		// `Screen`'s mock binds its `items` apart (`items_lazilyInstantiated`), since `Holder` receives `items` as another type,
+		// which `mock()` takes as a parameter of its own. `Holder` builds `Screen` again, whose `items` has `Holder`'s receive
+		// of another type as the label's nearest declaration, so 2.4.5 passes it `nil`. The records pass it `nil` too,
+		// rather than the wrapper the root binds apart (graph fuzzer base corpus, seed 265).
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(rowBuilder: ErasedInstantiator<(), AnyRow>, items: LazilyInstantiated<Value>?, part: Part?) {
+			        self.rowBuilder = rowBuilder
+			        self.items = items
+			        self.part = part
+			    }
+
+			    @Instantiated(fulfilledByType: "Row", erasedToConcreteExistential: true) let rowBuilder: ErasedInstantiator<(), AnyRow>
+			    @Received(onlyIfAvailable: true) let items: LazilyInstantiated<Value>?
+			    @Received(onlyIfAvailable: true) let part: Part?
+			}
+
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(pageBuilderAlias: Instantiator<Page>, part: Part) {
+			        self.pageBuilderAlias = pageBuilderAlias
+			        self.part = part
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: Instantiator<Page>.self) let pageBuilderAlias: Instantiator<Page>
+			    @Received let part: Part
+			}
+
+			public final class AnyRow {
+			    public init(_ value: Row) {
+			        self.value = value
+			    }
+
+			    public let value: Row
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(part: Part, lazyHolder: LazilyInstantiated<Holder>, screenBuilder: Instantiator<Screen>?, token: Token) {
+			        self.part = part
+			        self.lazyHolder = lazyHolder
+			        self.screenBuilder = screenBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let part: Part
+			    @Instantiated let lazyHolder: LazilyInstantiated<Holder>
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			    @Received let token: Token
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, screenBuilder: Instantiator<Screen>, items: Instantiator<Value>, token: Token) {
+			        self.pageBuilder = pageBuilder
+			        self.screenBuilder = screenBuilder
+			        self.items = items
+			        self.token = token
+			    }
+
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Received let items: Instantiator<Value>
+			    @Instantiated let token: Token
+			}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init() {}
+			}
+
+			public final class Value: Instantiable {}
+
+			public final class Token {}
+			""",
+		]
+		let built = "Screen.mock(items_Instantiator__Value: Instantiator<Value> { Value() }, token: Token(), token_Token: Token(), safeDIOverrides: .init(items: Value()))"
+		let madeAgain = "\(built).rowBuilder.instantiate().value.pageBuilderAlias.instantiate().lazyHolder.instance.screenBuilder.instantiate()"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(built).items == nil"),
+			DifferentialValueProbe("\(madeAgain).items == nil"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Types+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            part: (() -> Part)? = nil,
+		            pageBuilder: Page.SafeDIMockConfiguration = .init(),
+		            rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? = nil,
+		            items: Value? = nil,
+		            screenBuilder: Instantiator<Screen>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                part: part,
+		                pageBuilder: pageBuilder,
+		                rowBuilder: rowBuilder
+		            )
+		            self.items = items
+		            self.screenBuilder = screenBuilder
+		        }
+
+		        var part: (() -> Part)? { __safeDI_storage.part }
+		        var pageBuilder: Page.SafeDIMockConfiguration { __safeDI_storage.pageBuilder }
+		        var rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? { __safeDI_storage.rowBuilder }
+		        let items: Value?
+		        let screenBuilder: Instantiator<Screen>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                part: (() -> Part)?,
+		                pageBuilder: Page.SafeDIMockConfiguration,
+		                rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?
+		            ) {
+		                self.part = part
+		                self.pageBuilder = pageBuilder
+		                self.rowBuilder = rowBuilder
+		            }
+
+		            let part: (() -> Part)?
+		            let pageBuilder: Page.SafeDIMockConfiguration
+		            let rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?
+		        }
+		    }
+
+		    static func mock(
+		        items_Instantiator__Value: Instantiator<Value>,
+		        token: Token,
+		        token_Token: Token,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let items: Value? = safeDIOverrides.items
+		        let screenBuilder: Instantiator<Screen>? = safeDIOverrides.screenBuilder
+		        let items_lazilyInstantiated = items.map { instance in LazilyInstantiated<Value> { instance } }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { Part() }
+		        func __safeDI_rowBuilder(part: Part, pageBuilder: Instantiator<Page>, safeDIOverrides: ((Instantiator<Page>, Part) -> AnyRow)?) -> AnyRow {
+		            let pageBuilderAlias: Instantiator<Page> = pageBuilder // Declared as Row.pageBuilderAlias
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(pageBuilderAlias, part) } else { AnyRow(Row(pageBuilderAlias: pageBuilderAlias, part: part)) }
+		        }
+		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		            let part = if let safeDIBuilder = __safeDI_entered.configuration.part { safeDIBuilder() } else { Part() }
+		            func __safeDI_lazyHolder(part: Part, __safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		                let items: Instantiator<Value> = items_Instantiator__Value
+		                func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> Page {
+		                    let token: Token = token_Token
+		                    let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_Holder_loopConfiguration.screenBuilder), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
+		                    let part = if let safeDIBuilder = __safeDI_entered.configuration.part { safeDIBuilder() } else { Part() }
+		                    let lazyHolder = LazilyInstantiated<Holder> {
+		                        __safeDI_lazyHolder(part: part, __safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration()))
+		                    }
+		                    return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(part, lazyHolder, screenBuilder, token) } else { Page(part: part, lazyHolder: lazyHolder, screenBuilder: screenBuilder, token: token) }
+		                }
+		                let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
+		                func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> Screen {
+		                    let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Holder_loopConfiguration.pageBuilder), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
+		                    let rowBuilder = ErasedInstantiator<(), AnyRow> {
+		                        __safeDI_rowBuilder(part: part, pageBuilder: pageBuilder, safeDIOverrides: __safeDI_entered.configuration.rowBuilder)
+		                    }
+		                    return Screen(rowBuilder: rowBuilder, items: nil, part: part)
+		                }
+		                let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.screenBuilder), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
+		                return Holder(pageBuilder: pageBuilder, screenBuilder: screenBuilder, items: items, token: token_Token)
+		            }
+		            let lazyHolder = LazilyInstantiated<Holder> {
+		                __safeDI_lazyHolder(part: part, __safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(part, lazyHolder, screenBuilder, token) } else { Page(part: part, lazyHolder: lazyHolder, screenBuilder: screenBuilder, token: token) }
+		        }
+		        let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.pageBuilder)) }
+		        let rowBuilder = ErasedInstantiator<(), AnyRow> {
+		            __safeDI_rowBuilder(part: part, pageBuilder: pageBuilder, safeDIOverrides: safeDIOverrides.rowBuilder)
+		        }
+		        return Screen(rowBuilder: rowBuilder, items: items_lazilyInstantiated, part: part)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? = nil,
+		            _ safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                rowBuilder: rowBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? { __safeDI_storage.rowBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?,
+		                safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)?
+		            ) {
+		                self.rowBuilder = rowBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?
+		            let safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Types+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenLoopMemberMakesOnlyItselfAgainAndTakesItsOwnLabel() async throws {
 		// `T0`'s mock builds `T3` in `t2Builder`, and `T3` receives the `t3Builder` it is built by and builds a `T0` that
 		// builds it again: the member's one function takes its own label, so it is wrapped through a function that makes
@@ -375,6 +601,91 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).t3Builder.instantiate(Value(number: 3)).value.number"),
 			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).leaf.number"),
 			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).t3Builder.instantiate(Value(number: 5)).leaf.number"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberMadeAgainInsideLazyValueReadsLabelItsTypeDeclaresAfterRebindingIt() async throws {
+		// `T3`'s mock builds `T0` again in `T4`'s `t9Builder`, beneath `lazyT5`, and that `T0` rebinds `t6Builder` before
+		// its own `t7`. `T4`'s `T3` reads the `t7` of the `T0` it is built beneath, so `__safeDI_t6Builder` is nested
+		// where that `t7` is in scope, as the walk nests it, rather than declared at the root and handed a `t7` the later
+		// one hides.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(t7: T2, lazyT5: LazilyInstantiated<T4>, t6Builder: Instantiator<T3>?, t8: Unbuildable) {
+			        self.t7 = t7
+			        self.lazyT5 = lazyT5
+			        self.t6Builder = t6Builder
+			        self.t8 = t8
+			    }
+
+			    @Instantiated let t7: T2
+			    @Instantiated let lazyT5: LazilyInstantiated<T4>
+			    @Received(onlyIfAvailable: true) let t6Builder: Instantiator<T3>?
+			    @Received let t8: Unbuildable
+			}
+
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t9BuilderAlias: Instantiator<T0>, t7: T2) {
+			        self.t9BuilderAlias = t9BuilderAlias
+			        self.t7 = t7
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "t9Builder", ofType: Instantiator<T0>.self) let t9BuilderAlias: Instantiator<T0>
+			    @Received let t7: T2
+			}
+
+			@Instantiable(generateMock: true)
+			public final class T3: Instantiable {
+			    public init(t8Builder: Instantiator<T1>, t7: T2?) {
+			        self.t8Builder = t8Builder
+			        self.t7 = t7
+			    }
+
+			    @Instantiated let t8Builder: Instantiator<T1>
+			    @Received(onlyIfAvailable: true) let t7: T2?
+			}
+
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t9Builder: Instantiator<T0>, t6Builder: Instantiator<T3>, t8: Unbuildable) {
+			        self.t9Builder = t9Builder
+			        self.t6Builder = t6Builder
+			        self.t8 = t8
+			    }
+
+			    @Instantiated let t9Builder: Instantiator<T0>
+			    @Instantiated let t6Builder: Instantiator<T3>
+			    @Instantiated let t8: Unbuildable
+			}
+
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init() {}
+			}
+
+			public final class Unbuildable {
+			    public init(number: Int) {
+			        self.number = number
+			    }
+
+			    let number: Int
+			}
+			""",
+		]
+		let built = "T3.mock(t8: Unbuildable(number: 1), t8_Unbuildable: Unbuildable(number: 2))"
+		let t0 = "\(built).t8Builder.instantiate().t9BuilderAlias.instantiate()"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(t0).t8.number"),
+			DifferentialValueProbe("\(t0).lazyT5.instance.t8.number"),
+			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t6Builder.instantiate().t7 === t0.t7 }()"),
+			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t9Builder.instantiate().t6Builder?.instantiate().t8Builder.instantiate().t9BuilderAlias.instantiate().t8.number }()"),
+			DifferentialValueProbe("{ let t0 = \(t0).lazyT5.instance.t9Builder.instantiate(); return t0.t6Builder?.instantiate().t7 === t0.t7 }()"),
 		], filesToDelete: &filesToDelete)
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
