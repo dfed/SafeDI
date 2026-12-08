@@ -84,6 +84,19 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenOneMemberCycleIsOpenedByBothFamilies(reversingFileOrder: Bool) async throws {
+		try await expectRecordsBuildTheTreesValues(
+			of: Self.oneMember,
+			reversingFileOrder: reversingFileOrder,
+			probes: [
+				DifferentialValueProbe(name: "plain family", expression: "{ let root = Root(); return root.first.anyFirstBuilder.instantiate().value.anyFirstBuilder.instantiate() }()"),
+				DifferentialValueProbe(name: "sendable family", expression: "{ let root = Root(); return root.firstBuilder.instantiate().anyFirstBuilder.instantiate().value.anyFirstBuilder.instantiate() }()"),
+			],
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -558,6 +571,89 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		        }
 		        let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
 		        self.init(holderBuilder: holderBuilder, lazySecond: lazySecond, otherBuilder: otherBuilder)
+		    }
+		}
+		""",
+	)
+
+	/// A cycle of one member, closed by an erased `Sendable` builder of its own type, that the root opens by value and
+	/// from a `Sendable` builder: both families close on the one `@Sendable` function, so the records share it.
+	private static let oneMember = Cell(
+		fixtureFiles: [
+			("Root", """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(first: First, firstBuilder: SendableInstantiator<First>) {
+			        self.first = first
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let first: First
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
+			"""),
+			("First", """
+			@Instantiable
+			public final class First: Instantiable, @unchecked Sendable {
+			    public init(anyFirstBuilder: SendableErasedInstantiator<(), AnyFirst>) {
+			        self.anyFirstBuilder = anyFirstBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "First", erasedToConcreteExistential: true) let anyFirstBuilder: SendableErasedInstantiator<(), AnyFirst>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+
+			public final class AnyFirst: Sendable {
+			    public init(_ value: First) {
+			        self.value = value
+			    }
+
+			    public let value: First
+			}
+			"""),
+		],
+		recordsText: """
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_anyFirstBuilder() -> First {
+		            let anyFirstBuilder = SendableErasedInstantiator<(), AnyFirst> {
+		                AnyFirst(__safeDI_anyFirstBuilder())
+		            }
+		            return First(anyFirstBuilder: anyFirstBuilder)
+		        }
+		        func __safeDI_first() -> First {
+		            let anyFirstBuilder = SendableErasedInstantiator<(), AnyFirst> {
+		                AnyFirst(__safeDI_anyFirstBuilder())
+		            }
+		            return First(anyFirstBuilder: anyFirstBuilder)
+		        }
+		        let first: First = __safeDI_first()
+		        let firstBuilder = SendableInstantiator<First>(__safeDI_anyFirstBuilder)
+		        self.init(first: first, firstBuilder: firstBuilder)
+		    }
+		}
+		""",
+		treeText: """
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_anyFirstBuilder() -> First {
+		            let anyFirstBuilder = SendableErasedInstantiator<(), AnyFirst> {
+		                AnyFirst(__safeDI_anyFirstBuilder())
+		            }
+		            return First(anyFirstBuilder: anyFirstBuilder)
+		        }
+		        func __safeDI_first() -> First {
+		            let anyFirstBuilder = SendableErasedInstantiator<(), AnyFirst> {
+		                AnyFirst(__safeDI_anyFirstBuilder())
+		            }
+		            return First(anyFirstBuilder: anyFirstBuilder)
+		        }
+		        let first: First = __safeDI_first()
+		        let firstBuilder = SendableInstantiator<First>(__safeDI_anyFirstBuilder)
+		        self.init(first: first, firstBuilder: firstBuilder)
 		    }
 		}
 		""",

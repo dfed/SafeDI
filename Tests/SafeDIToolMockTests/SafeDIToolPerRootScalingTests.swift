@@ -355,6 +355,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingFilledCallPlaceRecord: Unit(of: .record, asserting: .flatInRoots),
 		.findingBuildersCallPassesUp: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockLoopMembers: Unit(of: .world, asserting: .noInteraction),
+		.findingMockLoopLevelsBeneathEveryPlace: Unit(of: .world, asserting: .noInteraction),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.foldingRowsGraphForCandidacy: Unit(of: .record, asserting: .flatInRoots),
 		.refusingMockWorldCandidatesForWantOfFact: Unit(of: .world, asserting: .noInteraction),

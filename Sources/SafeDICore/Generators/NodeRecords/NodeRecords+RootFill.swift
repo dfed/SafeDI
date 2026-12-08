@@ -597,7 +597,7 @@ struct FillFacts: Sendable {
 						// Beneath a call that fills a place, the world binds the memo for an alias, where the tree binds the value.
 						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
-						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
+						// (`FillCallerSources.fillBinding(ofLabel:above:)`).
 						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
 						valueReadInsideSendable = valueReadInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
@@ -1219,7 +1219,7 @@ struct FillCallerSources {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else {
+			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, receivedDeclaration(number, by: binder) == nil else {
 				guard binder == world.rootDeclaration else { return nil }
 				let providing = FillFacts.mockRootBindingsApart(ofLabel: label, in: world).filter { formsRead.isSubset(of: CycleParameter.forms(providedBy: $0)) }
 				return providing.count == 1 ? providing.first : nil
@@ -1501,22 +1501,33 @@ struct FillCallerSources {
 		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
 	}
 
-	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value: a memo its
-	/// tree reads inside a `@Sendable` function, which the fill binds as the value, as the tree does
-	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`). A rename beneath reads that value, never an instance.
-	func fillBindsValue(ofLabel label: String, above variant: VariantID) -> Bool {
+	/// The declaration of the field of `label` the fill enclosing `variant` binds, where the nearest declaration of `label`
+	/// above `variant` is that field, or `nil` where it is not: a memo its tree reads inside a `@Sendable` function, which the
+	/// fill binds as the value, as the tree does (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), and a
+	/// rename beneath reads, never an instance; or the memo of a deferred field, whose instance a rename beneath reads.
+	func fillBinding(ofLabel label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			guard ownDeclarations.built(number, by: binder) == nil else { return false }
+			guard ownDeclarations.built(number, by: binder) == nil else { return nil }
 			if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return bound.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil
+				return bound
 			}
-			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return false }
+			guard receivedDeclaration(number, by: binder) == nil else { return nil }
 			variant = caller
 		}
-		return false
+		return nil
+	}
+
+	/// What `binder` receives or forwards of the label numbered `number`, as a climb from beneath it meets it: of a call of
+	/// another module's public mock, only what it is forwarded, which its function takes. What such a call receives is a
+	/// parameter of the called mock, handed from the caller's scope, which declares nothing where the call declares its
+	/// fills: a fill of the call, and one nested in such a fill, reads the caller's nearest declaration, as the tree's does
+	/// (`Scope`'s `callersOwnLabels`), and a read of it through the parameter's form would miss a caller's
+	/// `LazilyInstantiated`.
+	private func receivedDeclaration(_ number: Int32?, by binder: DeclarationID) -> Property? {
+		ownDeclarations.received(number, by: binder, forwardedOnly: world.scope(of: binder).publicMockCall != nil)
 	}
 
 	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
@@ -1572,7 +1583,7 @@ struct FillCallerSources {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
+			} else if let declared = receivedDeclaration(number, by: binder) {
 				return declaration(
 					fillParameter(ofLabel: label, fill: caller)
 						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
