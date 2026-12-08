@@ -188,7 +188,8 @@ extension SeamPlacesDrafts {
 				call: draft.id,
 				fill: fill,
 				hole: hole,
-				calledCase: calledBuilders.caseIndexBySite[hole.site].map { SeamSignature.Places.CalledCase(seamType: calledType, isPublicMock: fill.isPublicMock, caseIndex: $0) },
+				// A called signature numbers no case of its own (`HolesAndPlaces.caseIndexBySite` is never set).
+				calledCase: nil,
 			))
 		}
 		// A fill's entry level, beneath the call level whose edge passes it: the declarations on the paths of the places it
