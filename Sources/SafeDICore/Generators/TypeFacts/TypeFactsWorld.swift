@@ -241,10 +241,6 @@ protocol TypeFactsRecordReads {
 	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
 	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
 	func madeAgainProperties(of variant: VariantID) -> [Property]
-	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
-	var loopMembersSharedApart: [Int32] { get }
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -259,6 +255,10 @@ protocol TypeFactsRecordReads {
 
 /// What every track reads of one world.
 protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
+	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
+	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
+	var loopMembersSharedApart: [Int32] { get }
 	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
