@@ -27,7 +27,6 @@ protocol MockRootNamesReading {
 	func unavailableDependencyOverrideName(of property: Property) -> String?
 	func uncoveredParameterName(of property: Property) -> String?
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
-	func fillPlaceBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
 	func uncoveredAutoclosureBinding(of property: Property) -> MockPlaceBuilderBinding?
 	var namesBoundAgain: [String: [TypeDescription: String]] { get }
 	var labelsOfUncoveredParametersNamedApart: Set<String> { get }
@@ -47,7 +46,6 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case unavailableDependencyOverrideName(Property)
 	case uncoveredParameterName(Property)
 	case placeBuilderBinding(Property)
-	case fillPlaceBuilderBinding(Property)
 	case uncoveredAutoclosureBinding(Property)
 	case namesBoundAgain
 	case labelsOfUncoveredParametersNamedApart
@@ -61,7 +59,6 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case .unavailableDependencyOverrideName: "unavailableDependencyOverrideName"
 		case .uncoveredParameterName: "uncoveredParameterName"
 		case .placeBuilderBinding: "placeBuilderBinding"
-		case .fillPlaceBuilderBinding: "fillPlaceBuilderBinding"
 		case .uncoveredAutoclosureBinding: "uncoveredAutoclosureBinding"
 		case .namesBoundAgain: "namesBoundAgain"
 		case .labelsOfUncoveredParametersNamedApart: "labelsOfUncoveredParametersNamedApart"
@@ -74,7 +71,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	/// The question's argument, as a report spells it: empty for a question of the names as a whole.
 	var argument: String {
 		switch self {
-		case let .unavailableDependencyOverrideName(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property), let .fillPlaceBuilderBinding(property), let .uncoveredAutoclosureBinding(property):
+		case let .unavailableDependencyOverrideName(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property), let .uncoveredAutoclosureBinding(property):
 			property.asSource
 		case .namesBoundAgain, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .sendableConfigurationTypeNames:
 			""
@@ -91,8 +88,6 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			Self.spelled(names.uncoveredParameterName(of: property))
 		case let .placeBuilderBinding(property):
 			Self.spelled(names.placeBuilderBinding(of: property)?.text)
-		case let .fillPlaceBuilderBinding(property):
-			Self.spelled(names.fillPlaceBuilderBinding(of: property)?.text)
 		case let .uncoveredAutoclosureBinding(property):
 			Self.spelled(names.uncoveredAutoclosureBinding(of: property)?.text)
 		case .namesBoundAgain:
@@ -152,10 +147,6 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding? {
 		logged(.placeBuilderBinding(property), names.placeBuilderBinding(of: property))
-	}
-
-	func fillPlaceBuilderBinding(of property: Property) -> MockPlaceBuilderBinding? {
-		logged(.fillPlaceBuilderBinding(property), names.fillPlaceBuilderBinding(of: property))
 	}
 
 	func uncoveredAutoclosureBinding(of property: Property) -> MockPlaceBuilderBinding? {
