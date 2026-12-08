@@ -393,9 +393,9 @@ struct FillFacts: Sendable {
 	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
 	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
 	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
-	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
-	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
-	/// them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
+	/// which binds what its tree receives, or a child it promotes, apart from its label or under it in a form other than the
+	/// one the call hands, is declared by those bindings (`mockRootBindings(ofLabel:in:)`), each the declaration of the forms
+	/// it alone provides, as the walk's root held them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
 	/// (`mockRootPromotedChild(ofLabel:binder:in:)`), which the walk's root holds under the label. A label whose routes to
 	/// the call meet different declarations, or that reaches a root that binds it neither apart nor as such a child, has
 	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
@@ -418,9 +418,11 @@ struct FillFacts: Sendable {
 				}
 			}
 			while answered, let binder = pending.popLast() {
-				let bindingsApart = binder == world.rootDeclaration ? mockRootBindingsApart(ofLabel: label, in: world) : []
-				guard bindingsApart.isEmpty else {
-					declaredByMockRoot = bindingsApart
+				// A root that binds the label under it in the form the call hands the called mock hands that copy, which the
+				// fill reads as the tree's does: only a binding apart, or one of another form, declares it here.
+				let rootBindings = binder == world.rootDeclaration ? mockRootBindings(ofLabel: label, in: world).filter { $0 != parameter.dependency.property.asUnwrappedProperty || world.rootLevelNames.bindingNameApart(of: $0) != nil } : []
+				guard rootBindings.isEmpty else {
+					declaredByMockRoot = rootBindings
 					continue
 				}
 				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
@@ -459,14 +461,19 @@ struct FillFacts: Sendable {
 		return promoted.count == 1 ? promoted.first : nil
 	}
 
-	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
-	/// child of the label it promotes, that the root binds under a name of its own (`MockRootNames.bindingNameApart(of:)`).
-	/// Empty in any other world.
-	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+	/// What a mock's root binds of `label`, once each, in `Property` order: what its type receives of the label, and each child
+	/// of the label it promotes, under its label or a name of its own (`MockRootNames.bindingNameApart(of:)`). Empty in any
+	/// other world.
+	static func mockRootBindings(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
 		guard world.isMockWorld else { return [] }
 		let received = world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source.isReceived && $0.property.label == label }.map(\.property)
 		let promoted = world.edges(from: world.rootDeclaration).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
-		return (received + promoted).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }.sorted()
+		return Set(received + promoted).sorted()
+	}
+
+	/// What a mock's root binds of `label` apart from it (`mockRootBindings(ofLabel:in:)`), under a name of its own.
+	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+		mockRootBindings(ofLabel: label, in: world).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
