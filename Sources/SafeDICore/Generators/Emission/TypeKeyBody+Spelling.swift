@@ -885,11 +885,13 @@ extension TypeKeyLayout {
 						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
 						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
 						// what the receive reads; and a layout whose root is passed arguments (`rootPassedArgumentNames`), as every
-						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it.
-						guard !hidesDeclarationsAboveLaterOnes,
-						      rootPassedArgumentNames.isEmpty,
+						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it. Where a mock's nearest declaration
+						// of the label is one of the mock's own parameters (`outerDeclarationCount`) holding another type, such as a
+						// public mock's call reading a label the mocked type receives as a lazy wrapper of another type, nothing names
+						// the label apart: the receive is passed `nil`, as 2.4.5 passes it.
+						let isProductionLayout = !hidesDeclarationsAboveLaterOnes && rootPassedArgumentNames.isEmpty && declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
+						guard isProductionLayout || declaresMockParameter(declaration, holdingAnotherTypeThan: read.property.typeDescription, declaredAs: declaredType),
 						      read.property.typeDescription.isOptional,
-						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
 						else { return nil }
 						value = "nil"
@@ -901,6 +903,14 @@ extension TypeKeyLayout {
 			values.append(value)
 		}
 		return values
+	}
+
+	/// Whether `declaration` is one of a mock's own parameters, the root's outer declarations, typed `declaredType`, whose
+	/// type, optional or lazy wrapper's instance is another type than `receivedType` reads.
+	func declaresMockParameter(_ declaration: TypeDeclaration, holdingAnotherTypeThan receivedType: TypeDescription, declaredAs declaredType: TypeDescription) -> Bool {
+		guard hidesDeclarationsAboveLaterOnes, case let .statement(owner: 0, index: index) = declaration, index < outerDeclarationCount else { return false }
+		let heldType = declaredType.unwrapped.lazilyInstantiatedInstanceType ?? declaredType
+		return heldType.unwrapped != receivedType.unwrapped
 	}
 
 	/// `values`, each after the argument label of its read, as a call's argument list.
