@@ -258,6 +258,20 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeBeneathReceivesThePlaceUnderAnotherLabel() async throws {
+		// `Renamer`, beneath `G`, receives `G`'s place `api` as `renamed`: an alias of the hole type `mock()` takes a builder
+		// of, which builds nothing, so it reads the place's value rather than the builder, and `G`'s place still reads it.
+		let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", renamesPlace: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock().g.renamer.renamed is App.Live", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).g.api is App.Fake", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).g.renamer.renamed is App.Fake", "true"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRootFromRecords_whenCalledPublicMockPassesUpBuilderAndAnotherIsBuiltInline() async throws {
 		// No type of `App` fulfills `Api`, so `Root`'s call of `F`'s mock passes its place up and `mock()` takes the builder
 		// that call passes up, while `G`, built inline, reads `mock()`'s `api`. The records bind both, so the root builds no
@@ -575,7 +589,8 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	/// `api`, which only `App`'s `Live` fulfills. `F`'s initializer is internal, so `Root`'s mock calls `F`'s mock and
 	/// fills `api`, taking `apiBuilder` for it; `G`'s is public, so the mock builds `G` inline.
 	/// `G` holds `leafCountOfG` places of `Feat`'s own types beside `api`, which `Feat` sees.
-	private static func modules(rootAttribute: String, leafCountOfG: Int = 0, gLabel: String = "api", appFulfillsApi: Bool = true) -> [ModuleFixture] {
+	/// `renamesPlace`: `G` also builds `Renamer`, which receives `G`'s place under another label.
+	private static func modules(rootAttribute: String, leafCountOfG: Int = 0, gLabel: String = "api", appFulfillsApi: Bool = true, renamesPlace: Bool = false) -> [ModuleFixture] {
 		let live = appFulfillsApi ? """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -588,6 +603,10 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		let leafProperties = (0..<leafCountOfG).map { "\n    @Instantiated public let leaf\($0): Leaf\($0)" }.joined()
 		let leafParameters = (0..<leafCountOfG).map { ", leaf\($0): Leaf\($0)" }.joined()
 		let leafAssignments = (0..<leafCountOfG).map { "\n        self.leaf\($0) = leaf\($0)" }.joined()
+		let renamer = renamesPlace ? "\n\n@Instantiable\npublic struct Renamer: Instantiable {\n    public init(renamed: any Api) {\n        self.renamed = renamed\n    }\n\n    @Received(fulfilledByDependencyNamed: \"\(gLabel)\", ofType: (any Api).self) public let renamed: any Api\n}" : ""
+		let renamerProperty = renamesPlace ? "\n    @Instantiated public let renamer: Renamer" : ""
+		let renamerParameter = renamesPlace ? ", renamer: Renamer" : ""
+		let renamerAssignment = renamesPlace ? "\n        self.renamer = renamer" : ""
 		return [
 			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
 				"BaseTypes.swift": """
@@ -612,13 +631,13 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 				@Instantiable(generateMock: .public)
 				public struct G: Instantiable {
-				    public init(\(gLabel): any Api\(leafParameters)) {
-				        self.\(gLabel) = \(gLabel)\(leafAssignments)
+				    public init(\(gLabel): any Api\(leafParameters)\(renamerParameter)) {
+				        self.\(gLabel) = \(gLabel)\(leafAssignments)\(renamerAssignment)
 				    }
 
-				    @Instantiated public let \(gLabel): any Api\(leafProperties)
+				    @Instantiated public let \(gLabel): any Api\(leafProperties)\(renamerProperty)
 				}
-				""" + leaves,
+				""" + leaves + renamer,
 			], dependencies: ["Base"]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
 				"AppTypes.swift": """

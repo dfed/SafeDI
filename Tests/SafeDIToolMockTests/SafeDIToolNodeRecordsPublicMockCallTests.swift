@@ -13639,6 +13639,123 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilForValueOnlyIfAvailable_whenRootBuildsCallOfPublicMockReceivingItInSendableFunction() async throws {
+		// `Root` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, and `Cache`'s public mock takes `filter`,
+		// which nothing in `Root`'s world fulfills: the call passes `nil` inside the function, which could not capture an
+		// override, as 2.4.5 does, while `Log` outside it reads `mock()`'s override of `token`.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol FilterProtocol {}
+			public final class Token {}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: (any FilterProtocol)?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+			}
+			""",
+			app: """
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(cacheBuilder: SendableInstantiator<Cache>, log: Log) {
+			        self.cacheBuilder = cacheBuilder
+			        self.log = log
+			    }
+
+			    @Instantiated let cacheBuilder: SendableInstantiator<Cache>
+			    @Instantiated let log: Log
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)? = nil,
+		            log: ((Token?) -> Log)? = nil,
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cacheBuilder: cacheBuilder,
+		                log: log
+		            )
+		            self.token = token
+		        }
+
+		        var cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)? { __safeDI_storage.cacheBuilder }
+		        var log: ((Token?) -> Log)? { __safeDI_storage.log }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)?,
+		                log: ((Token?) -> Log)?
+		            ) {
+		                self.cacheBuilder = cacheBuilder
+		                self.log = log
+		            }
+
+		            let cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)?
+		            let log: ((Token?) -> Log)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let token: Token? = safeDIOverrides.token
+		        _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let __safeDI_cacheBuilder__safeDIBuilder = safeDIOverrides.cacheBuilder
+		        @Sendable nonisolated func __safeDI_cacheBuilder() -> Cache {
+		            Cache.__safeDI_mock(filter: nil, safeDIOverrides: __safeDI_cacheBuilder__safeDIBuilder?() ?? .init())
+		        }
+		        let cacheBuilder = SendableInstantiator<Cache>(__safeDI_cacheBuilder)
+		        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder(token) } else { Log(token: token) }
+		        return Root(cacheBuilder: cacheBuilder, log: log)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle() async throws {
 		// `Root`’s public mock builds `First` and `Second` in `@Sendable` functions. `First` builds `Model`, whose
 		// `secondBuilder` closes the cycle `Second` → `Model` → `Second` that `Second`’s lazy `model` enters, so `Model` is
@@ -14731,6 +14848,357 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsNoLocalOfCallsPlace_whenSendableFunctionCallsPublicMockWhosePlaceCallerFills() async throws {
+		// `Page`’s `@Sendable` function calls `Panel`’s public mock, whose place `hole` `Root`’s module fills. The call
+		// reads its member of the extraction whole, and nothing beneath it reads a local: binding one of `hole` read
+		// `safeDIOverrides.pageBuilder.first.hole` of the call’s closure, which does not compile.
+		let (output, reports) = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first"]))
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            holeContext: (() -> HoleContext)? = nil,
+		            pageBuilder: __safeDI_App_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holeContext: holeContext,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var holeContext: (() -> HoleContext)? { __safeDI_storage.holeContext }
+		        public var pageBuilder: __safeDI_App_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holeContext: (() -> HoleContext)?,
+		                pageBuilder: __safeDI_App_Page_MockConfiguration
+		            ) {
+		                self.holeContext = holeContext
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let holeContext: (() -> HoleContext)?
+		            let pageBuilder: __safeDI_App_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        holeFill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        holeContext: HoleContext? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: holeFill_AnyHoleSendableBuilder, holeContext: holeContext, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        holeContext: HoleContext? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let holeContext = if let holeContext { holeContext } else if let safeDIBuilder = safeDIOverrides.holeContext { safeDIBuilder() } else { HoleContext() }
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            func __safeDI_first() -> Panel {
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel_hole() -> AnyHole {
+		                    let hole = AnyHole(HoleFill(holeContext: holeContext))
+		                    return hole
+		                }
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel() -> Panel.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole> {
+		                    .init(hole: { _ in __safeDI_holeFill_AnyHoleBuilder_Panel_hole() })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_C7C32F3F0ECD7F58.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder { safeDIBuilder({ if let __safeDI_holeFill_AnyHoleSendableBuilder { __safeDI_holeFill_AnyHoleSendableBuilder() } else { __safeDI_holeFill_AnyHoleBuilder_Panel_hole() } }) } else { Panel.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeFill_AnyHoleBuilder_Panel()) }
+		            }
+		            let first: Panel = __safeDI_first()
+		            return Page.__safeDI_init(first: first, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_DD224B855F765A32 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration: Sendable {
+		    public init(
+		        first: (@Sendable (@escaping () -> AnyHole) -> Panel)? = nil,
+		        _ safeDIBuilder: (@Sendable (Panel) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            first: first,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var first: (@Sendable (@escaping () -> AnyHole) -> Panel)? { __safeDI_storage.first }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Panel) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            first: (@Sendable (@escaping () -> AnyHole) -> Panel)?,
+		            safeDIBuilder: (@Sendable (Panel) -> Page)?
+		        ) {
+		            self.first = first
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let first: (@Sendable (@escaping () -> AnyHole) -> Panel)?
+		        let safeDIBuilder: (@Sendable (Panel) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(first: Panel, safeDIBuilder: (@Sendable (Panel) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(first) } else { Page(first: first) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutEachCallsFill_whenSendableFunctionCallsPublicMockWhosePlaceCallerFillsTwice() async throws {
+		// `Page`’s `@Sendable` function calls `Panel`’s public mock twice. The place each call fills is a node of both
+		// calls, but each call’s fill builds it of the caller’s scope, reading no local of the extraction, so the node’s
+		// two parents inside the extraction hand it no path’s overrides.
+		let (output, reports) = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first", "second"]))
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            holeContext: (() -> HoleContext)? = nil,
+		            pageBuilder: __safeDI_App_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holeContext: holeContext,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var holeContext: (() -> HoleContext)? { __safeDI_storage.holeContext }
+		        public var pageBuilder: __safeDI_App_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holeContext: (() -> HoleContext)?,
+		                pageBuilder: __safeDI_App_Page_MockConfiguration
+		            ) {
+		                self.holeContext = holeContext
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let holeContext: (() -> HoleContext)?
+		            let pageBuilder: __safeDI_App_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        holeFill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        holeContext: HoleContext? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(holeFill_AnyHoleSendableBuilder: holeFill_AnyHoleSendableBuilder, holeContext: holeContext, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        holeContext: HoleContext? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let holeContext = if let holeContext { holeContext } else if let safeDIBuilder = safeDIOverrides.holeContext { safeDIBuilder() } else { HoleContext() }
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            func __safeDI_first() -> Panel {
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel_hole() -> AnyHole {
+		                    let hole = AnyHole(HoleFill(holeContext: holeContext))
+		                    return hole
+		                }
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel() -> Panel.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole> {
+		                    .init(hole: { _ in __safeDI_holeFill_AnyHoleBuilder_Panel_hole() })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_C7C32F3F0ECD7F58.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder { safeDIBuilder({ if let __safeDI_holeFill_AnyHoleSendableBuilder { __safeDI_holeFill_AnyHoleSendableBuilder() } else { __safeDI_holeFill_AnyHoleBuilder_Panel_hole() } }) } else { Panel.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeFill_AnyHoleBuilder_Panel()) }
+		            }
+		            let first: Panel = __safeDI_first()
+		            func __safeDI_second() -> Panel {
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel_hole() -> AnyHole {
+		                    let hole = AnyHole(HoleFill(holeContext: holeContext))
+		                    return hole
+		                }
+		                func __safeDI_holeFill_AnyHoleBuilder_Panel() -> Panel.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole> {
+		                    .init(hole: { _ in __safeDI_holeFill_AnyHoleBuilder_Panel_hole() })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_C7C32F3F0ECD7F58.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder { safeDIBuilder({ if let __safeDI_holeFill_AnyHoleSendableBuilder { __safeDI_holeFill_AnyHoleSendableBuilder() } else { __safeDI_holeFill_AnyHoleBuilder_Panel_hole() } }) } else { Panel.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeFill_AnyHoleBuilder_Panel()) }
+		            }
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_DD224B855F765A32 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration: Sendable {
+		    public init(
+		        first: (@Sendable (@escaping () -> AnyHole) -> Panel)? = nil,
+		        second: (@Sendable (@escaping () -> AnyHole) -> Panel)? = nil,
+		        _ safeDIBuilder: (@Sendable (Panel, Panel) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            first: first,
+		            second: second,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var first: (@Sendable (@escaping () -> AnyHole) -> Panel)? { __safeDI_storage.first }
+		    public var second: (@Sendable (@escaping () -> AnyHole) -> Panel)? { __safeDI_storage.second }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Panel, Panel) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            first: (@Sendable (@escaping () -> AnyHole) -> Panel)?,
+		            second: (@Sendable (@escaping () -> AnyHole) -> Panel)?,
+		            safeDIBuilder: (@Sendable (Panel, Panel) -> Page)?
+		        ) {
+		            self.first = first
+		            self.second = second
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let first: (@Sendable (@escaping () -> AnyHole) -> Panel)?
+		        let second: (@Sendable (@escaping () -> AnyHole) -> Panel)?
+		        let safeDIBuilder: (@Sendable (Panel, Panel) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(first: Panel, second: Panel, safeDIBuilder: (@Sendable (Panel, Panel) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(first, second) } else { Page(first: first, second: second) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// A public mock whose place `hole` the caller’s module fills with `HoleFill`.
+	private static let panelWithFilledPlace = """
+	import SafeDI
+
+	public protocol HoleProtocol: Sendable {}
+
+	public struct AnyHole: HoleProtocol {
+	    public init(_ value: any HoleProtocol) {
+	        self.value = value
+	    }
+
+	    public let value: any HoleProtocol
+	}
+
+	@Instantiable
+	public final class HoleContext: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Panel: Instantiable, Sendable {
+	    init(hole: AnyHole) {
+	        self.hole = hole
+	    }
+
+	    @Instantiated(fulfilledByType: "HoleFill", erasedToConcreteExistential: true) let hole: AnyHole
+	}
+	"""
+
+	/// `Root`, whose `@Sendable` builder builds a `Page` that builds a `Panel` under each of `labels`, and the `HoleFill`
+	/// that fills each `Panel`’s place.
+	private static func pageBuildingPanels(_ labels: [String]) -> String {
+		"""
+		@Instantiable
+		public final class HoleFill: Instantiable, HoleProtocol, Sendable {
+		    public init(holeContext: HoleContext) {
+		        self.holeContext = holeContext
+		    }
+
+		    @Received let holeContext: HoleContext
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable, Sendable {
+		    public init(pageBuilder: SendableInstantiator<Page>) {
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated let pageBuilder: SendableInstantiator<Page>
+		}
+
+		@Instantiable
+		public final class Page: Instantiable, Sendable {
+		    public init(\(labels.map { "\($0): Panel" }.joined(separator: ", "))) {
+		\(labels.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
+		    }
+
+		\(labels.map { "    @Instantiated let \($0): Panel" }.joined(separator: "\n"))
+		}
+		"""
 	}
 
 	@Test

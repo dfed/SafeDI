@@ -461,16 +461,19 @@ extension NodeRecords {
 				// beneath it by its parent: neither reads the extraction's locals, so the walk goes no deeper.
 				guard !nodeReadsPlaces || startReadsPlaces else { continue }
 				if let memberOf = startByMember[node] {
-					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
+					guard memberOf == start || world.isOnCycle(node) || isBuiltAlongEachParentsPath(node, in: world) else { throw .sendable }
 					continue
 				}
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 				startByMember[node] = start
 				members.append(node)
+				// A call of another module's public mock reads its member whole, and the nodes beneath it read none of the
+				// extraction's locals (`publicMockActorExtractionLocals(startedBy:in:slots:)`): each call's fills build its places.
+				guard world.scope(of: node).publicMockCall == nil else { continue }
 				beneath.append(contentsOf: world.edges(from: node))
 			}
 			// A node that reads its configuration of the places is handed it by each parent, so it reads no path's locals.
-			for node in members where !startReadsPlaces && !world.isOnCycle(node) {
+			for node in members where !startReadsPlaces && !world.isOnCycle(node) && !isBuiltAlongEachParentsPath(node, in: world) {
 				var hasParentInside = false
 				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
 					guard !hasParentInside else { throw .sendable }
@@ -481,26 +484,34 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`, a configured node of a public mock's world that builds no child, is built by parents that each
-	/// build it in an extraction of their own (`publicMockActorExtractionStart(of:in:)`), two `@Sendable` functions building
-	/// one type: each extraction binds the node's locals along its own path, as the walk's copy of the node inside each
-	/// function reads them, so the node's one function takes those locals as its arguments, which each parent hands from
-	/// its own extraction (`publicMockExtractionLocals(handedBy:to:in:)`). Parents that share an extraction stay refused
-	/// (`checkPublicMockActorExtractions(in:)`): the walk builds the node once per path there, and the values of the paths
-	/// through a chain of such nodes would double with each.
+	/// build it in an extraction (`isBuiltAlongEachParentsPath(_:in:)`), two `@Sendable` functions building one type, or one
+	/// building it twice: each extraction binds the node's locals along each parent's path, as the walk's copy of the node in
+	/// each parent's body reads them, so the node's one function takes those locals as its arguments, which each parent
+	/// hands from its own path (`publicMockExtractionLocals(handedBy:to:in:)`).
 	static func isBuiltInExtractionOfEachParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		isBuiltAlongEachParentsPath(declaration, in: world) && isOverriddenByConfiguration(declaration, in: world)
+	}
+
+	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents
+	/// that build it in an extraction (`publicMockActorExtractionStart(of:in:)`), one or several: a type two `@Sendable`
+	/// functions build, or a node of a public mock built twice in one, beside any parent outside every extraction, such as
+	/// the root. The walk builds it in each parent's body, reading the overrides of that parent's own path, so each
+	/// extraction binds the node's locals along each path, and each parent's place reads its own: a configured node's
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides any other
+	/// (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so the locals
+	/// grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
+	static func isBuiltAlongEachParentsPath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard world.mockRootNames.publicMock != nil,
 		      declaration != world.rootDeclaration,
 		      !world.hasExactlyOneParent(declaration),
 		      !world.isOnCycle(declaration),
 		      world.edges(from: declaration).isEmpty,
-		      isOverriddenByConfiguration(declaration, in: world),
+		      world.kind(of: declaration) != .hole,
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
-		var starts = Set<DeclarationID>()
-		for parent in world.parents(of: declaration) {
-			guard parent.parent != world.rootDeclaration, let start = publicMockActorExtractionStart(of: parent.parent, in: world), starts.insert(start).inserted else { return false }
-		}
-		return true
+		// A configured node's one function takes the locals of each parent's path, which only a parent in an extraction
+		// holds. Another node's parent outside every extraction reads its override as its body hands it.
+		return !isOverriddenByConfiguration(declaration, in: world) || world.parents(of: declaration).allSatisfy { $0.parent != world.rootDeclaration && publicMockActorExtractionStart(of: $0.parent, in: world) != nil }
 	}
 
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an
@@ -547,7 +558,8 @@ extension NodeRecords {
 		}
 		var stack = children(of: start, labels: [])
 		while let (node, labelsBeneathStart) = stack.popLast() {
-			guard visited.insert(node).inserted else { continue }
+			// A node each parent's place reads along that parent's own path is bound along each.
+			guard visited.insert(node).inserted || isBuiltAlongEachParentsPath(node, in: world) else { continue }
 			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 			// A node that reads its configuration of the places beneath a start that does not reads none of the extraction's
 			// locals, and neither does any node beneath it: the extraction binds its configuration whole, which its parent
