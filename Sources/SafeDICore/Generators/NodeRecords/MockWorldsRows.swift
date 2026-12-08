@@ -464,6 +464,7 @@ struct MockWorldsRows: Sendable {
 				mockNamesReadApart: noNamesReadApart,
 				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 				mockLoopLevels: mockLoopLevels,
+				loopsOfBuilders: world.loopsOfBuilders,
 				enteredSlots: nil,
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
