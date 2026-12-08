@@ -1347,8 +1347,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// The spelling that constructs this wrapper type in an expression, such as `ErasedInstantiator<Int, Screen> { … }`.
 	/// Swift's expression parser does not read a `nonisolated(nonsending)` specifier in a generic argument, though its
-	/// type parser does: for such a type this is the wrapper's name alone, whose generic arguments come from the type
-	/// annotation `isConstructedByAnnotation` then calls for.
+	/// type parser does: for such a type this is the wrapper's name alone, whose generic arguments come from the binding's
+	/// type annotation.
 	var spelledForConstruction: String {
 		// Spelled once: a builder's wrapper is spelled for each call a layout writes.
 		let source = asSource
@@ -1357,11 +1357,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		} else {
 			return source
 		}
-	}
-
-	/// Whether a binding of this wrapper type must state the type in an annotation. See `spelledForConstruction`.
-	var isConstructedByAnnotation: Bool {
-		simpleNameAndGenerics != nil && asSource.contains("nonisolated(")
 	}
 
 	/// Whether `Self` appears anywhere inside this type. Walks recursively

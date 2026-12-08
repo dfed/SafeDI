@@ -198,8 +198,9 @@ enum MockTreeNamesFromWorld {
 		// reverse so that they are visited in order. A fill's own declaration is built as a fill, in the `@Sendable` function
 		// it opens where it opens one; every declaration beneath it is built as its type is.
 		var pending = [(declaration: DeclarationID, isFill: Bool, isInsideSendableFunction: Bool)]()
-		for edge in world.edgeFacts(from: call).reversed() where edge.isFill {
-			pending.append((edge.child, true, edge.opens.isSendable))
+		let callEdges = world.edgeFacts(from: call)
+		for edgeIndex in callEdges.indices.reversed() where callEdges[edgeIndex].isFill {
+			pending.append((callEdges[edgeIndex].child, true, world.fillBuildsInSendableFunction(atEdge: edgeIndex)))
 		}
 		while let (declaration, isFill, isInsideSendableFunction) = pending.popLast() {
 			guard visits.visit(declaration, isInsideSendableFunction: isInsideSendableFunction) else { continue }
@@ -213,8 +214,9 @@ enum MockTreeNamesFromWorld {
 				if isCallThatFillsEveryBuilder(declaration, in: world) || isCallThatFillsAndPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
 					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
 				}
-				for edge in world.edgeFacts(from: declaration).reversed() where edge.isFill {
-					pending.append((edge.child, true, isInsideSendableFunction || edge.opens.isSendable))
+				let callEdges = world.edgeFacts(from: declaration)
+				for edgeIndex in callEdges.indices.reversed() where callEdges[edgeIndex].isFill {
+					pending.append((callEdges[edgeIndex].child, true, isInsideSendableFunction || world.fillBuildsInSendableFunction(atEdge: edgeIndex)))
 				}
 				continue
 			}

@@ -1537,6 +1537,42 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenLoopMemberTakingValueOnlyIfAvailableCallsMemberBeneathDeclarationOfItsWrapper() async throws {
+		// The seam declares `tag` lazily and builds `A`, whose builder of `B` closes a loop: `B` builds `C`, which declares
+		// `tag` lazily again and builds `B` again, and `B`'s reader and hole read `tag` only if available. `A`'s function takes
+		// `tag` as the optional instance, so `B`'s function, called from `A`'s and beneath `C`'s wrapper, takes the optional
+		// instance too, which `C`'s call reads of its wrapper.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api", "@Instantiated public let cBuilder: SendableInstantiator<C>", "@Instantiated public let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let tag: Tag?"]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			probe: DifferentialValueProbe(
+				name: "each reader and api reads the tag nearest its build",
+				expression: """
+				{ () -> [String] in
+				    let home = Root().home
+				    let b = home.aBuilder.instantiate().bBuilder.instantiate()
+				    let c = b.cBuilder.instantiate()
+				    let bAgain = c.bBuilder.instantiate()
+				    let tags: [Tag?] = [b.reader.tag, (b.api as! LiveApi).tag, bAgain.reader.tag, (bAgain.api as! LiveApi).tag, bAgain.aBuilder.instantiate().bBuilder.instantiate().reader.tag]
+				    let known: [Tag] = [home.tag.instance, c.tag.instance]
+				    return tags.map { tag in tag.map { tag in "\\(known.firstIndex { $0 === tag } ?? -1)" } ?? "nil" }
+				}()
+				""",
+			),
+		)
+	}
+
 	// MARK: Laps around a ring
 
 	// Each test builds a ring a seam's place is on, walks several laps through every call that closes it, and pins which

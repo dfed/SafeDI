@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 /// What the calls inside one seam call's fills hide from each of those fills (`DependencyTreeGenerator.FillReentryHidings`),
-/// answered from a world in place of the call's generator tree. Read today only where a test compares it with the tree's
-/// (`FillFindingsObservation`); the fill findings of re-entering calls read it once their kinds are answered from the world.
+/// answered from a world in place of the call's generator tree, which the fill findings of re-entering calls and the
+/// builder parameters of seams read.
 extension TypeFactsGraph {
 	/// A fill edge of a call: the key of the place it fills, the place, and the declaration it leads to, the fulfiller
 	/// built as the place's property.
@@ -451,8 +451,7 @@ extension TypeFactsGraph {
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
 				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
-				// at it, and its function takes no cycle parameter there (`SafeDIToolFillFindingsComparisonTests`' cell whose fill's
-				// root is on the cycle).
+				// at it, and its function takes no cycle parameter there.
 				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
 				while let frame = frames.popLast() {
 					work += 1
@@ -493,40 +492,5 @@ extension TypeFactsGraph {
 			}
 		}
 		return .hidings(hiddenByFillKey)
-	}
-}
-
-extension DependencyTreeGenerator {
-	/// One call's hidings of its own fills, `ownKeys`, as lines under `header`, or `nil` where they hide nothing.
-	static func projection(of hidings: [String: FillReentryHidings], ownKeys: [String], header: String) -> String? {
-		func describe(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> String {
-			"\(declaration.property.asSource) of \(declaration.declaringType.asSource) at \(declaration.declarationLocation.map { "\($0)" } ?? "nowhere") taking \(declaration.parameterTakingType?.asSource ?? "nothing") reason \(declaration.reason) built after \(declaration.builtAfter?.asSource ?? "nothing")"
-		}
-		func describe(_ place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) -> String {
-			"\(place.seamType.asSource).\(place.ownerType.asSource).\(place.property.asSource)"
-		}
-		var lines = [String]()
-		for key in Set(ownKeys).sorted() {
-			guard let hidden = hidings[key] else { continue }
-			for label in hidden.pathDeclarations.keys.sorted() {
-				for entry in hidden.pathDeclarations[label] ?? [] {
-					lines.append("\(key) path \(label): \(describe(entry.declaration)) on \(ScopeGenerator.fillKey(of: entry.pathHole)) calling \(entry.callingType.asSource) by \(entry.callProperty.asSource) of \(entry.calledSeam.asSource)")
-				}
-			}
-			for label in hidden.calledCopyDeclarations.keys.sorted() {
-				for declaration in hidden.calledCopyDeclarations[label] ?? [] {
-					lines.append("\(key) copy \(label): \(describe(declaration))")
-				}
-			}
-			for label in hidden.fieldsOfReenteringPlaces.keys.sorted() {
-				for field in hidden.fieldsOfReenteringPlaces[label] ?? [] {
-					lines.append("\(key) field \(label): \(field.field.property.asSource) of \(field.field.declaringType.asSource) on \(describe(field.reenteringPlace)) by \(field.callProperty.asSource) of \(field.calledSeam.asSource)")
-				}
-			}
-		}
-		guard !lines.isEmpty else { return nil }
-		// Each entry once, where it is first met: what the readers of the lists read of them.
-		var seenLines = Set<String>()
-		return ([header] + lines.filter { seenLines.insert($0).inserted }).joined(separator: "\n  ")
 	}
 }
