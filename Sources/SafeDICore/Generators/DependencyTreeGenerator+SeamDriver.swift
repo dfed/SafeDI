@@ -1265,11 +1265,25 @@ extension DependencyTreeGenerator {
 							continue
 						}
 					}
-					// A seam whose signature its facts do not read, which the place tree read before it was deleted.
+					// A seam whose signature its facts do not read, which the place tree read before it was deleted, reports what
+					// its tree reported as it was built: an erased instantiator that does not forward the properties of the type
+					// it builds, at a place of its own or at a hole one of its seam calls fills.
+					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
+					factsRootRecords = rootRecords
+					let walk = TypeFactsWalk(root: ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
+					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
+						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
+					{
+						throw error
+					}
 					throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
 				} catch let error as DependencyTreeGeneratorError {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
+					passFailedSeams.insert(seam.concreteInstantiable)
+				} catch let error as ErasedInstantiatorForwardedPropertiesMismatchError {
+					// A seam whose facts do not read its signature has an erased instantiator whose generic argument mismatches its type.
+					passErrors.append(.sourceLocated(error))
 					passFailedSeams.insert(seam.concreteInstantiable)
 				}
 			}
