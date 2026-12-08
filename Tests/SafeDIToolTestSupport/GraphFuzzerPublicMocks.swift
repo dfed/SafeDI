@@ -463,6 +463,25 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	case passThroughRingPublicMockValueUndeclared
 	/// The links are `.public` mocks of the consumer's module.
 	case passThroughRingPublicMockLinksArePublicMocks
+	/// On a stream of its own (`publicMockActorArgumentOnCycleRandomSeedMask`), an actor whose argument is on a lazy cycle:
+	/// `ActorCycleScreen`, a `.public` type, instantiates the actor `ActorCycleStore`, which instantiates `ActorCycle1Layer`,
+	/// whose `ActorCycle1Link` holds an `Instantiator<ActorCycle1Layer>`; `ActorCycle1Layer` takes a default-valued parameter.
+	case actorArgumentOnCyclePublicMock
+	/// `ActorCycle1Link` takes a default-valued parameter too.
+	case actorArgumentOnCyclePublicMockLinkTakesDefault
+	/// `ActorCycleApp`, a mocked consumer, builds `ActorCycleScreen`, so that its mock calls the public mock.
+	case actorArgumentOnCyclePublicMockCalledByConsumer
+	/// On a stream of its own (`publicMockFillBuildsConsumersLeafRandomSeedMask`), a fill whose tree builds a leaf its
+	/// consumer's mock builds too: `FillLeafScreen`, a mocked consumer, instantiates `FillLeafToken`, which takes a
+	/// default-valued parameter, and `FillLeafPage`, a `.public` type whose place `FillLeafLive` fills, instantiating
+	/// `FillLeafToken` too.
+	case fillBuildsConsumersLeafPublicMock
+	/// `FillLeafLive` instantiates `FillLeafMiddle`, which instantiates `FillLeafToken`.
+	case fillBuildsConsumersLeafPublicMockThroughMiddle
+	/// `FillLeafScreen` instantiates `FillLeafToken` after `FillLeafPage`.
+	case fillBuildsConsumersLeafPublicMockLeafAfterCall
+	/// `FillLeafScreen` is a `.public` mock.
+	case fillBuildsConsumersLeafPublicMockPublicConsumer
 	/// On a stream of its own (`publicMockOptionalPlaceRandomSeedMask`), a place a public mock's tree instantiates only if
 	/// available, which no declaration of its module fulfills, so that the public mock takes a builder for it that returns
 	/// the optional: `OptionalNode`, a `.public` type of the declaring module, holds `optionalApi: (any OptionalApi)?`, or
@@ -543,7 +562,8 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `retentionPublicMockValueBeforeBuilder…`, `sharedConstructionPublicMock…`, `keywordLabeledPublicMock…`,
 	/// `overrideClosure…`, `promotedHolePublicMock…`, `unbuildableValuePublicMockCall…`, `carrierBeforeSibling…`,
 	/// `wrapperReadByValuePublicMock…`, `valueFormsBesidePublicMockCall…`, `optionalPlacePublicMock…`,
-	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, `sendableHolderOfPublicMockCall…`,
+	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, `actorArgumentOnCyclePublicMock…`,
+	/// `fillBuildsConsumersLeafPublicMock…`, `sendableHolderOfPublicMockCall…`,
 	/// `sharedTypeOfTwoSendableFunctions…`, and `T6`'s mock isolated to the main
 	/// actor or built with its hand-written mock in another public mock) draws this shape, whose count in accepted graphs the
 	/// public mock corpus pins too (`acceptedPublicMockDrawFeatureCounts`), at least ten each.
@@ -562,6 +582,8 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 			|| rawValue.hasPrefix("outerFulfillerPublicMockCall")
 			|| rawValue.hasPrefix("twinsPublicMock")
 			|| rawValue.hasPrefix("passThroughRingPublicMock")
+			|| rawValue.hasPrefix("actorArgumentOnCyclePublicMock")
+			|| rawValue.hasPrefix("fillBuildsConsumersLeafPublicMock")
 			|| rawValue.hasPrefix("sendableHolderOfPublicMockCall")
 			|| rawValue.hasPrefix("sharedTypeOfTwoSendableFunctions")
 			|| self == .holeMockIsolatedToMainActor || self == .holeHandWrittenMockBuiltInPublicMock
@@ -861,6 +883,10 @@ struct GraphFuzzerPublicMockDraw {
 		drawSendableHolderOfPublicMockCall(random: &sendableHolderRandom)
 		var sharedAcrossSendableFunctionsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedAcrossSendableFunctionsRandomSeedMask)
 		drawSharedTypeOfTwoSendableFunctions(random: &sharedAcrossSendableFunctionsRandom)
+		var actorArgumentOnCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockActorArgumentOnCycleRandomSeedMask)
+		drawActorArgumentOnCyclePublicMock(random: &actorArgumentOnCycleRandom)
+		var fillBuildsConsumersLeafRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockFillBuildsConsumersLeafRandomSeedMask)
+		drawFillBuildsConsumersLeafPublicMock(random: &fillBuildsConsumersLeafRandom)
 		if Self.drawsCallerValueFormsOfSharedCall {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
@@ -1059,6 +1085,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws only two mocked consumers that call one public mock whose fill captures a value they declare in two forms
 	/// (`drawCallerValueFormsOfSharedCall`), where `drawsCallerValueFormsOfSharedCall` is on.
 	static let publicMockSharedCallCallerFormsRandomSeedMask: UInt64 = 0x7075626D6B736366
+	/// Draws only an actor whose argument is on a lazy cycle (`drawActorArgumentOnCyclePublicMock`): a roll added after the
+	/// rest of the draw was pinned.
+	static let publicMockActorArgumentOnCycleRandomSeedMask: UInt64 = 0x7075626D6B616374
+	/// Draws only a fill whose tree builds a leaf its consumer's mock builds too (`drawFillBuildsConsumersLeafPublicMock`): a
+	/// roll added after the rest of the draw was pinned.
+	static let publicMockFillBuildsConsumersLeafRandomSeedMask: UInt64 = 0x7075626D6B666C66
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
@@ -1123,6 +1155,8 @@ struct GraphFuzzerPublicMockDraw {
 		/// The access of a `customMockName` method, `customMock`, when the type has one.
 		var customMockAccess: AccessLevel?
 		var isMainActor = false
+		/// Whether the type is an `actor` rather than a `final class`.
+		var isActor = false
 		var initializerIsNonisolated = false
 		/// Whether the initializer spells the `@MainActor` its type has.
 		var initializerSpellsMainActor = false
@@ -3485,6 +3519,102 @@ struct GraphFuzzerPublicMockDraw {
 		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: [Self.renderer(of: app)]))
 	}
 
+	/// An actor whose argument is on a lazy cycle, in three graphs in twenty: `ActorCycleScreen`, a `.public` type of the
+	/// declaring module, instantiates `ActorCycleStore`, an `actor`, which instantiates `ActorCycle1Layer` by value;
+	/// `ActorCycle1Layer` instantiates `ActorCycle1Link`, which holds an `Instantiator<ActorCycle1Layer>`, so that the cycle closes
+	/// beneath the actor's argument. `ActorCycle1Layer` takes `name: String = "layer"`, and, two draws in three,
+	/// `ActorCycle1Link` takes `name: String = "link"` (`actorArgumentOnCyclePublicMockLinkTakesDefault`), so that each
+	/// function the cycle closes on reads a default of the configuration it is handed: the mock hands the actor's argument
+	/// the places the cycle enters in their `Sendable` form though no `@Sendable` function takes them, and a mock that read
+	/// the extraction's locals there instead does not compile. Half the time `ActorCycleApp`, a mocked consumer, builds
+	/// `ActorCycleScreen`, whose initializer is then `internal`, so that its mock calls the public mock
+	/// (`actorArgumentOnCyclePublicMockCalledByConsumer`). The cycle's two types share `ActorCycle1`, the part of a name the
+	/// renaming that moves type names across wrapper names reads, so it moves both alike and the back-edge a lazy cycle's
+	/// configuration leaves out stays the same (`lazyCycleConfigurationFieldReason`). Every roll is made before any is read.
+	private mutating func drawActorArgumentOnCyclePublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(15)
+		let linkTakesDefault = random.integer(in: 0...2) > 0
+		let hasConsumer = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !hasDifferingMockCondition else { return }
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		var layer = InstantiableClass(name: name("ActorCycle1Layer"), conformances: conformances)
+		var link = InstantiableClass(name: name("ActorCycle1Link"), conformances: conformances)
+		layer.properties = [Property(attribute: "@Instantiated", label: "actorCycleLink", type: link.name)]
+		layer.defaults = [DefaultParameter(name: "name", type: "String", defaultValue: "\"layer\"")]
+		link.properties = [Property(attribute: "@Instantiated", label: "actorCycleLayerBuilder", type: "Instantiator<\(layer.name)>")]
+		if linkTakesDefault {
+			link.defaults = [DefaultParameter(name: "name", type: "String", defaultValue: "\"link\"")]
+		}
+		var store = InstantiableClass(name: name("ActorCycleStore"))
+		store.isActor = true
+		store.properties = [Property(attribute: "@Instantiated", label: "actorCycleLayer", type: layer.name)]
+		var screen = InstantiableClass(name: name("ActorCycleScreen"), conformances: conformances)
+		screen.mockGeneration = ".public"
+		screen.properties = [Property(attribute: "@Instantiated", label: "actorCycleStore", type: store.name)]
+		let usesConsumer = hasConsumer && !consumerModules.isEmpty
+		if usesConsumer {
+			// An `internal` initializer, which no consumer module can call, so that the consumer's mock calls the public mock.
+			screen.initializerAccess = .internal
+		}
+		files.append(File(module: .seamModule, declarations: [Self.renderer(of: screen), Self.renderer(of: store), Self.renderer(of: layer), Self.renderer(of: link)]))
+		guard usesConsumer else { return }
+		var app = InstantiableClass(name: name("ActorCycleApp"), conformances: conformances)
+		app.mockGeneration = "true"
+		app.properties = [Property(attribute: "@Instantiated", label: "actorCycleScreen", type: screen.name)]
+		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: [Self.renderer(of: app)]))
+	}
+
+	/// A fill whose tree builds a leaf its consumer's mock builds too, in three graphs in twenty: `FillLeafPage`, a `.public`
+	/// type of the declaring module with an `internal` initializer, holds a place of `FillLeafApi`; `FillLeafScreen`, a mocked
+	/// consumer, `true` or, one draw in three, `.public` (`fillBuildsConsumersLeafPublicMockPublicConsumer`), instantiates
+	/// `FillLeafToken`, whose initializer takes `stamp: Int = 7`, and `FillLeafPage`, in either order
+	/// (`fillBuildsConsumersLeafPublicMockLeafAfterCall`); `FillLeafLive` fills the place and instantiates `FillLeafToken`
+	/// too, or, half the time, `FillLeafMiddle`, which does (`fillBuildsConsumersLeafPublicMockThroughMiddle`). The mock
+	/// builds the consumer's leaf with its override, and writes the fill's as production builds it, in a body no override
+	/// reaches, so the fill's leaf is handed a configuration made afresh, whose field holds the default; a mock that handed
+	/// it a field of the overrides there does not compile. Every roll is made before any is read.
+	private mutating func drawFillBuildsConsumersLeafPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(15)
+		let throughMiddle = random.percentChance(50)
+		let leafAfterCall = random.percentChance(50)
+		let consumerIsPublic = random.percentChance(33)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("FillLeafApi")
+		var page = InstantiableClass(name: name("FillLeafPage"), conformances: conformances)
+		page.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that the consumer's mock calls the public mock.
+		page.initializerAccess = .internal
+		page.properties = [Property(attribute: "@Instantiated", label: "fillLeafApi", type: "any \(apiName)")]
+		var token = InstantiableClass(name: name("FillLeafToken"), conformances: conformances)
+		token.defaults = [DefaultParameter(name: "stamp", type: "Int", defaultValue: "7")]
+		let tokenProperty = Property(attribute: "@Instantiated", label: "fillLeafToken", type: token.name)
+		var live = InstantiableClass(name: name("FillLeafLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [(any \(apiName)).self]"]
+		var consumerDeclarations = [Self.renderer(of: token)]
+		if throughMiddle {
+			var middle = InstantiableClass(name: name("FillLeafMiddle"), conformances: conformances)
+			middle.properties = [tokenProperty]
+			live.properties = [Property(attribute: "@Instantiated", label: "fillLeafMiddle", type: middle.name)]
+			consumerDeclarations.append(Self.renderer(of: middle))
+		} else {
+			live.properties = [tokenProperty]
+		}
+		consumerDeclarations.append(Self.renderer(of: live))
+		var screen = InstantiableClass(name: name("FillLeafScreen"), conformances: conformances)
+		screen.mockGeneration = consumerIsPublic ? ".public" : "true"
+		let pageProperty = Property(attribute: "@Instantiated", label: "fillLeafPage", type: page.name)
+		screen.properties = leafAfterCall ? [pageProperty, tokenProperty] : [tokenProperty, pageProperty]
+		consumerDeclarations.append(Self.renderer(of: screen))
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: page)]))
+		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
 	/// A ring of types that pass to one another the answer to whether a value is handed, read by a call of a public mock, in
 	/// three graphs in ten, its length drawn as the growth rows draw a chain: `RingScreen`, a mocked consumer, `true` or, one
 	/// draw in three, `.public`, builds `RingLink1`, by value or through an instantiator, and declares `ringSession` three
@@ -3846,9 +3976,9 @@ struct GraphFuzzerPublicMockDraw {
 			arguments.append("customMockName: \"customMock\"")
 		}
 		let attribute = arguments.isEmpty ? "@Instantiable" : "@Instantiable(\(arguments.joined(separator: ", ")))"
-		// A type isolated to a global actor is `Sendable` already.
-		let conformances = (["Instantiable"] + declaration.conformances.filter { !declaration.isMainActor || $0 != "@unchecked Sendable" }).joined(separator: ", ")
-		var lines = [attribute, "\(declaration.isMainActor ? "@MainActor " : "")\(rendering.modifier(declaration.access))final class \(declaration.name): \(conformances) {"]
+		// A type isolated to a global actor, and an actor, is `Sendable` already.
+		let conformances = (["Instantiable"] + declaration.conformances.filter { !(declaration.isMainActor || declaration.isActor) || $0 != "@unchecked Sendable" }).joined(separator: ", ")
+		var lines = [attribute, "\(declaration.isMainActor ? "@MainActor " : "")\(rendering.modifier(declaration.access))\(declaration.isActor ? "actor" : "final class") \(declaration.name): \(conformances) {"]
 		/// A function-typed parameter is stored, so it escapes.
 		func parameterType(_ type: String) -> String {
 			GraphFuzzerSpelling.isFunctionType(type) ? "@escaping \(type)" : type
@@ -5059,6 +5189,27 @@ extension GraphFuzzerPublicMockDraw {
 			}
 			if types.declarations["\(prefix)SplitApp"] != nil {
 				features.insert(.sharedTypeOfTwoSendableFunctionsCalledByConsumer)
+			}
+		}
+		if types.declarations["\(prefix)ActorCycleScreen"] != nil, let link = types.declarations["\(prefix)ActorCycle1Link"] {
+			features.insert(.actorArgumentOnCyclePublicMock)
+			if !link.defaultParameters.isEmpty {
+				features.insert(.actorArgumentOnCyclePublicMockLinkTakesDefault)
+			}
+			if types.declarations["\(prefix)ActorCycleApp"] != nil {
+				features.insert(.actorArgumentOnCyclePublicMockCalledByConsumer)
+			}
+		}
+		if let screen = types.declarations["\(prefix)FillLeafScreen"], types.declarations["\(prefix)FillLeafLive"] != nil {
+			features.insert(.fillBuildsConsumersLeafPublicMock)
+			if types.declarations["\(prefix)FillLeafMiddle"] != nil {
+				features.insert(.fillBuildsConsumersLeafPublicMockThroughMiddle)
+			}
+			if screen.properties.first?.label == "fillLeafPage" {
+				features.insert(.fillBuildsConsumersLeafPublicMockLeafAfterCall)
+			}
+			if screen.arguments.contains("generateMock: .public") {
+				features.insert(.fillBuildsConsumersLeafPublicMockPublicConsumer)
 			}
 		}
 		if let screen = types.declarations["\(prefix)RingScreen"], types.declarations["\(prefix)RingCache"] != nil {
