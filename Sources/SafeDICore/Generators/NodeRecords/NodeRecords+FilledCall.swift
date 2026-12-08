@@ -259,6 +259,7 @@ struct FilledCallRecords: Sendable {
 		} else {
 			referencesFromSendableFunctions = FillReferences()
 		}
+		let labelsHiddenByReenteringCalls = Set(allFacts.flatMap(\.deferredLabelsHiddenByReenteringCalls))
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -284,6 +285,7 @@ struct FilledCallRecords: Sendable {
 				callerMemoArguments: callerMemoArguments,
 				references: referencesFromSendableFunctions,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
+				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}
 		// A fill the root would declare at its top, itself or in a dispatcher it declares there, that holds a call re-entering
@@ -460,7 +462,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
-			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: []),
+			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,

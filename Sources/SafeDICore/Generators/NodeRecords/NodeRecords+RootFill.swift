@@ -95,6 +95,10 @@ struct FillFacts: Sendable {
 	/// `SendableLazilyInstantiated` of a label whose `@Sendable` memo it binds no memo of, which reads the caller's
 	/// declaration (`FillEmissionDecisions.Fill.readsCallersFormOfHandedLabel`).
 	var readsCallersFormOfHandedLabel = false
+	/// The labels of the fill's deferred parameters' fields it binds from its struct, since a call inside a fill of its call
+	/// builds the call's seam again beneath another declaration of them (`deferredLabelsHiddenByReenteringCalls`): the root
+	/// dispatcher hands the fill the case's value of each, never the caller's.
+	var deferredLabelsHiddenByReenteringCalls = Set<String>()
 	/// Whether the property the fill builds is a constant.
 	let returnsBoundValue: Bool
 	/// Whether the fill's tree reads the inner-scope levels it is offered (`FillInnerScopes`): never, for a fill of a
@@ -793,7 +797,7 @@ struct FillFacts: Sendable {
 	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
 	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
-			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world, reenteringCalls: [])
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: call, call: call, in: world, reenteringCalls: [])
 		})
 	}
 
@@ -922,6 +926,7 @@ struct FillFacts: Sendable {
 		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
 		facts.sendableMemoBoundLabels = Set(boundFill.fields.filter { $0.bindsMemo && $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		facts.readsCallersFormOfHandedLabel = readsCallersFormOfHandedLabel(formsReceived, handedFields: boundFill.fields.filter { boundFill.boundLabels.contains($0.property.label) } + facts.memberParameters)
+		facts.deferredLabelsHiddenByReenteringCalls = deferredLabelsBoundFromStruct
 		return facts
 	}
 
