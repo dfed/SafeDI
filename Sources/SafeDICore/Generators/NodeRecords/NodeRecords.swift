@@ -739,7 +739,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
+			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots, levels: mockLoopLevels) {
+				throw NodeRecordRefusal.builderLoop
+			}
+			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
 				throw NodeRecordRefusal.builderLoop
 			}
 			// A loop member's function that takes the places entered above it is handed them only where its level hands its
