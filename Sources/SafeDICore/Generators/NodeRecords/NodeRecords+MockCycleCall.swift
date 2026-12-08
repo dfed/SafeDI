@@ -31,7 +31,7 @@ extension NodeRecords {
 		/// (`mockArgumentsHanded(to:labeled:by:in:slots:)`), where the callee's function takes them (`slots`).
 		case body(of: DeclarationID, slots: MockEnteredSlots)
 		/// The function of `reboundIn`, which makes the callee, a member of its loop of builders, again, handing it its
-		/// level's overrides `level` (`mockLoopLevelArgument(of:variant:in:levels:)`) as `levels` say, with the places the
+		/// level's overrides `level` (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`) as `levels` say, with the places the
 		/// mock's cycles entered where `slots` say the callee's function takes them.
 		case loopRebinding(reboundIn: DeclarationID, level: PassedArgument, levels: MockLoopLevels, slots: MockEnteredSlots?)
 		/// The callee's own function, which makes only itself again: the call hands what the function was handed, under
