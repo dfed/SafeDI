@@ -945,11 +945,12 @@ struct FilledCallRecordsMemo {
 		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
-	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value
-	/// (`FillCallerSources.fillBindsValue(ofLabel:above:)`), asked only of a declaration a fill's tree builds.
-	mutating func fillBindsValue(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return false }
-		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBindsValue(ofLabel: label, above: variant)
+	/// The declaration of the field of `label` the fill enclosing `variant` binds, where the nearest declaration of `label`
+	/// above `variant` is that field (`FillCallerSources.fillBinding(ofLabel:above:)`), asked only of a declaration a fill's
+	/// tree builds.
+	mutating func fillBinding(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Property? {
+		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return nil }
+		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBinding(ofLabel: label, above: variant)
 	}
 
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk

@@ -3530,10 +3530,11 @@ extension NodeRecords {
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: labelsReadAsCallersParameter[variant] == nil ? mockNamesReadApart.namesReadByRenames[variant] : nil,
 						wrapperReadApart: mockNamesReadApart.wrapperNamesReadByRenames[variant],
-						// A rename inside a fill reads the value its fill binds of a memo its tree reads inside a `@Sendable` function.
-						fulfillingValueIsBoundByFill: world.wholeWorld.map { wholeWorld in
-							NodeRecords.rename(of: declaration, in: world).map { filledCalls.fillBindsValue(ofLabel: $0.fulfillingProperty.label, above: variant, in: wholeWorld) } ?? false
-						} ?? false,
+						// A rename inside a fill reads what its fill binds of the label: the value of a memo its tree reads inside a
+						// `@Sendable` function, or the memo of a deferred field.
+						fillBinding: world.wholeWorld.flatMap { wholeWorld in
+							NodeRecords.rename(of: declaration, in: world).flatMap { filledCalls.fillBinding(ofLabel: $0.fulfillingProperty.label, above: variant, in: wholeWorld) }
+						},
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
