@@ -65,7 +65,7 @@ extension MockEnteredSlot {
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero. A place holds one `UInt64` of
 	///   bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, readsFieldBeforeNearest: Bool = false, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, keepsIn: Bool = false, readsFieldBeforeNearest: Bool = false, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -169,6 +169,9 @@ extension MockEnteredSlot {
 			if leavesOut {
 				lines.append("\(indent)var \(isLeftOut) = false")
 				lines.append("\(indent)var \(ReservedName.mockEnteredLeavingOutMemberName): \(entered)<Configuration> { .init(\(configuration): \(configuration), top: top, \(isLeftOut): true) }")
+				if keepsIn {
+					lines += mockEnteredKeptInDeclaration(form: form, keeping: "\(configuration): \(configuration)")
+				}
 			}
 			lines += [
 				"\(indent)func nearest\(handed)(_: Handed.Type) -> Handed? {",
@@ -239,6 +242,9 @@ extension MockEnteredSlot {
 			if leavesOut {
 				lines.append("\(indent)let \(isLeftOut): Bool")
 				lines.append("\(indent)var \(ReservedName.mockEnteredLeavingOutMemberName): \(entered)<Configuration> { .init(made: made, top: top, \(isLeftOut): true) }")
+				if keepsIn {
+					lines += mockEnteredKeptInDeclaration(form: form, keeping: "made: made")
+				}
 			}
 			lines += [
 				"\(indent)func nearest\(handed)(_: Handed.Type) -> \(made)<Handed>? {",
@@ -295,6 +301,26 @@ extension MockEnteredSlot {
 	/// where there is one, as `entering` finds it; otherwise the nearest configuration of its type only where its own field
 	/// is left out, and the configuration handed where it is not. A place entered with a configuration left out is no
 	/// nearest place of its type, as the walk reads no override path from a node that has none.
+	/// The member of the struct a function on a cycle is handed that a loop member's function reads the places it hands a
+	/// sibling of its loop from (`ReservedName.mockEnteredKeptInMemberName`): the same configuration and places, left out
+	/// only where the place of the loop's home, entered under `slot`, was. Inside the function of a member the home's
+	/// configuration leaves out, every place entered is left out, but the sibling the function makes again reads its field
+	/// of the home's configuration, as the walk's function in the home's body does, so it is left out where the home is.
+	/// Where no place of the home's slot is entered, the places are handed on as they are.
+	private static func mockEnteredKeptInDeclaration(form: MockEnteredPlacesDeclarationForm, keeping kept: String) -> [String] {
+		let indent = ScopeGenerator.standardIndent
+		let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
+		return [
+			"\(indent)func \(ReservedName.mockEnteredKeptInMemberName)(_ slot: Int) -> \(form.enteredTypeName)<Configuration> {",
+			"\(indent)\(indent)guard var place = top, place.has(slot) else { return self }",
+			"\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
+			"\(indent)\(indent)\(indent)place = next",
+			"\(indent)\(indent)}",
+			"\(indent)\(indent)return .init(\(kept), top: top, \(isLeftOut): place.\(isLeftOut))",
+			"\(indent)}",
+		]
+	}
+
 	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain

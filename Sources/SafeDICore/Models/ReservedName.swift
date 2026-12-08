@@ -242,6 +242,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
+	/// The member of that struct a loop member's function reads the places it hands a sibling of its loop from: the same
+	/// configuration and places, not left out, as the loop's home holds them where the home is never entered left out.
+	static let mockEnteredKeptInMemberName = "keptIn"
 
 	/// The name of the static function in a type's extension that a public mock builds the type with when it is built with
 	/// its hand-written mock, and of the function of a public mock that only generated code calls, which takes builder

@@ -151,7 +151,7 @@ extension NodeRecords {
 		let handsStruct = mockLoopHandsMembersStruct(component: component, levelsByMember: levelsByMember, home: home, in: world)
 		// The mock root's own default-valued parameters are `mock()`'s, evaluated once per call as the walk does, unless a
 		// member makes the root again from a configuration.
-		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
+		let configuredAgain = (leavesMemberOut && false ? component.union(levels) : [])
 			.union(handsValueOfHomeType && !handsStruct ? declarationsConfiguredAgain(byValueOfHome: home, component: component, in: world) : [])
 			.subtracting(component.contains(world.rootDeclaration) ? [] : [world.rootDeclaration])
 		guard !configuresAgainDefaultEvaluatedOnce(configuredAgain, in: world) else { return false }
@@ -800,7 +800,11 @@ extension NodeRecords {
 			let configuration: ValuePath = leavesOut
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
 				: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
-			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
+			let homeSlot = levels.homeLevelByMember[member].map { Int(slots.slotIndexByDeclaration[Int($0)]) } ?? -1
+			let entered: ValuePath = !leavesOut && homeSlot >= 0 && slots.mayBeEnteredLeftOutByDeclaration.contains(true)
+				? .spliced([.value(held), .text(".\(ReservedName.mockEnteredKeptInMemberName)(\(homeSlot))")])
+				: held
+			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: entered, in: world, slots: slots))
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
 		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
 		          !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots)
