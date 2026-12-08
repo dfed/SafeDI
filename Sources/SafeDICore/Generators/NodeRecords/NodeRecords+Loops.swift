@@ -811,15 +811,20 @@ extension NodeRecords {
 	/// where `member` is a `@Sendable` member of a loop `level` builds it in and the body binds one
 	/// (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`): the struct the level hands the loop's members is
 	/// made of that local (`mockLoopSendableStructBindings(atLevel:in:levels:slots:fieldsReadOfOverrides:)`), so the level binds it with the loop's
-	/// other locals, ahead of the struct and of every member's place. `nil` for every other place.
-	static func mockLoopEnteredConfigurationBinding(of member: DeclarationID, atLevel level: DeclarationID, record: PlaceRecord?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
-		guard case let .built(built) = record,
-		      world.property(of: member)?.propertyType.isSendable == true,
-		      levels.loopLevelsByMember[member]?.contains(level) == true,
-		      let home = levels.homeLevelByMember[member],
-		      levels.sendableStructByLevel[home] != nil,
-		      takesMockEnteredPlaces(member, in: slots)
-		else { return nil }
+	/// other locals, ahead of the struct and of every member's place. A member only the mock root builds, `variant` of which
+	/// makes a mate again, is bound so too. `nil` for every other place.
+	static func mockLoopEnteredConfigurationBinding(of member: DeclarationID, variant: VariantID, atLevel level: DeclarationID, record: PlaceRecord?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
+		guard case let .built(built) = record, takesMockEnteredPlaces(member, in: slots) else { return nil }
+		let isFieldOfLevelsStruct = world.property(of: member)?.propertyType.isSendable == true
+			&& levels.loopLevelsByMember[member]?.contains(level) == true
+			&& levels.homeLevelByMember[member].flatMap { levels.sendableStructByLevel[$0] } != nil
+		// A member only the mock root builds takes no level (`mockLoopMemberTakesNothing(_:in:)`), and a mate that makes it
+		// again hands it the configuration the root's body hands it (`loopRebindings`), read of this local inside the mate's
+		// function, which the root's body declares ahead of it.
+		let isRootMemberMadeAgainByMate = level == world.rootDeclaration
+			&& world.madeAgain(of: variant).contains { $0 != member }
+			&& mockLoopMemberTakesNothing(member, in: world)
+		guard isFieldOfLevelsStruct || isRootMemberMadeAgainByMate else { return nil }
 		return mockEnteredConfigurationBinding(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots)
 	}
 
@@ -874,7 +879,7 @@ extension NodeRecords {
 			for (index, field) in sendableStruct.fields.enumerated() {
 				segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
 				// A member whose function takes the places entered reads its configuration from the local the level binds it to
-				// (`mockLoopEnteredConfigurationBinding(of:atLevel:record:in:levels:slots:)`), named as a configured node's.
+				// (`mockLoopEnteredConfigurationBinding(of:variant:atLevel:record:in:levels:slots:)`), named as a configured node's.
 				let member = world.edges(from: level).first { world.property(of: $0)?.label == field.label } ?? field.member
 				let enteredConfiguration = slots.flatMap { slots in
 					takesMockEnteredPlaces(member, in: slots) ? mockEnteredConfigurationLocal(of: member, labeled: field.label, handedBy: level, in: world, slots: slots) : nil
@@ -1096,6 +1101,11 @@ extension NodeRecords {
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
 				// function that captures its overrides takes nothing.
 				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .ownFunction(handed: ownFunctionArguments), bodyValues: closer.cycleArguments, in: world).passed
+			} else if let enteredSlots, takesMockEnteredPlaces(member, in: enteredSlots), mockLoopMemberTakesNothing(member, in: world) {
+				// A member only the mock root builds takes no level (`mockLoopMemberTakesNothing(_:in:)`), but a function that takes
+				// the places a mock's cycles entered is handed them by every call: the rebinding hands what the root's body hands
+				// it, entered beneath the places entered above the rebinding, as the walk makes the member again there.
+				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .body(of: world.rootDeclaration, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
 			}
 			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
 		}

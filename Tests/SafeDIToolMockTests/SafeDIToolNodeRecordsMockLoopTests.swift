@@ -1325,6 +1325,75 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// The mock root alone builds `aBuilder` and `bBuilder`, a loop of `@Sendable` builders whose members take no level: each
+	/// makes the other again. `A` builds itself again through `C` under another label, a cycle of the mock, so `A`'s function
+	/// takes the places the mock entered, and `B`'s function, which makes `A` again, hands them on: the root's override of
+	/// `aBuilder`, entered beneath the places entered above it, as the walk makes `A` again there.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenMemberOnlyRootBuildsTakesPlacesEnteredAndMateMakesItAgain() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+			    @Instantiated public let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+			    @Received public let bBuilder: SendableInstantiator<B>
+			    @Instantiated public let cBuilder: SendableInstantiator<C>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Received public let aBuilder: SendableInstantiator<A>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable, Sendable {
+			    public init(innerABuilder: SendableInstantiator<A>) {
+			        self.innerABuilder = innerABuilder
+			    }
+			    @Instantiated public let innerABuilder: SendableInstantiator<A>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A loop of `@Sendable` builders whose level `C` builds `A`, which closes a cycle on the mock root, beside the member `B`
 	/// it builds as a member of the loop. The struct `C` hands the loop's members has a field for `A`, which `C` leaves out
 	/// and binds no local of, and the walk hands `A`'s function there a configuration the records do not yet make: the root
