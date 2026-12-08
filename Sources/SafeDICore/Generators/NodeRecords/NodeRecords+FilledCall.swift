@@ -252,6 +252,7 @@ struct FilledCallRecords: Sendable {
 					call: call,
 					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 					dispatchers: levels.dispatchers.map(\.dispatcher),
+					enclosingKeys: Set(enclosing.functionNameByKey.keys),
 					in: world,
 					memo: &fillReferences,
 				)
