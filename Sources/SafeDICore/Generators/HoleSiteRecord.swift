@@ -79,17 +79,16 @@ enum HoleSitePlaces {
 
 	/// The payloads `valuesBindings` binds, each a place of its own written as its text, which lists what its line reads, so
 	/// the type key lays them out as statements; `nil` where there are none.
-	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindsLoopPayloads: Bool = false) -> [GeneratedCode]? {
+	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode]? {
 		guard !valuesBindings.isEmpty else { return nil }
 		return valuesBindings.map { binding in
 			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties)
-			var record = AliasPlaceRecord(
+			let record = AliasPlaceRecord(
 				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
 				fulfillingProperty: nil,
 				text: line,
 				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties),
 			)
-			record.bindsLoopPayloads = bindsLoopPayloads
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
 		}
 	}
