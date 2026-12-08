@@ -605,16 +605,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
 						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
-						// declaration the records hand the rename's type, where the walk reads the mock's own binding: not laid
-						// out here yet.
-						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
+						// declaration the records hand the rename's type, where the walk reads the mock's own binding of the form
+						// the rename reads, the override the mock root names apart from the receive's: the rename reads that name.
+						// Without such a name it is not laid out here yet.
+						let isAboveInFormNotRead = childBindings.isEmpty && (onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
 							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
-						}) else { throw .onlyIfAvailableAnsweredApart }
-						var renameContext = context
-						if !childBindings.isEmpty {
-							renameContext[fulfillingProperty.label] = childBindings
+						})
+						if isAboveInFormNotRead {
+							guard world.isMockWorld, let (form, nameApart) = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap({ form in world.rootLevelNames.nameApart(of: form).map { (form, $0) } }).first else { throw .onlyIfAvailableAnsweredApart }
+							binding = Binding(property: Property(label: nameApart, typeDescription: form.typeDescription), state: .available)
+						} else {
+							var renameContext = context
+							if !childBindings.isEmpty {
+								renameContext[fulfillingProperty.label] = childBindings
+							}
+							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 						}
-						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
@@ -866,28 +872,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: renameReadersByLabel[label])
 				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
 					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
-					// variant sees a declaration of the label whichever each call sees: the one whose properties come first, so the
-					// result does not depend on the order the calls are met in.
-					Self.bindingsPassedByEachCall(merging: existingBindings, with: bindings, existingReadable: existingReadable, readable: readable)
+					// variant sees a declaration of the label whichever each call sees: the merge of the two, as outside a mock's world.
+					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: false)
 				} else {
-					try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
 				}
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
-	}
-
-	/// What a variant sees of a label its cycle member's function takes as a parameter, where one call sees `existing` and
-	/// another `other`, each with a declaration a read of it finds (`existingReadable`, `readable`): the merge of the two
-	/// where they merge, and otherwise the readable declarations whose properties come first.
-	private static func bindingsPassedByEachCall(merging existing: [Binding], with other: [Binding], existingReadable: [Binding], readable: [Binding]) -> [Binding] {
-		do {
-			return try bindings(merging: existing, with: other, isMockWorld: false)
-		} catch {
-			return readable.map(\.property).lexicographicallyPrecedes(existingReadable.map(\.property)) ? readable : existingReadable
-		}
 	}
 
 	/// Whether one of two calls of a variant sees a declaration of a label that gives a rename of it (`readers`, the forms its
@@ -972,13 +966,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
 	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
 	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
-	/// what each path's call sees with it (`MockWorldParents`), so a row refuses where the world built whole does.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
-	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) throws(NodeRecordRefusal) -> [Binding] {
+	/// what each path's call sees with it (`MockWorldParents`), so a row answers as the world built whole does.
+	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) -> [Binding] {
 		if isHidden(existing) != isHidden(other) {
 			isHidden(existing) ? other : existing
 		} else {
-			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+			bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
 		}
 	}
 
@@ -1028,10 +1021,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
 	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
 	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states, or in another
-	///   order outside a mock's world or where two of them provide a form alike, or one sees a declaration the other does
-	///   not that is not such a declaration.
-	private static func bindings(merging existingSeen: [Binding], with otherSeen: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+	private static func bindings(merging existingSeen: [Binding], with otherSeen: [Binding], mergesDeclarationsOneCallLacks: Bool) -> [Binding] {
 		// A declaration a call sees only hidden behind a nearer one gives no read anything, and no look-up reaches it past the
 		// nearer one, so the calls are compared without it.
 		let existing = Self.droppingHiddenBehindNearer(existingSeen)

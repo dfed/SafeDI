@@ -60,6 +60,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
+		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -623,6 +624,51 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	/// A place built beneath an instantiated child receives itself only if available beneath its own builder, and a later
 	/// sibling instantiates a builder of the same type: no declaration sits above the first place’s call, which passes
 	/// `nil` already, and the builder’s call passes the mock root’s override.
+	/// `Screen` receives `token` only if available as a `Badge`, and the `Reader` it builds renames `token` only if
+	/// available as a `Token`, a form the receive above does not provide: the mock names the two overrides of `token`
+	/// apart, and the rename reads the `Token` one, as the walk binds it.
+	private static let renameBeneathMockedTypesReceiveOfLabelInAnotherForm: OnlyIfAvailableApartShape = .init(
+		name: "renameBeneathMockedTypesReceiveOfLabelInAnotherForm",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock(safeDIOverrides: .init(token_Token: Token())).reader.tokenAlias"],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Badge?, reader: Reader) {
+			        self.token = token
+			        self.reader = reader
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Badge?
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(tokenAlias: Token?) {
+			        self.tokenAlias = tokenAlias
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
 	private static let builderCalledWhereNoDeclarationSitsAbove: OnlyIfAvailableApartShape = .init(
 		name: "builderCalledWhereNoDeclarationSitsAbove",
 		mockRoot: "Panel",
