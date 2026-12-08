@@ -264,13 +264,9 @@ struct PublicMockEmission: Sendable {
 
 extension ScopeGenerator {
 	/// An expression that evaluates to the value the caller passed as `parameterName`, when it passed one, and
-	/// otherwise to `construction`, which may be an `if` expression itself.
+	/// otherwise to `construction`.
 	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
-		if construction.hasPrefix("if ") {
-			"if let \(parameterName) { \(parameterName) } else \(construction)"
-		} else {
-			"if let \(parameterName) { \(parameterName) } else { \(construction) }"
-		}
+		"if let \(parameterName) { \(parameterName) } else { \(construction) }"
 	}
 }
 
