@@ -2901,12 +2901,12 @@ struct NodeRecords: Sendable {
 			}
 			return cycleVariantRecordsMade
 		}
-		/// The filled seam calls a fill's tree closes cycles on, which the fill builds again in its place, naming their
+		/// The filled calls, of seams and of other modules' public mocks, a fill's tree closes cycles on, which the fill builds again in its place, naming their
 		/// dispatchers (`inPlaceCallRecords(of:variant:in:records:answers:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:)`).
 		func filledCallsClosedOnBy(_ fillVariant: VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)] {
 			variantsClosedOn[Int(fillVariant)].sorted().compactMap { closedOn in
 				let declaration = world.declaration(of: closedOn)
-				guard kinds[Int(declaration)] == .seamCall, NodeRecords.fillsAPlace(declaration, in: world) else { return nil }
+				guard kinds[Int(declaration)] == .seamCall || kinds[Int(declaration)] == .publicMockCall, NodeRecords.fillsAPlace(declaration, in: world) else { return nil }
 				return (closedOn, declaration, instancePropertiesInFunction[Int(closedOn)])
 			}
 		}
@@ -3655,7 +3655,7 @@ extension NodeRecords {
 			// its function's name.
 			func reenteredCallsClosedOnBy(_ fillVariant: VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal> {
 				var calls = [String: AliasPlaceRecord]()
-				for closedOn in filledCallsClosedOnBy(fillVariant) where closedOn.declaration != declaration {
+				for closedOn in filledCallsClosedOnBy(fillVariant) where closedOn.declaration != declaration && world.scope(of: closedOn.declaration).publicMockCall == nil {
 					guard let wholeWorld = world.wholeWorld, case let .success(records) = filledCalls.records(of: closedOn.declaration, variant: closedOn.variant, in: wholeWorld) else { return .failure(.fill) }
 					let reentered = Result { () throws(NodeRecordRefusal) in try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: [])) }
 					guard case let .success(made) = reentered else { return reentered.map { _ in [:] } }
@@ -3674,6 +3674,24 @@ extension NodeRecords {
 					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, loopRebindings: Array(children.dropLast(builtChildren.count)), isInsideFillTree: FillInnerScopes.isInsideFill(declaration, in: wholeWorld)))
 				}
 				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld)
+				// The enclosing calls of other modules' public mocks that this call's fills close cycles on, each as a fill declares
+				// it in its place (`publicMockFilledCallRecord`), by its function's name.
+				var enclosingCallsReenteredByFills = [String: AliasPlaceRecord]()
+				if case let .success(made) = records {
+					for (_, fillVariant, _) in childPlaces where made.fills.contains(where: { $0.facts.declaration == world.declaration(of: fillVariant) }) {
+						for (closedOn, closedOnDeclaration, _) in filledCallsClosedOnBy(fillVariant) where closedOnDeclaration != declaration && world.scope(of: closedOnDeclaration).publicMockCall != nil {
+							// The enclosing call's root level functions are called as that call spells them, which reads the
+							// instance of a value the caller holds lazily where this call's fill takes the value: the walk writes
+							// a fill that reads such a value.
+							guard !made.callerReadDeclarations.contains(where: { $0.asUnwrappedProperty.propertyType.isLazilyInstantiated }) else { throw NodeRecordRefusal.publicMockCallFills }
+							let closedOnRecords = filledCalls.publicMockRecords(of: closedOnDeclaration, variant: closedOn, in: wholeWorld)
+							let reentered = try NodeRecords.publicMockFilledCallRecord(of: closedOnDeclaration, variant: closedOn, in: wholeWorld, records: closedOnRecords, fillsSharingTheirType: [], receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(closedOn)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(closedOn)], loopRebindings: [], enteredSlots: enteredSlots, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOnDeclaration, in: world, besideChildrens: []), childPlaces: [], typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(closedOn) ?? false, ownStructRoute: ownStructRoute, makesReenteredCallOnly: true)
+							for name in reentered.declaredFunctionNames {
+								enclosingCallsReenteredByFills[name] = reentered
+							}
+						}
+					}
+				}
 				// The fills whose type another fill of the world builds, whose function calls the body they may share
 				// (`publicMockFilledCallRecord`).
 				var fillsSharingTheirType = Set<String>()
@@ -3682,7 +3700,7 @@ extension NodeRecords {
 						fillsSharingTheirType.insert(fill.facts.key)
 					}
 				}
-				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], loopRebindings: Array(children.dropLast(builtChildren.count)), enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute, cycleVariantsMadeBefore: cycleVariantsMadeBefore))
+				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], loopRebindings: Array(children.dropLast(builtChildren.count)), enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute, cycleVariantsMadeBefore: cycleVariantsMadeBefore, enclosingCallsReenteredByFills: enclosingCallsReenteredByFills))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record

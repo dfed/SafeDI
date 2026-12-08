@@ -176,17 +176,39 @@ extension NodeRecords {
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
+		// A fill whose tree builds the called type of an enclosing call again reads the labels of that call's places, which the
+		// fill declares in its place (`publicMockFilledCallRecord`'s `enclosingCallsReenteredByFills`).
+		var labelsOfEnclosingCallsPlaces = Set<String>()
+		for enclosingCall in enclosingPublicMockCalls(of: declaration, in: world) {
+			for variant in filledCalls.variants(of: enclosingCall, in: world) {
+				if case let .success(records) = filledCalls.publicMockRecords(of: enclosingCall, variant: variant, in: world) {
+					labelsOfEnclosingCallsPlaces.formUnion(records.fills.map(\.facts.hole.property.label))
+				}
+			}
+		}
 		// Each route the call is reached on has records of its own (`publicMockRecords(of:variant:in:)`): the claim covers the
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
 			}
 		}
 		return nil
+	}
+
+	/// The calls of other modules' public mocks above `declaration` on any route from the root, each once, in declaration
+	/// order: a walk of the declarations above it, each visited once.
+	private static func enclosingPublicMockCalls(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [DeclarationID] {
+		var visited = Set<DeclarationID>()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return visited.filter { world.construction(of: $0) == .publicMockCall }.sorted()
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it

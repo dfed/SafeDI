@@ -77,6 +77,8 @@ extension NodeRecords {
 		variantIsBuiltInSendableFunction: Bool,
 		ownStructRoute: PublicMockCallRoute?,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
+		enclosingCallsReenteredByFills: [String: AliasPlaceRecord] = [:],
+		makesReenteredCallOnly: Bool = false,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
@@ -164,7 +166,7 @@ extension NodeRecords {
 		}
 		let namesInScope: Set<String>
 		let spelledCall: SpelledCallKey?
-		if let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
+		if !makesReenteredCallOnly, let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
 			if let observer = ClosedCallStatementsObservation.observer {
 				let namesInScope = Set(functionNames)
 				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
@@ -236,7 +238,11 @@ extension NodeRecords {
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
 		reentered.call = InPlaceCall(record: reenteredRecord, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
-		let reenteredCalls = [record.functionName: reentered]
+		// An enclosing call of another module's public mock that a fill's tree closes a cycle on is declared in the fill's place
+		// as well, as the call itself is, by its function's name.
+		guard !makesReenteredCallOnly else { return reentered }
+		var reenteredCalls = enclosingCallsReenteredByFills
+		reenteredCalls[record.functionName] = reentered
 		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
 		// this root then lays out no fill and spells no level function.
 		let statements: [GeneratedCode]
