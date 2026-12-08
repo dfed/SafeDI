@@ -1561,7 +1561,7 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 			#expect(compilation.modules.map { module in
 				module.generatedCodeWarnings.map { warning in
 					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
-					return message.replacing(/ \[#[A-Za-z-]+\]$/, with: "")
+					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
 				}
 			} == [
 				[],
