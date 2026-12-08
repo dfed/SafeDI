@@ -77,6 +77,104 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsOwnTree_whenSharedPlaceInsideSendableFunctionWouldReadFirstRoutesStruct() async {
+		// `SubB` is built inside a `@Sendable` function by `FirstImpl` and by `SecondImpl`, one node of `Host`’s tree with two
+		// parents. Its call passes `secondBuilder` up, from the struct of the level its route reaches: `first`’s on one route,
+		// `second`’s on the other, both bound above every place. One shared place would read the first route’s struct on both,
+		// passing the second route the first level’s builder and leaving its own binding unused, where 2.4.6 places the node
+		// once for each route: node records refuse it.
+		let modules = [
+			ModuleFixture(name: "Session", packageName: "sessionpkg", swiftFileContentByFilePath: ["Session.swift": """
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class SubA: Instantiable, Sendable {
+			    public init(label: Label, first: any First) {
+			        self.label = label
+			        self.first = first
+			    }
+
+			    @Received let label: Label
+			    @Instantiated let first: any First
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class SubB: Instantiable, Sendable {
+			    public init(label: Label, second: any Second) {
+			        self.label = label
+			        self.second = second
+			    }
+
+			    @Received let label: Label
+			    @Instantiated let second: any Second
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Top: Instantiable, Sendable {
+			    public init(label: Label, subA: SubA, subB: SubB) {
+			        self.label = label
+			        self.subA = subA
+			        self.subB = subB
+			    }
+
+			    @Instantiated let label: Label
+			    @Instantiated let subA: SubA
+			    @Instantiated let subB: SubB
+			}
+
+			public final class Label: Sendable {}
+			public protocol First: Sendable {}
+			public protocol Second: Sendable {}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
+			import SafeDI
+			import Session
+
+			@Instantiable(fulfillingAdditionalTypes: [First.self])
+			public final class FirstImpl: Instantiable, Sendable, First {
+			    public init(subBBuilder: SendableInstantiator<SubB>) {
+			        self.subBBuilder = subBBuilder
+			    }
+
+			    @Instantiated let subBBuilder: SendableInstantiator<SubB>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Second.self])
+			public final class SecondImpl: Instantiable, Sendable, Second {
+			    public init(gadget: any Gadget, subBBuilder: SendableInstantiator<SubB>) {
+			        self.gadget = gadget
+			        self.subBBuilder = subBBuilder
+			    }
+
+			    @Instantiated let gadget: any Gadget
+			    @Instantiated let subBBuilder: SendableInstantiator<SubB>
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Host: Instantiable, Sendable {
+			    public init(top: Top) {
+			        self.top = top
+			    }
+
+			    @Instantiated let top: Top
+			}
+
+			public protocol Gadget: Sendable {}
+			"""], dependencies: ["Session"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		var messages = [String]()
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { $0.components(separatedBy: ": error: ").last ?? String($0) }
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Host`: seam own root tree (fillHoldsCall). Please file an issue with this graph."])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
