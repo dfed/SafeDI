@@ -139,6 +139,11 @@ extension NodeRecords {
 			// mock's. The type key checks each such place against what the tree reads there.
 			if autoclosureCall == nil {
 				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
+				// A class whose look-up finds the wrapper itself, rather than its function's optional parameter, reads its
+				// instance directly (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
+				if readsWrapperFromOptionalParameter {
+					record.textReadingDeclaredWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: nil, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference).text
+				}
 			}
 			return record
 		case nil:
