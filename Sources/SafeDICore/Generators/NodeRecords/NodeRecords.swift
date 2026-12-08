@@ -729,7 +729,6 @@ struct NodeRecords: Sendable {
 		}
 		let enteredSlots = madeEnteredSlots
 		if let enteredSlots {
-			try Self.checkMockCycles(in: world, slots: enteredSlots)
 			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
 				throw NodeRecordRefusal.builderLoop
 			}

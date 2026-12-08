@@ -458,44 +458,4 @@ extension NodeRecords {
 			typeNames.isSubset(of: sendableConfigurationTypeNames) ? nil : refusalWhereOneIsNot
 		}
 	}
-
-	/// Refuses `world`, a mock root's that holds a cycle, in the shapes the slot form does not make yet.
-	///
-	/// A function that takes the places and is `@Sendable` needs no refusal here: the places are then declared `Sendable`,
-	/// and the root's lowering refuses the world as `sendable` where a configuration handed with them is not of that form
-	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`). The engine lays out no `@Sendable`
-	/// function that is handed any other value that stays outside one (`TypeKeyLayout.checkSendableMarks()`).
-	/// A function that takes the places and builds a `LazilyInstantiated` needs none either: its builder function is handed
-	/// the places as an instantiator's is, and the wrapper makes the instance once, where the walk's does. Nor does an
-	/// actor that is sent a value such a function builds: the places are then declared `Sendable`
-	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
-	/// A node built along an edge the configurations leave out, or beneath one, that reads a field of its configuration
-	/// for a default-valued parameter needs none either: its place is entered left out, and each call hands it a new
-	/// configuration (`mockArgumentsHanded(to:labeled:by:in:slots:)`). Nor does a child of a `@Sendable` function with
-	/// another parent (`isSharedChildOfSendableFunction(_:in:)`): each parent hands it the `Sendable` form of its
-	/// configuration, as in a world with no cycle, beside the places.
-	/// - Throws: `sendable` where a `@Sendable` function is handed the
-	///   places and a node built in a `@Sendable` function, or beneath one, is a property nothing fulfills that `mock()`
-	///   takes an override of: its function is `@Sendable`, as every function a `@Sendable` one calls is, and would
-	///   capture the override, which is not `Sendable`. The walk binds the property to `nil` there and to the override
-	///   outside every `@Sendable` function, which one function called from both does not do yet.
-	static func checkMockCycles(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) throws(NodeRecordRefusal) {
-		guard slots.handsPlacesToSendableFunction else { return }
-		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
-		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }
-		while let declaration = pendingInside.popLast() {
-			guard !isBuiltInsideSendableFunction[Int(declaration)] else { continue }
-			isBuiltInsideSendableFunction[Int(declaration)] = true
-			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
-			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
-	}
-
-	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills that reads the override
-	/// `mock()` takes of it, under the property's label or a name apart
-	/// (`mockUnavailableDependencyRecord(of:in:)`).
-	static func readsMockUnavailableDependencyOverride(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		guard world.scope(of: declaration).isUnavailableDependency, let property = world.property(of: declaration) else { return false }
-		return world.mockRootNames.unavailableDependencyOverrideName(of: property) != nil
-	}
 }
