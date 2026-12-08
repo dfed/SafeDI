@@ -239,14 +239,16 @@ extension NodeRecords {
 		// public mock built inline still reads first the builder `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`),
 		// which that record holds first, now whether or not an override is set.
 		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty {
-			let builderAlternative = built.alternatives[0]
-			built.alternatives = world.rootLevelNames.inlinePlaceBuilders[declaration] == nil ? [] : [ConstructionAlternative(
-				closure: builderAlternative.closure,
-				bindingName: builderAlternative.bindingName,
-				requiresAbsent: [],
-				use: builderAlternative.use,
-				resultWrapper: builderAlternative.resultWrapper,
-			)]
+			let builderAlternative = world.rootLevelNames.inlinePlaceBuilders[declaration] == nil ? nil : built.alternatives.first
+			built.alternatives = builderAlternative.map { alternative in
+				[ConstructionAlternative(
+					closure: alternative.closure,
+					bindingName: alternative.bindingName,
+					requiresAbsent: [],
+					use: alternative.use,
+					resultWrapper: alternative.resultWrapper,
+				)]
+			} ?? []
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
