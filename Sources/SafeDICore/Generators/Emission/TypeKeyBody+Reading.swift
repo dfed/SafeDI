@@ -49,20 +49,15 @@ extension TypeKeyLayout {
 			frames[frames.count - 1].next += 1
 			let body = frame.body
 			guard let record = frame.records.map({ $0[frame.next] }) ?? Self.record(of: frame.children[frame.next]) else { return false }
-			// A statement of the root's body whose tree holds a place the type key cannot lay out keeps the path key's code,
-			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
-			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
-			// it lays out, and its code holds no root function.
-			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]) || rootStatementsKeptAsPathKeyCode.contains(frame.next))
+			// A statement of the root's body whose tree holds a place the type key cannot lay out, or a root function kept in
+			// place, is the path key's: a body that holds one is refused, and its caller writes the path key's code. A closer
+			// is never one: it lays out, and its code holds no root function.
+			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]))
 			let position = bodies[body].statements.count
 			let statement: Statement
 			switch record {
 			case let .built(built):
-				if keepsPathKeyCode {
-					namesInScope.insert(built.functionName)
-					guard keepPathKeyCode(of: frame.children[frame.next], building: built.property) else { return false }
-					continue
-				}
+				guard !keepsPathKeyCode else { return false }
 				// A place that declares only its function, which a function after it calls (`declaresOnlyItsFunction`), is a view
 				// as any place built by its function is, but no declaration of its label (`declareChildren`) and no call of its
 				// function.
@@ -218,8 +213,9 @@ extension TypeKeyLayout {
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
 						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
-						// (`reenteredCalls`), where no function declared around it builds the call.
-						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty {
+						// (`reenteredCalls`), where no function declared around it builds the call. A cycle argument the closer hands
+						// under the name it reads is the nearest declaration, which the call's record reads where it is placed too.
+						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.allSatisfy({ $0.argumentLabel == $0.label && $0.source == .binding(label: $0.label) }), closer.passedArguments.isEmpty {
 							statement = .alias(call)
 						} else {
 							// A body laid out on its own closes on a place above it by name: the function declared around it for that
@@ -233,22 +229,14 @@ extension TypeKeyLayout {
 					}
 				}
 			case let .alias(alias):
-				// A seam call built by value, or in a wrapper that forwards nothing, is a statement written as text: it is kept as
-				// a built place is.
-				if keepsPathKeyCode {
-					namesInScope.formUnion(alias.declaredFunctionNames)
-					guard alias.otherBindings.isEmpty, alias.calledFunctionNames.isEmpty, keepPathKeyCode(of: frame.children[frame.next], building: alias.property) else { return false }
-					continue
-				}
+				// A seam call built by value, or in a wrapper that forwards nothing, is a statement written as text: it is refused
+				// as a built place is.
+				guard !keepsPathKeyCode else { return false }
 				// A place written as text whose reads are not listed is never laid out by the type key, nor one that calls or
 				// refers to a function it does not declare: two such places of one text can name different functions, which
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
-				if alias.bindsLoopPayloads {
-					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
-					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
-				}
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
@@ -297,14 +285,6 @@ extension TypeKeyLayout {
 			bodies[closer.body].statements[closer.position] = .closer(record, target: target)
 			recordCloser(record, at: (body: closer.body, index: closer.position), closing: target)
 		}
-		return true
-	}
-
-	/// Keeps `code`, a statement of the root's body that builds `property`, as the path key writes it, or returns `false`
-	/// where its code is not a statement of the root. `declareChildren(_:ofBody:)` declared its label's position.
-	private mutating func keepPathKeyCode(of code: GeneratedCode, building property: Property) -> Bool {
-		guard let text = Self.unindentedText(of: code, omittingRootFunctionsNamed: rootFunctionNames) else { return false }
-		bodies[0].statements.append(.alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])))
 		return true
 	}
 
@@ -827,7 +807,7 @@ extension TypeKeyLayout {
 		if bodies[body].cycleParameterLabels.contains(label) {
 			// A call that passes a name apart for the parameter (`namesRead(byCallOf:)`) names the parameter by its argument label.
 			bodies[body].record.flatMap { record in record.callCycleArguments.first(where: { $0.label == label }) ?? record.callCycleArguments.first(where: { $0.argumentLabel == label }) }.map {
-				cycleArgumentValue(of: $0, atEdge: edge)
+				cycleArgumentValue(of: nameSeen(by: $0, atEdge: edge) == $0.label ? $0 : PlaceRead(argumentLabel: $0.argumentLabel, label: $0.argumentLabel, property: Property(label: $0.argumentLabel, typeDescription: $0.property.typeDescription), source: .binding(label: $0.argumentLabel), staysOutsideSendableFunctions: $0.staysOutsideSendableFunctions), atEdge: edge)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
 			.none
