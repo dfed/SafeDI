@@ -185,6 +185,18 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether `declaration`, a node of an internal mock's world, reads a configuration of the `Sendable` form, as a type built
+	/// beneath an actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a
+	/// `@Sendable` `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds
+	/// the actor's overrides into does. A public mock's node is built by its type's construction function
+	/// (`isBuiltByPublicConstructionFunction(_:in:)`).
+	static func readsSendableFormOfItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.isMockWorld
+			&& world.mockRootNames.publicMock == nil
+			&& world.construction(of: declaration) != .publicMockCall
+			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
+	}
+
 	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
 	/// the type's configuration and evaluates a `@Sendable` `@autoclosure` one where it builds the type, as the walk passes it
 	/// (`constructionPassesConfigurationReadToSendableAutoclosure` in `MockLowering+Defaults.swift`): every configured node of
