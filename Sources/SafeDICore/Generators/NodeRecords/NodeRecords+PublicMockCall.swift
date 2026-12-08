@@ -84,46 +84,10 @@ extension NodeRecords {
 		if let fillRefusal {
 			refusals.append(fillRefusal)
 		}
-		// A builder the call passes up is `mock()`'s, which the record reads under the name `mock()` binds it apart by
-		// (`MockRootNames.passedUpBuilderName(of:)`); one `mock()` takes no builder for is left to the walk.
-		// An override closure is handed a builder the call passes up as it is, where the call passes the called mock a struct
-		// made of it.
-		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes:
-		// only a builder whose routes reach a place the call does not fill is passed up (`PublicMockCall.passedUpBuilders`),
-		// whether or not the records make the call's fills.
-		// The builders the call passes up are found only where it passes the called mock a builder: finding them walks the
-		// called mock's routes, which a call that passes no builder would do once per mock root for nothing.
-		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
-		if !passedBuilders.isEmpty {
-			// A call the module's roots share passes up the same builders in every root: the first root to claim it finds
-			// them, and every other root reads them.
-			let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
-			let passedUpLabels: Set<String>
-			if let sharedCall, let stored = world.publicMockCallParts.passedUpBuilderLabels(of: sharedCall) {
-				passedUpLabels = stored
-			} else {
-				GenerationWork.record(1, by: .findingBuildersCallPassesUp)
-				passedUpLabels = Set(call.passedUpBuilders.map(\.label))
-				if let sharedCall {
-					SpelledFillRecording.continuation?.yield(.passedUpBuilderLabels(sharedCall, labels: passedUpLabels))
-				}
-			}
-			// A public mock root passes up the member of its own struct for the call (`PassedUpMember`), which the record finds on
-			// the call's route, or refuses where it finds none.
-			if world.mockRootNames.publicMock == nil, passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
-				refusals.append(.publicMockCallPassesUp)
-			}
-		}
 		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
 		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
-		// (`callReadingOverrides(of:declaration:placedBy:in:)`). A
-		// public mock reads a call's overrides into the locals of an extraction, in one form, so a call whose overrides one
-		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
-		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
-			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(.mockOverrideNotParentField)
-		}
+		// (`callReadingOverrides(of:declaration:placedBy:in:)`). In a public mock, a parent's `@Sendable` function reads
+		// that closure from the local its extraction binds (`publicMockOverrideLocalOfNodeBuiltAgain`), made the same way.
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
@@ -151,9 +115,11 @@ extension NodeRecords {
 	/// `cycle` where `declaration`, a call of another module's public mock or a fill of one, is on a cycle that the call's
 	/// fill closes by building the call again in its tree, an `Instantiator` of the type that holds it: the call inside the
 	/// fill re-enters the functions the call declares (`PublicMockEnclosingCalls`), as the walk closes it. Empty otherwise.
+	/// A fill two calls share asks only its parents on the cycle: a call of another type off the cycle enters it, and declares
+	/// the functions the call inside re-enters (`callsReenteredBeneath(_:in:filledCalls:)`).
 	static func reenteredCallCycleDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
 		guard world.isOnCycle(declaration) else { return [] }
-		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent) : [declaration]
+		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent).filter { world.isOnCycle($0) } : [declaration]
 		return calls.allSatisfy { world.construction(of: $0) == .publicMockCall && FillInnerScopes.reentersEnclosingCall($0, in: world) } ? [.cycle] : []
 	}
 
@@ -591,6 +557,11 @@ extension NodeRecords {
 				// it, whatever the callers hand the variant.
 				wrapperNameByArgument[calledArgument.innerLabel] = name
 			} else if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
+				// A builder the call passes up is `mock()`'s, read under the name `mock()` binds it by. An internal mock's world
+				// names every one: every call that passes a builder up is in the mock's own tree, since no row of the shared graph
+				// holds a call (`MockWorldsTable`) and a fill whose tree calls a mock that passes a builder up is passed up whole
+				// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), and `mock()` takes a builder
+				// for each property such a call receives one as (`MockLowering.RootSignature.passedUpBuilderNames`).
 				passedUpBuilderLabels.insert(dependency.property.label)
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not

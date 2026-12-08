@@ -67,6 +67,11 @@ extension NodeRecords {
 		/// receive's property, where the mock root binds the label itself to another value, a default-valued parameter of
 		/// `mock()`: the walk passes the wrapper's `instance` there.
 		var instanceArgumentNames: [VariantID: [Property: String]] = [:]
+		/// The receives only if available of each variant that calls another module's public mock which its construction passes
+		/// a lazy wrapper `mock()` names apart (`wrapperArgumentNames`), where the mock root's own parameter of the label holds
+		/// another type: the walk looks the root's names apart up by type, so the call is passed the wrapper's instance even
+		/// where the answers find the root's parameter and pass `nil` (`removeReceivesBoundAgain(passedNilBy:)`).
+		var wrapperArgumentsReadPastRootParameters: [VariantID: Set<Property>] = [:]
 		/// The name each variant that is a rename of such a wrapper, or of a value the root names apart, reads, as the walk
 		/// reads it by name.
 		var namesReadByRenames: [VariantID: String]
@@ -107,7 +112,7 @@ extension NodeRecords {
 				}
 				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
 				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
-				for property in unavailableProperties {
+				for property in unavailableProperties where wrapperArgumentsReadPastRootParameters[VariantID(variant)]?.contains(property) != true {
 					wrapperArgumentNames[variant][property] = nil
 				}
 			}
@@ -425,6 +430,15 @@ extension NodeRecords {
 							// Where the label is a value of another type `mock()` binds, a default-valued parameter it keeps the
 							// label of, the receive reads the instance of the wrapper `mock()` names apart, as the walk passes it.
 							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
+						} else if dependency.source == .received(onlyIfAvailable: true), world.scope(of: declaration).publicMockCall != nil, !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
+						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceOptionallyReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label
+						{
+							// So does a call of another module's public mock's receive only if available, which is passed the wrapper by
+							// name, whose instance its record reads, as the walk passes it (public seed 4211), where a read of the label
+							// would find the value of another type and pass `nil`.
+							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = wrapper.label
+							namesRead.wrapperArgumentsReadPastRootParameters[variant, default: []].insert(dependency.property)
 						}
 						continue
 					}
@@ -468,7 +482,24 @@ extension NodeRecords {
 			for callee in calls {
 				if let calleeNames = visibleNames[Int(callee)] {
 					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.namesApart, and: functionNames.namesApart))
-					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames))
+					// A wrapper `mock()` makes is read by a receive or rename of the wrapper, optional or not (a call of another
+					// module's public mock beneath is a leaf that receives the wrapper it passes), or as the instance a receive by
+					// value reads where the root holds the label apart; a declaration by value of the label hides the wrappers of
+					// its instance from every other read beneath it (`removingLazyWrappers(ofInstancesDeclaredBy:from:)`), so two
+					// calls that see those wrappers apart, beneath which nothing reads them, read the label alike. A value read a
+					// wrapper declaration answers, which a function on a cycle takes as the wrapper, is keyed by that
+					// declaration, so calls that answer it apart are variants apart already.
+					for label in Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames) {
+						let wrappersSeenApart = Self.typesNamedApart(ofLabel: label, differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames)
+						let readsWrapperSeenApart = Self.typesRead(ofLabel: label, beneath: callee, includingIt: true, in: world).contains { typeRead in
+							wrappersSeenApart.contains { $0.unwrapped == typeRead.unwrapped }
+								|| rootChildrenHoldingLabelApart.contains(label)
+								|| world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped != typeRead.unwrapped }
+						}
+						if readsWrapperSeenApart {
+							labelsSeenApartByVariant[Int(callee)].insert(label)
+						}
+					}
 				} else {
 					visibleNames[Int(callee)] = functionNames
 					isInsideSendableFunction[Int(callee)] = requiresSendable
@@ -615,6 +646,13 @@ extension NodeRecords {
 		return labels
 	}
 
+	/// The types whose names apart of `label` differ between `first` and `second`, a name one of them lacks included.
+	private static func typesNamedApart(ofLabel label: String, differentlyIn first: [String: [TypeDescription: String]], and second: [String: [TypeDescription: String]]) -> Set<TypeDescription> {
+		let firstNames = first[label] ?? [:]
+		let secondNames = second[label] ?? [:]
+		return Set(firstNames.keys.filter { secondNames[$0] != firstNames[$0] }).union(secondNames.keys.filter { firstNames[$0] == nil })
+	}
+
 	/// The labels a variant receives or renames whose names apart two calls of it, or of a variant above it, see apart
 	/// (`labelsSeenApartByVariant`): the variant's one function reads one of them for every call. A
 	/// variant whose own declarations hide a label (`labelsHiddenByVariant`) hands it to none of the variants it calls, as
@@ -658,13 +696,13 @@ extension NodeRecords {
 		return labelsReadApart
 	}
 
-	/// The types in which the receives and renames beneath `variant` read `label`, up to a variant that declares it: those
-	/// a binding again first in `variant`'s builder function reaches. Asked only where a world's calls see a name apart of
-	/// the label apart (`mockNamesReadApart(in:bindingAgainNamesForwarded:)`).
-	private static func typesRead(ofLabel label: String, beneath variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Set<TypeDescription> {
+	/// The types in which the receives and renames beneath `variant`, and `variant`'s own where `includingIt` is set, read
+	/// `label`, up to a variant that declares it: those a binding again first in `variant`'s builder function reaches. Asked
+	/// only where a world's calls see a name apart of the label apart (`mockNamesReadApart(in:bindingAgainNamesForwarded:)`).
+	private static func typesRead(ofLabel label: String, beneath variant: VariantID, includingIt: Bool = false, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Set<TypeDescription> {
 		var typesRead = Set<TypeDescription>()
-		var visited: Set<VariantID> = [variant]
-		var variantsToVisit = Array(world.calls(of: variant))
+		var visited: Set<VariantID> = includingIt ? [] : [variant]
+		var variantsToVisit = includingIt ? [variant] : Array(world.calls(of: variant))
 		while let callee = variantsToVisit.popLast() {
 			guard visited.insert(callee).inserted else { continue }
 			let declaration = world.declaration(of: callee)
@@ -692,6 +730,18 @@ extension NodeRecords {
 	/// The lazy wrapper among `names`, the names apart of one label by type, whose instance a receive of `property` by value
 	/// reads, in the order the walk looks it up (`MockLowering.lazyWrapperTypeNames(insideSendableFunction:)`), and `nil`
 	/// where none is named apart.
+	/// The lazy wrapper among `names` whose instance a receive only if available of `property` reads, in the order the walk
+	/// looks it up: one named apart by its own type, or, where the tree reads it only in its optional form, as the
+	/// non-optional wrapper its name binds (`lazyWrapperNamedApartOptionally(providingInstanceRequiredBy:among:insideSendableFunction:)`).
+	private static func lazyWrapperNamedApart(providingInstanceOptionallyReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
+		let instanceType = property.typeDescription.unwrapped
+		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
+			.lazy
+			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
+			.compactMap { wrapper in (names[wrapper] ?? names[.optional(wrapper)]).map { Property(label: $0, typeDescription: wrapper) } }
+			.first
+	}
+
 	/// The wrapper `mock()` takes apart from `dependency`’s label where the tree reads it only in its optional form, as the
 	/// non-optional wrapper its name binds: `dependency` requires the wrapper’s instance by value, which only a wrapper bound
 	/// non-optional provides, as the walk reads it (`<name>.instance`); `nil` where `dependency` reads it otherwise.

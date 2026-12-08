@@ -820,7 +820,7 @@ struct FillFacts: Sendable {
 				let edges = world.edges(from: declaration)
 				let readThroughEdgeBack = edges.contains { $0 == call ? otherFillsRead : backTargets.contains($0) && readsLabel($0) }
 				let readThroughEdgeForward = edges.contains { !backTargets.contains($0) && readsLabel($0) }
-				if !readThroughEdgeBack, !readThroughEdgeForward {
+				if receivesItself(declaration, label: world.text(ofLabel: label), in: world) || (!readThroughEdgeBack && !readThroughEdgeForward) {
 					reaching.insert(declaration)
 				}
 			}
@@ -835,6 +835,30 @@ struct FillFacts: Sendable {
 			}
 		}
 		return labels
+	}
+
+	/// Whether the type `declaration` builds receives `label` itself, required or only if available, directly or through an
+	/// alias of a property it does not declare: a read of its own, whatever its edges also lead to a reader of the label.
+	private static func receivesItself(_ declaration: DeclarationID, label: String, in world: TypeFactsGraph) -> Bool {
+		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		let declaredLabels = Set(dependencies.compactMap { dependency -> String? in
+			switch dependency.source {
+			case .instantiated, .forwarded:
+				dependency.property.label
+			case .received, .aliased:
+				nil
+			}
+		})
+		return dependencies.contains { dependency in
+			switch dependency.source {
+			case .received:
+				dependency.property.label == label
+			case let .aliased(fulfillingProperty, _, _):
+				fulfillingProperty.label == label && !declaredLabels.contains(label)
+			case .instantiated, .forwarded:
+				false
+			}
+		}
 	}
 
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
@@ -1225,6 +1249,23 @@ struct FillCallerSources {
 		}
 	}
 
+	/// The sources of `facts`' caller reads where a call inside `reenteringFill` re-enters `call`, reached as `variant`
+	/// above the fill: a label the fill binds is read of the fill's field, as the walk hands the re-entered level function
+	/// the fill's own value, and every other of the caller's declaration (`of(facts:call:variant:)`).
+	func of(facts: FillFacts, call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID) -> [ArgumentSource] {
+		zip(declarations(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill), facts.parametersTakenOfCallerReads).map { declared, parameter in
+			declared.map { Self.argument(reading: parameter, declaredAs: $0) } ?? .nil
+		}
+	}
+
+	/// The declarations that answer `facts`' caller reads where a call inside `reenteringFill` re-enters `call`
+	/// (`of(facts:call:variant:reenteredFrom:)`).
+	func declarations(facts: FillFacts, call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID) -> [Property?] {
+		zip(facts.callerReads, declarations(facts: facts, call: call, variant: variant)).map { callerRead, declared in
+			fillBinding(ofLabel: callerRead.label, fill: reenteringFill) ?? declared
+		}
+	}
+
 	/// The caller's declaration that answers each of `facts`' caller reads, in their order, where `call` is reached as
 	/// `variant`, or `nil` where none does.
 	func declarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property?] {
@@ -1517,6 +1558,9 @@ struct FillCallerSources {
 		// is declared inside.
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
+			if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound
+			}
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			callee = caller
 		}
