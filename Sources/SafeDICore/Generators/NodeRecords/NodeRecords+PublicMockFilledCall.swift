@@ -86,22 +86,38 @@ struct PublicMockFilledCallRecords: Sendable {
 		var callerReadDeclarationsByLabel = [String: Property]()
 		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles, memo: &publicMockCalls)
 		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, enclosing: enclosing, fillReferences: &publicMockCalls.fillReferences) { facts in
-			readsAboveRoot = readsAboveRoot || callerSources.readsAboveRoot(facts: facts, call: call, variant: variant)
+			// A caller's value a fill reads that the caller builds after the call, or that no declaration above the call
+			// answers (`FillCallerSources.readsAnsweredAboveRoot`), is unavailable to the fill: a label its tree receives
+			// only if available in every form is passed `nil`, as the walk passes it, as a seam's filled call does
+			// (`FilledCallRecords`), and any other is left to the walk. Where a call inside another call's fill re-enters
+			// this one, a label that fill binds is read of the fill's field, which answers it.
+			let callersDeclarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let declarations = if let reenteringFill {
 				callerSources.declarations(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
 			} else {
-				callerSources.declarations(facts: facts, call: call, variant: variant)
+				callersDeclarations
 			}
-			for case let declared? in declarations where callerReadDeclarationsByLabel[declared.label] == nil {
+			let answeredAboveRoot = zip(callerSources.readsAnsweredAboveRoot(facts: facts, call: call, variant: variant), zip(declarations, callersDeclarations)).map { isAnsweredAboveRoot, declared in
+				isAnsweredAboveRoot && declared.0 == declared.1
+			}
+			for (read, isAnsweredAboveRoot) in zip(facts.callerReads, answeredAboveRoot) where isAnsweredAboveRoot {
+				let forms = FilledCallRecords.receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world)
+				readsAboveRoot = readsAboveRoot || forms.isEmpty || !forms.allSatisfy(\.isOnlyIfAvailable)
+			}
+			for case let (declared?, false) in zip(declarations, answeredAboveRoot) where callerReadDeclarationsByLabel[declared.label] == nil {
 				callerReadDeclarationsByLabel[declared.label] = declared
 			}
-			if let reenteringFill {
-				return callerSources.of(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
+			let sources = if let reenteringFill {
+				callerSources.of(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
 			} else {
-				return callerSources.of(facts: facts, call: call, variant: variant)
+				callerSources.of(facts: facts, call: call, variant: variant)
+			}
+			return zip(sources, answeredAboveRoot).map { source, isAnsweredAboveRoot in
+				isAnsweredAboveRoot ? .nil : source
 			}
 		}
-		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
+		// A value the mock binds at its root, which no declaration of its world holds, read in a form other than only if
+		// available, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}
