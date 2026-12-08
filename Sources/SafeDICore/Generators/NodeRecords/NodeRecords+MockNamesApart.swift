@@ -100,7 +100,11 @@ extension NodeRecords {
 			for variant in receivesBoundAgain.indices {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
 				guard !unavailableProperties.isEmpty else { continue }
-				receivesBoundAgain[variant].removeAll { unavailableProperties.contains($0.property) }
+				// A receive by value of a lazy wrapper's instance binds the wrapper under its label, which it reads only where it
+				// is not passed `nil`.
+				receivesBoundAgain[variant].removeAll { receive in
+					unavailableProperties.contains(receive.property) || receive.property.asLazilyInstantiatedInstanceProperty.map { instance in unavailableProperties.contains { $0.asUnwrappedProperty == instance } } == true
+				}
 			}
 		}
 
