@@ -890,7 +890,7 @@ extension TypeKeyLayout {
 						// public mock's call reading a label the mocked type receives as a lazy wrapper of another type, nothing names
 						// the label apart: the receive is passed `nil`, as 2.4.5 passes it.
 						let isProductionLayout = !hidesDeclarationsAboveLaterOnes && rootPassedArgumentNames.isEmpty && declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
-						guard isProductionLayout || declaresMockParameter(declaration, holdingAnotherTypeThan: read.property.typeDescription, declaredAs: declaredType),
+						guard isProductionLayout || declaresOwnParameter(declaration, holdingAnotherTypeThan: read.property.typeDescription, declaredAs: declaredType),
 						      read.property.typeDescription.isOptional,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
 						else { return nil }
@@ -907,7 +907,7 @@ extension TypeKeyLayout {
 
 	/// Whether `declaration` is one of a mock's own parameters, the root's outer declarations, typed `declaredType`, whose
 	/// type, optional or lazy wrapper's instance is another type than `receivedType` reads.
-	func declaresMockParameter(_ declaration: TypeDeclaration, holdingAnotherTypeThan receivedType: TypeDescription, declaredAs declaredType: TypeDescription) -> Bool {
+	func declaresOwnParameter(_ declaration: TypeDeclaration, holdingAnotherTypeThan receivedType: TypeDescription, declaredAs declaredType: TypeDescription) -> Bool {
 		guard hidesDeclarationsAboveLaterOnes, case let .statement(owner: 0, index: index) = declaration, index < outerDeclarationCount else { return false }
 		let heldType = declaredType.unwrapped.lazilyInstantiatedInstanceType ?? declaredType
 		return heldType.unwrapped != receivedType.unwrapped
