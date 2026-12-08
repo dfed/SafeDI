@@ -637,7 +637,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if binding.property.propertyType == .lazilyInstantiated {
 							renamesBoundToPlainLazyWrapper.insert(Int(callee))
 						}
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil)
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
@@ -678,8 +678,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
-				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToPlainLazyWrapper.contains(rename))
+				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToPlainLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper)
 			}
 		}
 		oneVariantsAnswers = nil
@@ -792,8 +792,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		case boundToNil
 		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
 		/// holds in a `LazilyInstantiated`, whose instance it reads; where the variant's function takes that wrapper from its
-		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional.
-		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false)
+		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional; where the
+		/// declaration is itself an optional `LazilyInstantiated`, as a fill's parameter handed a wrapper only where its caller
+		/// holds one (`readsOptionalWrapper`), through that optional, whose instance is the rename's optional value.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false, readsOptionalWrapper: Bool = false)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
