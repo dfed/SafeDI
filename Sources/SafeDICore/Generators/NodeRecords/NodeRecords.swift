@@ -1074,8 +1074,9 @@ struct NodeRecords: Sendable {
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
-		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared and
-		// its first call does not: the function takes each as a parameter, which the first call passes `nil`.
+		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
+		// otherwise than its first call does, or that only the later call sees: the function takes each as a parameter, which
+		// each call passes what it sees, the first `nil` where it sees no declaration.
 		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
@@ -1257,7 +1258,7 @@ struct NodeRecords: Sendable {
 					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
 						nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 						let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
-						for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property == nil && top.nearestFollowedDeclarations[label]?.property != nil {
+						for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property != top.nearestFollowedDeclarations[label]?.property {
 							labelsOnlyLaterCallsDeclare[Int(callee)].insert(label)
 						}
 					}
@@ -2409,7 +2410,7 @@ struct NodeRecords: Sendable {
 		// What a later place of `callee`, the `entry`th of `variant`'s body, passes apart from the place the first call made,
 		// for each label the callee's tree receives only if available that the two callers answer apart: `nil` where the first
 		// call passes what it sees and this one sees nothing, and this call's own argument where the first call passes `nil`
-		// (the function takes such a label, `labelsOnlyLaterCallsDeclare`). A label the callee's function captures rather than
+		// or another declaration (the function takes such a label, `labelsOnlyLaterCallsDeclare`). A label the callee's function captures rather than
 		// takes the one place cannot answer, and the world keeps its tree.
 		func laterPlaceArguments(of callee: VariantID, inBodyOf variant: VariantID, entry: Int) throws(NodeRecordRefusal) -> (labelsPassedNil: Set<String>, argumentsRead: [PlaceRead]) {
 			guard let seen = nearestDeclarations[.laterPlace(inBodyOf: variant, entry: entry)], let seenFirst = nearestDeclarations[.firstCall(of: callee)] else { return ([], []) }
@@ -2426,7 +2427,7 @@ struct NodeRecords: Sendable {
 				else { throw .onlyIfAvailableAnsweredApart }
 				if argument.source == .nil, firstArgument.source != .nil {
 					labels.insert(name)
-				} else if argument.source != .nil, firstArgument.source == .nil {
+				} else if argument.source != firstArgument.source {
 					argumentsRead.append(argument)
 				}
 			}
