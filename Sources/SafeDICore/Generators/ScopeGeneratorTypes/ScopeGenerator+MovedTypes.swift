@@ -34,7 +34,6 @@ extension ScopeGenerator {
 	typealias FillDispatcher = SafeDICore.FillDispatcher
 	typealias FillFieldSelection = SafeDICore.FillFieldSelection
 	typealias FillPlace = SafeDICore.FillPlace
-	typealias FillPlaceBindings = SafeDICore.FillPlaceBindings
 	typealias FillStoodFor = SafeDICore.FillStoodFor
 	typealias FillStructBindings = SafeDICore.FillStructBindings
 	typealias FlatParameterMockDefault = SafeDICore.FlatParameterMockDefault

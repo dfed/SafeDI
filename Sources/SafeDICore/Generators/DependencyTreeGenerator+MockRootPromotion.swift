@@ -677,7 +677,6 @@ extension DependencyTreeGenerator {
 		return MockRootWorldAnswers(
 			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
 			unpassableCycleLabels: checks.asksWorldForCycleLabels ? unpassableCycleLabels : nil,
-			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
 			sendableCaptures: asksSendableCapture ? clearance.clearsSendableCapture ? [] : foldedCaptures : nil,
 		)
 	}

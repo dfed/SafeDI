@@ -1104,56 +1104,6 @@ enum FillFindingsFromFacts {
 	}
 }
 
-/// One root's fill findings, as its generator tree reports them and as its world answers them, which a test compares
-/// for the kinds the world answers. Made for a production root that keeps its tree, but a seam's own root, and for
-/// every mock root whose tree is built, before any finding is thrown, so a run that reports a finding is compared too.
-public struct FillFindingsComparison: Sendable {
-	/// One finding as it is reported: its kind and the diagnostics it prints.
-	public struct Finding: Sendable, Equatable {
-		public let kindName: String
-		public let diagnostics: [String]
-
-		public init(kindName: String, diagnostics: [String]) {
-			self.kindName = kindName
-			self.diagnostics = diagnostics
-		}
-
-		init(_ finding: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding) {
-			kindName = finding.kindName
-			diagnostics = finding.sourceDiagnostics.map(\.formatted)
-		}
-	}
-
-	/// The root, a mock's as "mock of" its mocked type.
-	public let root: String
-	/// The kinds the world answers, sorted.
-	public let answeredKindNames: [String]
-	/// Every finding of the root's tree, in the order it reports them.
-	public let tree: [Finding]
-	/// The findings the root's world answers; none where it declines.
-	public let facts: [Finding]
-	/// Why the root's world answers none of its findings (`FillFindingsFromFacts.Decline`), or `nil` where it answers.
-	public let declined: String?
-	/// The declarations the world's answer visited, which a test counts the growth of; 0 where it declines.
-	public let factsWork: Int
-	/// What the calls inside each seam call's fills hide from those fills (`DependencyTreeGenerator.FillReentryHidings`), as
-	/// the root's tree finds it, one printed block per call, sorted.
-	public let treeReentryHidings: [String]
-	/// The same, as the root's world answers it (`TypeFactsGraph.projectedFillReentryHidings`).
-	public let factsReentryHidings: [String]
-}
-
-/// Hands a test each root's fill findings from its tree and from its world. Only a test sets the observer; the tree's
-/// check runs as it does without one.
-public enum FillFindingsObservation {
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>?
-
-	/// `observer`, read only where a test binds observers (`TestObservation`).
-	static var boundObserver: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>? {
-		TestObservation.bindsObservers ? observer : nil
-	}
-}
-
 extension DependencyTreeGenerator.FillTreeReads.Read {
 	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
 	fileprivate var readsSendableLazilyInstantiated: Bool {
