@@ -973,7 +973,7 @@ struct NodeRecords: Sendable {
 			if case let .alias(alias) = record, let callRecord = alias.call?.record, world.scope(of: declaration).publicMockCall?.takesOverrides == false, !callRecord.alternatives.contains(where: { $0.bindingName == ReservedName.configurationBuilderPropertyName }) {
 				callsNothingConfigures.insert(declaration)
 			}
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, callsNothingConfigures: callsNothingConfigures)
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
 			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil

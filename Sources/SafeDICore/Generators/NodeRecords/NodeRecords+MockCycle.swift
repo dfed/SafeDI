@@ -70,7 +70,9 @@ extension NodeRecords {
 	/// (`mockPlace(_:record:of:builtBy:in:slots:)`) and a call that closes a cycle on the node both take their argument
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		// A call of another module's public mock is handed the called mock's overrides, or its override closure
+		// (`publicMockCallEnteredOverrides(of:in:)`).
+		let none = publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
@@ -85,7 +87,7 @@ extension NodeRecords {
 		// configurations leave out, is handed no overrides either, so each call hands a new one there too.
 		let parentHoldsNoMembers = parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)] && (world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots))
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers {
-			.emptyInitialization(configurationType)
+			none
 		} else if let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
 			// A parent that reads an extraction's locals has no configuration of the node: the extraction binds it.
 			.read(local.local)
@@ -97,7 +99,7 @@ extension NodeRecords {
 			.choice(
 				byMember: ReservedName.mockEnteredIsLeftOutMemberName,
 				of: held,
-				whenSet: .emptyInitialization(configurationType),
+				whenSet: none,
 				otherwise: .member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots)),
 			)
 		} else {
@@ -132,7 +134,9 @@ extension NodeRecords {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
-		let configurationType: TypeDescription = if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
+		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world) {
+			overrides.type
+		} else if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
@@ -315,7 +319,7 @@ extension NodeRecords {
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
 			// A member of a loop of builders has its local bound before its loop's first member (`mockLoopOverridesBindings`).
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil), isBuiltInSendableFunction(declaration, in: world), !((world as? TypeFactsGraph).map { isMockLoopMember(declaration, in: $0) } ?? false) else { return builtPlace }
-			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil)
+			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil, sendableAutoclosureExtractionStartByDeclaration: nil)
 				?? mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: nil, hasConfigurationByDeclaration: nil).map { [$0] }
 				?? []
 			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
