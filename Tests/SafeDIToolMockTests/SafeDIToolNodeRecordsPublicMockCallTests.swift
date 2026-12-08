@@ -4049,6 +4049,462 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCallOfMockTakingNoOverridesIsBuiltByTypeThatBuildsItselfAndTakesEnteredPlaces() async throws {
+		// `Screen`’s public mock takes no overrides, so `Holder`’s configuration holds a closure for it. `Holder` builds itself
+		// through `holderBuilder`, so its function takes the places its mock entered, and hands the closure on with them. The
+		// closure of the call is entered with them, or `nil` where `holderBuilder` leaves it out. `Screen` takes a default-valued
+		// parameter, and `Feed2` receives a `session` of another type than `Screen`’s, which renames `Screen`’s.
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.stampedScreen(holdsAnalytics: false),
+			app: Self.holderBuildingItselfBesideFeedReceivingSessionOfAnotherType,
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            session: (() -> Marker)? = nil,
+		            feed2: ((Marker) -> Feed2)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holder: holder,
+		                session: session,
+		                feed2: feed2
+		            )
+		        }
+
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var session: (() -> Marker)? { __safeDI_storage.session }
+		        var feed2: ((Marker) -> Feed2)? { __safeDI_storage.feed2 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holder: Holder.SafeDIMockConfiguration,
+		                session: (() -> Marker)?,
+		                feed2: ((Marker) -> Feed2)?
+		            ) {
+		                self.holder = holder
+		                self.session = session
+		                self.feed2 = feed2
+		            }
+
+		            let holder: Holder.SafeDIMockConfiguration
+		            let session: (() -> Marker)?
+		            let feed2: ((Marker) -> Feed2)?
+		        }
+		    }
+
+		    static func mock(
+		        session_Session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        _ = Screen.__safeDI_Screen_mock_2DF0D21098B54001.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<((Session) -> Screen)?>) -> Screen {
+		            let session: Session = session_Session
+		            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+		        }
+		        func __safeDI_holderBuilder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screen))
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if __safeDI_entered.isLeftOut { Holder(screen: screen, holderBuilder: holderBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, holderBuilder) } else { Holder(screen: screen, holderBuilder: holderBuilder) }
+		        }
+		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.screen))
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, holderBuilder) } else { Holder(screen: screen, holderBuilder: holderBuilder) }
+		        }
+		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Marker() }
+		        let feed2 = if let safeDIBuilder = safeDIOverrides.feed2 { safeDIBuilder(session) } else { Feed2(session: session) }
+		        return Root(holder: holder, feed2: feed2)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: ((Session) -> Screen)? = nil,
+		            _ safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: ((Session) -> Screen)? { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: ((Session) -> Screen)?,
+		                safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: ((Session) -> Screen)?
+		            let safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let isLeftOut: Bool
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        self.isLeftOut = isLeftOut
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+		        self.made = made
+		        self.top = top
+		        self.isLeftOut = isLeftOut
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    let isLeftOut: Bool
+		    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCallOfMockTakingOverridesIsBuiltByTypeThatBuildsItselfAndTakesEnteredPlaces() async throws {
+		// `Screen`’s public mock takes its own overrides, so `Holder`’s configuration holds them. `Holder` builds itself through
+		// `holderBuilder`, so its function takes the places its mock entered, and hands the overrides on with them: the
+		// overrides are entered with them, or an empty value where `holderBuilder` leaves them out. `Screen` takes a
+		// default-valued parameter, and `Feed2` receives a `session` of another type than `Screen`’s, which renames `Screen`’s.
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.stampedScreen(holdsAnalytics: true),
+			app: Self.holderBuildingItselfBesideFeedReceivingSessionOfAnotherType,
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            session: (() -> Marker)? = nil,
+		            feed2: ((Marker) -> Feed2)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holder: holder,
+		                session: session,
+		                feed2: feed2
+		            )
+		        }
+
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var session: (() -> Marker)? { __safeDI_storage.session }
+		        var feed2: ((Marker) -> Feed2)? { __safeDI_storage.feed2 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holder: Holder.SafeDIMockConfiguration,
+		                session: (() -> Marker)?,
+		                feed2: ((Marker) -> Feed2)?
+		            ) {
+		                self.holder = holder
+		                self.session = session
+		                self.feed2 = feed2
+		            }
+
+		            let holder: Holder.SafeDIMockConfiguration
+		            let session: (() -> Marker)?
+		            let feed2: ((Marker) -> Feed2)?
+		        }
+		    }
+
+		    static func mock(
+		        session_Session: Session,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        _ = Screen.__safeDI_Screen_mock_294C71A74CC28720.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<Screen.SafeDIOverrides>) -> Screen {
+		            let session: Session = session_Session
+		            return Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_entered.configuration)
+		        }
+		        func __safeDI_holderBuilder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Screen.SafeDIOverrides() : __safeDI_entered.configuration.screen))
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if __safeDI_entered.isLeftOut { Holder(screen: screen, holderBuilder: holderBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, holderBuilder) } else { Holder(screen: screen, holderBuilder: holderBuilder) }
+		        }
+		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.screen))
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, holderBuilder) } else { Holder(screen: screen, holderBuilder: holderBuilder) }
+		        }
+		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Marker() }
+		        let feed2 = if let safeDIBuilder = safeDIOverrides.feed2 { safeDIBuilder(session) } else { Feed2(session: session) }
+		        return Root(holder: holder, feed2: feed2)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides,
+		                safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		            let safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let isLeftOut: Bool
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        self.isLeftOut = isLeftOut
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+		        self.made = made
+		        self.top = top
+		        self.isLeftOut = isLeftOut
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    let isLeftOut: Bool
+		    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOverridesClosure_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.sendableScreen,
@@ -11297,6 +11753,76 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		"""
 	}
+
+	/// `Feed`'s `Screen`, which receives `session` of a type nothing builds and takes a default-valued parameter, and holds
+	/// `analytics` where `holdsAnalytics` is set.
+	private static func stampedScreen(holdsAnalytics: Bool) -> String {
+		"""
+		import SafeDI
+
+		public final class Session: Sendable {
+		    public init() {}
+		}
+
+		public final class Stamp: Sendable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Analytics: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(session: Session\(holdsAnalytics ? ", analytics: Analytics" : ""), stamp: Stamp = Stamp()) {
+		        self.session = session\(holdsAnalytics ? "\n        self.analytics = analytics" : "")
+		    }
+
+		    @Received let session: Session\(holdsAnalytics ? "\n    @Instantiated let analytics: Analytics" : "")
+		}
+		"""
+	}
+
+	/// `App`'s `Root`, which builds `Holder`, which calls `Screen`'s public mock and builds itself through `holderBuilder`, and
+	/// `Feed2`, which receives a `session` of another type than `Screen`'s.
+	private static let holderBuildingItselfBesideFeedReceivingSessionOfAnotherType = """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(holder: Holder, feed2: Feed2) {
+	        self.holder = holder
+	        self.feed2 = feed2
+	    }
+
+	    @Instantiated let holder: Holder
+	    @Instantiated let feed2: Feed2
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(screen: Screen, holderBuilder: Instantiator<Holder>) {
+	        self.screen = screen
+	        self.holderBuilder = holderBuilder
+	    }
+
+	    @Instantiated let screen: Screen
+	    @Instantiated let holderBuilder: Instantiator<Holder>
+	}
+
+	@Instantiable
+	public final class Marker: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Feed2: Instantiable {
+	    public init(session: Marker) {
+	        self.session = session
+	    }
+
+	    @Received let session: Marker
+	}
+	"""
 
 	/// `Feed`'s `Screen`, which receives `session` and holds an erased instantiator of `AnyService` that forwards nothing,
 	/// built by `DefaultService`, which nothing in `Feed` declares.

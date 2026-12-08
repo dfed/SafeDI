@@ -302,6 +302,17 @@ extension NodeRecords {
 		}
 	}
 
+	/// The overrides `declaration`, a call of another module's public mock, is handed with the places entered where its
+	/// function takes them (`takesMockEnteredPlaces(_:in:)`), in place of a configuration of the call's type, which has none:
+	/// the called mock's own overrides, or the closure that overrides the call where the mock takes none, with the value a
+	/// call along an edge the configurations leave out hands. `nil` for any other node.
+	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
+		let scope = world.scope(of: declaration)
+		guard world.construction(of: declaration) == .publicMockCall, let call = scope.publicMockCall, let property = world.property(of: declaration), let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
+		let type = publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property)
+		return (type, call.takesOverrides ? .emptyInitialization(type) : .spliced([.text("nil")]))
+	}
+
 	/// The type of the override of `declaration`, a call of another module's public mock in a mock root's world built in a
 	/// `@Sendable` function of its own, as the local its parent's body binds it to holds it
 	/// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), or `nil` for any other node.
@@ -591,6 +602,10 @@ extension NodeRecords {
 			// body binds its override to, so the function captures the local and is handed nothing, as the walk writes it: its
 			// function takes no parameter to hand it through.
 			(.read(mockOverridesLocal(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), isConfigured: isConfigured(declaration, in: world), in: world)), [])
+		} else if readsOverridesAsFunction, let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
+			// A call whose function takes the places entered is handed its overrides with them, in one argument, by every
+			// call, as any node's function that takes them is (`mockConstructionRecord`).
+			(mockEnteredConfiguration, mockArgumentsHanded(to: declaration, labeled: property.label, by: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots))
 		} else {
 			readInPlace(
 				mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction || isSendable, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots),
