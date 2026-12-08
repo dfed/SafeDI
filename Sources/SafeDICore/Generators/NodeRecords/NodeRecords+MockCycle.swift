@@ -235,20 +235,9 @@ extension NodeRecords {
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool = false) -> GeneratedCode {
 		// A leaf the root's own tree builds too, with its override, is built as production builds it in a body only fills'
-		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`). A place of another module's
-		// public mock built inline still reads first the builder `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`),
-		// which that record holds first, now whether or not an override is set.
+		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`).
 		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty {
-			let builderAlternative = world.rootLevelNames.inlinePlaceBuilders[declaration] == nil ? nil : built.alternatives.first
-			built.alternatives = builderAlternative.map { alternative in
-				[ConstructionAlternative(
-					closure: alternative.closure,
-					bindingName: alternative.bindingName,
-					requiresAbsent: [],
-					use: alternative.use,
-					resultWrapper: alternative.resultWrapper,
-				)]
-			} ?? []
+			built.alternatives = []
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
