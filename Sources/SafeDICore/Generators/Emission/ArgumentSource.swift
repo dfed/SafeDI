@@ -34,17 +34,14 @@ indirect enum ArgumentSource: Hashable, Sendable {
 	case wrapper(of: ArgumentSource, wrapperType: TypeDescription)
 	/// The optional `value` mapped into a wrapper of type `wrapperType`, as `wrapper(of:wrapperType:)` makes one.
 	case optionalWrapper(of: ArgumentSource, wrapperType: TypeDescription)
-	/// What a call of another module's public mock passes a builder: the call of the builder's root level function, or the
-	/// struct the caller passes up (`ScopeGenerator.publicMockBuilderStructValuesByLabel`), held as spelled until seam
-	/// and public mock calls are planned.
-	case builderArgument(String)
 	/// A value the enclosing code already spelled, passed as it is: what a seam call or a public mock's call passes for one
 	/// of the seam's holes (`holeArgumentValuesByLabel`), held as spelled until seam and public mock calls are planned.
 	case spelledArgument(String)
 
 	var spelled: String {
 		switch self {
-		case let .binding(label):
+		case let .binding(label),
+		     let .spelledArgument(label):
 			label
 		case let .lazyInstance(label, throughOptional):
 			"\(label)\(throughOptional ? "?." : ".")\(Dependency.lazilyInstantiatedInstancePropertyName)"
@@ -56,9 +53,6 @@ indirect enum ArgumentSource: Hashable, Sendable {
 			"\(wrapperType.asSource)({ \(value.spelled) })"
 		case let .optionalWrapper(value, wrapperType):
 			"\(value.spelled).map { value in \(wrapperType.asSource)({ value }) }"
-		case let .builderArgument(value),
-		     let .spelledArgument(value):
-			value
 		}
 	}
 }
