@@ -118,6 +118,26 @@ extension DependencyTreeGenerator {
 		return nil
 	}
 
+	/// The error of the first fill `walk` passes, in edge order, whose hole is an erased instantiator whose first generic
+	/// argument is not the `@Forwarded` properties of the type that fills it, which the tree reported where it built the
+	/// fill, seeing through the modules of the seam that holds the hole (`SeamSignature.Hole.declaringModuleNames`). Read,
+	/// as `erasedInstantiatorForwardedPropertiesMismatch(in:declaredTypeNames:)` is, only for a root its records do not lay out.
+	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(in walk: TypeFactsWalk, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		for (edge, hole) in walk.fillHoles {
+			let filler = walk.graph.nodes[Int(walk.graph.edgeTargets[Int(edge)])]
+			guard let error = ErasedInstantiatorForwardedPropertiesMismatchError(
+				property: hole.property,
+				declarationLocation: hole.declarationLocation,
+				parent: hole.ownerType,
+				builtInstantiable: filler.scope.instantiable,
+				declaringModuleNames: hole.declaringModuleNames,
+				declaredTypeNames: declaredTypeNames,
+			) else { continue }
+			return error
+		}
+		return nil
+	}
+
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
 	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).

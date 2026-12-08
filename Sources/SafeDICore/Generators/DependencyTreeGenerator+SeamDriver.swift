@@ -595,7 +595,9 @@ extension DependencyTreeGenerator {
 				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
 				// every root find nothing (`RootsNotLaidOut`).
 				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
-				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames)
+					?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: TypeFactsWalk(root: constructionScope), declaredTypeNames: declaredTypeNames)
+				{
 					throw error
 				}
 				if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
