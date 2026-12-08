@@ -76,7 +76,22 @@ public enum MockWorldColumnsObservation {
 
 	/// A root's inputs as lines of text, a field each, or `unspelled` where a received property has no spelling.
 	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])) -> [String] {
-		MockTreeNamesObservation.fields(of: inputs.inputs, besideThoseOf: inputs.inputs, childrenInBuildOrder: (inputs.childrenInBuildOrder, inputs.childrenInBuildOrder)).map { "\($0.field): \($0.tree)" }
+		func sorted(_ properties: Set<Property>) -> String {
+			properties.map(\.asSource).sorted().joined(separator: ", ")
+		}
+		let root = inputs.inputs
+		return [
+			"receivedProperties: \(sorted(root.receivedProperties))",
+			"requiredReceivedProperties: \(sorted(root.requiredReceivedProperties))",
+			"onlyIfAvailableUnwrappedReceivedProperties: \(sorted(root.onlyIfAvailableUnwrappedReceivedProperties))",
+			"typesDeclaredEscaping: \(root.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ", "))",
+			"propertiesToDeclare: \(sorted(root.propertiesToDeclare))",
+			"receivedOnlyByPublicMockCalls: \(sorted(root.receivedOnlyByPublicMockCalls))",
+			"passedByPublicMockCalls: \(sorted(root.passedByPublicMockCalls))",
+			"passedByPublicMockCallLabelsReadInsideSendableFunctions: \(root.passedByPublicMockCallLabelsReadInsideSendableFunctions.sorted().joined(separator: ", "))",
+			"mockBuilders: \(root.mockBuilders == nil ? "none" : "some")",
+			"childrenInBuildOrder: \(inputs.childrenInBuildOrder.map(\.asSource).joined(separator: ", "))",
+		]
 	}
 
 	/// The one difference of `kind` for the root `name`, where the lines differ; otherwise none. The text is spelled only

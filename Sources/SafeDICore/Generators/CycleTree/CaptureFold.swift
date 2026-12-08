@@ -18,8 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What the fold of a world's `@Sendable` captures (`WorldCaptureFold`) reads and reports by: a declaration a receive
-/// resolves to, and the projection a capture is reported once for, one per receive, wrapper and capturing function.
+/// What the fold of a world's `@Sendable` captures (`WorldCaptureFold`) reads: a declaration a receive resolves to.
 enum CaptureFold {
 	/// A declaration as the fold sees it: one a declaration of the world makes, or what the root is handed.
 	struct Declaration: Hashable, Sendable {
@@ -32,29 +31,6 @@ enum CaptureFold {
 		/// Whether a receive of `unwrappedProperty`, or of its optional form, resolves to this declaration.
 		func provides(_ unwrappedProperty: Property) -> Bool {
 			property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty
-		}
-	}
-
-	/// What a capture is reported once for: the receive, the wrapper and the function that captures it.
-	struct Projection: Hashable {
-		let receivedProperty: Property
-		let declarationLocation: Dependency.DeclarationLocation?
-		let sendableBuilder: Property
-		let sendableBuilderDeclaringType: TypeDescription
-		let capturingSeamType: TypeDescription?
-		let wrapperProperty: Property
-		let wrapperDeclaringType: TypeDescription?
-		let wrapperDeclarationLocation: Dependency.DeclarationLocation?
-
-		init(_ capture: ScopeGenerator.NonSendableWrapperCapture) {
-			receivedProperty = capture.receivedProperty
-			declarationLocation = capture.declarationLocation
-			sendableBuilder = capture.sendableBuilder
-			sendableBuilderDeclaringType = capture.sendableBuilderDeclaringType
-			capturingSeamType = capture.capturingSeamType
-			wrapperProperty = capture.wrapperProperty
-			wrapperDeclaringType = capture.wrapperDeclaringType
-			wrapperDeclarationLocation = capture.wrapperDeclarationLocation
 		}
 	}
 }

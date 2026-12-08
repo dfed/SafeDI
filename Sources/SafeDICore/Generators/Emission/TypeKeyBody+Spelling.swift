@@ -922,6 +922,11 @@ extension TypeKeyLayout {
 			return read.label
 		} else if let instanceType = declaredType.lazilyInstantiatedInstanceType, !declaredType.isOptional, receivedType.unwrapped == instanceType || receivedType == instanceType {
 			return "\(read.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+		} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, instanceType.isOptional, receivedType == instanceType {
+			// A seam's deferred optional parameter's memo that a function takes from its calls, `nil` where a call sees none
+			// (`OnlyIfAvailableAnswers.RenameBinding.bound`'s `readsWrapperFromOptionalParameter`): its optional instance,
+			// through the optional memo.
+			return "\(read.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName) ?? nil"
 		} else {
 			guard let instanceType = declaredType.lazilyInstantiatedInstanceType, declaredType.isOptional, receivedType.isOptional, receivedType == instanceType else { return nil }
 			return "\(read.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"

@@ -37,16 +37,21 @@ extension TypeKeyLayout {
 		if let number = shapeNumbersByNode[built.node] {
 			return number
 		}
-		var stack = [built]
-		while let current = stack.last {
+		// Each node's body is walked for its places once: the places it pushes are numbered before the node is on top of the
+		// stack again, since each is numbered or found numbered when it leaves the stack, so the node is then numbered as it is.
+		var stack = [(record: built, pushedItsPlaces: false)]
+		while let (current, pushedItsPlaces) = stack.last {
 			guard shapeNumbersByNode[current.node] == nil else {
 				stack.removeLast()
 				continue
 			}
-			let pending = placesWithoutNumber(in: current.children)
-			guard pending.isEmpty else {
-				stack.append(contentsOf: pending)
-				continue
+			if !pushedItsPlaces {
+				let pending = placesWithoutNumber(in: current.children)
+				guard pending.isEmpty else {
+					stack[stack.count - 1].pushedItsPlaces = true
+					stack.append(contentsOf: pending.map { (record: $0, pushedItsPlaces: false) })
+					continue
+				}
 			}
 			stack.removeLast()
 			shapeNumbersByNode[current.node] = number(ofShapeOf: current)

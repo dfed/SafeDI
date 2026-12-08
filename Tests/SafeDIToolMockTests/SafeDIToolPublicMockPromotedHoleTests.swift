@@ -613,7 +613,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				#if DEBUG
 				/// Configuration for how `D` is constructed within the public mock trees of module `Feat`.
-				nonisolated public struct __safeDI_Feat_D_MockConfiguration {
+				nonisolated public struct __safeDI_Feat_D_MockConfiguration: Sendable {
 				    public init(
 				        leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)? = nil,
 				        _ safeDIBuilder: (@Sendable (Leaf) -> D)? = nil
@@ -630,7 +630,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)?,
 				            safeDIBuilder: (@Sendable (Leaf) -> D)?
@@ -888,7 +888,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				#if DEBUG
 				/// Configuration for how `D` is constructed within the public mock trees of module `Feat`.
-				nonisolated public struct __safeDI_Feat_D_MockConfiguration {
+				nonisolated public struct __safeDI_Feat_D_MockConfiguration: Sendable {
 				    public init(
 				        leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)? = nil,
 				        _ safeDIBuilder: (@Sendable (Leaf) -> D)? = nil
@@ -905,7 +905,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)?,
 				            safeDIBuilder: (@Sendable (Leaf) -> D)?
@@ -986,7 +986,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> Screen {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
 				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
 				            }
@@ -1002,7 +1002,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 				            return D.__safeDI_mock(apiBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
 				        }
-				        let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				        let d = SendableInstantiator<D>(__safeDI_d)
 				        func __safeDI_screenD() -> D {
 				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
@@ -1178,7 +1178,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				#if DEBUG
 				/// Configuration for how `D` is constructed within the public mock trees of module `Feat`.
-				nonisolated public struct __safeDI_Feat_D_MockConfiguration {
+				nonisolated public struct __safeDI_Feat_D_MockConfiguration: Sendable {
 				    public init(
 				        leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)? = nil,
 				        _ safeDIBuilder: (@Sendable (Leaf) -> D)? = nil
@@ -1195,7 +1195,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            leaf: (@Sendable (any Api, SendableInstantiator<D>) -> Leaf)?,
 				            safeDIBuilder: (@Sendable (Leaf) -> D)?
@@ -2898,7 +2898,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				#if DEBUG
 				/// Configuration for how `D` is constructed within the public mock trees of module `Feat`.
-				nonisolated public struct __safeDI_Feat_D_MockConfiguration {
+				nonisolated public struct __safeDI_Feat_D_MockConfiguration: Sendable {
 				    public init(
 				        leaf: (@Sendable (SendableInstantiator<Other>, SendableInstantiator<D>) -> Leaf)? = nil,
 				        _ safeDIBuilder: (@Sendable (Leaf) -> D)? = nil
@@ -2915,7 +2915,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    private let __safeDI_storage: __safeDI_Storage
 
-				    private final class __safeDI_Storage {
+				    private final class __safeDI_Storage: Sendable {
 				        init(
 				            leaf: (@Sendable (SendableInstantiator<Other>, SendableInstantiator<D>) -> Leaf)?,
 				            safeDIBuilder: (@Sendable (Leaf) -> D)?

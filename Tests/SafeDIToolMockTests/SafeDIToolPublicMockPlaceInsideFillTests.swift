@@ -1438,6 +1438,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                        func __safeDI_partBuilder_Holder(up: Holder.SafeDIMockScope_Part.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>>) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<any Part> {
 			                            .init(part: { scope in __safeDI_partBuilder_Holder_part(scope, __safeDI_holder_partBuilder: up.part(scope)) })
 			                        }
+			                        _ = Holder.__safeDI_Holder_mock_E1872F5FF1B01F6A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Holder.__safeDI_mock(partBuilder: __safeDI_partBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_partBuilder_Holder(up: __safeDI_gadgetBuilder_holder_partBuilder))
 			                    }
 			                    let holder: Holder = __safeDI_holder()
@@ -1461,6 +1462,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                        func __safeDI_partBuilder_Holder(up: Holder.SafeDIMockScope_Part.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>>) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<any Part> {
 			                            .init(part: { scope in __safeDI_partBuilder_Holder_part(scope, __safeDI_holder_partBuilder: up.part(scope)) })
 			                        }
+			                        _ = Holder.__safeDI_Holder_mock_E1872F5FF1B01F6A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Holder.__safeDI_mock(partBuilder: __safeDI_partBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_partBuilder_Holder(up: __safeDI_gadgetBuilder_holder_partBuilder))
 			                    }
 			                    let holder: Holder = __safeDI_holder()

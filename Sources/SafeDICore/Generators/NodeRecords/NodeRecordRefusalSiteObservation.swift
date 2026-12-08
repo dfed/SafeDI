@@ -21,11 +21,6 @@
 /// A site of the generator at which node records refuse a mock root's world, named so that a test can tell the sites of one
 /// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kinds three of them share (`NodeRecordRefusal`) say what
 /// the records lack; the site says which shape lacks it.
-///
-/// One site of `mockOverrideNotParentField` is not named, since no test meets it and a site's name is a changed line a
-/// test must run: two children of one label under a node other than the root, or not both named apart
-/// (`NodeRecords.refusalOfNamingApart(_:in:)`). The plan of the refusal lifts calls it `A3`; a refusal there is observed
-/// at no site.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
 	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).

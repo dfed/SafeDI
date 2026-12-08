@@ -40,6 +40,18 @@ extension TypeKeyLayout {
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
+		// A closer whose record passes a cycle argument `nil` (the path key's closer, made where the closing body declares the
+		// label only after it) passes the label `nil`, though a declaration the type key's look-up finds sits above it: the
+		// closing call hands the function no value of the label, as the path key's does.
+		for body in bodies.indices {
+			for case let (index, .closer(_, target)) in bodies[body].statements.enumerated() {
+				for (label, argument) in cycleArgumentsByCloser[CallSite(owner: body, index: index)] ?? [:]
+					where argument.source == .nil && bodies[target].cycleParameterLabels.contains(label)
+				{
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
+				}
+			}
+		}
 		// A call of a view every read of whose label inside it reads `nil` passes the label `nil`, as the records answer it
 		// (`resolution(of:atPlace:edge:)`), though a declaration of another form sits above the call. In a mock's layout, the
 		// mocked type's own receive of the label hides the mock root's binding of it, which a sibling's call that receives the
@@ -355,6 +367,18 @@ extension TypeKeyLayout {
 				}
 				for read in record.listedReads {
 					note(read.label, pathValue(of: read, inBody: body, before: index))
+				}
+			}
+		}
+		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
+		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
+		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
+		// function takes it from its calls.
+		for case let (index, .closer(_, target)) in statements.enumerated() {
+			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+				let value = lookUp(label, inBody: body, before: index)
+				if value != PathValue.none {
+					escaping[label] = value
 				}
 			}
 		}

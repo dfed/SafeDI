@@ -131,8 +131,7 @@ extension MockLowering {
 
 /// The one rule of what a mock root binds beside its nodes and passes the mocked type, and of whether it binds nothing
 /// node records do not read, which the walk calls with the nodes of its generator tree and a root left unbuilt
-/// (`UnbuiltMockRoot`) and the tree names comparison (`MockTreeNamesObservation`) with those of its world, each beside the
-/// signature of `mock()` it lowered.
+/// (`UnbuiltMockRoot`) with those of its world, each beside the signature of `mock()` it lowered.
 extension MockLowering {
 	/// The mocked type's `@Instantiated` dependencies the mock cannot build, each a parameter of `mock()`.
 	static func mockedTypeUncoveredProperties(of instantiable: Instantiable, signature: RootSignature) -> [Property] {
@@ -258,7 +257,7 @@ extension MockLowering {
 	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the
 	/// overrides of what its tree receives only if available. `callsBindNothing`
 	/// says no place of another module's public mock that its tree builds inline reads a builder `mock()` takes
-	/// (`FilledCallBuilders.holeBuildersByInlinePlace`), which no record reads; a builder its calls' places read, bound apart
+	/// (as 2.4.6's tree walk did), which no record reads; a builder its calls' places read, bound apart
 	/// from its label, is a declaration the records read. A root in a module that calls no other module's public mock
 	/// reads none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
