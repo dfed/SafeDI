@@ -782,54 +782,59 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
-	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
-	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
-	/// out, and its values equal the walk's.
+	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopLeavingMemberOutTakesSendableDefaultWithSideEffect`, whose
+	/// members take default-valued parameters whose defaults are literals of standard library value types, one an
+	/// `@autoclosure`'s, and `nil`. The records make again the configurations of the members `B` leaves out, whose defaults
+	/// are each read as a literal that makes the same value on every evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`),
+	/// so the records lay the root out, and its values equal the walk's.
 	@Test
 	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesParametersWhoseDefaultsAreLiterals() async throws {
 		let fixture = [
-			"A.swift": """
+			"Root.swift": """
 			@Instantiable(generateMock: true)
-			public final class A: Instantiable {
-			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
-			        self.holderBuilder = holderBuilder
-			        self.bBuilder = bBuilder
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, isEnabled: Bool = false, note: String? = nil) {
+			        self.aBuilder = aBuilder
+			        self.isEnabled = isEnabled
+			        self.note = note
 			    }
-			    @Instantiated let holderBuilder: Instantiator<Holder>
-			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+			    @Received let aBuilder: SendableInstantiator<A>
+			    let isEnabled: Bool
+			    let note: String?
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, @unchecked Sendable {
+			    public init(rootBuilder: SendableInstantiator<Root>?, bBuilder: SendableInstantiator<B>, title: String = "default", count: Int = -1, ratio: Double = 0.5) {
+			        self.rootBuilder = rootBuilder
+			        self.bBuilder = bBuilder
+			        self.title = title
+			        self.count = count
+			        self.ratio = ratio
+			    }
+			    @Received(onlyIfAvailable: true) let rootBuilder: SendableInstantiator<Root>?
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    let title: String
+			    let count: Int
+			    let ratio: Double
 			}
 			""",
 			"B.swift": """
 			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, isEnabled: Bool = false, title: String = "default", count: Int = -1, ratio: Double = 0.5, note: String? = nil, pollInterval: @autoclosure @escaping () -> Int = 3) {
+			public final class B: Instantiable, @unchecked Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, rootBuilder: SendableInstantiator<Root>, isEnabled: Bool = true, scale: Float = -2, pollInterval: @autoclosure @escaping () -> Int = 3) {
 			        self.aBuilder = aBuilder
+			        self.rootBuilder = rootBuilder
 			        self.isEnabled = isEnabled
-			        self.title = title
-			        self.count = count
-			        self.ratio = ratio
-			        self.note = note
+			        self.scale = scale
 			        self.pollInterval = pollInterval()
 			    }
-			    @Received let aBuilder: Instantiator<A>
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			    @Instantiated let rootBuilder: SendableInstantiator<Root>
 			    let isEnabled: Bool
-			    let title: String
-			    let count: Int
-			    let ratio: Double
-			    let note: String?
+			    let scale: Float
 			    let pollInterval: Int
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		]
@@ -841,7 +846,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [DifferentialValueProbe("A.mock()")],
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.

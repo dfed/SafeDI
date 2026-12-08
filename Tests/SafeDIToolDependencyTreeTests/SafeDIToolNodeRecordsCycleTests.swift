@@ -2551,12 +2551,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenCycleClosesOnPlaceOutsideItBeneathDeclarationOfLabelItsTreeReads() async throws {
+	mutating func generate_passesEachPlacesNearestDeclaration_whenCycleClosesOnPlaceOutsideItBeneathDeclarationOfLabelItsTreeReads() async throws {
 		// `Root` builds `b` by value and `X` builds it lazily, so `B` is built two ways. `C`, which `B` builds, declares its
 		// own `zMark` and closes the cycle on the root's place of `B`, whose `ZMarkReader` reads `zMark`. That place is
-		// outside the cycle and takes its type's one function's parameters, those of `X`'s lazy `b`, on which no call closes,
-		// so it would take no `zMark` and the `B` that `C` builds again would read the root's: the world keeps its tree,
-		// which passes `C`'s.
+		// outside the cycle and its function takes `zMark`, so the root's place passes the root's and `C`'s call passes
+		// `C`'s own. `X`'s lazy `b`, on which no call closes, reads the root's `zMark` in a function of its own.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -2652,10 +2651,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b_() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: zMark)
-		            }
+		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2663,7 +2665,121 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		    }
 		}
 		""")
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachPlacesNearestDeclaration_whenCycleClosesOnPlaceOutsideItBeneathDeclarationByValueOfLabelItsTreeReads() async throws {
+		// The shape above where `Root` declares `zMark` by value: the function of `B` takes it as the value, not as a
+		// wrapper, and each place and each call pass their own nearest declaration.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(zMarkRootReader: ZMarkReader, zMark: ZMark, b: B, x: X) {
+					        self.zMarkRootReader = zMarkRootReader
+					        self.zMark = zMark
+					        self.b = b
+					        self.x = x
+					    }
+
+					    @Instantiated let zMarkRootReader: ZMarkReader
+					    @Instantiated let zMark: ZMark
+					    @Instantiated let b: B
+					    @Instantiated let x: X
+					}
+					""",
+					"""
+					@Instantiable
+					public final class B: Instantiable, Sendable {
+					    public init(zMarkReader: ZMarkReader, cBuilder: SendableInstantiator<C>) {
+					        self.zMarkReader = zMarkReader
+					        self.cBuilder = cBuilder
+					    }
+
+					    @Instantiated let zMarkReader: ZMarkReader
+					    @Instantiated let cBuilder: SendableInstantiator<C>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class C: Instantiable, Sendable {
+					    public init(zMark: ZMark, b: SendableLazilyInstantiated<B>) {
+					        self.zMark = zMark
+					        self.b = b
+					    }
+
+					    @Instantiated let zMark: ZMark
+					    @Instantiated let b: SendableLazilyInstantiated<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class X: Instantiable {
+					    public init(b: SendableLazilyInstantiated<B>) {
+					        self.b = b
+					    }
+
+					    @Instantiated let b: SendableLazilyInstantiated<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ZMark: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ZMarkReader: Instantiable, Sendable {
+					    public init(zMark: ZMark) {
+					        self.zMark = zMark
+					    }
+
+					    @Received let zMark: ZMark
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let zMark = ZMark()
+		        let zMarkRootReader = ZMarkReader(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b(zMark: ZMark) -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_cBuilder() -> C {
+		            let zMark = ZMark()
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b(zMark: zMark)
+		            }
+		            return C(zMark: zMark, b: b)
+		        }
+		        let b: B = __safeDI_b(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b_() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
+		        func __safeDI_x() -> X {
+		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
+		            return X(b: b)
+		        }
+		        let x: X = __safeDI_x()
+		        self.init(zMarkRootReader: zMarkRootReader, zMark: zMark, b: b, x: x)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -3131,8 +3247,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each variant's parameters are folded once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [1_000, 2_000, 4_000, 8_000])
+		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
+		// a label from above are asked once, however many calls and places ask for them.
+		#expect(workByFamilyCount == [1_150, 2_300, 4_600, 9_200])
 	}
 
 	@Test
