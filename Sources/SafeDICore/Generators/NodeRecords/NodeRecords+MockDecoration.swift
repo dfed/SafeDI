@@ -134,6 +134,7 @@ extension NodeRecords {
 		hasConfigurationByDeclaration: [Bool]?,
 		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
+		instanceArgumentNames: [Property: String] = [:],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
@@ -148,6 +149,7 @@ extension NodeRecords {
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
+			instanceArgumentNames: instanceArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
