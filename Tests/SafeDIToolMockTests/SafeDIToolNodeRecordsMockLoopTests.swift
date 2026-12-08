@@ -428,8 +428,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The declarations the walks from the mock root that avoid a place of a member of its loop reach
 	/// (`GenerationWork.Step.findingMockLoopLevelsBeneathEveryPlace`), in the loop of
 	/// `mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot` with `leafCount` leaves the
-	/// root builds beside it. The same three walks run whatever the leaves, and each reaches every leaf, so the work grows
-	/// by the number of walks for each leaf added, as linearly as the world does.
+	/// root builds beside it, where `A` receives `rootBuilder` always: the mock root then builds `Root` beside `A`, two
+	/// members of the loop, so the root keeps its level and is the loop's home. The same three walks run whatever the
+	/// leaves, and each reaches every leaf, so the work grows by the number of walks for each leaf added, as linearly as
+	/// the world does.
 	@Test(arguments: [1, 4, 16])
 	mutating func mock_walksWorldOncePerLeftOutMemberAsked_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot(leafCount: Int) async throws {
 		let leaves = (0..<leafCount).map { "Leaf\($0)" }
@@ -447,10 +449,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			"A.swift": """
 			@Instantiable
 			public final class A: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>?, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+			    public init(rootBuilder: Instantiator<Root>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
-			    @Received(onlyIfAvailable: true) let rootBuilder: Instantiator<Root>?
+			    @Received let rootBuilder: Instantiator<Root>
 			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
@@ -490,9 +492,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			walks.append(counted.elementCount)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Each walk reaches the root and its leaves, never `A`, the only place of `aBuilder`, nor `B` beneath it: once where
-		// the world's loop levels are found, and once for each of `A` and `B` asked whether its loop refuses nothing.
-		#expect(walks == Array(repeating: leafCount + 1, count: 3))
+		// Each walk reaches the root, its leaves and the `Root` it builds for `A`'s `rootBuilder`, never `A`, the only place
+		// of `aBuilder`, nor `B` beneath it: once where the world's loop levels are found, and once for each of `A` and `B`
+		// asked whether its loop refuses nothing.
+		#expect(walks == Array(repeating: leafCount + 2, count: 3))
 	}
 
 	/// A loop of plain builders whose home is `T0`, not the mock root `T2`, which receives `t8Builder` only if available
