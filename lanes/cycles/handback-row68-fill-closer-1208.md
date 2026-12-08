@@ -14,7 +14,7 @@ Any other place beneath the fill is built afresh, as 2.4.5 does. The cycle facts
 **No refusal traded.** The 4 tests emission's first route turned red all pass here: C1.21 closesCycleInFillWithConstant, both SeamRootFill declaresFill* re-entry tests, and namesPropertysBuilderFunctionApart_whenFillCallsItsSeamBeneath. laid-out-compile: 21 of the 535 listed refusals still refused, 410 laid out, CLEAN (400 compile and pass).
 
 ## Offer lines
-tests: c65f48e3536a5e6dfd1a1d32c9a4474919417629: SafeDIToolMockTests, SourceRuleTests, SafeDIToolNodeRecords*, Cycle and SafeDIToolSeam* suites run (5,738 tests): 37 failing tests, all on board/short-gate/known-failing/22631ee3f55e9a92af5b6e34a91e8bee7749ffcf.txt (checked one by one). The row's test passes.
+tests: c65f48e3536a5e6dfd1a1d32c9a4474919417629: SourceRuleTests pass. SafeDIToolMockTests, SourceRuleTests, SafeDIToolNodeRecords*, Cycle and SafeDIToolSeam* suites run (5,738 tests): 37 failing tests, all on board/short-gate/known-failing/22631ee3f55e9a92af5b6e34a91e8bee7749ffcf.txt (checked one by one). The row's test passes.
 lint: c65f48e3536a5e6dfd1a1d32c9a4474919417629: ./CLI/lint.sh --check clean (push hook).
 coverage: c65f48e3536a5e6dfd1a1d32c9a4474919417629: changed-line-coverage.sh --first (the row, C1.21 and the fill tests) --no-rest --debug against 22631ee3f: 0 changed lines unexecuted, 0 unrecorded files.
 values: c65f48e3536a5e6dfd1a1d32c9a4474919417629: touched-values CLEAN, touched 0 of 3,045 against line 22631ee3f (board/touched-values/c65f48e3536a5e6dfd1a1d32c9a4474919417629.txt). laid-out-compile CLEAN: 410 laid out, 400 compile and pass (board/touched-values/c65f48e3536a5e6dfd1a1d32c9a4474919417629.compiled.txt).
