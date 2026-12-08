@@ -362,8 +362,10 @@ struct FillFacts: Sendable {
 	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
 	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
 	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
-	/// them. A label whose routes to the call meet different declarations, or that reaches a root that binds nothing of it
-	/// apart, has none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
+	/// them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
+	/// (`mockRootPromotedChild(ofLabel:binder:in:)`), which the walk's root holds under the label. A label whose routes to
+	/// the call meet different declarations, or that reaches a root that binds it neither apart nor as such a child, has
+	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
 	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
 	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
 		var declarations = NearestDeclarations()
@@ -397,7 +399,13 @@ struct FillFacts: Sendable {
 					// An alias binds its label to the value it is fulfilled by, as `let service: Service = liveService`.
 					declared.insert(dependency.property)
 				case .received:
-					climb(from: binder)
+					// A mock's root binds a child it promotes for what its type receives under the label, which the tree's
+					// walk reads as the caller's declaration there.
+					if let promoted = mockRootPromotedChild(ofLabel: label, binder: binder, in: world) {
+						declared.insert(promoted)
+					} else {
+						climb(from: binder)
+					}
 				}
 			}
 			guard answered else { continue }
@@ -408,6 +416,14 @@ struct FillFacts: Sendable {
 			}
 		}
 		return declarations
+	}
+
+	/// The one child of `label` a mock's root promotes, where `binder` is that root: it binds the child under its label,
+	/// since a child bound apart is among `mockRootBindingsApart(ofLabel:in:)`. `nil` in any other world or scope.
+	static func mockRootPromotedChild(ofLabel label: String, binder: DeclarationID, in world: TypeFactsGraph) -> Property? {
+		guard world.isMockWorld, binder == world.rootDeclaration else { return nil }
+		let promoted = world.edges(from: binder).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
+		return promoted.count == 1 ? promoted.first : nil
 	}
 
 	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
