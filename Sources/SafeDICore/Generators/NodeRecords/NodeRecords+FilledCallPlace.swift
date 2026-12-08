@@ -51,7 +51,7 @@ extension NodeRecords {
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
 	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its
-	/// function, as the walk does (`FillPlaceBindings`, `mockPlaceBuilderBindings(of:in:)`); empty otherwise. A place the
+	/// function (`mockPlaceBuilderBindings(of:in:)`); empty otherwise. A place the
 	/// mock also takes a flat parameter for outside its fills has no binding (`MockRootNames.placeBuilderBinding(of:)`), nor
 	/// does a node built in or beneath a `@Sendable` function, so such a node keeps the refusal.
 	static func fillPlaceDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
