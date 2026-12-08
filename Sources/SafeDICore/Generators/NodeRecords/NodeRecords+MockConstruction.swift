@@ -109,6 +109,7 @@ extension NodeRecords {
 		hasConfigurationByDeclaration: [Bool]?,
 		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
+		instanceArgumentNames: [Property: String] = [:],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
@@ -155,6 +156,7 @@ extension NodeRecords {
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
+			instanceArgumentNames: instanceArgumentNames,
 			alwaysDeclaresFunction: !fieldArguments.isEmpty,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: childrenAfterReceivesBoundAgain(receivesBoundAgain, children: children),
@@ -313,7 +315,7 @@ extension NodeRecords {
 					resultWrapper: nil,
 				)]
 			}
-		} else if let locals = world.parents(of: declaration).lazy.compactMap({ publicMockExtractionLocals(handedBy: $0.parent, to: declaration, in: world) }).first {
+		} else if let locals = world.parents(of: declaration).lazy.compactMap({ publicMockExtractionLocals(handedBy: $0.parent, to: declaration, in: world, slots: enteredSlots) }).first {
 			// A configured node each parent builds in an extraction of its own takes the locals its builder and fields are
 			// read into as its arguments, which each parent hands from its own extraction (`mockPlace(_:record:of:builtBy:in:slots:)`).
 			let builderName = ReservedName.configurationBuilderPropertyName

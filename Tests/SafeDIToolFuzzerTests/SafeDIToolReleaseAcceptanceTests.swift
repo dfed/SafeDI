@@ -102,6 +102,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 2_618, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 2_637, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
 			ListedSeed(corpus: .base, seed: 2_674, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
+			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 2_706, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 2_735, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 2_790, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -144,6 +145,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 4_664, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
 			ListedSeed(corpus: .base, seed: 4_692, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
 			ListedSeed(corpus: .base, seed: 4_732, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
+			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 4_746, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 4_803, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
 			ListedSeed(corpus: .base, seed: 4_875, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -215,6 +217,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// created it before the call. Each seed's values are equal and only their creation order differs; the generated code of
 	/// 2.3.4 through 2.4.5 and this tree is the same. Whether the call or the first read is the contract is not decided yet.
 	static let lazyValueCreatedAtFirstReadInSharedBuilderReason = "#945 (2.3.4), not release-noted: a lazy value a shared builder function reads is created at its first read there, where 2.3.0 created it at the call; values equal, creation order only"
+
+	/// Base seeds 2675 and 4738 build an `Instantiator` of one type under a label and its alias. This tree makes a new
+	/// `Instantiator` where 2.3.0 hands on the root's (2675, `t1BuilderAlias`), or hands on one where 2.3.0 makes another
+	/// (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is equal;
+	/// each seed's only difference is that builder's identity.
+	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 shares or makes another; values equal, builder identity only"
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 

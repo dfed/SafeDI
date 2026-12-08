@@ -63,6 +63,10 @@ extension NodeRecords {
 		/// (`MockRootNames.wrapperBindingName(of:)`), by the receive's property, as the walk passes it by name, never bound
 		/// again under its label, which would hide the instance from the receives by value beside it.
 		var wrapperArgumentNames: [[Property: String]]
+		/// The lazy wrapper `mock()` names apart whose instance each variant's construction passes a receive by value, by the
+		/// receive's property, where the mock root binds the label itself to another value, a default-valued parameter of
+		/// `mock()`: the walk passes the wrapper's `instance` there.
+		var instanceArgumentNames: [VariantID: [Property: String]] = [:]
 		/// The name each variant that is a rename of such a wrapper, or of a value the root names apart, reads, as the walk
 		/// reads it by name.
 		var namesReadByRenames: [VariantID: String]
@@ -328,7 +332,7 @@ extension NodeRecords {
 				let uncoveredProperties = world.scope(of: declaration).instantiatedDependenciesNotGenerated.map(\.property)
 				declarations += uncoveredProperties
 				labelsHiddenByVariant[Int(variant)] = Set(declarations.map(\.label))
-				var namesApart = MockLowering.removingRenames(hiddenBy: declarations, from: visible.namesApart)
+				var namesApart = Self.removingLazyWrappers(ofInstancesDeclaredBy: declarations, from: MockLowering.removingRenames(hiddenBy: declarations, from: visible.namesApart))
 				// A non-optional lazy wrapper the node declares is the nearest declaration of its instance too, which a receive
 				// beneath reads as the wrapper's `instance`, so it hides a name apart of the instance as well (the walk reads that
 				// instance through the wrapper and consults no name apart there).
@@ -355,7 +359,7 @@ extension NodeRecords {
 						namesApart[property.label, default: [:]][property.typeDescription] = name
 					}
 				}
-				var wrapperNames = MockLowering.removingRenames(hiddenBy: declarations, from: visible.wrapperNames)
+				var wrapperNames = Self.removingLazyWrappers(ofInstancesDeclaredBy: declarations, from: MockLowering.removingRenames(hiddenBy: declarations, from: visible.wrapperNames))
 				for property in uncoveredProperties where labelsBoundAgain.contains(property.label) && namesApart[property.label] != nil && namesApart[property.label] == visible.namesApart[property.label] {
 					// Where the node's names apart of such a label are those every other call sees, so are the wrappers `mock()`
 					// makes of the label, which no receive or rename beneath reads: the node's own declaration answers what does.
@@ -405,6 +409,13 @@ extension NodeRecords {
 						// the receive reads by name.
 						if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), rootChildrenHoldingLabelApart.contains(dependency.property.label), let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) ?? Self.lazyWrapperNamedApartOptionally(providingInstanceRequiredBy: dependency, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
+						} else if dependency.source == .received(onlyIfAvailable: false), !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
+						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label
+						{
+							// Where the label is a value of another type `mock()` binds, a default-valued parameter it keeps the
+							// label of, the receive reads the instance of the wrapper `mock()` names apart, as the walk passes it.
+							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
 						}
 						continue
 					}
@@ -684,6 +695,23 @@ extension NodeRecords {
 			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
 			.compactMap { wrapper in names[.optional(wrapper)].map { Property(label: $0, typeDescription: wrapper) } }
 			.first
+	}
+
+	/// `names` without the lazy wrappers named apart whose instance a declaration by value in `declarations` declares: that
+	/// declaration is the nearest of its label for a receive of the value beneath, which reads it, never the instance of a
+	/// wrapper named apart above, as Swift's lookup and the walk read it. A receive of the wrapper itself beneath such a
+	/// declaration is hidden, which validation rejects.
+	private static func removingLazyWrappers(ofInstancesDeclaredBy declarations: [Property], from names: [String: [TypeDescription: String]]) -> [String: [TypeDescription: String]] {
+		var names = names
+		for declaration in declarations where names[declaration.label] != nil && declaration.propertyType.isConstant {
+			for wrapperName in [Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType] {
+				names[declaration.label]?[.simple(name: wrapperName, generics: [declaration.typeDescription.unwrapped])] = nil
+			}
+			if names[declaration.label]?.isEmpty == true {
+				names[declaration.label] = nil
+			}
+		}
+		return names
 	}
 
 	private static func lazyWrapperNamedApart(providingInstanceReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {

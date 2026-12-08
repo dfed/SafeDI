@@ -193,8 +193,10 @@ extension TypeKeyLayout {
 					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
-					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
-					// read here; its own statements are its body's, checked as every body's are.
+					// What its statement lists is read here; what it hands the function for the labels the function takes from its
+					// callers (`labelsTakenFromCallers(byCallingFunctionOf:)`) is what the function's own calls are checked to pass
+					// (`checkCall`), each read where the statement is (`evaluate(_:inBody:)`); its own statements are its body's,
+					// checked as every body's are.
 					let key = NilReadsKey(owner: owner, statement: index)
 					let isNil = nilReadsByStatement[key] ?? readsNilAtEveryMember(owner: owner, statementAt: index, count: record.listedReads.count) { statement in
 						guard case let .function(record, _) = statement else { return nil }
@@ -374,7 +376,13 @@ extension TypeKeyLayout {
 				// passes a declaration between it and the place, which makes the label a cycle parameter of the place (the
 				// branch above), so no graph of the suite or the fuzzer’s corpora reaches it: the root keeps the path key's body there rather than lay out a call
 				// no test checks.
-				guard passesOwnParameter(declaration, inBody: body, of: place) else { return false }
+				// A `_received` function takes from its callers what the function it calls reads from above
+				// (`labelsTakenFromCallers(byCallingFunctionOf:)`): its returned call, and a rebinding that makes its member
+				// again, pass the declaration they see, which is checked against what the path key's call passes.
+				guard passesOwnParameter(declaration, inBody: body, of: place)
+					|| (callingFunction(ofClass: owner) != nil || callingFunction(ofClass: callee) != nil)
+					&& actual == normalized(closerValue(of: label, closing: (body: body, index: index), onPlace: place))
+				else { return false }
 			}
 		}
 		return true

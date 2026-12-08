@@ -18,6 +18,28 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 extension NodeRecords {
+	/// Whether a call of another module's public mock of the same called type as `declaration`'s, which no other such call
+	/// encloses, is among its ancestors: a call that declares its root level function itself.
+	private static func isEnclosedByOutermostCall(ofTypeOf declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount & NodeRecordFillFacts) -> Bool {
+		let calledType = world.scope(of: declaration).instantiable.concreteInstantiable
+		return ancestors(of: declaration, in: world).contains { ancestor in
+			world.construction(of: ancestor) == .publicMockCall
+				&& world.scope(of: ancestor).instantiable.concreteInstantiable == calledType
+				&& !ancestors(of: ancestor, in: world).contains { world.construction(of: $0) == .publicMockCall }
+		}
+	}
+
+	/// The declarations above `declaration` on any route from the root, each once.
+	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount & NodeRecordFillFacts) -> Set<DeclarationID> {
+		var visited = Set<DeclarationID>()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return visited
+	}
+
 	/// The record of `declaration`'s place where its call of another module's public mock fills a builder of the mock it calls
 	/// (`PublicMockFilledCallRecords`): a call the engine spells where its place is written (`InPlaceCall`), as the walk writes
 	/// it (`MockLowering.Walk.publicMockCallNode`): its function makes again each member of a loop of builders the call is a
@@ -58,11 +80,20 @@ extension NodeRecords {
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
+		// A call inside a fill's tree, which the fill's tree builds again, reads no override and names no guard of its own. One
+		// that declares neither a level function nor a fill of its own hands each builder a level function of the enclosing
+		// call it re-enters. Beneath the root of that call, it tries no builder `mock()` takes before it, as 2.4.6 writes such
+		// a call; re-entering the root level of an outermost call of its type, it tries it, as that call does.
+		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
+		let handsEnclosingFunctionsOnly = isInsideFillTree
+			&& records.levelFunctions.functionNames.isEmpty
+			&& !records.fills.contains { fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }
+			&& !isEnclosedByOutermostCall(ofTypeOf: declaration, in: world)
 		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
 		// place of the fills: of the `@Sendable` family for a call built inside a `@Sendable` function, as the walk's
 		// (`FilledCall.filledBuilders`).
 		var builders = [String: MockFilledCallBuilder]()
-		for label in records.rootCallsByLabel.keys {
+		for label in records.rootCallsByLabel.keys where !handsEnclosingFunctionsOnly {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction || variantIsBuiltInSendableFunction) }
 			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
@@ -70,9 +101,7 @@ extension NodeRecords {
 		// (`PublicMockPlan.filledCallBuildersByFamily`), whether its plan is read from its tree or from its world
 		// (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`). Where its names hold none, the walk writes the call,
 		// rather than the records writing it without the builder `mock()` takes.
-		guard world.mockRootNames.publicMock == nil || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
-		// A call inside a fill's tree, which the fill's tree builds again, reads no override and names no guard of its own.
-		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
+		guard world.mockRootNames.publicMock == nil || handsEnclosingFunctionsOnly || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
 		let inputs = try publicMockCallInputs(
 			of: declaration,
 			variant: variant,
