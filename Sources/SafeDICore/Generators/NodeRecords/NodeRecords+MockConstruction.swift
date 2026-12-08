@@ -109,6 +109,7 @@ extension NodeRecords {
 		hasConfigurationByDeclaration: [Bool]?,
 		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
+		instanceArgumentNames: [Property: String] = [:],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
@@ -155,6 +156,7 @@ extension NodeRecords {
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
+			instanceArgumentNames: instanceArgumentNames,
 			alwaysDeclaresFunction: !fieldArguments.isEmpty,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: childrenAfterReceivesBoundAgain(receivesBoundAgain, children: children),

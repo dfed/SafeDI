@@ -110,6 +110,105 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachMembersReceivedFunctionTheValueItsBuildHolds_whenLoopIsBuiltInPlainAndSendableBuildsOfOneType() async throws {
+		// `Holder` is built by value and in a `@Sendable` builder, each building its own `tag`, and its `Flow` holds a loop of
+		// builders whose member `B` receives `tag`. Each member's `_received` function, declared where every function is
+		// so that its mate's finds it, takes `tag` from the binding or rebinding that makes it, so each build's loop reads
+		// that build's `tag`, as each `Flow` function does.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let holder: Holder", "@Instantiated let holderBuilder: SendableInstantiator<Holder>"),
+			Self.type("Holder", "@Instantiated let tag: Tag", "@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let flow: Flow", conformances: ", @unchecked Sendable"),
+			Self.type("Tag", [], conformances: ", Sendable"),
+			Self.type("Flow", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
+			Self.type("A", "@Received let bBuilder: Instantiator<B>"),
+			Self.type("B", "@Received let aBuilder: Instantiator<A>", "@Received let tag: Tag"),
+			Self.type("Ping", "@Instantiated let againBuilder: SendableInstantiator<Holder>", conformances: ", @unchecked Sendable"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_pingBuilder() -> Ping {
+			            let againBuilder = SendableInstantiator<Holder>(__safeDI_againBuilder)
+			            return Ping(againBuilder: againBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_againBuilder() -> Holder {
+			            let tag = Tag()
+			            let pingBuilder = Instantiator<Ping>(__safeDI_pingBuilder)
+			            let flow: Flow = __safeDI_flow(tag: tag)
+			            return Holder(tag: tag, pingBuilder: pingBuilder, flow: flow)
+			        }
+			        @Sendable nonisolated func __safeDI_flow(tag: Tag) -> Flow {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder_received(tag: tag)
+			            }
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder_received(tag: tag)
+			            }
+			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
+			            A(bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder_received(tag: Tag) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder_received(tag: tag)
+			            }
+			            return __safeDI_aBuilder(bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder_received(tag: Tag) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder_received(tag: tag)
+			            }
+			            return __safeDI_bBuilder(aBuilder: aBuilder, tag: tag)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: Instantiator<A>, tag: Tag) -> B {
+			            B(aBuilder: aBuilder, tag: tag)
+			        }
+			        func __safeDI_flow_(tag: Tag) -> Flow {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder_received_(tag: tag)
+			            }
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder_received_(tag: tag)
+			            }
+			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        func __safeDI_aBuilder_(bBuilder: Instantiator<B>) -> A {
+			            A(bBuilder: bBuilder)
+			        }
+			        func __safeDI_aBuilder_received_(tag: Tag) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder_received_(tag: tag)
+			            }
+			            return __safeDI_aBuilder_(bBuilder: bBuilder)
+			        }
+			        func __safeDI_bBuilder_received_(tag: Tag) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder_received_(tag: tag)
+			            }
+			            return __safeDI_bBuilder_(aBuilder: aBuilder, tag: tag)
+			        }
+			        func __safeDI_bBuilder_(aBuilder: Instantiator<A>, tag: Tag) -> B {
+			            B(aBuilder: aBuilder, tag: tag)
+			        }
+			        func __safeDI_holder() -> Holder {
+			            let tag = Tag()
+			            let pingBuilder = Instantiator<Ping>(__safeDI_pingBuilder)
+			            let flow: Flow = __safeDI_flow_(tag: tag)
+			            return Holder(tag: tag, pingBuilder: pingBuilder, flow: flow)
+			        }
+			        let holder: Holder = __safeDI_holder()
+			        let holderBuilder = SendableInstantiator<Holder>(__safeDI_againBuilder)
+			        self.init(holder: holder, holderBuilder: holderBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_rebindsBuilderInsideItsOwnFunction_whenTypeReceivesBuilderThatBuildsIt() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let nodeBuilder: Instantiator<Node>"),

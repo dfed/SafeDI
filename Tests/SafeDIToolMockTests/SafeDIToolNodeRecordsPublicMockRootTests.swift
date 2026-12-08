@@ -911,6 +911,290 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEachPathsLevelOfHole_whenSendableFunctionBuildsTypeHoldingHoleTwice() async throws {
+		// `Page`, which the root's `@Sendable` builder builds, builds `Panel` twice, and `Panel` holds the place `api`: each
+		// `Panel`'s function is handed the struct of its own path's level, which `Page`'s function binds before it, so each
+		// `api` is built by the builder of its own path.
+		let fixture = [
+			"""
+			public protocol Api: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, Sendable {
+			    public init(pageBuilder: SendableInstantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: SendableInstantiator<Page>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Page: Instantiable, Sendable {
+			    public init(first: Panel, second: Panel) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: Panel
+			    @Instantiated let second: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated let api: any Api
+			}
+			""",
+		]
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    nonisolated public enum SafeDIMockScope_Api {
+		        nonisolated public enum Page_Scope {
+		            nonisolated public struct first_Values {}
+
+		            nonisolated public struct second_Values {
+		                public let first: Panel
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let first: (first_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let second: (second_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(first: @escaping (first_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>, second: @escaping (second_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.first = first
+		                    self.second = second
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(first: { _ in .init(__safeDI_noScope: __safeDI_builder) }, second: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Panel_Scope {
+		            nonisolated public struct api_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let api: (api_Values) -> __safeDI_Built
+
+		                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+		                    self.api = api
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(api: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_Api {
+		        nonisolated public struct pageBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let pageBuilder: @Sendable (pageBuilder_Values) -> SafeDIMockScope_Api.Page_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(pageBuilder: @escaping @Sendable (pageBuilder_Values) -> SafeDIMockScope_Api.Page_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        apiSendableBuilder: @escaping @Sendable () -> any Api,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiSendableBuilder __safeDI_apiSendableBuilder: Root.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first(__safeDI_apiSendableBuilder_first: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>) -> Panel {
+		            let api: any Api = __safeDI_apiSendableBuilder_first.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+		            return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
+		        }
+		        @Sendable nonisolated func __safeDI_second(__safeDI_apiSendableBuilder_second: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>) -> Panel {
+		            let api: any Api = __safeDI_apiSendableBuilder_second.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+		            return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let __safeDI_apiSendableBuilder_pageBuilder = __safeDI_apiSendableBuilder.pageBuilder(SafeDISendableMockScope_Api.pageBuilder_Values())
+		            let __safeDI_apiSendableBuilder_first = __safeDI_apiSendableBuilder_pageBuilder.first(SafeDIMockScope_Api.Page_Scope.first_Values())
+		            let first: Panel = __safeDI_first(__safeDI_apiSendableBuilder_first: __safeDI_apiSendableBuilder_first)
+		            let __safeDI_apiSendableBuilder_second = __safeDI_apiSendableBuilder_pageBuilder.second(SafeDIMockScope_Api.Page_Scope.second_Values(first: first))
+		            let second: Panel = __safeDI_second(__safeDI_apiSendableBuilder_second: __safeDI_apiSendableBuilder_second)
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_92847FE75D80A938 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachParentsLocalsAndRootsMembersToConfiguredLeaf_whenRootAlsoBuildsConfiguredLeafThatSendableFunctionBuildsTwice() async throws {
+		// As in `mock_readsEachParentsOverrideOfLeaf_whenRootAlsoBuildsLeafThatSendableFunctionBuildsTwice`, with `Detail` taking
+		// a default-valued parameter, so a configuration overrides it: its one function takes the builder and fields of each
+		// path inside the function, which that path binds, and the root hands it the members of its own configuration.
+		var fixture = Self.pageBuildingPanelTwice(detailInitializer: "public init(timeout: Int = 30) {}")
+		fixture[0] = """
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable, Sendable {
+		    public init(detail: Detail, pageBuilder: SendableInstantiator<Page>) {
+		        self.detail = detail
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated let detail: Detail
+		    @Instantiated let pageBuilder: SendableInstantiator<Page>
+		}
+		"""
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            detail: __safeDI_Detail_MockConfiguration = .init(),
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                detail: detail,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var detail: __safeDI_Detail_MockConfiguration { __safeDI_storage.detail }
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                detail: __safeDI_Detail_MockConfiguration,
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.detail = detail
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let detail: __safeDI_Detail_MockConfiguration
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_detail(safeDIBuilder: (@Sendable (Int) -> Detail)?, timeout: @escaping @Sendable () -> Int?) -> Detail {
+		            return Detail.__safeDI_init(timeout: timeout(), safeDIBuilder: safeDIBuilder)
+		        }
+		        let detail: Detail = __safeDI_detail(safeDIBuilder: safeDIOverrides.detail.safeDIBuilder, timeout: safeDIOverrides.detail.timeout)
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_timeout = safeDIOverrides.pageBuilder.first.detail.timeout
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_timeout = safeDIOverrides.pageBuilder.second.detail.timeout
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail: Detail = __safeDI_detail_(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder, timeout: __safeDI_pageBuilder__pageBuilder_first_detail_timeout)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detail_(safeDIBuilder: (@Sendable (Int) -> Detail)?, timeout: @escaping @Sendable () -> Int?) -> Detail {
+		            return Detail.__safeDI_init(timeout: timeout(), safeDIBuilder: safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail: Detail = __safeDI_detail_(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder, timeout: __safeDI_pageBuilder__pageBuilder_second_detail_timeout)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(detail: detail, pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
 	/// A public mock whose `@Sendable` builder builds a `Page` that builds `Panel` twice, each building a `Detail`.
 	private static func pageBuildingPanelTwice(detailInitializer: String) -> [String] {
 		[
