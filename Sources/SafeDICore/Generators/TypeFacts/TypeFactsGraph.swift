@@ -320,8 +320,6 @@ struct TypeFactsGraph: Sendable {
 		let moduleDeclarationIDs: [Int32]
 		/// The dispatchers of each call that passes fills, as the walk's store made them for its record.
 		let callDispatchers: TypeFactsCallDispatchers
-		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
-		var moduleColumns: TypeFactsFrozenModuleColumns?
 
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns?) {
 			let graph = walk.graph
@@ -666,14 +664,6 @@ struct TypeFactsGraph: Sendable {
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 		GenerationWork.record(storage.fields.edgeRows.ownElementCount, by: .holdingEdgeColumns)
-	}
-
-	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
-	/// world when its set freezes.
-	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
-		var world = self
-		world.changeFields { $0.moduleColumns = columns }
-		return world
 	}
 
 	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can

@@ -112,6 +112,10 @@ extension DependencyTreeGenerator {
 		case notLaidOut(TreeFallback, root: Instantiable)
 		/// Reported at the declaration of a seam whose generated initializer SafeDI cannot write. See `SeamError`.
 		case seam(SeamError)
+		/// An error located in source that a seam whose facts do not read its signature found – an `ErasedInstantiator`
+		/// whose first generic argument is not the built type's forwarded properties – collected with the seam errors so
+		/// each is reported.
+		case sourceLocated(any SourceLocatedError)
 		/// Errors that validations independent of one another found – those of different roots, for example – each
 		/// reported as it would be alone, in source order. See `reportingAll(of:)`.
 		case independentErrors([DependencyTreeGeneratorError])
@@ -191,6 +195,8 @@ extension DependencyTreeGenerator {
 				)]
 			case let .seam(seamError):
 				seamError.sourceDiagnostics
+			case let .sourceLocated(error):
+				error.sourceDiagnostics
 			case let .seamModuleMockConditionDiffers(differences):
 				differences
 					.map(\.sourceDiagnostic)
