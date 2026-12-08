@@ -428,8 +428,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The declarations the walks from the mock root that avoid a place of a member of its loop reach
 	/// (`GenerationWork.Step.findingMockLoopLevelsBeneathEveryPlace`), in the loop of
 	/// `mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot` with `leafCount` leaves the
-	/// root builds beside it. The same three walks run whatever the leaves, and each reaches every leaf, so the work grows
-	/// by the number of walks for each leaf added, as linearly as the world does.
+	/// root builds beside it, where `A` receives `rootBuilder` always: the mock root then builds `Root` beside `A`, two
+	/// members of the loop, so the root keeps its level and is the loop's home. The same three walks run whatever the
+	/// leaves, and each reaches every leaf, so the work grows by the number of walks for each leaf added, as linearly as
+	/// the world does.
 	@Test(arguments: [1, 4, 16])
 	mutating func mock_walksWorldOncePerLeftOutMemberAsked_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot(leafCount: Int) async throws {
 		let leaves = (0..<leafCount).map { "Leaf\($0)" }
@@ -447,10 +449,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			"A.swift": """
 			@Instantiable
 			public final class A: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>?, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+			    public init(rootBuilder: Instantiator<Root>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
-			    @Received(onlyIfAvailable: true) let rootBuilder: Instantiator<Root>?
+			    @Received let rootBuilder: Instantiator<Root>
 			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
@@ -490,9 +492,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			walks.append(counted.elementCount)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Each walk reaches the root and its leaves, never `A`, the only place of `aBuilder`, nor `B` beneath it: once where
-		// the world's loop levels are found, and once for each of `A` and `B` asked whether its loop refuses nothing.
-		#expect(walks == Array(repeating: leafCount + 1, count: 3))
+		// Each walk reaches the root, its leaves and the `Root` it builds for `A`'s `rootBuilder`, never `A`, the only place
+		// of `aBuilder`, nor `B` beneath it: once where the world's loop levels are found, and once for each of `A` and `B`
+		// asked whether its loop refuses nothing.
+		#expect(walks == Array(repeating: leafCount + 2, count: 3))
 	}
 
 	/// A loop of plain builders whose home is `T0`, not the mock root `T2`, which receives `t8Builder` only if available
@@ -779,54 +782,59 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
-	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
-	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
-	/// out, and its values equal the walk's.
+	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopLeavingMemberOutTakesSendableDefaultWithSideEffect`, whose
+	/// members take default-valued parameters whose defaults are literals of standard library value types, one an
+	/// `@autoclosure`'s, and `nil`. The records make again the configurations of the members `B` leaves out, whose defaults
+	/// are each read as a literal that makes the same value on every evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`),
+	/// so the records lay the root out, and its values equal the walk's.
 	@Test
 	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesParametersWhoseDefaultsAreLiterals() async throws {
 		let fixture = [
-			"A.swift": """
+			"Root.swift": """
 			@Instantiable(generateMock: true)
-			public final class A: Instantiable {
-			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
-			        self.holderBuilder = holderBuilder
-			        self.bBuilder = bBuilder
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, isEnabled: Bool = false, note: String? = nil) {
+			        self.aBuilder = aBuilder
+			        self.isEnabled = isEnabled
+			        self.note = note
 			    }
-			    @Instantiated let holderBuilder: Instantiator<Holder>
-			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+			    @Received let aBuilder: SendableInstantiator<A>
+			    let isEnabled: Bool
+			    let note: String?
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, @unchecked Sendable {
+			    public init(rootBuilder: SendableInstantiator<Root>?, bBuilder: SendableInstantiator<B>, title: String = "default", count: Int = -1, ratio: Double = 0.5) {
+			        self.rootBuilder = rootBuilder
+			        self.bBuilder = bBuilder
+			        self.title = title
+			        self.count = count
+			        self.ratio = ratio
+			    }
+			    @Received(onlyIfAvailable: true) let rootBuilder: SendableInstantiator<Root>?
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    let title: String
+			    let count: Int
+			    let ratio: Double
 			}
 			""",
 			"B.swift": """
 			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, isEnabled: Bool = false, title: String = "default", count: Int = -1, ratio: Double = 0.5, note: String? = nil, pollInterval: @autoclosure @escaping () -> Int = 3) {
+			public final class B: Instantiable, @unchecked Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, rootBuilder: SendableInstantiator<Root>, isEnabled: Bool = true, scale: Float = -2, pollInterval: @autoclosure @escaping () -> Int = 3) {
 			        self.aBuilder = aBuilder
+			        self.rootBuilder = rootBuilder
 			        self.isEnabled = isEnabled
-			        self.title = title
-			        self.count = count
-			        self.ratio = ratio
-			        self.note = note
+			        self.scale = scale
 			        self.pollInterval = pollInterval()
 			    }
-			    @Received let aBuilder: Instantiator<A>
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			    @Instantiated let rootBuilder: SendableInstantiator<Root>
 			    let isEnabled: Bool
-			    let title: String
-			    let count: Int
-			    let ratio: Double
-			    let note: String?
+			    let scale: Float
 			    let pollInterval: Int
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		]
@@ -838,7 +846,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [DifferentialValueProbe("A.mock()")],
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is compared where compile verification is off.
@@ -1081,6 +1092,111 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop whose home level, `Level`, is built only beneath an edge its builder's configuration leaves out: `Page`'s
+	/// configuration holds no field of `lazyLevel`, so 2.4.5's walk builds `Level`, and every member it makes, with no
+	/// override, evaluating each default once per construction. The loop's members take `Level`'s overrides optionally,
+	/// `nil` where `Level` was entered left out, so no configuration of `Level` is made, whose defaults would be evaluated
+	/// again, and a member made again from `nil` is built with no override: the records lay the root out, and each call
+	/// beneath `Level` evaluates the defaults 2.4.5 evaluates there. The walk's mock is laid out from the same records here,
+	/// so the counts are pinned rather than compared with it.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenLoopsHomeLevelIsBuiltOnlyBeneathEdgeLeftOutOfItsBuildersConfiguration() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			        serial = DefaultCount.value
+			    }
+
+			    public let serial: Int
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, stamp: Stamp = Stamp()) {
+			        self.panelBuilder = panelBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    let stamp: Stamp
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, stamp: Stamp = Stamp()) {
+			        self.pageBuilder = pageBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let pageBuilder: Instantiator<Page>
+			    let stamp: Stamp
+			}
+			""",
+			"Page.swift": """
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(lazyLevel: LazilyInstantiated<Level>, screenBuilder: Instantiator<Screen>?, stamp: Stamp = Stamp()) {
+			        self.lazyLevel = lazyLevel
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let lazyLevel: LazilyInstantiated<Level>
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			    let stamp: Stamp
+			}
+			""",
+			"Level.swift": """
+			@Instantiable
+			public final class Level: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.pageBuilder = pageBuilder
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let level = "Screen.mock().panelBuilder.instantiate().pageBuilder.instantiate().lazyLevel.instance"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				"screenBuilder.instantiate().panelBuilder.instantiate().pageBuilder.instantiate()",
+				"pageBuilder.instantiate().lazyLevel.instance.screenBuilder.instantiate()",
+				"screenBuilder.instantiate()",
+				"pageBuilder.instantiate()",
+			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let level = \(level); let before = DefaultCount.value; _ = level.\($0); return DefaultCount.value - before }()") },
+			filesToDelete: &filesToDelete,
+		)
+		// 2.4.5 evaluates the defaults of no configuration of `Level`, which it never makes: each member built beneath the
+		// left-out `Level` evaluates its own default alone, once per construction.
+		if compileVerificationIsEnabled {
+			#expect(description == """
+			probe defaults evaluated by screenBuilder.instantiate().panelBuilder.instantiate().pageBuilder.instantiate()
+			Int 2
+			probe defaults evaluated by pageBuilder.instantiate().lazyLevel.instance.screenBuilder.instantiate()
+			Int 2
+			probe defaults evaluated by screenBuilder.instantiate()
+			Int 1
+			probe defaults evaluated by pageBuilder.instantiate()
+			Int 0
+
+			""")
+		}
+	}
+
 	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopAndOnlyRootTakesDefaultWithSideEffect`
 	/// with `@Sendable` builders, beside the root's child `Extra`, which takes a default-valued parameter whose default has a
 	/// side effect. A loop of `@Sendable` members is handed a struct of the members' fields alone at every level, never a
@@ -1317,6 +1433,75 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate()"),
 				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate().bBuilder.instantiate().a.aBuilder.instantiate().bBuilder.instantiate()"),
 				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.aBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// The mock root alone builds `aBuilder` and `bBuilder`, a loop of `@Sendable` builders whose members take no level: each
+	/// makes the other again. `A` builds itself again through `C` under another label, a cycle of the mock, so `A`'s function
+	/// takes the places the mock entered, and `B`'s function, which makes `A` again, hands them on: the root's override of
+	/// `aBuilder`, entered beneath the places entered above it, as the walk makes `A` again there.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenMemberOnlyRootBuildsTakesPlacesEnteredAndMateMakesItAgain() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+			    @Instantiated public let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+			    @Received public let bBuilder: SendableInstantiator<B>
+			    @Instantiated public let cBuilder: SendableInstantiator<C>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Received public let aBuilder: SendableInstantiator<A>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable, Sendable {
+			    public init(innerABuilder: SendableInstantiator<A>) {
+			        self.innerABuilder = innerABuilder
+			    }
+			    @Instantiated public let innerABuilder: SendableInstantiator<A>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate()"),
 			],
 			filesToDelete: &filesToDelete,
 		)

@@ -117,7 +117,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Root A5 mockOverrideNotParentField NodeRecords/NodeRecords+PublicMockCall.swift"])
+		#expect(sites == ["Root A5"])
 	}
 
 	// MARK: Tests – mockRootBindsOtherThanNodes
@@ -360,55 +360,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == [])
-	}
-
-	// MARK: Tests – mockDefaultValuedParameter
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenActorIsHandedTypeTakingSendableAutoclosureDefault() async throws {
-		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose `@Sendable` `@autoclosure` field the walk reads of the local it
-		// binds the actor's overrides into, which no record reads yet.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public actor Root: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
-
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"""
-					@Instantiable
-					public actor Worker: Instantiable {
-					    public init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
-
-					    @Instantiated let leaf: Leaf
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-					        self.tag = tag
-					    }
-
-					    let tag: @Sendable () -> String
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root C1a mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
 	}
 
 	// MARK: Private

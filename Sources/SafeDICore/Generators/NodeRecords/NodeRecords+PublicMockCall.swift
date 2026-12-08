@@ -122,7 +122,7 @@ extension NodeRecords {
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
 		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
+			refusals.append(.mockOverrideNotParentField)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
@@ -151,9 +151,11 @@ extension NodeRecords {
 	/// `cycle` where `declaration`, a call of another module's public mock or a fill of one, is on a cycle that the call's
 	/// fill closes by building the call again in its tree, an `Instantiator` of the type that holds it: the call inside the
 	/// fill re-enters the functions the call declares (`PublicMockEnclosingCalls`), as the walk closes it. Empty otherwise.
+	/// A fill two calls share asks only its parents on the cycle: a call of another type off the cycle enters it, and declares
+	/// the functions the call inside re-enters (`callsReenteredBeneath(_:in:filledCalls:)`).
 	static func reenteredCallCycleDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
 		guard world.isOnCycle(declaration) else { return [] }
-		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent) : [declaration]
+		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent).filter { world.isOnCycle($0) } : [declaration]
 		return calls.allSatisfy { world.construction(of: $0) == .publicMockCall && FillInnerScopes.reentersEnclosingCall($0, in: world) } ? [.cycle] : []
 	}
 
@@ -625,10 +627,11 @@ extension NodeRecords {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
-		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world) {
+		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world), !readsCapturedLocalAsSendableNode(declaration, in: world, slots: enteredSlots) {
 			// A call spelled in place in a `@Sendable` function of its own is declared in its parent's body, after the local that
 			// body binds its override to, so the function captures the local and is handed nothing, as the walk writes it: its
-			// function takes no parameter to hand it through.
+			// function takes no parameter to hand it through. A call beneath a `@Sendable` function that captures its own local
+			// binds none, and reads its field of that local, as the slot spells it.
 			(.read(mockOverridesLocal(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), isConfigured: isConfigured(declaration, in: world), in: world)), [])
 		} else if readsOverridesAsFunction, let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 			// A call whose function takes the places entered is handed its overrides with them, in one argument, by every

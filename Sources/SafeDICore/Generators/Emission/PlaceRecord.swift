@@ -318,6 +318,11 @@ struct AliasPlaceRecord: Sendable {
 	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
 	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
 	var textInsideSendableFunctions: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
+	/// calls (`x?.instance ?? nil`), reading it from a non-optional wrapper (`x.instance`), for a place where the type key's
+	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
+	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingNonOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

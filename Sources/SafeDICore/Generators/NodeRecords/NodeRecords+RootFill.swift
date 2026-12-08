@@ -393,9 +393,9 @@ struct FillFacts: Sendable {
 	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
 	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
 	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
-	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
-	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
-	/// them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
+	/// which binds what its tree receives, or a child it promotes, apart from its label or under it in a form other than the
+	/// one the call hands, is declared by those bindings (`mockRootBindings(ofLabel:in:)`), each the declaration of the forms
+	/// it alone provides, as the walk's root held them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
 	/// (`mockRootPromotedChild(ofLabel:binder:in:)`), which the walk's root holds under the label. A label whose routes to
 	/// the call meet different declarations, or that reaches a root that binds it neither apart nor as such a child, has
 	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
@@ -418,9 +418,11 @@ struct FillFacts: Sendable {
 				}
 			}
 			while answered, let binder = pending.popLast() {
-				let bindingsApart = binder == world.rootDeclaration ? mockRootBindingsApart(ofLabel: label, in: world) : []
-				guard bindingsApart.isEmpty else {
-					declaredByMockRoot = bindingsApart
+				// A root that binds the label under it in the form the call hands the called mock hands that copy, which the
+				// fill reads as the tree's does: only a binding apart, or one of another form, declares it here.
+				let rootBindings = binder == world.rootDeclaration ? mockRootBindings(ofLabel: label, in: world).filter { $0 != parameter.dependency.property.asUnwrappedProperty || world.rootLevelNames.bindingNameApart(of: $0) != nil } : []
+				guard rootBindings.isEmpty else {
+					declaredByMockRoot = rootBindings
 					continue
 				}
 				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
@@ -459,14 +461,19 @@ struct FillFacts: Sendable {
 		return promoted.count == 1 ? promoted.first : nil
 	}
 
-	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
-	/// child of the label it promotes, that the root binds under a name of its own (`MockRootNames.bindingNameApart(of:)`).
-	/// Empty in any other world.
-	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+	/// What a mock's root binds of `label`, once each, in `Property` order: what its type receives of the label, and each child
+	/// of the label it promotes, under its label or a name of its own (`MockRootNames.bindingNameApart(of:)`). Empty in any
+	/// other world.
+	static func mockRootBindings(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
 		guard world.isMockWorld else { return [] }
 		let received = world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source.isReceived && $0.property.label == label }.map(\.property)
 		let promoted = world.edges(from: world.rootDeclaration).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
-		return (received + promoted).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }.sorted()
+		return Set(received + promoted).sorted()
+	}
+
+	/// What a mock's root binds of `label` apart from it (`mockRootBindings(ofLabel:in:)`), under a name of its own.
+	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+		mockRootBindings(ofLabel: label, in: world).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
@@ -566,12 +573,17 @@ struct FillFacts: Sendable {
 			let declaredLabels: Set<String>
 		}
 		var labelsRead = Set<String>()
+		// The labels read inside a `@Sendable` function the walk sees, which a memo the fill binds cannot serve: a function that
+		// captures a `LazilyInstantiated` is not `@Sendable`.
+		var labelsReadInsideSendable = Set<String>()
 		// Set where a read is a wrapper's receive or beneath a seam call that fills a place; the walk goes on, for an alias
 		// or a seam call's parameter beneath that keeps the tree.
 		var bindsEveryMemoAsTheMemo = false
-		// Whether a rename, or a seam call's parameter the seam does not take `@Sendable`, reads one of `labels` inside a
-		// `@Sendable` function, where it reads the value the fill binds of it.
-		var valueReadInsideSendable = false
+		// The labels read as a wrapper, which a value the fill binds cannot serve.
+		var labelsReadAsWrapper = Set<String>()
+		// The labels a rename, or a seam call's parameter the seam does not take `@Sendable`, reads inside a `@Sendable`
+		// function, where it reads the value the fill binds of it.
+		var labelsOfValuesReadInsideSendable = Set<String>()
 		var visits = Set<Visit>()
 		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
@@ -585,9 +597,18 @@ struct FillFacts: Sendable {
 				}
 			})
 			var readsInAnotherForm = false
-			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool) {
+			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool, readsWrapper: Bool, readsValueInsideSendable: Bool) {
 				guard insideSendable || beneathFillingCall, labels.contains(label), !declaredLabels.contains(label) else { return }
 				labelsRead.insert(label)
+				if insideSendable {
+					labelsReadInsideSendable.insert(label)
+				}
+				if readsWrapper {
+					labelsReadAsWrapper.insert(label)
+				}
+				if readsValueInsideSendable {
+					labelsOfValuesReadInsideSendable.insert(label)
+				}
 				// Beneath a call that fills a place, the walk cannot tell whether a read outside every `@Sendable` function it
 				// sees is inside one.
 				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall && !insideSendable
@@ -599,14 +620,14 @@ struct FillFacts: Sendable {
 				let readsValue = parameter.deferral == .deferred(isSendable: true) || insideSendable && parameter.deferral == .deferred(isSendable: false)
 				// A parameter taken as spelled, read inside a `@Sendable` function: the world does not hand the call the fill’s memo there.
 				guard !(insideSendable && !readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
-				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue)
-				valueReadInsideSendable = valueReadInsideSendable || insideSendable && readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)
+				// A call reads the memo's value, which a value the fill binds serves too, as the tree's call reads it.
+				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue, readsWrapper: false, readsValueInsideSendable: insideSendable && readsValue)
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case .received:
-					recordRead(of: dependency.property.label, insideSendable: insideSendable, isValueUnderOwnLabel: dependency.property.propertyType.isConstant)
+					recordRead(of: dependency.property.label, insideSendable: insideSendable, isValueUnderOwnLabel: dependency.property.propertyType.isConstant, readsWrapper: !dependency.property.propertyType.isConstant, readsValueInsideSendable: false)
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
@@ -614,8 +635,7 @@ struct FillFacts: Sendable {
 						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
 						// (`FillCallerSources.fillBinding(ofLabel:above:)`).
-						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
-						valueReadInsideSendable = valueReadInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
+						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true, readsWrapper: false, readsValueInsideSendable: insideSendable)
 					}
 				case .instantiated, .forwarded:
 					continue
@@ -627,9 +647,12 @@ struct FillFacts: Sendable {
 				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
-		// A fill that binds every memo as the memo would have such a read capture it.
-		guard !(bindsEveryMemoAsTheMemo && valueReadInsideSendable) else { return nil }
-		return bindsEveryMemoAsTheMemo ? [] : labelsRead
+		// A label read both as its wrapper and as its value inside a `@Sendable` function, which neither binding serves.
+		guard labelsReadAsWrapper.isDisjoint(with: labelsOfValuesReadInsideSendable) else { return nil }
+		// Where the walk cannot tell every read apart, a label read inside a `@Sendable` function it sees, and never as its
+		// wrapper, is still bound by value, as the tree binds it: the memo would be captured there (graph fuzzer seed 4686).
+		// The reads it cannot see beneath a call that fills a place read that value too. Every other label keeps its memo.
+		return bindsEveryMemoAsTheMemo ? labelsReadInsideSendable.subtracting(labelsReadAsWrapper) : labelsRead
 	}
 
 	/// The `Sendable` wrappers the tree of the fill whose node is `node` receives of `labels`, the labels some route hands a
