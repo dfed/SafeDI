@@ -211,6 +211,106 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of `@Sendable` builders whose home is the mock root `T7`, where `T9`, which the root builds, leaves out its
+	/// edge back to `T7`, and `T8` and `T9` take a `Sendable` default with a side effect. Beneath `T9`, `T7` is made again
+	/// with no override, entered left out, but the `T8` it makes again is configured by `T9`'s own field, as the walk's
+	/// copy of `T7` nested in `T9`'s function calls the function of `T8` that reads `T9`'s field: an override of that
+	/// field reaches it, as 2.4.5's mock applies it. The walk's values are not the known-right ones here: it gives that
+	/// `T8` its own default too, so the values are pinned to 2.4.5's.
+	@Test
+	mutating func mock_handsLevelsFieldToMemberMadeAgainBeneathMemberLeftOut_whenLoopOfSendableBuildersTakesDefaultWithSideEffect() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp: Sendable {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"T7.swift": """
+			@Instantiable(generateMock: true)
+			public final class T7: Instantiable, @unchecked Sendable {
+			    public init(t8Builder: SendableInstantiator<T8>, t9Builder: SendableInstantiator<T9>) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			    }
+			    @Received let t8Builder: SendableInstantiator<T8>
+			    @Instantiated let t9Builder: SendableInstantiator<T9>
+			}
+			""",
+			"T8.swift": """
+			@Instantiable
+			public final class T8: Instantiable, @unchecked Sendable {
+			    public init(t7Builder: SendableInstantiator<T7>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
+			        self.stamp = stamp
+			    }
+			    @Received let t7Builder: SendableInstantiator<T7>
+			    let stamp: Stamp
+			}
+			""",
+			"T9.swift": """
+			@Instantiable
+			public final class T9: Instantiable, @unchecked Sendable {
+			    public init(t7Builder: SendableInstantiator<T7>, t8Builder: SendableInstantiator<T8>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t7Builder: SendableInstantiator<T7>
+			    @Instantiated let t8Builder: SendableInstantiator<T8>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()",
+			".t9Builder.instantiate().t8Builder.instantiate()",
+			".t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+			".t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.flatMap { path in
+				[
+					DifferentialValueProbe(name: "t9Builder.t8Builder.stamp reaches \(path)", expression: "{ let given = Stamp(); return T7.mock(safeDIOverrides: .init(t9Builder: .init(t8Builder: .init(stamp: given))))\(path).stamp === given }()"),
+					DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = T7.mock()\(path); return DefaultCount.value - before }()"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// 2.4.5 hands `T9`'s field to the `T8` made beneath the `T7` that `T9` makes again: the first probe is `true`.
+		#expect(description == """
+		probe t9Builder.t8Builder.stamp reaches .t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()
+		Bool true
+		probe defaults evaluated by .t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()
+		Int 2
+		probe t9Builder.t8Builder.stamp reaches .t9Builder.instantiate().t8Builder.instantiate()
+		Bool true
+		probe defaults evaluated by .t9Builder.instantiate().t8Builder.instantiate()
+		Int 2
+		probe t9Builder.t8Builder.stamp reaches .t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()
+		Bool true
+		probe defaults evaluated by .t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()
+		Int 4
+		probe t9Builder.t8Builder.stamp reaches .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()
+		Bool false
+		probe defaults evaluated by .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()
+		Int 3
+
+		""")
+	}
+
 	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
 	/// default-valued parameters whose defaults are literals of standard library value types, one an `@autoclosure`'s,
 	/// and `nil`. Evaluating such a default again makes a value no one can tell from the first, so the records lay the root
