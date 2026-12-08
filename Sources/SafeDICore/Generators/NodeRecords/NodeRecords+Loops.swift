@@ -616,11 +616,11 @@ extension NodeRecords {
 	/// its default, which makes the member again with no override, as the walk does beneath `level`'s own edge.
 	private static func mockLoopLeftOutFieldValue(of member: DeclarationID, level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValueSegment? {
 		if levels.levelsHandingRootFieldByMember[member]?.contains(level) == true, let property = world.property(of: member) {
-			return .text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
+			.text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
 		} else if mockLoopLevelIsOfTypeOf(member, level: level, in: world) {
-			return .value(.handedToChildrenByPlacingBody)
+			.value(.handedToChildrenByPlacingBody)
 		} else {
-			return nil
+			nil
 		}
 	}
 
