@@ -639,10 +639,11 @@ extension NodeRecords {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
-		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world) {
+		} else if isSpelledInPlace, isSendable, !isWrapperSentToActor(declaration, in: world), !readsCapturedLocalAsSendableNode(declaration, in: world, slots: enteredSlots) {
 			// A call spelled in place in a `@Sendable` function of its own is declared in its parent's body, after the local that
 			// body binds its override to, so the function captures the local and is handed nothing, as the walk writes it: its
-			// function takes no parameter to hand it through.
+			// function takes no parameter to hand it through. A call beneath a `@Sendable` function that captures its own local
+			// binds none, and reads its field of that local, as the slot spells it.
 			(.read(mockOverridesLocal(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), isConfigured: isConfigured(declaration, in: world), in: world)), [])
 		} else if readsOverridesAsFunction, let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 			// A call whose function takes the places entered is handed its overrides with them, in one argument, by every
