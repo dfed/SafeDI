@@ -3007,47 +3007,6 @@ struct NodeRecords: Sendable {
 		var followedLabelsReceived: [String: Set<Property>]
 	}
 
-	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
-	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
-		var refusals = Set<NodeRecordRefusal>()
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
-		for declaration in 0..<Int32(world.declarationCount) {
-			refusals.formUnion(kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals)
-			if owesFacts(declaration, in: world) {
-				refusals.insert(.readAnsweredTwoWays)
-			}
-			do {
-				try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			} catch {
-				refusals.insert(error)
-			}
-			do {
-				try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
-			} catch {
-				refusals.insert(error)
-			}
-		}
-		// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs. Any other
-		// world's build order (`NodeBuildOrder`) refuses only a fill whose tree receives the place the fill builds, which
-		// step 0's sibling order does not follow: the plugin rejects that receive before any root is planned or mocked, where
-		// this runs: a builder as a fill finding (`receivesInstantiatorBuildingSite`), a value as a dependency cycle
-		// (`dependencyReceivedInSameChainItIsInstantiated`).
-		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle), refusals.isEmpty,
-		   case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) })
-		{
-			refusals.insert(refusal)
-		}
-		do {
-			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [], seamTree: seamTree)
-		} catch {
-			refusals.insert(error)
-		}
-		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its world's check
-		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
-		return NodeRecordRefusal.allCases.filter(refusals.contains)
-	}
-
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
 	/// its world as `readAnsweredTwoWays`. The mock root's records and bindings are not owed where mock roots are laid out
 	/// from their records (`NodeRecordsObservation.laysOutMockRoots`, on by default); with it off, every mock world is

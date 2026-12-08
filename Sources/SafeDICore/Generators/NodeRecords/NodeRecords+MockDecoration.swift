@@ -64,7 +64,7 @@ extension NodeRecords {
 	}
 
 	/// What the override of `declaration`, a node of a mock root's world, discharges of stage 1's refusals, and the
-	/// refusals of shapes it does not make yet, which `refusals(in:)` lists as it lists a kind's: a hand-written mock builds
+	/// refusals of shapes it does not make yet, as a kind's are: a hand-written mock builds
 	/// the type with or without an initializer (a fake has none); a receive only if available is passed what the mock's
 	/// walk passes it (`mockOnlyIfAvailableDischarges(of:in:)`); a rename the type declares is a node of its own
 	/// (`mockRenameDischargesAndRefusals(of:in:)`); a node built in a `@Sendable` function of its own reads its override
@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`) or is handed those fields by each of its parents
 		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), or where a public mock builds the node with its type's construction

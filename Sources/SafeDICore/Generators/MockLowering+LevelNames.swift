@@ -264,13 +264,6 @@ extension MockLowering {
 		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).bindsOnlyNodes
 	}
 
-	/// The sites at which node records refuse the mock root of `instantiable` for what `mock()` binds before its nodes beside
-	/// names, by the terms of `bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`, which holds exactly where there
-	/// are none. Only a test that observes the sites asks (`NodeRecordRefusalSiteObservation`).
-	static func sitesOfBindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> [NodeRecordRefusalSite] {
-		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).sites
-	}
-
 	/// What `mock()` binds before its nodes beyond what node records bind there, term by term.
 	private struct BindingsBeforeNodes {
 		/// The values bound before the nodes are another count than the records bind there.
@@ -282,15 +275,6 @@ extension MockLowering {
 
 		var bindsOnlyNodes: Bool {
 			!countsDiffer && callsBindNothing && !bindsAdapters
-		}
-
-		var sites: [NodeRecordRefusalSite] {
-			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
-				(!callsBindNothing, .callBindsBuilderBeforeNodes),
-				(bindsAdapters, .passedUpBuilderAdapter),
-				(countsDiffer, .bindingsBeforeNodesDifferFromRecords),
-			]
-			return terms.compactMap { $0.holds ? $0.site : nil }
 		}
 	}
 
