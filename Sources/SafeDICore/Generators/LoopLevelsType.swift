@@ -74,13 +74,12 @@ struct LoopLevelsType {
 		lines.append(")")
 		let text = lines.joined(separator: "\n")
 		var readsSeen = Set<PlaceRead>()
-		var record = AliasPlaceRecord(
+		let record = AliasPlaceRecord(
 			property: Property(label: name, typeDescription: .simple(name: typeName)),
 			fulfillingProperty: nil,
 			text: text,
 			reads: reads.filter { readsSeen.insert($0).inserted },
 		)
-		record.bindsLoopPayloads = true
 		return .place(PlacePlan(code: .text("\(text)\n"), record: .alias(record)))
 	}
 }
