@@ -201,7 +201,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
 		}
 		contextByVariant[Int(world.rootVariant)] = rootContext
-		let rootParameterSet = Set(rootParameters)
 		// By variant, whether a sibling built before some call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
 		// By variant, for each such receive, the variants whose calls of it see no such sibling: where another call sees one,
@@ -494,46 +493,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					}
 					// A rename only if available is bound where its scope is built, by one statement for every call of the
-					// variant's function. Where two calls answer its fulfilling label apart, the function takes the label as a
-					// parameter, which each call passes, `nil` where it sees no declaration (`labelsPassedNil`), and the statement
-					// reads the parameter:
-					// - a production world, where the callee's function takes each such label from its calls
-					//   (`TypeFactsOutcome.parameter`), as a cycle parameter where it is a cycle member; the statement is then
-					//   bound from an optional
-					//   (`renamedLabelsAnsweredApartByVariant`, below);
-					// - a mock's world, where the call is made in a cycle member's function or calls one, or where the callee's
-					//   function takes the label as a parameter;
-					// - a mock's world with no cycle, whose type key lays each place out where the walk writes it: the statement is
-					//   bound from the label where a call sees its declaration, and to `nil` at a place whose look-up finds none
+					// variant's function. Where two calls answer its fulfilling label apart, the statement reads what each call hands:
+					// - a production world, where the callee's function takes each such label it reads from above from its calls
+					//   (`TypeFactsOutcome.parameter`), as a cycle parameter where it is a cycle member, each call passing what it sees,
+					//   `nil` where it sees no declaration or sees one only hidden (`labelsPassedNil`); the statement is then bound from
+					//   an optional (`renamedLabelsAnsweredApartByVariant`, below). A label nothing the callee builds reads from above
+					//   it, as where the rename's own scope declares the label it renames, the calls hand nothing;
+					// - a mock's world, whose type key lays each place out where the walk writes it: the statement is bound from the
+					//   label where a call sees its declaration, and to `nil` at a place whose look-up finds none
 					//   (`AliasPlaceRecord.textBoundToNil`), each checked against the walk's look-up there.
-					// Anywhere else the statement would bind `nil` where a call sees the declaration, so the world is refused.
 					// A world with a hole, or a mock's world with a fill, writes the places beneath them from its sites' code, which
-					// passes `nil` where one call sees no declaration, so it takes no such parameter either. A production fill's body
-					// is a place the engine lays out, which reads what its calls hand it as any other place does.
-					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
-					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
-					// it as a parameter, and refused where the function captures it.
+					// passes `nil` where one call sees no declaration. A production fill's body is a place the engine lays out, which
+					// reads what its calls hand it as any other place does.
 					let renamedLabelsAnsweredApart = labelsOneCallAnswers.intersection(renamedLabels)
-					let renamesTakeLabelsPerCall = if world.isMockWorld {
-						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world) || !holdsCycle
-					} else {
-						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
-						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
-						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
-						// the parameter only hidden, behind a scope of the label being built around it or one its caller builds after it,
-						// answers it with nothing, as the walk binds the rename `nil` there, so it passes `nil` as a call that sees no
-						// declaration does.
-						renamedLabelsAnsweredApart.allSatisfy { label in
-							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !Self.answersApartWithRootParameter(existingContext[label] ?? [], calleeContext[label] ?? [], rootParameterSet))
-						}
-					}
-					// In a production world, a rename only if available whose label one call answers with a declaration and another sees still being
-					// built (a seam's parameter captured beside a call made while its type is built) is still refused: the
-					// variant's one function would bind the rename from whichever answer reaches it first. The per-call answers
-					// of the per-type facts lift it.
-					guard world.isMockWorld || renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty else {
-						throw .onlyIfAvailableAnsweredApart
-					}
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
@@ -1010,17 +982,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// (`MockWorldParents`) alike.
 	static func isHidden(atOneCallOf bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
 		isHidden(bindings) != isHidden(otherBindings)
-	}
-
-	/// Whether one of two calls that see `bindings` and `otherBindings` of a label answers it with one of the root's
-	/// parameters (`rootParameters`), seen and not only hidden, while the other sees another declaration of the label: a
-	/// call that sees the label only hidden, behind a scope being built around it or a child its caller builds after it,
-	/// answers it with nothing, and passes `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`).
-	private static func answersApartWithRootParameter(_ bindings: [Binding], _ otherBindings: [Binding], _ rootParameters: Set<Property>) -> Bool {
-		func answersWithRootParameter(_ bindings: [Binding]) -> Bool {
-			bindings.contains { rootParameters.contains($0.property) && $0.state != .hiddenAvailable }
-		}
-		return (answersWithRootParameter(bindings) && !isHidden(otherBindings)) || (answersWithRootParameter(otherBindings) && !isHidden(bindings))
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
