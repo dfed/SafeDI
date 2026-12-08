@@ -1544,9 +1544,334 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToCall_whenPublicMockReceivesLabelCallReadsAsLazyWrapperOfAnotherType() async throws {
+		// `Screen`’s public mock takes `session: LazilyInstantiated<Session>?`, and the call of `Cache`’s public mock reads
+		// `session` as `Mark?`. The mock’s own parameter of that label holds another type, so the call is passed `nil`, as
+		// 2.4.5 passes it, and `Screen`’s mock is laid out from node records. The mock binds the `session_Mark` it promotes for
+		// the call and reads it nowhere, as 2.4.5’s mock does, so the generated code draws that one warning, checked below.
+		let modules = Self.lazyWrapperOfAnotherTypeModules
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		let compilation = try #require(output.compilation)
+		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
+		#expect(compilation.modules.map { module in
+			module.generatedCodeWarnings.map { $0.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? $0 }
+		} == [
+			[],
+			["initialization of immutable value 'session_Mark' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"],
+		])
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            cache: Cache.SafeDIOverrides = .init(),
+		            session_Session: (() -> Session)? = nil,
+		            session_Mark: (() -> Mark)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cache: cache,
+		                session_Session: session_Session,
+		                session_Mark: session_Mark
+		            )
+		        }
+
+		        public var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
+		        public var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
+		        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                cache: Cache.SafeDIOverrides,
+		                session_Session: (() -> Session)?,
+		                session_Mark: (() -> Mark)?
+		            ) {
+		                self.cache = cache
+		                self.session_Session = session_Session
+		                self.session_Mark = session_Mark
+		            }
+
+		            let cache: Cache.SafeDIOverrides
+		            let session_Session: (() -> Session)?
+		            let session_Mark: (() -> Mark)?
+		        }
+		    }
+
+		    public static func mock(
+		        session: LazilyInstantiated<Session>? = nil,
+		        session_Mark: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(session: session, session_Mark: session_Mark, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        session: LazilyInstantiated<Session>? = nil,
+		        session_Mark: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let cache = Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides.cache)
+		        func __safeDI_session_Session() -> Session {
+		            if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
+		        }
+		        let session_Session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session_Session) }
+		        let session_Mark = if let session_Mark { session_Mark } else if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() }
+		        return Screen(session: session_Session, cache: cache)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_38E914006CCFA382 {}
+		}
+		#endif
+		"""])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(modules: modules.map { module in
+				try DifferentialValueModule(
+					name: module.name,
+					packageName: module.packageName,
+					dependencyModuleNames: module.dependencies,
+					fixtureFiles: module.swiftFileContentByFilePath,
+					generatedFiles: #require(output.modules[module.name]).generatedFiles,
+				)
+			}),
+			knownRight: DifferentialValuePath(modules: modules.map { module in
+				DifferentialValueModule(
+					name: module.name,
+					packageName: module.packageName,
+					dependencyModuleNames: module.dependencies,
+					fixtureFiles: module.swiftFileContentByFilePath,
+					generatedFiles: ["\(module.name).swift": module.name == "Core" ? Self.twoFourFiveLazyWrapperOfAnotherTypeCoreOutput : Self.twoFourFiveLazyWrapperOfAnotherTypeAppOutput],
+				)
+			}),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe("Screen.mock(session: LazilyInstantiated { Session() }, session_Mark: Mark())"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Core` declares `Cache`, whose public mock takes the `Mark` its `Entry` receives as `session`, and receives a
+	/// `Session` only if available under the same label; `App`’s `Screen` receives `session` as a lazy wrapper of `Session`.
+	private static let lazyWrapperOfAnotherTypeModules = [
+		ModuleFixture(name: "Core", packageName: "pkg", swiftFileContentByFilePath: ["Cache.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Cache: Instantiable {
+		    init(session: Session?, entry: Entry) {
+		        self.session = session
+		        self.entry = entry
+		    }
+
+		    @Received(onlyIfAvailable: true) let session: Session?
+		    @Instantiated let entry: Entry
+		}
+
+		@Instantiable
+		public final class Entry: Instantiable {
+		    public init(session: Mark) {
+		        self.session = session
+		    }
+
+		    @Received let session: Mark
+		}
+
+		@Instantiable
+		public final class Mark: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Session: Instantiable {
+		    public init() {}
+		}
+		"""]),
+		ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    public init(session: LazilyInstantiated<Session>, cache: Cache) {
+		        self.session = session
+		        self.cache = cache
+		    }
+
+		    @Received let session: LazilyInstantiated<Session>
+		    @Instantiated let cache: Cache
+		}
+		"""], dependencies: ["Core"]),
+	]
+
+	/// What 2.4.5 generates for `lazyWrapperOfAnotherTypeModules`' `Core`.
+	private static let twoFourFiveLazyWrapperOfAnotherTypeCoreOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Cache {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            session: (() -> Mark)? = nil,
+	            entry: ((Mark) -> Entry)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                session: session,
+	                entry: entry
+	            )
+	        }
+
+	        public var session: (() -> Mark)? { __safeDI_storage.session }
+	        public var entry: ((Mark) -> Entry)? { __safeDI_storage.entry }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                session: (() -> Mark)?,
+	                entry: ((Mark) -> Entry)?
+	            ) {
+	                self.session = session
+	                self.entry = entry
+	            }
+
+	            let session: (() -> Mark)?
+	            let entry: ((Mark) -> Entry)?
+	        }
+	    }
+
+	    public static func mock(
+	        session: Mark? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Cache {
+	        Cache.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        session: Mark? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Cache {
+	        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() }
+	        let entry = if let safeDIBuilder = safeDIOverrides.entry { safeDIBuilder(session) } else { Entry(session: session) }
+	        return Cache(session: nil, entry: entry)
+	    }
+	}
+
+	extension Cache {
+	    public enum __safeDI_Cache_mock_D1CA4FC7F5515D8E {}
+	}
+	#endif
+	"""
+
+	/// What 2.4.5 generates for `lazyWrapperOfAnotherTypeModules`' `App`.
+	private static let twoFourFiveLazyWrapperOfAnotherTypeAppOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if canImport(Core)
+	import Core
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Screen {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            cache: Cache.SafeDIOverrides = .init(),
+	            session_Session: (() -> Session)? = nil,
+	            session_Mark: (() -> Mark)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                cache: cache,
+	                session_Session: session_Session,
+	                session_Mark: session_Mark
+	            )
+	        }
+
+	        public var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
+	        public var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
+	        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                cache: Cache.SafeDIOverrides,
+	                session_Session: (() -> Session)?,
+	                session_Mark: (() -> Mark)?
+	            ) {
+	                self.cache = cache
+	                self.session_Session = session_Session
+	                self.session_Mark = session_Mark
+	            }
+
+	            let cache: Cache.SafeDIOverrides
+	            let session_Session: (() -> Session)?
+	            let session_Mark: (() -> Mark)?
+	        }
+	    }
+
+	    public static func mock(
+	        session: LazilyInstantiated<Session>? = nil,
+	        session_Mark: Mark? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Screen {
+	        Screen.__safeDI_mock(session: session, session_Mark: session_Mark, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        session: LazilyInstantiated<Session>? = nil,
+	        session_Mark: Mark? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Screen {
+	        _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	        let cache = Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides.cache)
+	        func __safeDI_session_Session() -> Session {
+	            if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
+	        }
+	        let session_Session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session_Session) }
+	        let session_Mark = if let session_Mark { session_Mark } else if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() }
+	        return Screen(session: session_Session, cache: cache)
+	    }
+	}
+
+	extension Screen {
+	    public enum __safeDI_Screen_mock_38E914006CCFA382 {}
+	}
+	#endif
+	"""
 
 	/// The probe that passes `ProbeFilter` through the override, which the inline mock takes for its tree’s receive only if
 	/// available.

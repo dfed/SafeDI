@@ -484,12 +484,12 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`, a configured node of a public mock's world that builds no child, is built by parents that each
-	/// build it in an extraction (`isBuiltAlongEachParentsPath(_:in:)`), two `@Sendable` functions building one type, or one
+	/// build it in an extraction (`isBuiltAlongEachParentsPath(_:in:besideRoot:)`), two `@Sendable` functions building one type, or one
 	/// building it twice: each extraction binds the node's locals along each parent's path, as the walk's copy of the node in
 	/// each parent's body reads them, so the node's one function takes those locals as its arguments, which each parent
 	/// hands from its own path (`publicMockExtractionLocals(handedBy:to:in:)`).
 	static func isBuiltInExtractionOfEachParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		isBuiltAlongEachParentsPath(declaration, in: world) && isOverriddenByConfiguration(declaration, in: world)
+		isBuiltAlongEachParentsPath(declaration, in: world, besideRoot: true) && isOverriddenByConfiguration(declaration, in: world)
 	}
 
 	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents
@@ -500,18 +500,41 @@ extension NodeRecords {
 	/// (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides any other
 	/// (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so the locals
 	/// grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
-	static func isBuiltAlongEachParentsPath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	///
+	/// `besideRoot` also takes a configured node the root builds too, which the root's body hands the members of its own
+	/// configuration in place of locals (`publicMockRootHandedFields(to:in:overrides:)`), and holes beneath the node, which
+	/// read no override: each family's function builds them from the builder of its own family.
+	static func isBuiltAlongEachParentsPath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, besideRoot: Bool = false) -> Bool {
 		guard world.mockRootNames.publicMock != nil,
 		      declaration != world.rootDeclaration,
 		      !world.hasExactlyOneParent(declaration),
 		      !world.isOnCycle(declaration),
-		      world.edges(from: declaration).isEmpty,
+		      besideRoot ? world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole }) : world.edges(from: declaration).isEmpty,
 		      world.kind(of: declaration) != .hole,
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
 		// A configured node's one function takes the locals of each parent's path, which only a parent in an extraction
-		// holds. Another node's parent outside every extraction reads its override as its body hands it.
-		return !isOverriddenByConfiguration(declaration, in: world) || world.parents(of: declaration).allSatisfy { $0.parent != world.rootDeclaration && publicMockActorExtractionStart(of: $0.parent, in: world) != nil }
+		// holds, or, beside the root (`besideRoot`), the members of the root's configuration. Another node's parent outside
+		// every extraction reads its override as its body hands it.
+		guard isOverriddenByConfiguration(declaration, in: world) else { return true }
+		var hasParentInExtraction = false
+		for parent in world.parents(of: declaration) {
+			guard parent.parent != world.rootDeclaration || !besideRoot else { continue }
+			guard parent.parent != world.rootDeclaration, publicMockActorExtractionStart(of: parent.parent, in: world) != nil else { return false }
+			hasParentInExtraction = true
+		}
+		return hasParentInExtraction
+	}
+
+	/// The values the root's body hands `declaration`, a node each other parent builds in an extraction of its own
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`) and the root builds too, in place of an extraction's locals: the builder
+	/// and fields of its configuration, the field of `overrides` under its label, in the order of the locals.
+	static func publicMockRootHandedFields(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, overrides: ValuePath) -> [ValuePath]? {
+		guard isBuiltInExtractionOfEachParent(declaration, in: world), let label = world.property(of: declaration)?.label else { return nil }
+		let configuration = ValuePath.member(label, of: overrides)
+		return [.member(ReservedName.configurationBuilderPropertyName, of: configuration)] + mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
+			.member(argument.label, of: configuration)
+		}
 	}
 
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an

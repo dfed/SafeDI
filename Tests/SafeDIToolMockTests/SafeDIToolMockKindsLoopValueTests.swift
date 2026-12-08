@@ -45,6 +45,97 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsRootsValue_whenChildRenamesLabelAsAnotherTypeUnderTheSameLabel() async throws {
+		// `Child` receives the root's `value: Value` as `any Valuable` under the same label, so its function declares
+		// `let value: any Valuable = value`, whose initializer reads the root's `value` above it, as 2.4.5 writes it. The
+		// statement's own declaration of the label does not hide that read (graph families, gen2 mv: 59 graphs).
+		let fixtureFiles = [
+			"Types.swift": """
+			public protocol Valuable {}
+
+			@Instantiable
+			public final class Value: Instantiable, Valuable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(value: any Valuable) {
+			        self.value = value
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "value", ofType: Value.self) let value: any Valuable
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(value: Value, child: Child) {
+			        self.value = value
+			        self.child = child
+			    }
+
+			    @Instantiated let value: Value
+			    @Instantiated let child: Child
+			}
+			""",
+		]
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let root = Root.mock(); return (root.child.value as? Value) === root.value }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Types+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            value: (() -> Value)? = nil,
+		            child: ((any Valuable) -> Child)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                value: value,
+		                child: child
+		            )
+		        }
+
+		        var value: (() -> Value)? { __safeDI_storage.value }
+		        var child: ((any Valuable) -> Child)? { __safeDI_storage.child }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                value: (() -> Value)?,
+		                child: ((any Valuable) -> Child)?
+		            ) {
+		                self.value = value
+		                self.child = child
+		            }
+
+		            let value: (() -> Value)?
+		            let child: ((any Valuable) -> Child)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
+		        func __safeDI_child() -> Child {
+		            let value: any Valuable = value // Declared as Child.value
+		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(value) } else { Child(value: value) }
+		        }
+		        let child: Child = __safeDI_child()
+		        return Root(value: value, child: child)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Types+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesOnEveryTurn_whenLoopOfBuildersSitsBeneathTwoParents() async throws {
 		// `Flow`'s `aBuilder` and `bBuilder` receive each other, and `P1` and `P2` each build a `Flow`: each turn of either
 		// loop reads the overrides of its own `Flow`'s members.

@@ -1687,7 +1687,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// the world judges it, so the module's one answer leaves every root's tree unbuilt. `Aux0` and `Aux1` make the call
 		// inside that fill themselves, so the module answers for it too.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1790,7 +1790,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// graph cannot: its world built whole judges the fill, which builds a `panel` of its own above a call's fill, and
 		// leaves the tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames"],
+			["Root0": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1873,7 +1873,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_leavesTreesUnbuilt_whenRootsWorldJudgesFillBuildingRouteLabelAboveCallsFill() async throws {
 		// With no answer of the module's, each root's world judges the same fill, and the root leaves its tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -3089,7 +3089,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTreeAfterAll_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
+	mutating func mock_leavesTreeUnbuilt_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
 			import SafeDI
@@ -3135,11 +3135,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
-		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
-		// `Badge`'s own run leaves its tree unbuilt, binding that place from the builder its facts shape.
+		// its mock takes a builder. No call fills or passes up a builder, so no place of `Badge` built inline reads one, and the
+		// records lay `Shell` out with no tree. `Badge`'s own run leaves its tree unbuilt, binding that place from the builder
+		// its facts shape.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt),
-			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
 	}
