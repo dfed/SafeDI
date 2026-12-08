@@ -87,6 +87,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		callerMemoArguments: [Property: ArgumentSource],
 		references: FillReferences = FillReferences(),
 		enclosingKeysDeclaredInPlace: Set<String> = [],
+		labelsHiddenByReenteringCalls: Set<String> = [],
 	) -> FillEmissionDecisions {
 		let sendableKeys = sendableKeys(fills: fills, dispatchers: dispatchers, references: references)
 		var parametersByKey = [String: [SeamSignature.Hole.Field]]()
@@ -123,6 +124,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 				callerArguments: callerArguments,
 				callerMemoArguments: callerMemoArguments,
+				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}.map(\.key))
 		return FillEmissionDecisions(
@@ -216,6 +218,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		fillsTakingPayloadFields: Set<String>,
 		callerArguments _: [Property: ArgumentSource],
 		callerMemoArguments: [Property: ArgumentSource],
+		labelsHiddenByReenteringCalls: Set<String>,
 	) -> Bool {
 		let dispatcher = record.dispatcher
 		// A level that takes the values of outer types hands its own parameters, under their names.
@@ -233,8 +236,10 @@ struct FillEmissionDecisions: Sendable, Equatable {
 				let label = parameter.property.label
 				if carriedNames.contains(label) {
 					continue
-				} else if readsOwnPayload, dispatcherCase.carriedLabels.contains(label), dispatcherCase.handsOn(parameter), dispatcherCase.values?.contains(where: { $0.property.label == label }) == true {
-					// The case's own payload hands it. No call re-enters a root's call, so no label is hidden from it.
+				} else if readsOwnPayload, (dispatcherCase.carriedLabels.contains(label) && dispatcherCase.handsOn(parameter)) || (parameter.bindsMemo && labelsHiddenByReenteringCalls.contains(label)), dispatcherCase.values?.contains(where: { $0.property.label == label }) == true {
+					// The case's own payload hands it: a carried label, or the memo of a label a call inside a fill of the call
+					// hides beneath another declaration, which the fill binds from the case's values
+					// (`FillFacts.deferredLabelsHiddenByReenteringCalls`, `FillDispatcherDeclaration`).
 					continue
 				} else if let ownParameter = ScopeGenerator.FillDispatcher.parameter(handing: parameter, among: record.parameters) {
 					guard !handsCallersDeclaration(of: ownParameter) else { return true }
