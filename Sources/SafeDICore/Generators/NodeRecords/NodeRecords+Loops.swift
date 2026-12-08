@@ -362,6 +362,10 @@ extension NodeRecords {
 		/// beneath a place of the member on every path (`mockLoopDeclarationsReached(avoidingPlacesOf:component:in:)`):
 		/// each hands `mock()`'s own field for the member (`mockLoopLeftOutFieldValue(of:level:in:levels:)`).
 		var levelsHandingRootFieldByMember = [DeclarationID: Set<DeclarationID>]()
+		/// The home levels other than the mock root that may be entered left out
+		/// (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): their members take the level's overrides optionally, `nil`
+		/// where the level was entered left out, so no configuration of it is made where 2.4.5's walk makes none.
+		var optionalHomes = Set<DeclarationID>()
 	}
 
 	/// A `Sendable` struct `mock()` declares for a loop of `@Sendable` members: each member's override, a `@Sendable`
@@ -577,6 +581,9 @@ extension NodeRecords {
 			overrides
 		} else {
 			mockLoopLevelValue(ofHome: home, component: Set(levels.componentByMember[member] ?? []), placedBy: nil, in: world, levels: levels)
+		}
+		if levels.optionalHomes.contains(home) {
+			return PassedArgument(parameterName: parameterName, type: .optional(type), value: .spliced([.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : "), .value(value)]), staysOutsideSendableFunctions: !readInSendableFunction)
 		}
 		return PassedArgument(parameterName: parameterName, type: type, value: value, staysOutsideSendableFunctions: !readInSendableFunction)
 	}
@@ -933,11 +940,12 @@ extension NodeRecords {
 			}
 			let configurationType = mockConfigurationType(of: world.scope(of: member).instantiable, in: world)
 			let field: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
-			if !leavesOut, let home = levels.homeLevelByMember[member], levels.plainStructByLevel[home]?.fields.contains(where: { $0.member == member && $0.isNilWhereLeftOut }) == true {
+			let optionalHome = levels.homeLevelByMember[member].map { levels.optionalHomes.contains($0) } ?? false
+			if !leavesOut, let home = levels.homeLevelByMember[member], optionalHome || levels.plainStructByLevel[home]?.fields.contains(where: { $0.member == member && $0.isNilWhereLeftOut }) == true {
 				// The struct's field is `nil` where the level that made it leaves the member out
 				// (`SendableLoopStruct.Field.isNilWhereLeftOut`): the member is then entered left out, as a call along the edge left
 				// out enters it (`mockArgumentsHanded(to:labeled:by:in:slots:)`), its empty configuration made only if read.
-				let entered = mockEnteredPlacesArgument(to: member, handing: .spliced([.text("$0")]), ownFieldLeftOut: false, from: held, in: world, slots: slots)
+				let entered = mockEnteredPlacesArgument(to: member, handing: .spliced([.text(optionalHome ? "$0.\(levelFieldLabel(of: member, property: property, in: world, levels: levels).spelledAsMemberDeclarationName)" : "$0")]), ownFieldLeftOut: false, from: held, in: world, slots: slots)
 				let enteredLeftOut = mockEnteredPlacesArgument(
 					to: member,
 					handing: .emptyInitialization(configurationType),
@@ -949,7 +957,9 @@ extension NodeRecords {
 				arguments.append(PassedArgument(
 					parameterName: entered.parameterName,
 					type: entered.type,
-					value: .spliced([.value(field), .text(".map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)]),
+					value: optionalHome
+						? .spliced([.text("\(level.parameterName).map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)])
+						: .spliced([.value(field), .text(".map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)]),
 					staysOutsideSendableFunctions: entered.staysOutsideSendableFunctions,
 				))
 			} else {
@@ -1278,6 +1288,10 @@ extension NodeRecords {
 		}
 		let value = mockLoopCloserLevelValue(of: member, closedFrom: caller, in: world, levels: levels)
 			.map { $0.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)) }
+			.map { value -> ValuePath in
+				guard let home = levels.homeLevelByMember[member], levels.optionalHomes.contains(home) else { return value }
+				return .spliced([.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : "), .value(value)])
+			}
 		return PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)
 	}
 
