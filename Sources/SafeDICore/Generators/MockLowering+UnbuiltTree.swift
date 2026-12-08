@@ -650,8 +650,8 @@ extension ScopeGenerator {
 	@inline(never)
 	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, context: MockContext) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?) {
 		// `mock()` first binds each builder it takes apart from its label, in label order, then binds the mocked
-		// type's own receive of one again under its label, as the walk does. A root whose builder passed up takes an adapter
-		// binds other than nodes, which its records refuse (`MockLowering.bindsOnlyNodesBesideNames`). Each `@Sendable`
+		// type's own receive of one again under its label, as the walk does. Each adapter of a builder to a call that passes it
+		// up in a form that takes a value is bound after the builders, which it calls. Each `@Sendable`
 		// autoclosure parameter is then read into its local, and the value of each the mocked type instantiates bound from it,
 		// as the walk binds them before the overrides. A public mock takes each override as a `T? = nil` parameter of `mock()`
 		// under its name, which declares it, as the walk reads it
@@ -666,6 +666,7 @@ extension ScopeGenerator {
 			.enumerated()
 			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }
 			.map { "\(bodyIndent)let \($0.element.internalName) = \($0.element.label)" }
+		bindingLines += MockLowering.passedUpBuilderAdapterLines(of: signature, bodyIndent: bodyIndent)
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
 		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
@@ -732,8 +733,11 @@ extension ScopeGenerator {
 		world.publicMockCallParts = context.publicMockCallParts
 		// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
 		// call passes up, which `mock()` binds and no record reads (as 2.4.6's tree walk did), so a
-		// root with both binds other than nodes.
-		var callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
+		// root with both binds other than nodes. An internal mock whose builders no call fills or passes up has no builder
+		// such a place could read: a builder of the seam's own places only is of a hole type the module fulfills nowhere,
+		// so a type holding such a place is a call, not built inline.
+		let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
+		var callsBindNothing = signature.passedUpBuilders.isEmpty || (publicMockRoot == nil && inlinePlaceBuildersByFamily.isEmpty) || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
 			world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
 		}
 		var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
@@ -773,7 +777,6 @@ extension ScopeGenerator {
 		// its records bind what the walk binds and no call binds other than nodes. A clean world's top graph ends at
 		// frontiers whose rows every world shares, in which no place may read one world's builder, so such a root is
 		// lowered from its world built whole; and a world that does not say which builder a place reads keeps its tree.
-		let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
 		if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
 			guard cleanWorld == nil else { return nil }
 			guard let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else {
