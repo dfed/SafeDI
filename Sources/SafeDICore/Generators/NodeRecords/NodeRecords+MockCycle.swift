@@ -234,7 +234,13 @@ extension NodeRecords {
 	/// leaves out its own binding of that local. A place whose record differs from
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool = false) -> GeneratedCode {
+		// A leaf the root's own tree builds too, with its override, is built as production builds it in a body only fills'
+		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`).
+		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty {
+			built.alternatives = []
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		// The root reads the override of a child it names apart that another parent builds too under the name apart; the
 		// node's record, which the other parent shares, reads its label (`bindsUnderLabelBesideNameApart(_:in:)`).
