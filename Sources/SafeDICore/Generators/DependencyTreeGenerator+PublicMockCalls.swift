@@ -525,12 +525,8 @@ extension DependencyTreeGenerator {
 				guard promoted.scopeTreeChecks.callsThatNeedTree else {
 					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 				}
-				switch try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts) {
-				case let .read(builders):
-					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-				case let .declined(holesDecline):
-					reason = .declined([.holes(holesDecline)])
-				}
+				let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+				return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 			case let .keepsTree(refusal, _):
 				reason = .refused(refusal)
 			}

@@ -683,7 +683,7 @@ extension DependencyTreeGenerator {
 				}
 				let constructionScope = frozenSeamRootScope()
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
-				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, treeReason: nil, drawsDOTGraph: drawsTrees)
+				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, drawsDOTGraph: drawsTrees)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels, dotGraph)
 			}
 			let (ownRootOutcome, ownRootUnpassableCycleLabels, ownRootDOTGraph) = try recordsLayout()
@@ -1457,7 +1457,6 @@ extension DependencyTreeGenerator {
 						seamRoot: finalSeamRoot,
 						walk: held.walk,
 						declaredTypeNames: declaredTypeNames,
-						treeReason: nil,
 						world: { rootDeclarations in
 							guard let world = held.world else {
 								return TypeFactsGraph(walk: held.walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, fillSendability: held.fillSendability)

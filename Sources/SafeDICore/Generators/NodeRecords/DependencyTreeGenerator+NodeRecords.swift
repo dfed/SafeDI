@@ -129,8 +129,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The layout of `seam`'s code, a seam this module generates whose own root is `seamRoot`, from the node records of its
-	/// world, the root `constructionScope` builds, where its tree need not be built: no `treeReason` decided it already,
-	/// nothing reads every tree (`readersOfEveryTree`), a cycle of the world is laid out from the per-type plan of its
+	/// world, the root `constructionScope` builds, where its tree need not be built: a cycle of the world is laid out from the per-type plan of its
 	/// cycles where a root's would be, node records accept the world, and the engine lays every statement of its body out. A
 	/// world that holds a call of a seam is laid out as a seam world's root is (`seamWorldRootLayout`): records refuse a
 	/// filled call, and their reads refuse a call whose tier omits a value the world provides (`DeclarationsAnsweringReads`),
@@ -146,15 +145,13 @@ extension DependencyTreeGenerator {
 		seamRoot: ScopeGenerator.SeamRoot,
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
-		readersOfEveryTree: [TreeForcer],
-		treeReason: SeamOwnRootTreeReason? = nil,
 		drawsDOTGraph: Bool = false,
 	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 		// One store of record facts serves the walk and the world built from it.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		var builtWorld: TypeFactsGraph?
-		let (outcome, unpassableCycleLabels) = try ownSeamRootLayout(of: seam, seamRoot: seamRoot, walk: walk, declaredTypeNames: declaredTypeNames, treeReason: treeReason ?? readersOfEveryTree.first.map { _ in .readersOfEveryTree(readersOfEveryTree) }) { rootDeclarations in
+		let (outcome, unpassableCycleLabels) = try ownSeamRootLayout(of: seam, seamRoot: seamRoot, walk: walk, declaredTypeNames: declaredTypeNames) { rootDeclarations in
 			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
 			SeamRootAnswersObservation.compare(world, builtFrom: walk, rootDeclarations: rootDeclarations, ofSeam: seam.concreteInstantiable)
 			builtWorld = world
@@ -176,13 +173,12 @@ extension DependencyTreeGenerator {
 	/// The layout of a seam's own root from the world `walk` walks, which `world` builds with the root's declarations: built
 	/// there, or answered again from the world its settled signature pass read (`OwnSeamRootLayoutInPass`), and the labels
 	/// that world's facts find no one parameter can pass around a cycle. The world is built only where it holds a cycle or
-	/// is laid out; `treeReason`, where set, keeps the seam's tree for its code.
+	/// is laid out.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
 		walk: TypeFactsWalk,
 		declaredTypeNames: DeclaredTypeNames,
-		treeReason: SeamOwnRootTreeReason?,
 		world makeWorld: (_ rootDeclarations: [Property]) -> TypeFactsGraph,
 	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 		// The names the seam binds for its builders are its holes' (`SeamHoles.namesBoundForBuilders`), which its tree's root
@@ -207,9 +203,6 @@ extension DependencyTreeGenerator {
 		// (`NodeRecords.twoWaysParameters(of:)`). Where the walk finds a member that may be built two ways and the records
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
-			if let treeReason {
-				return .failure(treeReason)
-			}
 			let nodeRecords: NodeRecords
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):

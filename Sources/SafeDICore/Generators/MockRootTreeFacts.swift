@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// A mock root's imports and the `Sendable` configuration types it reads, folded over its world
-/// (`TypeFactsImports`, `TypeFactsSendableConfigurations`) once the root is accepted, so no world's table is kept until the
-/// roots are lowered.
+/// Where a mock root's imports and the `Sendable` configuration types it reads are read from: every root folds both over
+/// its world (`TypeFactsImports`, `TypeFactsSendableConfigurations`), once it is accepted, so no world's table is kept
+/// until the roots are lowered.
 enum MockRootTreeFacts {
 	/// A mock root's imports and `Sendable` configuration types, folded over its world: what a root left with no tree
-	/// reads, whatever the switch says.
+	/// reads.
 	struct Folded: Sendable {
 		/// The facts of the mock of `instantiable`, folded over its world, rooted at `worldRoot`.
 		init(worldRoot: ConstructionScope, of instantiable: Instantiable) {
