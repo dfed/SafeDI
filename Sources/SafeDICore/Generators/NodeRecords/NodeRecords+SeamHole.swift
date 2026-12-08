@@ -69,7 +69,6 @@ extension NodeRecords {
 				carrierUse: carrierSite?.use,
 				readingInstancesOf: lazilyInstantiatedInstanceProperties,
 				loopBindsPayloads: false,
-				readsStructHandedToFill: true,
 			)
 		} ?? .empty
 	}
