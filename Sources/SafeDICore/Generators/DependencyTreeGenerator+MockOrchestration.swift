@@ -354,24 +354,14 @@ extension DependencyTreeGenerator {
 					// keeps its tree, which shapes them, where its facts do not read them.
 					// One that binds a site apart from its label cannot be generated, which the module reports with its other roots'
 					// errors (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`).
-					var holesDecline: PublicMockHolesDecline?
 					if promoted.scopeTreeChecks.holdsOwnHoleSite, let publicMockContext {
 						do {
-							switch try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts) {
-							case let .read(builders):
-								unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
-							case let .declined(decline):
-								holesDecline = decline
-							}
+							let builders = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
+							unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
 						} catch let DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings) {
 							mockRootErrors.append(.publicMockCannotBeGenerated(findings))
 							continue
 						}
-					}
-					if let holesDecline {
-						// A public mock whose facts do not read its own hole sites' builders, which the place tree shaped
-						// before it was deleted.
-						throw DependencyTreeGeneratorError.notLaidOut(.mockPublicMockHolesDeclined(holesDecline), root: instantiable)
 					}
 					// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
 					// keeps its tree reads them from its tree below.

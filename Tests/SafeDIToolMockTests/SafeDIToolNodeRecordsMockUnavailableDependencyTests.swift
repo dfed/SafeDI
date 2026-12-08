@@ -558,10 +558,10 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
-		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. The walk binds `Car`'s
-		// `radio` to `nil` inside the `@Sendable` function and to the override outside it, as 2.4.5 does; the record is one
-		// binding for every body that builds `Car`, so the root keeps the walk.
+	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
+		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. `Car`'s `radio`, which
+		// nothing fulfills, is `nil` inside the `@Sendable` function and the override outside it, as 2.4.5 binds it: the
+		// place's record holds a text for each, and the function's body, whose class is `@Sendable`, spells the first.
 		let fixture = [
 			"""
 			public final class Engine: Sendable {}
@@ -600,13 +600,71 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Dashboard+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Dashboard {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            garage: Garage.SafeDIMockConfiguration = .init(),
+		            radio: Radio? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                garage: garage
+		            )
+		            self.radio = radio
+		        }
+
+		        var garage: Garage.SafeDIMockConfiguration { __safeDI_storage.garage }
+		        let radio: Radio?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                garage: Garage.SafeDIMockConfiguration
+		            ) {
+		                self.garage = garage
+		            }
+
+		            let garage: Garage.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        engine: @autoclosure @escaping @Sendable () -> Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Dashboard {
+		        let __safeDI_engine = engine
+		        let radio: Radio? = safeDIOverrides.radio
+		        @Sendable nonisolated func __safeDI_carBuilder(safeDIOverrides: (@Sendable (Engine, Radio?) -> Car)?) -> Car {
+		            let engine = __safeDI_engine()
+		            let radio: Radio? = nil
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
+		        }
+		        func __safeDI_car(safeDIOverrides: ((Engine, Radio?) -> Car)?) -> Car {
+		            let engine = __safeDI_engine()
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
+		        }
+		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
+		            let __safeDI_carBuilder__safeDIBuilder = safeDIOverrides.carBuilder
+		            let carBuilder = SendableInstantiator<Car> {
+		                __safeDI_carBuilder(safeDIOverrides: __safeDI_carBuilder__safeDIBuilder)
+		            }
+		            let car: Car = __safeDI_car(safeDIOverrides: safeDIOverrides.car)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(carBuilder, car) } else { Garage(carBuilder: carBuilder, car: car) }
+		        }
+		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
+		        return Dashboard(garage: garage)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Dashboard+SafeDIMock.swift"] ?? "")")
 	}
 
 	@Test
