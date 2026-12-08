@@ -1750,8 +1750,9 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			// Each route the call is reached on is spelled from its own records.
-			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
+			// passes by name, which is never spelled.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration && !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
 				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
 				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
 				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))

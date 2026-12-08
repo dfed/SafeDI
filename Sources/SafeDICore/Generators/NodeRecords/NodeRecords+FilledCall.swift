@@ -998,6 +998,47 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether every route to `variant` passes a fill a call inside an enclosing call's fill passes by name
+	/// (`NodeRecordWholeWorldFacts.isReenteredFill(from:edgeIndex:)`): no record builds such a fill, which the call names
+	/// where the enclosing call declares it, so no call beneath it on those routes is ever spelled, and its records are never
+	/// made, as 2.4.6 spells none of it. Found for every variant of `world` in one walk down from the variants nothing calls
+	/// that enters no re-entered fill, the first time it is asked.
+	mutating func isReachedOnlyThroughReenteredFill(_ variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> Bool {
+		if let isReachedOutsideReenteredFillsByVariant {
+			return !isReachedOutsideReenteredFillsByVariant.isEmpty && !isReachedOutsideReenteredFillsByVariant[Int(variant)]
+		} else {
+			let isReached = Self.variantsReachedOutsideReenteredFills(in: world)
+			isReachedOutsideReenteredFillsByVariant = isReached
+			return !isReached.isEmpty && !isReached[Int(variant)]
+		}
+	}
+
+	/// Whether a route from a variant nothing calls reaches each variant of `world` along no re-entered fill, by variant;
+	/// empty where `world` re-enters no fill.
+	private static func variantsReachedOutsideReenteredFills(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Bool] {
+		guard world.holdsReenteredFill else { return [] }
+		var isCalled = [Bool](repeating: false, count: world.variantCount)
+		for caller in 0..<VariantID(world.variantCount) {
+			for callee in world.calls(of: caller) {
+				isCalled[Int(callee)] = true
+			}
+		}
+		var isReached = [Bool](repeating: false, count: world.variantCount)
+		var pending = [VariantID]()
+		for variant in 0..<VariantID(world.variantCount) where !isCalled[Int(variant)] {
+			isReached[Int(variant)] = true
+			pending.append(variant)
+		}
+		while let caller = pending.popLast() {
+			let declaration = world.declaration(of: caller)
+			for (offset, callee) in world.calls(of: caller).enumerated() where !isReached[Int(callee)] && !world.isReenteredFill(from: declaration, edgeIndex: offset) {
+				isReached[Int(callee)] = true
+				pending.append(callee)
+			}
+		}
+		return isReached
+	}
+
 	/// Whether every declaration of `world` on a cycle is built only inside fills' trees: the walk builds a fill's tree as
 	/// production builds it, so each cycle there closes as production's do, on the function of the declaration it closes
 	/// on, with no override and none of the places a mock's cycles enter (`MockEnteredSlots`). Found in one walk down from
@@ -1108,6 +1149,9 @@ struct FilledCallRecordsMemo {
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var holdsCyclesOnlyInsideFills: Bool?
 	private var isReachedOutsideFillsByDeclaration: [Bool]?
+	/// Whether a route reaches each variant along no re-entered fill, empty where none is re-entered, found the first time
+	/// it is asked (`isReachedOnlyThroughReenteredFill(_:in:)`).
+	private var isReachedOutsideReenteredFillsByVariant: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()

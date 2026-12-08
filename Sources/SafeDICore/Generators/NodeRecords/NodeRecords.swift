@@ -367,6 +367,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// Whether the edge at `edgeIndex` among `declaration`'s edges is a fill a call inside an enclosing call's fill passes by
 	/// name, which no record builds (`OrderedGraph.isReenteredFill`).
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
+	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
+	var holdsReenteredFill: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
 	/// `nil` where the world takes rows (`NodeRecordParentFacts.takesRows`): there the mark is the shared graph's, folded
 	/// over every world (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would
