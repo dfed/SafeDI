@@ -93,14 +93,19 @@ extension NodeRecords {
 		/// takes the name apart as its cycle parameter, which each call passes the binding nearest it.
 		var labelsSeenApartByCalls: Set<String> = []
 
-		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
-		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
-		/// binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
+		/// Leaves each variant only the receives it binds again or reads by a wrapper's name that it is not passed `nil` for:
+		/// a receive only if available whose name apart is not built where the variant is, as `answers` find it, binds and
+		/// reads nothing, as the walk binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
 		mutating func removeReceivesBoundAgain(passedNilBy answers: OnlyIfAvailableAnswers) {
 			for variant in receivesBoundAgain.indices {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
 				guard !unavailableProperties.isEmpty else { continue }
 				receivesBoundAgain[variant].removeAll { unavailableProperties.contains($0.property) }
+				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
+				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
+				for property in unavailableProperties {
+					wrapperArgumentNames[variant][property] = nil
+				}
 			}
 		}
 
