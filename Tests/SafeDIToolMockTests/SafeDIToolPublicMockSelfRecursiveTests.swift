@@ -1753,17 +1753,17 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
 			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
 			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
-			            func __safeDI_part() -> Part {
-			                return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp(), safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
-			            }
-			            let part: Part = __safeDI_part()
+			            let part: Part = __safeDI_part(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp)
 			            return Feature.__safeDI_init(part: part, stamp: __safeDI_featureBuilder__featureBuilder_stamp(), safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
 			        }
-			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
-			        func __safeDI_part() -> Part {
-			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: safeDIOverrides.part.stamp(), safeDIBuilder: safeDIOverrides.part.safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_part(featureBuilder: SendableInstantiator<Feature>, safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?, stamp: @escaping @Sendable () -> Stamp?) -> Part {
+			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: stamp(), safeDIBuilder: safeDIBuilder)
 			        }
-			        let part: Part = __safeDI_part()
+			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			        func __safeDI_part_(safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?, stamp: @escaping @Sendable () -> Stamp?) -> Part {
+			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: stamp(), safeDIBuilder: safeDIBuilder)
+			        }
+			        let part: Part = __safeDI_part_(safeDIBuilder: safeDIOverrides.part.safeDIBuilder, stamp: safeDIOverrides.part.stamp)
 			        return Feature(part: part, stamp: stamp)
 			    }
 			}
@@ -1775,7 +1775,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 
 			#if DEBUG
 			/// Configuration for how `Part` is constructed within the public mock trees of module `Feature`.
-			nonisolated public struct __safeDI_Feature_Part_MockConfiguration {
+			nonisolated public struct __safeDI_Feature_Part_MockConfiguration: Sendable {
 			    public init(
 			        stamp: @autoclosure @escaping @Sendable () -> Stamp? = nil,
 			        _ safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)? = nil
@@ -1793,7 +1793,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            stamp: @escaping @Sendable () -> Stamp?,
 			            safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?
@@ -1815,7 +1815,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			}
 
 			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
-			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration: Sendable {
 			    public init(
 			        part: __safeDI_Feature_Part_MockConfiguration = .init(),
 			        stamp: @autoclosure @escaping @Sendable () -> Stamp? = nil,
@@ -1836,7 +1836,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            part: __safeDI_Feature_Part_MockConfiguration,
 			            stamp: @escaping @Sendable () -> Stamp?,
@@ -1909,8 +1909,8 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder
+			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
 			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
 			            return Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: __safeDI_featureBuilder__safeDIBuilder?() ?? .init())
