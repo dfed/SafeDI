@@ -582,11 +582,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenNodeTakingSendableAutoclosureDefaultBuildsCallOfPublicMock() async throws {
-		// `Leaf` passes a field to a `@Sendable` `@autoclosure`, so its locals are read before its function, and so would those
-		// of each node beneath it; but it builds `Screen` by a call of `Feed`'s public mock, whose overrides are `Screen`'s own
-		// `SafeDIOverrides`, which hold no builder and no field to read into a local, so the root keeps the walk.
-		let (_, reports) = try await mockOfRoot(
+	mutating func mock_handsFieldToItsFunction_whenNodeTakingSendableAutoclosureDefaultBuildsCallOfPublicMock() async throws {
+		// `Leaf` passes a field to a `@Sendable` `@autoclosure`, but it builds `Screen` by a call of `Feed`'s public mock, which
+		// reads no local of an extraction, so `Leaf` starts none: each call hands its function the field, which the
+		// autoclosure captures instead of the overrides, read once where `Leaf` is built, as the walk reads it.
+		let (output, reports) = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -617,8 +617,100 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == ["mockDefaultValuedParameter"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
+		            _ = Screen.__safeDI_Screen_mock_C4CC0BE6381A15CA.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder() } else { Screen.__safeDI_mock() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen, __safeDI_leaf__tag()) } else { Leaf(screen: screen, tag: __safeDI_leaf__tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Leaf {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: (() -> Screen)? = nil,
+		            tag: @autoclosure @escaping @Sendable () -> String = "tag",
+		            _ safeDIBuilder: ((Screen, String) -> Leaf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                tag: tag,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: (() -> Screen)? { __safeDI_storage.screen }
+		        var tag: @Sendable () -> String { __safeDI_storage.tag }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, String) -> Leaf)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: (() -> Screen)?,
+		                tag: @escaping @Sendable () -> String,
+		                safeDIBuilder: ((Screen, String) -> Leaf)?
+		            ) {
+		                self.screen = screen
+		                self.tag = tag
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: (() -> Screen)?
+		            let tag: @Sendable () -> String
+		            let safeDIBuilder: ((Screen, String) -> Leaf)?
+		        }
+		    }
+		}
+		#endif
+
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
