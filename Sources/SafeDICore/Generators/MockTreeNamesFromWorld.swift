@@ -46,10 +46,11 @@
 ///   `@Sendable` from the first of its declarations a path builds on: the path holds no other declaration of the
 ///   component, so the tree builds a cycle from that declaration back to it, which passes a `Sendable` wrapper, and the
 ///   closer that ends it makes that declaration's builder function `@Sendable` (`ScopeGenerator.buildsInSendableFunction`).
-///   So every declaration of such a component is reached inside a `@Sendable` function, on every path. A component that
-///   holds a `Sendable` wrapper and also a cycle that passes none is refused (`sendableCycle`) where a name reads whether
-///   it is inside a `@Sendable` function: whether the first of its declarations a path builds is `@Sendable` depends on
-///   that path.
+///   So every declaration of such a component is reached inside a `@Sendable` function, on every path. On a component that
+///   holds a `Sendable` wrapper and also a cycle that passes none, whether the first of its declarations a path builds is
+///   `@Sendable` depends on that path, and a closer can only add `@Sendable` functions, so a state the walk reaches inside
+///   one is inside on the tree too. Only a state outside one on such a component, or beneath one, is uncertain, and the
+///   root is refused (`sendableCycle`) where such a state's declaration reads whether it is inside one.
 /// - Hidden by a builder function around its creator: whether a path from the root through a declaration of the label
 ///   to the creator repeats nothing. Through a declaration on no cycle every path does, so a fold over the components
 ///   in topological order hands each such declaration's labels to every declaration it reaches. Through one on a
@@ -80,8 +81,9 @@ enum MockTreeNamesFromWorld {
 		case callOrPlace
 		/// A `Sendable` wrapper on a cycle whose component also holds a cycle that passes no `Sendable` wrapper: a
 		/// cycle-closing node beneath the wrapper makes the builder functions it refers to `@Sendable` on some paths and not
-		/// on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which: an uncovered dependency beneath
-		/// the root, a property bound to `nil` inside a `@Sendable` function, or a call that fills builders.
+		/// on others (`ScopeGenerator.buildsInSendableFunction`), where a declaration some path builds outside every
+		/// `@Sendable` function, on that component or beneath it, reads which: it binds a property to `nil`, instantiates an
+		/// uncovered dependency, is a frontier, or is a call that fills or passes up builders.
 		case sendableCycle
 		/// An uncovered dependency that a declaration on a cycle may hide: whether a path of the tree runs from the root
 		/// through that declaration to the dependency's creator without repeating a declaration, which the world bounds
@@ -331,6 +333,17 @@ enum MockTreeNamesFromWorld {
 			let labels = childrenOf(declaration).labels
 			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
 		}
+		/// Whether a name of the tree reads whether `declaration` is built inside a `@Sendable` builder function: it binds a
+		/// property to `nil`, instantiates an uncovered dependency, is a frontier, whose subtree may do either, or is a call
+		/// that fills or passes up builders.
+		func readsWhetherInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+			!childrenOf(declaration).unavailable.isEmpty
+				|| !uncoveredDependencies(of: declaration).isEmpty
+				|| world.frontierTreeNames(of: declaration) != nil
+				|| Self.isCallThatFillsEveryBuilder(declaration, in: world)
+				|| Self.isCallThatPassesUpEveryBuilder(declaration, in: world)
+				|| Self.isCallThatFillsAndPassesUpBuilders(declaration, in: world)
+		}
 
 		// The mocked type's own, in its declaration order, which its root's children and their instances cover.
 		let rootChildren = childrenOf(0)
@@ -364,12 +377,29 @@ enum MockTreeNamesFromWorld {
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		// The family of each builder a call that passes builders up passes, by the property its leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable || reach.isInSendableCycle[Int($0.declaration)]) }
+		// A visit outside a `@Sendable` function is uncertain on a cycle whose component holds a `Sendable` wrapper and a cycle
+		// that passes none, and beneath one: a cycle-closing node there can make a builder function on the path `@Sendable`
+		// that the walk counts outside (`Reach.isOnMixedSendableCycle`). A visit inside one is inside on the tree too, which
+		// only adds `@Sendable` functions. So the names are refused only where an uncertain visit reads whether it is inside
+		// one (`readsWhetherInsideSendableFunction`).
+		var visitedOutsideUncertain = [Bool](repeating: false, count: declarationCount)
+		var visits = rootChildren.built.reversed().map { child in
+			let isInside = child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)]
+			return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && reach.isOnMixedSendableCycle[Int(child.declaration)])
+		}
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
 			if visit.isInside {
 				guard !visitedInside[index] else { continue }
 				visitedInside[index] = true
+			} else if visit.isUncertain {
+				guard !visitedOutsideUncertain[index] else { continue }
+				visitedOutsideUncertain[index] = true
+				guard !readsWhetherInsideSendableFunction(visit.declaration) else {
+					return .refused(.sendableCycle)
+				}
+				// What remains of an outside visit is the same on every path: the declaration binds nothing to `nil`.
+				visitedOutside[index] = true
 			} else {
 				guard !visitedOutside[index] else { continue }
 				visitedOutside[index] = true
@@ -424,7 +454,8 @@ enum MockTreeNamesFromWorld {
 				}
 			}
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
-				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)])
+				let isInside = visit.isInside || child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)]
+				return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && (visit.isUncertain || reach.isOnMixedSendableCycle[Int(child.declaration)]))
 			})
 		}
 
@@ -436,8 +467,6 @@ enum MockTreeNamesFromWorld {
 		// Whether a builder function around a creator declares the dependency's label on some path that repeats no
 		// declaration. The root's level declares in no builder function. Only the labels of uncovered dependencies are kept.
 		var uncoveredLabels = Set<String>()
-		// Whether a declaration beneath the root binds a property to `nil` inside a `@Sendable` builder function.
-		var bindsUnavailableProperty = false
 		for declaration in reached where declaration != 0 {
 			for dependency in uncoveredDependencies(of: declaration) {
 				uncoveredLabels.insert(dependency.property.label)
@@ -445,19 +474,6 @@ enum MockTreeNamesFromWorld {
 			for uncovered in world.frontierTreeNames(of: declaration)?.uncoveredDependencies ?? [] {
 				uncoveredLabels.insert(uncovered.dependency.property.label)
 			}
-			bindsUnavailableProperty = bindsUnavailableProperty
-				|| !childrenOf(declaration).unavailable.isEmpty
-				|| world.frontierTreeNames(of: declaration)?.unavailablePropertiesOutsideSendableFunctions.isEmpty == false
-		}
-		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`. The names read it only
-		// for an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable` function, and a call
-		// that fills builders (a call that passes one up is refused already, `Refusal.callOrPlace`): each other name is a
-		// label or a builder function name of a type the tree builds. A root whose world holds none of them names the same
-		// whatever the tree makes `@Sendable`. A twin (a value and a lazy wrapper of one label and type) closes no cycle the
-		// records do not lay out, so its names are read as any other's.
-		let namesReadPaths = !uncoveredLabels.isEmpty || bindsUnavailableProperty || !filledCalls.isEmpty
-		if reach.holdsSendableWrapperOnCycle, namesReadPaths {
-			return .refused(.sendableCycle)
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
@@ -583,6 +599,10 @@ enum MockTreeNamesFromWorld {
 		/// Whether each declaration, by its index, is on a component every cycle of which passes a `Sendable` wrapper, so that
 		/// every path builds it inside a `@Sendable` function.
 		let isInSendableCycle: [Bool]
+		/// Whether each declaration, by its index, is on a component that holds a `Sendable` wrapper on a cycle and also a
+		/// cycle that passes none, so that whether a path builds it, or what is beneath it, inside a `@Sendable` function
+		/// depends on the path.
+		let isOnMixedSendableCycle: [Bool]
 
 		func children(of declaration: DeclarationID) -> Children {
 			childrenByDeclaration[Int(declaration)] ?? Children()
@@ -756,6 +776,7 @@ enum MockTreeNamesFromWorld {
 		}
 		var isInSendableCycle = [Bool](repeating: false, count: declarationCount)
 		var holdsSendableWrapperOnCycle = false
+		var isOnMixedSendableCycle = [Bool](repeating: false, count: declarationCount)
 		if holdsSendableCycle.contains(true) {
 			// Each such component's edges without its `Sendable` wrappers must leave no cycle, which removing its nodes with
 			// no such edge into them, as long as one is left, shows: a node is removed once, after its last such edge.
@@ -788,12 +809,13 @@ enum MockTreeNamesFromWorld {
 			for node in nodesOfSendableCycles {
 				if holdsCycleWithoutSendableWrapper[Int(built.componentByNode[node])] {
 					holdsSendableWrapperOnCycle = true
+					isOnMixedSendableCycle[Int(built.nodes[node])] = true
 				} else {
 					isInSendableCycle[Int(built.nodes[node])] = true
 				}
 			}
 		}
-		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, fillTreeNamesByCall: fillTreeNamesByCall, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin, isInSendableCycle: isInSendableCycle))
+		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, fillTreeNamesByCall: fillTreeNamesByCall, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin, isInSendableCycle: isInSendableCycle, isOnMixedSendableCycle: isOnMixedSendableCycle))
 	}
 
 	/// Each twin (`TypeFactsGraph.twins`) of `built`, the world's built edges, that the tree closes on another declaration of
@@ -1137,13 +1159,16 @@ extension MockTreeNamesFromWorld {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		// What the fills read only through calls of other modules' public mocks that each omit it is read by nothing: the calls
+		// pass `nil` (`FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath:in:)`).
+		let labelsOmittedInFills = leavesOutReceivesBoundNowhere && !readByFills.isEmpty && receives.publicMockCallRows != nil ? FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath: declaration, in: world) : []
 		var omittedByEveryPublicMockCall = Set<Property>()
 		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
-				if leavesOutReceivesBoundNowhere, !readByFills.contains(property), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}

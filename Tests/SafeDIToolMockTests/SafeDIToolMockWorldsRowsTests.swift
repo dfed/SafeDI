@@ -492,56 +492,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	mutating func generate_makesARowPerAnswerOfOnlyIfAvailableRename_whenOneRootBuildsFulfillingLabelBeforeSharedSubtreeAndOtherDeclaresNone() async throws {
 		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public struct AlphaScreen: Instantiable {
-					    public init(logger: Logger, panel: Panel) {
-					        self.logger = logger
-					        self.panel = panel
-					    }
-
-					    @Instantiated let logger: Logger
-					    @Instantiated let panel: Panel
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct BetaScreen: Instantiable {
-					    public init(panel: Panel) {
-					        self.panel = panel
-					    }
-
-					    @Instantiated let panel: Panel
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Panel: Instantiable {
-					    public init(ticker: Ticker) {
-					        self.ticker = ticker
-					    }
-
-					    @Instantiated let ticker: Ticker
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Ticker: Instantiable {
-					    public init(tickerLogger: Logger?) {
-					        self.tickerLogger = tickerLogger
-					    }
-
-					    @Received(fulfilledByDependencyNamed: "logger", ofType: Logger.self, onlyIfAvailable: true) let tickerLogger: Logger?
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Logger: Instantiable {
-					    public init() {}
-					}
-					""",
-				],
+				swiftFileContent: Self.rootsBuildingFulfillingLabelBeforeSharedRename,
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -581,6 +532,79 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		""")
 		#expect(report.differences == [])
 	}
+
+	/// The oracle compares the row of each rename with the world built whole's record of it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsRenamesFieldApart_whenOracleBindsRowsRenameAgain() async throws {
+		let report = try await MockWorldsOracleMutation.$current.withValue(.bindsRowsRenameAgain) {
+			try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: Self.rootsBuildingFulfillingLabelBeforeSharedRename,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		// Each difference names the field, then the values as the records print them.
+		#expect(report.differences.map { $0.components(separatedBy: " is ").first ?? "" } == [
+			"AlphaScreen: row 1 (v2): otherBindings",
+			"BetaScreen: row 3 (v3): otherBindings",
+		])
+	}
+
+	/// `AlphaScreen` builds `logger` before `panel`, `BetaScreen` declares none, and both share `Panel`, whose `ticker`
+	/// renames `logger` only if available.
+	private static let rootsBuildingFulfillingLabelBeforeSharedRename = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(logger: Logger, panel: Panel) {
+		        self.logger = logger
+		        self.panel = panel
+		    }
+
+		    @Instantiated let logger: Logger
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(ticker: Ticker) {
+		        self.ticker = ticker
+		    }
+
+		    @Instantiated let ticker: Ticker
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Ticker: Instantiable {
+		    public init(tickerLogger: Logger?) {
+		        self.tickerLogger = tickerLogger
+		    }
+
+		    @Received(fulfilledByDependencyNamed: "logger", ofType: Logger.self, onlyIfAvailable: true) let tickerLogger: Logger?
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Logger: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	/// A world whose root's own `logger` builds the shared `Ticker`, which receives `logger` only if available, passes it
 	/// `nil`, since `logger` is still being built: the root's child being built answers nothing, and the root binds no

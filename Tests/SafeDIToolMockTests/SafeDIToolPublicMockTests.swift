@@ -12571,6 +12571,97 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesRequiredParameterApart_whenTypeInItsTreeInstantiatesAnotherTypeThatCannotBeHoleUnderSameLabel() async throws {
+		// The mocked type and a child each instantiate a type no hole can be under one label, so `mock()` takes each as a
+		// required parameter named apart, and the mocked type's own is on no level of the mock's root, as a parameter
+		// named apart is.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: .public)
+				public struct Service: Instantiable {
+				    public init(names: [String], child: Child) {
+				        self.names = names
+				        self.child = child
+				    }
+
+				    @Instantiated let names: [String]
+				    @Instantiated let child: Child
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Child: Instantiable {
+				    public init(names: [Int]) {
+				        self.names = names
+				    }
+
+				    @Instantiated let names: [Int]
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles == [
+			"Service+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Service {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            child: (([Int]) -> Child)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                child: child
+			            )
+			        }
+
+			        public var child: (([Int]) -> Child)? { __safeDI_storage.child }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                child: (([Int]) -> Child)?
+			            ) {
+			                self.child = child
+			            }
+
+			            let child: (([Int]) -> Child)?
+			        }
+			    }
+
+			    public static func mock(
+			        names_Array_String: [String],
+			        names_Array_Int: [Int],
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Service {
+			        Service.__safeDI_mock(names_Array_String: names_Array_String, names_Array_Int: names_Array_Int, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        names_Array_String: [String],
+			        names_Array_Int: [Int],
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Service {
+			        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(names_Array_Int) } else { Child(names: names_Array_Int) }
+			        return Service(names: names_Array_String, child: child)
+			    }
+			}
+
+			extension Service {
+			    public enum __safeDI_Service_mock_C9ED4D0D1973B37E {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": emptyMockConfigurationFileOutput,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenTreeInstantiatesNarrowerTypeThatCannotBeHole() async {
 		// R7: an array of an internal type nothing fulfills is a required parameter no public tier can take.
 		await assertThrowsError(diagnostics: { fixtures in

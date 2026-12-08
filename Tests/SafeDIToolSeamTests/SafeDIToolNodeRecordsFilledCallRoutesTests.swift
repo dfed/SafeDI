@@ -68,6 +68,31 @@ struct SafeDIToolNodeRecordsFilledCallRoutesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenTypeMakingCallInSendableFunctionIsBuiltUnderTwoParents() async throws {
+		// As above, but `Screen` builds `Host` in a `@Sendable` function (`SendableInstantiator`), and `Second` declares
+		// `token` as a `SendableLazilyInstantiated`, which that function can capture: the two `Screen`s share a shape whose
+		// body holds the call inside the `@Sendable` function.
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Received let token: Token", "@Instantiated let gadget: any Gadget"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated let host: SendableInstantiator<Host>"]),
+				seamFixtureType(named: "First", declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Second", declarations: ["@Instantiated let token: SendableLazilyInstantiated<Token>", "@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFilledCallFromNodeRecords_whenOneRouteToCallIsInsideFillOfAnotherCallAndOneIsNot() async throws {
 		// `Root` builds `Holder`, which declares `token` by value and builds `Screen`, beside `Host`, whose place
 		// `DefaultGadget` fills; `DefaultGadget` declares `token` lazily and builds `Screen` too. So `Screen`'s call of

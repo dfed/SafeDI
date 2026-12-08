@@ -23,8 +23,8 @@ extension LevelFunctionRecordsObservation {
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
 	/// records find no nearest declaration of the label in the caller's scope (`FillFacts.callerDeclarations(of:handing:in:)`)
 	/// and the copy does not provide every form the fill reads. Such a label's routes meet different declarations, where the
-	/// tree's fill keeps its field too, or reach a mock root that binds nothing of the label apart from it
-	/// (`FillFacts.mockRootBindingsApart(ofLabel:in:)`; a binding apart is the caller's declaration): where the copy
+	/// tree's fill keeps its field too, or reach a mock root that binds the label only as the call hands it
+	/// (`FillFacts.mockRootBindings(ofLabel:in:)`; a binding of the root is the caller's declaration): where the copy
 	/// provides every form read, both keep the field, carried by the case's payload or not. The call's fills are made beside the declarations they find, as the tree's are,
 	/// so a fill reads such a declaration where the tree's does, and keeps its field where the tree's does.
 	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {

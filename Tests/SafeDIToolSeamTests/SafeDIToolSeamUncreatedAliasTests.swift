@@ -4667,6 +4667,91 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesDeclarationAboveToSeamBuiltAgain_whenSeamsTreeBuildsItAgainUnderLabelItReceivesOnlyIfAvailable() async throws {
+		// `Middle` builds the seam again as `screenBuilder`, whose call reads the label its own statement declares, and
+		// `Reader` reads the seam's parameter of that label only if available. The seam's own root is laid out as its tree
+		// writes it: the statement's declaration hides nothing from its own call.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>?) { self.screenBuilder = screenBuilder }
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+			    public init(middleBuilder: Instantiator<Middle>, readerBuilder: Instantiator<Reader>) {
+			        self.middleBuilder = middleBuilder
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Instantiated let middleBuilder: Instantiator<Middle>
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
+			            return Screen(__safeDI_screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_screenBuilder screenBuilder: Instantiator<Screen>?) {
+			        @inline(never) func __safeDI_middleBuilder() -> Middle {
+			            @inline(never) func __safeDI_screenBuilder() -> Screen {
+			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			                _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
+			                return Screen(__safeDI_screenBuilder: screenBuilder)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return Middle(screenBuilder: screenBuilder)
+			        }
+			        let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
+			        @inline(never) func __safeDI_readerBuilder() -> Reader {
+			            Reader(screenBuilder: screenBuilder)
+			        }
+			        let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+			        self.init(middleBuilder: middleBuilder, readerBuilder: readerBuilder)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_6872BAEC027DC4FC {}
+			}
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

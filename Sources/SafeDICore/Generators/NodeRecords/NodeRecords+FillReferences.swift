@@ -42,6 +42,8 @@ struct FillReferences: Sendable {
 	///   - call: The call whose fills and dispatchers these are.
 	///   - fills: The call's fills that emit code, each with its node and the labels of its case's payload.
 	///   - dispatchers: The call's dispatchers.
+	///   - enclosingKeys: The keys of the fills and dispatchers the calls enclosing `call` declare (`EnclosingFilledCalls`),
+	///     which a call inside its fills that re-enters one of those calls names rather than walks again.
 	///   - memo: What earlier walks found for the calls inside their fills, to which this walk adds its own.
 	/// - Throws: Why node records leave a call inside a fill to the tree: it reads a value of the fill's case
 	///   (`NodeRecordRefusal.fillCallReadsCasePayload`).
@@ -49,6 +51,7 @@ struct FillReferences: Sendable {
 		call: DeclarationID,
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
+		enclosingKeys: Set<String> = [],
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		memo: inout FillReferencesMemo,
 	) throws(NodeRecordRefusal) -> FillReferences {
@@ -57,15 +60,20 @@ struct FillReferences: Sendable {
 		if let found = memo.referencesByCall[memoKey] {
 			return found
 		} else {
+			// The enclosing calls' keys sit beneath the call's own, as the walk from the outermost call holds them: a call inside
+			// a fill that re-enters an enclosing call passes that call's functions by name, and walks none of their trees again.
 			var frames = Frames()
+			_ = frames.add(enclosingKeys.sorted())
 			_ = frames.add(ownKeys)
+			let ownKeySet = Set(ownKeys)
 			var references = FillReferences()
 			for fill in fills {
 				let calls = try referencesOfCalls(inTreeOf: fill.node, payloadLabels: fill.payloadLabels, frames: &frames, in: world, memo: &memo)
-				references.referencedFromSendableFunctions.formUnion(calls.referencedFromSendableFunctions)
-				references.namedKeys.formUnion(calls.named)
-				if !calls.referenced.isEmpty {
-					references.referencesByFillKey[fill.key] = calls.referenced
+				references.referencedFromSendableFunctions.formUnion(calls.referencedFromSendableFunctions.intersection(ownKeySet))
+				references.namedKeys.formUnion(calls.named.intersection(ownKeySet))
+				let referencedOwnKeys = calls.referenced.intersection(ownKeySet)
+				if !referencedOwnKeys.isEmpty {
+					references.referencesByFillKey[fill.key] = referencedOwnKeys
 				}
 			}
 			return references
@@ -317,7 +325,8 @@ struct FillReferencesMemo: Sendable {
 	/// Each call's own answer, by its key.
 	fileprivate(set) var referencesByCall = [Key: FillReferences]()
 	/// The world's seam calls that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
-	/// found once, where a filled call first asks (`FilledCallRecords.reenteringCalls(in:memo:)`).
+	/// found once, where a filled call first asks or before the tasks that make filled calls' records in parallel start
+	/// (`FilledCallRecords.reenteringCalls(in:memo:)`).
 	var reenteringCalls: Set<DeclarationID>?
 
 	/// Keeps `references`, a call's own answer, the first a walk found for its key.

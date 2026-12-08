@@ -117,7 +117,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Root A5 mockOverrideNotParentField NodeRecords/NodeRecords+PublicMockCall.swift"])
+		#expect(sites == ["Root A5"])
 	}
 
 	// MARK: Tests – Roots binding beside their nodes
@@ -408,7 +408,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Root C1a mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
+		#expect(sites == ["Root C1a"])
 	}
 
 	// MARK: Private

@@ -123,23 +123,23 @@ struct GeneratedCode: Sendable {
 		return laysOut
 	}
 
-	/// The record of the place this level is under the indentations around it, or `nil` for any other level or a place that
-	/// recorded nothing: read from the level's storage, with no `node` built, since a body's walk asks it of every statement.
+	/// The record of the place this level is under the indentations around it, or `nil` for any other level: read from the
+	/// level's storage, with no `node` built, since a body's walk asks it of every statement.
 	var placeRecord: PlaceRecord? {
 		guard case let .children(children) = unindented.storage, case .place = children.kind else { return nil }
-		return children.record
+		return children.placeRecord
 	}
 
-	/// Whether this level, under the indentations around it, is a sequence whose every piece is a place that recorded what
-	/// the type key reads (`placeRecord`), asked without copying a record.
+	/// Whether this level, under the indentations around it, is a sequence whose every piece is a place, each of which
+	/// records what the type key reads (`placeRecord`), asked without copying a record.
 	var isSequenceOfRecordedPlaces: Bool {
 		guard case let .children(children) = unindented.storage, case .sequence = children.kind else { return false }
-		return children.codes.allSatisfy(\.isRecordedPlace)
+		return children.codes.allSatisfy(\.isPlace)
 	}
 
-	private var isRecordedPlace: Bool {
+	private var isPlace: Bool {
 		guard case let .children(children) = unindented.storage, case .place = children.kind else { return false }
-		return children.holdsRecord
+		return true
 	}
 
 	/// Whether the type key can lay out every statement this level stands for in a body, as `TypeKeyLayout.statementCodes(of:)`
@@ -179,7 +179,7 @@ struct GeneratedCode: Sendable {
 			case let .indented(indentation):
 				.indented(children.codes[0], by: indentation)
 			case .place:
-				.place(PlacePlan(code: children.codes[0], record: children.record))
+				.place(PlacePlan(code: children.codes[0], record: children.placeRecord))
 			case let .rootFunction(record):
 				.rootFunction(record, inPlace: children.codes[0])
 			case .sendableFunction:
@@ -248,14 +248,9 @@ struct GeneratedCode: Sendable {
 			slot.value
 		}
 
-		/// A place's record (`Kind.place`), or `nil` for every other level.
-		var record: PlaceRecord? {
-			recordSlot.value.first
-		}
-
-		/// Whether the level holds a record, asked without copying it.
-		var holdsRecord: Bool {
-			!recordSlot.value.isEmpty
+		/// A place's record: a place level is made with one (`GeneratedCode.place(_:)`), held at the first index of its slot.
+		var placeRecord: PlaceRecord {
+			recordSlot.value[0]
 		}
 
 		private let slot: DeferredReleaseSlot<[GeneratedCode]>
@@ -270,17 +265,11 @@ struct GeneratedCode: Sendable {
 struct PlacePlan: Sendable {
 	/// The place's code, which holds the plans of the places beneath it.
 	let code: GeneratedCode
-	/// What the type key reads of the place (`TypeKeyBody`), or `nil` for a place it does not plan yet, whose root keeps
-	/// the path key's body.
-	let record: PlaceRecord?
-
-	init(code: GeneratedCode, record: PlaceRecord? = nil) {
-		self.code = code
-		self.record = record
-	}
+	/// What the type key reads of the place (`TypeKeyBody`).
+	let record: PlaceRecord
 
 	/// This plan, with `record`.
-	func with(record: PlaceRecord?) -> PlacePlan {
+	func with(record: PlaceRecord) -> PlacePlan {
 		PlacePlan(code: code, record: record)
 	}
 }

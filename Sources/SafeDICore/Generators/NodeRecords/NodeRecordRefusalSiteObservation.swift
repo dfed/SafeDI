@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 /// A site of the generator at which node records refuse a mock root's world, named so that a test can tell the sites of one
-/// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kinds they share (`NodeRecordRefusal`) say what
-/// the records lack; the site says which shape lacks it.
+/// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kind each reports (`NodeRecordRefusal`) says what the
+/// records lack; the site says which shape lacks it.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
 	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
@@ -28,31 +28,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).
 	case sendableAutoclosureArgument = "C1a"
-
-	/// The name of the refusal the site reports (`NodeRecordRefusal`), as a `NodeRecordsReport` names it.
-	public var refusalName: String {
-		refusal.rawValue
-	}
-
-	/// The refusal the site reports.
-	var refusal: NodeRecordRefusal {
-		switch self {
-		case .callReadsOverridesOfBothForms:
-			.mockOverrideNotParentField
-		case .sendableAutoclosureArgument:
-			.mockDefaultValuedParameter
-		}
-	}
-
-	/// The file under `Sources/SafeDICore/Generators` whose code holds the site.
-	public var file: String {
-		switch self {
-		case .callReadsOverridesOfBothForms:
-			"NodeRecords/NodeRecords+PublicMockCall.swift"
-		case .sendableAutoclosureArgument:
-			"NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"
-		}
-	}
 }
 
 /// A mock root and a site at which node records refuse its world, as the generator meets it
