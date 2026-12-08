@@ -3147,7 +3147,7 @@ struct NodeRecords: Sendable {
 		guard !world.isMockWorld, let world = world.wholeWorld else {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
 			// A row holds no call of another module's public mock (`MockWorldsTable`), so only a whole world's claims one.
-			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
+			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased, .lazy], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
 				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:)`); an internal mock's
 				// world holds no place, only values `mock()` takes that its tree cannot build.
