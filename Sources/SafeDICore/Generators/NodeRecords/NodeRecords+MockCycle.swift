@@ -315,7 +315,7 @@ extension NodeRecords {
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
 			// A member of a loop of builders has its local bound before its loop's first member (`mockLoopOverridesBindings`).
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil), isBuiltInSendableFunction(declaration, in: world), !((world as? TypeFactsGraph).map { isMockLoopMember(declaration, in: $0) } ?? false) else { return builtPlace }
-			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil)
+			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil, sendableAutoclosureExtractionStartByDeclaration: nil)
 				?? mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: nil, hasConfigurationByDeclaration: nil).map { [$0] }
 				?? []
 			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
