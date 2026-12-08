@@ -117,6 +117,205 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLeafInsideFillWithDefaultsOfConfigurationMadeAfresh_whenRootBuildsLeafWithDefaultValuedParameterToo() async throws {
+		// `Root` builds a `Token`, which takes a default-valued parameter, and so does `Middle`, in the fill of `Page`’s place.
+		// No override reaches the fill, so the fill’s `Token` is handed a configuration made afresh, whose field holds
+		// the default production’s call takes, never a field of overrides no body around the fill holds.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Page.swift": """
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated public let service: any Service
+			}
+			"""]),
+			ModuleFixture(name: "Mid", packageName: "midpkg", swiftFileContentByFilePath: ["Book.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Book: Instantiable {
+			    init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import Mid
+			import SafeDI
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(stamp: Int = 7) { self.stamp = stamp }
+			    let stamp: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+			final class DefaultService: Service, Instantiable {
+			    init(token: Token, middle: Middle) { self.token = token; self.middle = middle }
+			    @Received let token: Token
+			    @Instantiated let middle: Middle
+			}
+
+			@Instantiable
+			final class Middle: Instantiable {
+			    init(token: Token, book: Book) { self.token = token; self.book = book }
+			    @Instantiated let token: Token
+			    @Instantiated let book: Book
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(token: Token, page: Page) { self.token = token; self.page = page }
+			    @Instantiated let token: Token
+			    @Instantiated let page: Page
+			}
+			"""], dependencies: ["Core", "Mid"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: Token.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token
+		            )
+		        }
+
+		        var token: Token.SafeDIMockConfiguration { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: Token.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		            }
+
+		            let token: Token.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { Token(stamp: safeDIOverrides.stamp) }
+		        }
+		        let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		        func __safeDI_page() -> Page {
+		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_middle() -> Middle {
+		                        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		                            return Token(stamp: safeDIOverrides.stamp)
+		                        }
+		                        let token: Token = __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration())
+		                        func __safeDI_book() -> Book {
+		                            func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
+		                            }
+		                            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
+		                        }
+		                        let book: Book = __safeDI_book()
+		                        return Middle(token: token, book: book)
+		                    }
+		                    let middle: Middle = __safeDI_middle()
+		                    return DefaultService(token: token, middle: middle)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
+		            }
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(token: token))
+		        }
+		        let page: Page = __safeDI_page()
+		        return Root(token: token, page: page)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Token {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: Int = 7,
+		            _ safeDIBuilder: ((Int) -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: Int { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int) -> Token)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: Int,
+		                safeDIBuilder: ((Int) -> Token)?
+		            ) {
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: Int
+		            let safeDIBuilder: ((Int) -> Token)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(),
@@ -1743,6 +1942,182 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesCallWrappersInstance_whenRootsOwnParameterOfLabelHoldsAnotherTypeAndWrapperIsNamedApart() async throws {
+		// `Root`'s public mock takes `session: Mark?` for `MarkReader`, and names the `LazilyInstantiated<Session>` its own
+		// receive and `WrapperReader` read apart, as `session_Session`. The call of `Cache`'s public mock reads `session` only
+		// if available as a `Session?`: the walk looks the root's names apart up by type and passes the wrapper's
+		// `instance`, as 2.4.5 does, where a read of the label would find the `Mark?` and pass `nil` (graph fuzzer public
+		// mock corpus, seed 4211).
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Cache: Instantiable {
+			    init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) public let session: Session?
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?, cache: Cache, markReader: MarkReader, sessionReaderBuilder: Instantiator<SessionReader>, wrapperReader: WrapperReader) {
+			        self.session = session
+			        self.cache = cache
+			        self.markReader = markReader
+			        self.sessionReaderBuilder = sessionReaderBuilder
+			        self.wrapperReader = wrapperReader
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			    @Instantiated public let cache: Cache
+			    @Instantiated let markReader: MarkReader
+			    @Instantiated let sessionReaderBuilder: Instantiator<SessionReader>
+			    @Instantiated let wrapperReader: WrapperReader
+			}
+
+			@Instantiable
+			public final class MarkReader: Instantiable {
+			    public init(session: Mark) {
+			        self.session = session
+			    }
+
+			    @Received let session: Mark
+			}
+
+			@Instantiable
+			public final class SessionReader: Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+
+			@Instantiable
+			public final class WrapperReader: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+		)
+		#expect(output == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            cache: ((Session?) -> Cache)? = nil,
+		            session: (() -> Mark)? = nil,
+		            markReader: ((Mark) -> MarkReader)? = nil,
+		            sessionReaderBuilder: ((Session) -> SessionReader)? = nil,
+		            wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cache: cache,
+		                session: session,
+		                markReader: markReader,
+		                sessionReaderBuilder: sessionReaderBuilder,
+		                wrapperReader: wrapperReader
+		            )
+		        }
+
+		        public var cache: ((Session?) -> Cache)? { __safeDI_storage.cache }
+		        public var session: (() -> Mark)? { __safeDI_storage.session }
+		        public var markReader: ((Mark) -> MarkReader)? { __safeDI_storage.markReader }
+		        public var sessionReaderBuilder: ((Session) -> SessionReader)? { __safeDI_storage.sessionReaderBuilder }
+		        public var wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)? { __safeDI_storage.wrapperReader }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                cache: ((Session?) -> Cache)?,
+		                session: (() -> Mark)?,
+		                markReader: ((Mark) -> MarkReader)?,
+		                sessionReaderBuilder: ((Session) -> SessionReader)?,
+		                wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)?
+		            ) {
+		                self.cache = cache
+		                self.session = session
+		                self.markReader = markReader
+		                self.sessionReaderBuilder = sessionReaderBuilder
+		                self.wrapperReader = wrapperReader
+		            }
+
+		            let cache: ((Session?) -> Cache)?
+		            let session: (() -> Mark)?
+		            let markReader: ((Mark) -> MarkReader)?
+		            let sessionReaderBuilder: ((Session) -> SessionReader)?
+		            let wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)?
+		        }
+		    }
+
+		    public static func mock(
+		        session_Session: LazilyInstantiated<Session>,
+		        session: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        session_Session: LazilyInstantiated<Session>,
+		        session: Mark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session_Session.instance) } else { Cache.__safeDI_mock(session: session_Session.instance) }
+		        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() }
+		        let markReader = if let safeDIBuilder = safeDIOverrides.markReader { safeDIBuilder(session) } else { MarkReader(session: session) }
+		        func __safeDI_sessionReaderBuilder() -> SessionReader {
+		            let session: LazilyInstantiated<Session> = session_Session
+		            return if let safeDIBuilder = safeDIOverrides.sessionReaderBuilder { safeDIBuilder(session.instance) } else { SessionReader(session: session.instance) }
+		        }
+		        let sessionReaderBuilder = Instantiator<SessionReader>(__safeDI_sessionReaderBuilder)
+		        let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(session_Session) } else { WrapperReader(session: session_Session) }
+		        return Root(session: nil, cache: cache, markReader: markReader, sessionReaderBuilder: sessionReaderBuilder, wrapperReader: wrapperReader)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_955AD65DF186C807 {}
+		}
+		#endif
 		""", "Unexpected output \(output ?? "")")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])

@@ -70,6 +70,65 @@ extension NodeRecords {
 		}
 	}
 
+	/// By declaration, whether it is on a cycle of `world`'s graph that passes through no fill edge: a strongly connected
+	/// component of more than one declaration, or one with an edge to itself, of the graph without its fill edges. One pass
+	/// over the declarations and their edges (Tarjan's walk, on an explicit stack).
+	static func declarationsOnCycleWithoutFills(in world: some NodeRecordEdgeFacts & NodeRecordWorldCounts) -> [Bool] {
+		let count = world.declarationCount
+		let successors = (0..<Int32(count)).map { declaration in
+			world.edgeFacts(from: declaration).filter { !$0.isFill }.map { Int($0.child) }
+		}
+		var index = [Int](repeating: -1, count: count)
+		var lowLink = [Int](repeating: 0, count: count)
+		var isOnStack = [Bool](repeating: false, count: count)
+		var componentStack = [Int]()
+		var isOnCycle = [Bool](repeating: false, count: count)
+		var nextIndex = 0
+		for start in 0..<count where index[start] < 0 {
+			var walk = [(node: start, next: 0)]
+			index[start] = nextIndex
+			lowLink[start] = nextIndex
+			nextIndex += 1
+			componentStack.append(start)
+			isOnStack[start] = true
+			while let (node, next) = walk.last {
+				if next < successors[node].count {
+					walk[walk.count - 1].next += 1
+					let target = successors[node][next]
+					if index[target] < 0 {
+						index[target] = nextIndex
+						lowLink[target] = nextIndex
+						nextIndex += 1
+						componentStack.append(target)
+						isOnStack[target] = true
+						walk.append((node: target, next: 0))
+					} else if isOnStack[target] {
+						lowLink[node] = min(lowLink[node], index[target])
+					}
+					continue
+				}
+				walk.removeLast()
+				if let parent = walk.last?.node {
+					lowLink[parent] = min(lowLink[parent], lowLink[node])
+				}
+				guard lowLink[node] == index[node] else { continue }
+				var component = [Int]()
+				while let member = componentStack.popLast() {
+					isOnStack[member] = false
+					component.append(member)
+					if member == node {
+						break
+					}
+				}
+				let isCycle = component.count > 1 || successors[node].contains(node)
+				for member in component {
+					isOnCycle[member] = isCycle
+				}
+			}
+		}
+		return isOnCycle
+	}
+
 	/// The record of the place at which a call closes a cycle on `declaration`, whose place is being built above the call:
 	/// a call of the function that place declares, named `functionName` where the bodies between rename it
 	/// (`CycleFunctionNames`), which forwards what that place's wrapper forwards, and passes the function's parameters
@@ -172,7 +231,7 @@ extension NodeRecords {
 		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill || reentersItsOwnCall(declaration) else { throw .cycleVariantsPartitionApart }
+			guard !refusesEnteringAgain(declaration) else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
@@ -180,6 +239,12 @@ extension NodeRecords {
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
+		}
+
+		/// Whether `enter(_:)` refuses a place of `declaration` entered now: one of its places is on the path, in a mock's
+		/// world with a cycle that holds a hole or a fill, and the declaration re-enters no call of its own.
+		func refusesEnteringAgain(_ declaration: DeclarationID) -> Bool {
+			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration)
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
