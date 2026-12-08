@@ -175,7 +175,6 @@ enum TypeKeyBody {
 		layout.computeOutcomes()
 		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
-		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
 		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
 		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
@@ -466,6 +465,9 @@ struct TypeKeyLayout {
 	/// The classes each class's body calls, and the call sites of each class.
 	var calleesByClass = [Set<Int>]()
 	var callSitesByClass = [Set<CallSite>]()
+	/// The `_received` functions' classes declared where every function is only because such a function calls them
+	/// (`callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()`), set by `computePlacement`.
+	var callingFunctionClassesDeclaredForTheirCallers = Set<Int>()
 	/// Where each class's function is declared: the class whose body declares it (0 for the root's), the index of the
 	/// statement it is declared before, and the depth of that body.
 	var placementOwner = [Int]()
