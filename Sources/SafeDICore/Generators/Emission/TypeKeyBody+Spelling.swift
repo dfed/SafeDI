@@ -677,10 +677,33 @@ extension TypeKeyLayout {
 		return namesRead
 	}
 
+	/// The name each cycle parameter's label the closing statement at `site` passes is read by, where its argument names one
+	/// apart from the label: a name the mock root binds a form of the label apart by, as `namesRead(byCallOf:)` reads for a
+	/// call that builds its place.
+	func namesRead(byCloserAt site: CallSite) -> [String: String] {
+		var namesRead = [String: String]()
+		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label {
+			namesRead[label] = argument.label
+		}
+		return namesRead
+	}
+
 	/// The name the call at `index` of `owner`'s body reads `label` by (`namesRead(byCallOf:)`), or the label itself.
 	func nameRead(_ label: String, byCallInClass owner: Int, at index: Int) -> String {
-		guard case let .built(place) = statements(ofClass: owner)[index] else { return label }
-		return namesRead(byCallOf: place)[label] ?? label
+		namesRead(byStatementAt: index, inClass: owner)[label] ?? label
+	}
+
+	/// The names the call at `index` of `owner`'s body reads its labels by: a call that builds its place
+	/// (`namesRead(byCallOf:)`) or a closer (`namesRead(byCloserAt:)`).
+	func namesRead(byStatementAt index: Int, inClass owner: Int) -> [String: String] {
+		switch statements(ofClass: owner)[index] {
+		case let .built(place):
+			namesRead(byCallOf: place)
+		case .closer:
+			namesRead(byCloserAt: CallSite(owner: owner == 0 ? 0 : membersByClass[owner][0], index: index))
+		case .inline, .alias, .function:
+			[:]
+		}
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -689,11 +712,7 @@ extension TypeKeyLayout {
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
 		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
-		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] {
-			namesRead(byCallOf: place)
-		} else {
-			[:]
-		}
+		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
