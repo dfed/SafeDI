@@ -81,11 +81,14 @@ extension NodeRecords {
 
 	/// Whether `parent`, a node other than the root built in a `@Sendable` function of its own that captures the local its
 	/// override is read into, builds a configured child that a parent outside every `@Sendable` function builds too, and
-	/// that is not built in an extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`).
+	/// that is not built in an extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`). A place and a fill read
+	/// no field of their parent's configuration: a place is built from the builder of its level, and a fill is built in
+	/// the function of the call that takes it, reading no override (`isConfigured(_:in:)`), so the walk binds no local
+	/// for either and the records hand it none.
 	private static func handsSharedConfiguredChildTheLocalItCaptures(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world) else { return false }
 		return world.edges(from: parent).contains { child in
-			isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world)
+			isConfigured(child, in: world) && world.kind(of: child) != .hole && world.construction(of: child) != .fill && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world)
 		}
 	}
 
