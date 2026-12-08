@@ -116,9 +116,10 @@ enum FillFindingsFromFacts {
 	/// finding of a kind it does not answer, so that only the tree can say what is reported;
 	/// and `nil` where an erased instantiator of the world may not forward the properties of the type it builds, whose
 	/// error the tree's build throws before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`),
-	/// checked seeing through no other module, so a fill's place the tree accepts through its hole's modules keeps the tree.
+	/// checked seeing through no other module. A fill's place is not read: the root's walk threw its error, seeing through
+	/// its hole's modules, before its records were made (`DependencyTreeGenerator.erasedInstantiatorForwardedPropertiesMismatchAtHole`).
 	static func reportedInPlaceOfTree(in world: TypeFactsGraph, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
-		for declaration in 0..<DeclarationID(world.declarationCount) {
+		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) != .fill {
 			switch world.kind(of: declaration) {
 			case .erasedInstantiator, .sendableErasedInstantiator:
 				guard let property = world.property(of: declaration),

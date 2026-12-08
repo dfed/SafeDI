@@ -3075,12 +3075,14 @@ struct NodeRecords: Sendable {
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
 	/// generic argument is not the `@Forwarded` properties of the type it builds: an error the tree reports where it builds
 	/// the place (`ErasedInstantiatorForwardedPropertiesMismatchError`), which the records cannot, so the world keeps its
-	/// tree, in a run no test observes too, which builds no tree beside a root's records. A fill's place, which the tree
-	/// checks seeing through its hole's modules, is checked here without them: its world is refused as a fill's already.
+	/// tree, in a run no test observes too, which builds no tree beside a root's records. A production fill's place is not
+	/// checked here: the tree checked it seeing through its hole's modules, and a seam world's root throws its error before
+	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`). A mock world's
+	/// fill is checked here without them.
 	private static func checkForwardsBuiltTypesProperties(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, declaredTypeNames: DeclaredTypeNames?) throws(NodeRecordRefusal) {
 		switch world.kind(of: declaration) {
 		case .erasedInstantiator, .sendableErasedInstantiator:
-			guard let declaredTypeNames, let property = world.property(of: declaration) else { return }
+			guard let declaredTypeNames, let property = world.property(of: declaration), world.isMockWorld || world.construction(of: declaration) != .fill else { return }
 			let forwardsBuiltTypesProperties = property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
 			guard forwardsBuiltTypesProperties else { throw .erased }
 		case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
