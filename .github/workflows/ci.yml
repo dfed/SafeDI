@@ -1633,8 +1633,9 @@ jobs:
   # compile fills a runner's memory, and every part waited for both. On a
   # runner of its own the executable is ready before the test product is
   # (28.3 minutes in that run), so the parts start that much sooner. It
-  # restores no build: main's saved build holds the test product's objects,
-  # and this job compiles SafeDICore's other form whenever a source changed.
+  # restores main's saved build as that job does and saves none: that build
+  # holds the dependencies' objects, and SafeDICore's other form is compiled
+  # here on every run.
   spm-tool-build:
     name: Build SafeDITool for the Xcode 26 Tests
     needs: [changes, stack-position]
@@ -1654,6 +1655,32 @@ jobs:
         uses: actions/checkout@v7
       - name: Select Xcode Version
         run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      # The steps "Build Tests on Xcode 26" restores main's newest build
+      # with, for the dependencies' objects: swift-syntax alone built for
+      # about 8 minutes where no build was restored. This job saves none.
+      - name: Stamp Source Times
+        run: .github/scripts/stamp-source-times.sh
+      - name: Read Runner Image Version
+        id: runner-image
+        run: echo "version=${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
+      - name: Hash Build Arguments
+        id: build-arguments
+        run: |
+          compiler=$(xcrun swift --version 2>&1)
+          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | shasum -a 256 | cut -c1-16)
+          test "${#arguments}" -eq 16
+          echo "hash=$arguments" >> "$GITHUB_OUTPUT"
+      - name: Restore Build Directory
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-${{ github.sha }}
+          restore-keys: |
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -1898,10 +1925,10 @@ jobs:
           # shellcheck disable=SC2086 # The arguments are words to split.
           products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
           test -e "$products/SafeDIMacros-tool"
-          if [ ! -x "$products/SafeDITool" ]; then
-            cp "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
-            chmod +x "$products/SafeDITool"
-          fi
+          # Over whatever is there: a build restored from main's holds the
+          # executable of main's commit.
+          cp -f "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
+          chmod +x "$products/SafeDITool"
           ls -l "$products/SafeDITool"
       # Compile verification skips each check that passed in an earlier
       # run of the same build (PassedCompileCheckCache.swift), which the
