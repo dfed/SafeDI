@@ -206,6 +206,254 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLeafThroughEachRoute_whenRoutesJoiningLabelsAlikeReachOneLevelAndShorterFirstLabelIsDeclaredFirst() async throws {
+		// `a` then `b_c` then `leaf` and `a_b` then `c` then `leaf` join their labels alike and reach one level of `Leaf`, where
+		// the routes go by source order (`SeamPlacesDrafts.namingRoutes(to:in:buildsInLine:holdsPlace:)`). Either names the
+		// case alike, so the carriers and the walk are those of the declarations, each route building `Leaf` once.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.routesJoiningLabelsAlike(homeDeclarations: ["@Instantiated public let a: A", "@Instantiated public let a_b: B"]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete).modules["Feature"]?.generatedFiles["Feature.swift"]
+		#expect(output == generatedFileHeader + """
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let a: __safeDI_ApiCarrier_A<__safeDI_Built>
+		        public let a_b: (A) -> __safeDI_ApiCarrier_B<__safeDI_Built>
+
+		        public init(a: __safeDI_ApiCarrier_A<__safeDI_Built>, a_b: @escaping (A) -> __safeDI_ApiCarrier_B<__safeDI_Built>) {
+		            self.a = a
+		            self.a_b = a_b
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_A<__safeDI_Built> {
+		        public let b_c: __safeDI_ApiCarrier_Middle<__safeDI_Built>
+
+		        public init(b_c: __safeDI_ApiCarrier_Middle<__safeDI_Built>) {
+		            self.b_c = b_c
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_B<__safeDI_Built> {
+		        public let c: __safeDI_ApiCarrier_Middle<__safeDI_Built>
+
+		        public init(c: __safeDI_ApiCarrier_Middle<__safeDI_Built>) {
+		            self.c = c
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_Middle<__safeDI_Built> {
+		        public let leaf: __safeDI_ApiCarrier_Leaf<__safeDI_Built>
+
+		        public init(leaf: __safeDI_ApiCarrier_Leaf<__safeDI_Built>) {
+		            self.leaf = leaf
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_Leaf<__safeDI_Built> {
+		        public let api: () -> __safeDI_Built
+
+		        public init(api: @escaping () -> __safeDI_Built) {
+		            self.api = api
+		        }
+		    }
+
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		    public init(apiBuilder: @escaping () -> any Api) {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(a: __safeDI_noScope_Home_SafeDICarrierScope_Api_A_Scope(__safeDI_builder), a_b: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_B_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_A_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_A<__safeDI_Built> {
+		            .init(b_c: __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Middle<__safeDI_Built> {
+		            .init(leaf: __safeDI_noScope_Home_SafeDICarrierScope_Api_Leaf_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Leaf_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Leaf<__safeDI_Built> {
+		            .init(api: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_B_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_B<__safeDI_Built> {
+		            .init(c: __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope(__safeDI_builder))
+		        }
+		        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDICarrierScope_Api(apiBuilder))
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a
+		        @inline(never) func __safeDI_b_c(__safeDI_apiBuilder_b_c: __safeDI_ApiCarrier_Middle<any Api>) -> Middle {
+		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_b_c.leaf
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		            return Middle(leaf: leaf)
+		        }
+		        @inline(never) func __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leaf.api()
+		            return Leaf(api: api)
+		        }
+		        @inline(never) func __safeDI_a() -> A {
+		            let __safeDI_apiBuilder_b_c = __safeDI_apiBuilder_a.b_c
+		            let b_c: Middle = __safeDI_b_c(__safeDI_apiBuilder_b_c: __safeDI_apiBuilder_b_c)
+		            return A(b_c: b_c)
+		        }
+		        let a: A = __safeDI_a()
+		        let __safeDI_apiBuilder_a_b = __safeDI_apiBuilder.a_b(a)
+		        @inline(never) func __safeDI_c(__safeDI_apiBuilder_c: __safeDI_ApiCarrier_Middle<any Api>) -> Middle {
+		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_c.leaf
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		            return Middle(leaf: leaf)
+		        }
+		        @inline(never) func __safeDI_a_b() -> B {
+		            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_a_b.c
+		            let c: Middle = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+		            return B(c: c)
+		        }
+		        let a_b: B = __safeDI_a_b()
+		        self.init(a: a, a_b: a_b)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_DCD08ED5F48FEABA {}
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLeafThroughEachRoute_whenRoutesJoiningLabelsAlikeReachOneLevelAndLongerFirstLabelIsDeclaredFirst() async throws {
+		// As above, with `a_b` declared first, whose carrier and builder come first.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.routesJoiningLabelsAlike(homeDeclarations: ["@Instantiated public let a_b: B", "@Instantiated public let a: A"]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete).modules["Feature"]?.generatedFiles["Feature.swift"]
+		#expect(output == generatedFileHeader + """
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let a_b: __safeDI_ApiCarrier_B<__safeDI_Built>
+		        public let a: (B) -> __safeDI_ApiCarrier_A<__safeDI_Built>
+
+		        public init(a_b: __safeDI_ApiCarrier_B<__safeDI_Built>, a: @escaping (B) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
+		            self.a_b = a_b
+		            self.a = a
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_B<__safeDI_Built> {
+		        public let c: __safeDI_ApiCarrier_Middle<__safeDI_Built>
+
+		        public init(c: __safeDI_ApiCarrier_Middle<__safeDI_Built>) {
+		            self.c = c
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_A<__safeDI_Built> {
+		        public let b_c: __safeDI_ApiCarrier_Middle<__safeDI_Built>
+
+		        public init(b_c: __safeDI_ApiCarrier_Middle<__safeDI_Built>) {
+		            self.b_c = b_c
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_Middle<__safeDI_Built> {
+		        public let leaf: __safeDI_ApiCarrier_Leaf<__safeDI_Built>
+
+		        public init(leaf: __safeDI_ApiCarrier_Leaf<__safeDI_Built>) {
+		            self.leaf = leaf
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_Leaf<__safeDI_Built> {
+		        public let api: () -> __safeDI_Built
+
+		        public init(api: @escaping () -> __safeDI_Built) {
+		            self.api = api
+		        }
+		    }
+
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		    public init(apiBuilder: @escaping () -> any Api) {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(a_b: __safeDI_noScope_Home_SafeDICarrierScope_Api_B_Scope(__safeDI_builder), a: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_A_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_B_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_B<__safeDI_Built> {
+		            .init(c: __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Middle<__safeDI_Built> {
+		            .init(leaf: __safeDI_noScope_Home_SafeDICarrierScope_Api_Leaf_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Leaf_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Leaf<__safeDI_Built> {
+		            .init(api: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_A_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_A<__safeDI_Built> {
+		            .init(b_c: __safeDI_noScope_Home_SafeDICarrierScope_Api_Middle_Scope(__safeDI_builder))
+		        }
+		        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDICarrierScope_Api(apiBuilder))
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        let __safeDI_apiBuilder_a_b = __safeDI_apiBuilder.a_b
+		        @inline(never) func __safeDI_c(__safeDI_apiBuilder_c: __safeDI_ApiCarrier_Middle<any Api>) -> Middle {
+		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_c.leaf
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		            return Middle(leaf: leaf)
+		        }
+		        @inline(never) func __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leaf.api()
+		            return Leaf(api: api)
+		        }
+		        @inline(never) func __safeDI_a_b() -> B {
+		            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_a_b.c
+		            let c: Middle = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+		            return B(c: c)
+		        }
+		        let a_b: B = __safeDI_a_b()
+		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(a_b)
+		        @inline(never) func __safeDI_b_c(__safeDI_apiBuilder_b_c: __safeDI_ApiCarrier_Middle<any Api>) -> Middle {
+		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_b_c.leaf
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		            return Middle(leaf: leaf)
+		        }
+		        @inline(never) func __safeDI_a() -> A {
+		            let __safeDI_apiBuilder_b_c = __safeDI_apiBuilder_a.b_c
+		            let b_c: Middle = __safeDI_b_c(__safeDI_apiBuilder_b_c: __safeDI_apiBuilder_b_c)
+		            return A(b_c: b_c)
+		        }
+		        let a: A = __safeDI_a()
+		        self.init(a_b: a_b, a: a)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_5DF7A3F88432CD84 {}
+		}
+		""")
+	}
+
+	/// `Home`, a seam in `Feature`, reaches `Leaf`, which holds `api: any Api` that only `App` fulfills, beneath `Middle`,
+	/// through `a` then `b_c` and through `a_b` then `c`, routes whose labels join alike.
+	private static func routesJoiningLabelsAlike(homeDeclarations: [String]) -> [ModuleFixture] {
+		featureAndApp(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Leaf", declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Middle", declarations: ["@Instantiated public let leaf: Leaf"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let b_c: Middle"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let c: Middle"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: homeDeclarations),
+			],
+			app: [fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: []), seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"])],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsEachFamilysLevelFromItsOwnRoot_whenPlainAndSendableRoutesShareOnePath() async throws {
 		// The path `aBuilder` leads to `A`'s place under the plain root and to `Worker`'s under the `@Sendable` root: each
 		// root's step at that path is bound from that root's struct, and each place reads its own level's `logger`.

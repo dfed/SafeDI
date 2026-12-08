@@ -540,8 +540,8 @@ extension NodeRecords {
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an
 	/// extraction of its own (`isBuiltInExtractionOfEachParent(_:in:)`): the builder and the fields of the extraction `parent`
 	/// is in, named along the path from its start down through `parent`.
-	static func publicMockExtractionLocals(handedBy parent: DeclarationID, to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
-		guard isBuiltInExtractionOfEachParent(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+	static func publicMockExtractionLocals(handedBy parent: DeclarationID, to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
+		guard isBuiltInExtractionOfEachParent(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 

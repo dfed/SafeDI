@@ -364,8 +364,8 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		// The report of what forced each tree names what node records refuse of each seam world's root, which reads the
-		// root's scope once its tree is built.
+		// The report of what forced each tree names what node records refuse of each root, whose records a forced root
+		// then makes too (`seamWorldRootLayout`).
 		let trees = try await buildsDependencyTrees
 			? RootScopeInfo.$keepsRootScopes.withValue(request.namesNodeRecordRefusals) {
 				try await dependencyTrees(
@@ -387,8 +387,7 @@ public actor DependencyTreeGenerator {
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
 		for root in trees?.roots ?? [] {
-			let refusal = request.namesNodeRecordRefusals ? try await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
-			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
+			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers))
 		}
 		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
@@ -715,7 +714,7 @@ public actor DependencyTreeGenerator {
 		}
 
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
-		var treeForcers: [TreeForcer] = [.seamWorld]
+		var treeForcers: [TreeForcer] = []
 		/// The root's DOT graph drawn from its world's facts, where the caller draws the trees and the root builds no tree
 		/// to draw (`TypeFactsDOT.init(graph:)`).
 		var dotGraph: String?
@@ -734,7 +733,7 @@ public actor DependencyTreeGenerator {
 		/// (`validateCycleLabelsArePassable(_:)`), whatever the root's code is made from.
 		var unpassableCycleLabels: [UnpassableCycleLabel]
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -819,8 +818,7 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
-		/// The module's type facts, frozen before any root's code is planned: every world a step after the trees reads,
-		/// each given up at its last reader (`TypeFactsModuleSet.Reader`).
+		/// The module's type facts, frozen before any root's code is planned.
 		let typeFacts: TypeFactsModuleSet
 		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing
 		/// (`seamWorldRootLayout`), in the order of `roots`.
@@ -995,7 +993,6 @@ public actor DependencyTreeGenerator {
 			try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: rootScopeGenerators.flatMap { $0.sendableCaptures ?? [] } + rootsNotLaidOut.sendableCaptures)
 			throw firstError
 		}
-		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.suppliesOfRootsNotLaidOut = suppliesOfRootsNotLaidOut
@@ -1042,7 +1039,7 @@ public actor DependencyTreeGenerator {
 			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
-			var treeForcers: [TreeForcer] = [.seamWorld]
+			var treeForcers: [TreeForcer] = []
 			var nodeRecordsLayout: NodeRecordsLayout?
 			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
 			// dropped, so no tree is built while it is held.

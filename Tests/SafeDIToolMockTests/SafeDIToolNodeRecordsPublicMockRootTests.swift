@@ -2878,6 +2878,86 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithWalksValues_whenSendableFunctionTakingEnteredPlacesSharesChildWithCycle() async throws {
+		// `Shelf`'s public mock builds `widget` inside the `@Sendable` function of a `SendableLazilyInstantiated`, and
+		// `Widget` builds itself again through `Step`'s `Instantiator`, a cycle whose places that function takes, so it reads
+		// the configuration it is entered with rather than locals of its extraction: `Part`, which `Widget` builds on each
+		// entry, is built of the overrides each entry hands it, never of an extraction local no body binds.
+		let fixture = [
+			"""
+			@Instantiable
+			public final class Token: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Part: Instantiable, @unchecked Sendable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Step: Instantiable, @unchecked Sendable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Widget: Instantiable, @unchecked Sendable {
+			    init(part: Part, step: Step) {
+			        self.part = part
+			        self.step = step
+			    }
+
+			    @Instantiated let part: Part
+			    @Instantiated let step: Step
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    init(widget: SendableLazilyInstantiated<Widget>, token: Token) {
+			        self.widget = widget
+			        self.token = token
+			    }
+
+			    @Instantiated let widget: SendableLazilyInstantiated<Widget>
+			    @Instantiated let token: Token
+			}
+			""",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Token.swift", "Part.swift", "Step.swift", "Widget.swift", "Shelf.swift"], fixture))
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Shelf - true", "Widget - true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Shelf.mock()"),
+				DifferentialValueProbe(name: "entered", expression: "Shelf.mock().widget.instance"),
+				DifferentialValueProbe(name: "entered again", expression: "Shelf.mock().widget.instance.step.widgetBuilder.instantiate().part"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockWithWalksValues_whenTwoSendableFunctionsBuildOneType() async throws {
 		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`, whose default-valued
 		// `timeout` each path overrides apart. `Shared` is built in one function, which each `@Sendable` function hands the
