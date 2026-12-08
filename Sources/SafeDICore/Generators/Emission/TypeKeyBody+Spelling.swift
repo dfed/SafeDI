@@ -437,6 +437,15 @@ extension TypeKeyLayout {
 					return textBoundToNil
 				}
 			}
+			// A rename that reads a lazy wrapper's instance through its function's optional parameter, where the class's look-up
+			// finds the wrapper declared non-optional instead, reads its instance directly.
+			if let textReadingDeclaredWrapper = record.textReadingDeclaredWrapper, let fulfillingProperty = record.fulfillingProperty,
+			   case let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true),
+			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label),
+			   !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType != nil
+			{
+				return textReadingDeclaredWrapper
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, functionBody):
