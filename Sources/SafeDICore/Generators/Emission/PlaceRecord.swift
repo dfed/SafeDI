@@ -295,11 +295,6 @@ struct AliasPlaceRecord: Sendable {
 	var reads: [PlaceRead]?
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
-	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`): a statement of the root's body that holds
-	/// one is kept as the path key's code by a layout that does not lay out every loop
-	/// (`TypeKeyLayout.rootStatementsBindingLoopPayloads`).
-	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
