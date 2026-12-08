@@ -308,7 +308,9 @@ extension NodeRecords {
 		var reenteredStatements = [GeneratedCode]()
 		for reenteredCall in reenteredOutsideTheirCalls {
 			guard reenteredCall.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw NodeRecordRefusal.publicMockCallFills }
-			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)
+			// The re-entered call's fills are cases of that call, which this call's edges do not name: each is laid out at the
+			// first place of its node.
+			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: [:], typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)
 		}
 		// The call names the mock's guard after its fills. A call inside a fill's tree that declares no fill of its own, whose
 		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as 2.4.5 writes such a
