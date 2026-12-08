@@ -172,7 +172,7 @@ extension NodeRecords {
 		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill || reentersItsOwnCall(declaration) else { throw .cycleVariantsPartitionApart }
+			guard !refusesEnteringAgain(declaration) else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
@@ -180,6 +180,12 @@ extension NodeRecords {
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
+		}
+
+		/// Whether `enter(_:)` refuses a place of `declaration` entered now: one of its places is on the path, in a mock's
+		/// world with a cycle that holds a hole or a fill, and the declaration re-enters no call of its own.
+		func refusesEnteringAgain(_ declaration: DeclarationID) -> Bool {
+			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration)
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle

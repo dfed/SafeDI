@@ -1219,7 +1219,17 @@ struct NodeRecords: Sendable {
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 					let declaration = world.declaration(of: stack[index].variant)
 					guard !calleeIsFill || (index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil) else { return false }
-					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: stack[index].variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					guard declaration == calleeDeclaration else { return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration) }
+					guard enteredSlots != nil, world.keys(of: stack[index].variant) != world.keys(of: callee) else { return true }
+					// A mock's world with a hole or a fill builds no place of a declaration again beneath its own
+					// (`TwinsOnPath.enter(_:)`): where the keys differ only at reads of labels a body between declares, the
+					// call closes on the place above as today's tree closes it, and the closed-on function takes those labels
+					// as parameters (`labelsDeclaredBetween`), which the call passes its own.
+					guard twins.refusesEnteringAgain(calleeDeclaration) else { return false }
+					let labelsBetween = Set(stack[(index + 1)...].flatMap { Self.labelsDeclared(by: world.declaration(of: $0.variant), in: world) })
+					return zip(world.reads(of: calleeDeclaration), zip(world.keys(of: stack[index].variant), world.keys(of: callee))).allSatisfy { read, keys in
+						keys.0 == keys.1 || labelsBetween.contains(world.text(ofLabel: world.read(read).label))
+					}
 				}).map { stack[$0].variant }
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
