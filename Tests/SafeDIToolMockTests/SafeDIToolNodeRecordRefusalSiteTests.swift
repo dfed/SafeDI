@@ -24,11 +24,9 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records refuse a mock root's world at several sites for each of three refusals, `mockOverrideNotParentField`,
-/// `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node
-/// records laying out mock roots (and making the records of filled calls, where a call's site is met only so), and pins
-/// every site that refuses each root, as `<root> <site id> <refusal> <file of the site>`
-/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`).
+/// Shapes whose `mock()` binds builders before its nodes, which node records lay out with no refusal site met
+/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`). A refused mock root's generation throws, so a test
+/// observes sites only of a root that is laid out.
 struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 	// MARK: Initialization
 
@@ -40,84 +38,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		for fileToDelete in filesToDelete {
 			try! FileManager.default.removeItem(at: fileToDelete)
 		}
-	}
-
-	// MARK: Tests – mockOverrideNotParentField
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallReadingOverridesOfBothFormsSite_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
-		// `Root`'s public mock calls `Screen`, another module's public mock, beneath `Middle`, built in a
-		// `SendableInstantiator`, and beneath `Other`, built by value, so the call's parents hold its overrides in both forms,
-		// which a public mock reads into the locals of one extraction.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.feedAndApp(
-					feed: """
-					import SafeDI
-
-					@Instantiable
-					public final class Session: Instantiable, Sendable {
-					    public init() {}
-					}
-
-					@Instantiable
-					public final class Analytics: Instantiable, Sendable {
-					    public init() {}
-					}
-
-					@Instantiable(generateMock: .public)
-					public final class Screen: Instantiable, Sendable {
-					    init(session: Session, analytics: Analytics) {
-					        self.session = session
-					        self.analytics = analytics
-					    }
-
-					    @Received let session: Session
-					    @Instantiated let analytics: Analytics
-					}
-					""",
-					app: """
-					@Instantiable(generateMock: .public)
-					public final class Root: Instantiable, Sendable {
-					    public init(middleBuilder: SendableInstantiator<Middle>, other: Other) {
-					        self.middleBuilder = middleBuilder
-					        self.other = other
-					    }
-
-					    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-					    @Instantiated let other: Other
-					}
-
-					@Instantiable
-					public final class Middle: Instantiable, Sendable {
-					    public init(session: Session, screen: Screen) {
-					        self.session = session
-					        self.screen = screen
-					    }
-
-					    @Instantiated let session: Session
-					    @Instantiated let screen: Screen
-					}
-
-					@Instantiable
-					public final class Other: Instantiable, Sendable {
-					    public init(session: Session, screen: Screen) {
-					        self.session = session
-					        self.screen = screen
-					    }
-
-					    @Instantiated let session: Session
-					    @Instantiated let screen: Screen
-					}
-					""",
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root A5 mockOverrideNotParentField NodeRecords/NodeRecords+PublicMockCall.swift"])
 	}
 
 	// MARK: Tests – mockRootBindsOtherThanNodes
@@ -237,67 +157,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPassedUpBuilderAdapterSite_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {
-		// `First` holds `Gizmo` in an `Instantiator` and `Second` by value, so `Screen`'s mock takes one builder and binds
-		// an adapter of it for `First`'s call.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
-						"Core.swift": """
-						import SafeDI
-
-						open class Gizmo: Instantiable {
-						    public init() {}
-						}
-
-						@Instantiable(generateMock: .public)
-						public struct First: Instantiable {
-						    init(gizmoBuilder: Instantiator<Gizmo>) {
-						        self.gizmoBuilder = gizmoBuilder
-						    }
-
-						    @Instantiated let gizmoBuilder: Instantiator<Gizmo>
-						}
-
-						@Instantiable(generateMock: .public)
-						public struct Second: Instantiable {
-						    init(gizmo: Gizmo) {
-						        self.gizmo = gizmo
-						    }
-
-						    @Instantiated let gizmo: Gizmo
-						}
-						""",
-					]),
-					ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: [
-						"Screen.swift": """
-						import Core
-						import SafeDI
-
-						@Instantiable(generateMock: true)
-						public struct Screen: Instantiable {
-						    public init(first: First, second: Second) {
-						        self.first = first
-						        self.second = second
-						    }
-
-						    @Instantiated let first: First
-						    @Instantiated let second: Second
-						}
-						""",
-					], dependencies: ["Core"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Screen B4 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesNoSite_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
 		// `Root` receives `holeBuilder`, the builder `Panel`'s call inside `Screen`'s `SendableInstantiator` passes up, which
 		// the mock binds again under its label from the `@Sendable` builder it takes, before the nodes its records lay out,
@@ -360,55 +219,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == [])
-	}
-
-	// MARK: Tests – mockDefaultValuedParameter
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenActorIsHandedTypeTakingSendableAutoclosureDefault() async throws {
-		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose `@Sendable` `@autoclosure` field the walk reads of the local it
-		// binds the actor's overrides into, which no record reads yet.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public actor Root: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
-
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"""
-					@Instantiable
-					public actor Worker: Instantiable {
-					    public init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
-
-					    @Instantiated let leaf: Leaf
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-					        self.tag = tag
-					    }
-
-					    let tag: @Sendable () -> String
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root C1a mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
 	}
 
 	// MARK: Private
