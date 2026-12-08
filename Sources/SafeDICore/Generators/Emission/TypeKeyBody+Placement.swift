@@ -41,7 +41,7 @@ extension TypeKeyLayout {
 	/// Whether `owner` is the class of functions places written as text declare (`AliasPlaceRecord.function`), each
 	/// declared where its statement is, under its own name.
 	func isCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false
+		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner)
 	}
 
 	/// Whether `owner` is the class of a function a place written as text declares that reads nothing of the body its
@@ -49,7 +49,30 @@ extension TypeKeyLayout {
 	/// parameters, or one whose rebindings and returned call read only the mates it makes again. It is placed as every
 	/// other function is, where each function that calls it finds it, and its statement binds only its wrapper.
 	func isHoistedCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true
+		owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
+	}
+
+	/// The classes of functions places written as text declare that read something of the body their statement is in, but
+	/// that a function declared where every function is calls by name (a mate's `_received` function's rebinding): declared
+	/// at their statement, they would be out of that function's sight, so they are declared where every function is too,
+	/// and take what they read of the body from their callers (`labelsTakenFromCallers(byCallingFunctionOf:)`), which
+	/// their binding hands them. A fixed point over `callSitesByClass`: each class joins at most once.
+	func callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs() -> Set<Int> {
+		var declared = Set<Int>()
+		var changed = true
+		while changed {
+			changed = false
+			for owner in membersByClass.indices.dropFirst() where !declared.contains(owner) && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false {
+				let isCalledFromHoistedFunction = callSitesByClass[owner].contains { site in
+					site.owner != 0 && (bodies[membersByClass[site.owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || declared.contains(site.owner))
+				}
+				if isCalledFromHoistedFunction {
+					declared.insert(owner)
+					changed = true
+				}
+			}
+		}
+		return declared
 	}
 
 	/// `site`, or, for a call made in a function a place written as text declares, the statements declaring the function,
@@ -103,6 +126,7 @@ extension TypeKeyLayout {
 				callSitesByClass[callee].insert(CallSite(owner: owner, index: index))
 			}
 		}
+		callingFunctionClassesDeclaredForTheirCallers = callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		var classesByComponent = [Int: [Int]]()
 		for owner in 1..<max(classCount, 1) {
@@ -113,8 +137,8 @@ extension TypeKeyLayout {
 		placementDepth = Array(repeating: 0, count: classCount)
 		placementOwner[0] = 0
 		// A function a place written as text declares is placed at its statement, in the body of its first member's: the
-		// members of its class spell one function, each at its own statement (`spelledStatement`), and a read its function
-		// would take from its callers it cannot take (`callingFunctionsTakeNoParameters`). Every member's statement counts
+		// members of its class spell one function, each at its own statement (`spelledStatement`), where it reads what the
+		// body holds. Every member's statement counts
 		// for the functions it calls (`declaringSites(of:)`) and for what it captures (`declarationSites(ofClass:)`).
 		// A closure rather than a method reference (`filter(isCallingFunctionClass)`), which in this mutating method copied
 		// the whole layout for every class.

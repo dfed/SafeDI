@@ -232,7 +232,7 @@ enum SourceRuleCheck {
 				violations.append((
 					line: line,
 					rule: .typeFactsRootedInitializer,
-					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 				))
 			}
 		}
@@ -278,7 +278,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
 		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 10, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 9, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),

@@ -295,11 +295,6 @@ struct AliasPlaceRecord: Sendable {
 	var reads: [PlaceRead]?
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
-	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`): a statement of the root's body that holds
-	/// one is kept as the path key's code by a layout that does not lay out every loop
-	/// (`TypeKeyLayout.rootStatementsBindingLoopPayloads`).
-	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
@@ -312,6 +307,11 @@ struct AliasPlaceRecord: Sendable {
 	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
 	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter of its function, which a call
+	/// that sees no wrapper passes `nil` (`text`), for a place where the wrapper is a non-optional declaration, which has no
+	/// optional to read through: a class the layout gives no such parameter, its look-up finding the wrapper itself
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for every other rename.
+	var textReadingDeclaredWrapper: String?
 	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
 	/// writes it there, while `text` binds `mock()`'s override of it elsewhere: one declaration can be built by bodies inside
 	/// and outside `@Sendable` functions, and the override is not `Sendable`
@@ -597,6 +597,8 @@ struct ConstructionAlternative: Sendable {
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// Called with the values of the construction's arguments at these positions alone, in this order.
+		case calledWithArguments(at: [Int])
 		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.

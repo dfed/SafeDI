@@ -298,10 +298,10 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 	}
 
 	/// `First` declares `value`, which `Page` receives only if available, and `Second` does not: the calls of `Page`'s cycle
-	/// answer `value` apart, so the root stays on the tree.
+	/// answer `value` apart, so `Page`'s one function takes `value` as a parameter, which each call passes what it sees.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsRootOnTree_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelApart() async throws {
+	mutating func mock_laysOutRootFromNodeRecords_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelApart() async throws {
 		let refusals = try await rootRefusalsAndValueDifferences(of: """
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
@@ -341,7 +341,56 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 				public init() {}
 			}
 		""")
-		#expect(refusals.refusals == ["onlyIfAvailableAnsweredApart"])
+		#expect(refusals.refusals == [nil])
+		#expect(refusals.valueDifferences == [])
+	}
+
+	/// `Root` builds `Reader`'s `@Sendable` builder and `Holder`, which declares `value` and builds `Reader`'s builder too;
+	/// `Reader` receives `value` only if available, and the mock binds `value`'s wrapper apart, which no parameter of
+	/// `Reader`'s function answers, so generation refuses the root rather than hand `Holder`'s `Reader` the mock's `value`
+	/// (a drawn graph's shape).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenPlaceWithoutCycleReadsLabelWhoseWrapperMockBindsApart() async throws {
+		let fixture = ["F0.swift": """
+			public protocol Value: Sendable {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+				public init(readerBuilder: SendableInstantiator<Reader>, holder: Holder) { self.readerBuilder = readerBuilder; self.holder = holder }
+				@Instantiated let readerBuilder: SendableInstantiator<Reader>
+				@Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable, Sendable {
+				public init(value: SendableLazilyInstantiated<Value>, readerBuilder: SendableInstantiator<Reader>) { self.value = value; self.readerBuilder = readerBuilder }
+				@Instantiated(fulfilledByType: "DefaultValue") let value: SendableLazilyInstantiated<Value>
+				@Instantiated let readerBuilder: SendableInstantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+				public init(value: SendableLazilyInstantiated<Value>?) { self.value = value }
+				@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+			}
+
+			@Instantiable
+			public final class DefaultValue: Instantiable, Value {
+				public init() {}
+			}
+		"""]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
 	}
 
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
