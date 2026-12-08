@@ -579,8 +579,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					} else {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-						// No declaration of the label at all on the variant's path (`unavailablePropertiesAnsweredByNothing(of:)`).
-						if (context[dependency.property.label] ?? []).isEmpty, !labelsDeclaredOutOfReachAboveByVariant[Int(variant)].contains(dependency.property.label) {
+						// No declaration of the label on the variant's path that answers it (`unavailablePropertiesAnsweredByNothing(of:)`):
+						// none at all, or only declarations built after the call. The world's sibling order, as the tree's, builds what a
+						// call's fills read before the call wherever it can, so one still built after it is one the tree builds after it
+						// too, and passes the read `nil` there (`FillCallerReads`).
+						if (context[dependency.property.label] ?? []).allSatisfy({ $0.state == .builtLater }), !labelsDeclaredOutOfReachAboveByVariant[Int(variant)].contains(dependency.property.label) {
 							unavailablePropertiesAnsweredByNothingByVariant[Int(variant)].insert(dependency.property)
 						}
 					}
