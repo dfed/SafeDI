@@ -333,7 +333,7 @@ struct AliasPlaceRecord: Sendable {
 	var listsEveryRootFunctionOfPlan = false
 	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
 	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
-	/// (`BuilderCallArgument.levelFunctionNames`). The text calls them where it declares them, so nothing outside the text
+	/// (`LevelsWithoutScope`). The text calls them where it declares them, so nothing outside the text
 	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
 	var keptFunctionNames = [String]()
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
@@ -576,7 +576,7 @@ struct ConstructionAlternative: Sendable {
 	/// The name the closure is bound to where it is optional; `nil` where it is not, and is used as read.
 	let bindingName: String?
 	/// Values that must be `nil` for the closure to be used: a builder a public mock's caller hands a place built inline is
-	/// used only where the place's own override is not set (`HoleBuilder.inlinePlaceValue`).
+	/// used only where the place's own override is not set (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`).
 	let requiresAbsent: [ValuePath]
 	/// How the closure gives the place's value.
 	let use: Use

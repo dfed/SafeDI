@@ -397,7 +397,7 @@ extension NodeRecords {
 		} else if parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
 			.read(mockOverridesLocal(
 				of: parent,
-				labeled: property.label,
+				labeled: mockBoundLabel(of: parent, property: property, in: world),
 				typed: mockConfigurationType(of: world.scope(of: parent).instantiable, in: world),
 				isConfigured: true,
 				in: world,
@@ -409,6 +409,15 @@ extension NodeRecords {
 		} else {
 			.passedArgument(ReservedName.mockOverridesParameterName)
 		}
+	}
+
+	/// The label `declaration`, a node of a mock root's world built as `property`, is bound and overridden under, which its
+	/// own override's local is named after (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`):
+	/// the name apart of a child of the root's level the mock root names apart, as its record binds it
+	/// (`mockConstructionRecord`), and its label otherwise.
+	static func mockBoundLabel(of declaration: DeclarationID, property: Property, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
+		guard world.edges(from: world.rootDeclaration).contains(declaration), !bindsUnderLabelBesideNameApart(declaration, in: world) else { return property.label }
+		return world.rootLevelNames.nameApart(of: property) ?? property.label
 	}
 
 	/// The local a node of a mock root's world built as the property labeled `label` in a `@Sendable` function of its own

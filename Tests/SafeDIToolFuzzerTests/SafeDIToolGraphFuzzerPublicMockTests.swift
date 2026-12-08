@@ -930,7 +930,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		}
 		let drawn: Set<GraphFuzzerPublicMockDrawFeature> = [.holeLabelReceivedByPromotedSibling, .holeLabelReceivedByPromotedSiblingHeldInInstantiator, .holeLabelReceivedByPromotedSiblingHeldInLazilyInstantiated, .holeLabelReceivedByPromotedSiblingEqualsGeneratedName]
 		// Seed 981 holds the hole as itself, seed 937 in an `Instantiator`, seed 815 in a `LazilyInstantiated`; the tool
-		// rejects each, and each is accepted and fails to compile with `publicMockHoleSiteBoundApartFinding` reverted. Seeds
+		// rejects each, and each is accepted and fails to compile with `requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)` reverted. Seeds
 		// 663 (the hole as itself) and 528 (in a `LazilyInstantiated`) label the hole with the name SafeDI generates for the
 		// `LazilyInstantiated` it wraps; the tool rejects each, and each is accepted and fails to compile where the finding
 		// is dropped for a label no type receives. Seed 1 draws none.
