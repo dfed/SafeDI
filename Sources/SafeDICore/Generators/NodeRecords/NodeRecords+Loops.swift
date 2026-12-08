@@ -205,6 +205,24 @@ extension NodeRecords {
 		return false
 	}
 
+	/// Whether a level other than the mock root places a member of a loop of plain members whose struct of fields
+	/// (`MockLoopLevels.plainStructByLevel`) holds a field the level's configuration has none of, where the place hands the
+	/// value that serves every level (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`): that value reads each
+	/// field of the overrides the level's body hands its children, which do not compile there. A copy of the root's type
+	/// made again inside one loop that places the members of another loop the root is home to is such a level: it holds
+	/// no field of its own loop's members it receives or is, and it is entered left out where 2.4.5 makes the other loop's
+	/// members with no override, which a struct of configurations made there would not. Such a world keeps its tree.
+	static func mockLoopHandsSharedStructFieldItsLevelLacks(in world: some NodeRecordMockLoopFacts, levels: MockLoopLevels) -> Bool {
+		for (member, home) in levels.homeLevelByMember where levels.takingLevel.contains(member) {
+			guard let plainStruct = levels.plainStructByLevel[home] else { continue }
+			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && mockLoopLevelValue(of: member, placedBy: level, in: world, levels: levels) == nil {
+				let configuredLabels = Set(world.edges(from: level).filter { !mockConfigurationLeavesOut($0, builtBy: level, in: world) }.compactMap { world.property(of: $0)?.label })
+				guard plainStruct.fields.allSatisfy({ configuredLabels.contains(world.property(of: $0.member)?.label ?? $0.label) }) else { return true }
+			}
+		}
+		return false
+	}
+
 	/// Whether `level`, a level of a loop whose members are `component` and whose home level is `home`, builds no member
 	/// under the label of a field the value of the home's type holds (`mockLoopLevelValue(ofHome:component:placedBy:in:levels:)`),
 	/// which its overrides therefore have no field of.
