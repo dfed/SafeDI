@@ -231,6 +231,38 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 	@Test(arguments: Self.inlineBuildingRootAttributes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeAboveThePublicMockIsBuiltInsideAndOutsideAnotherPublicMock(rootAttribute: String) async throws {
+		let modules = Self.reachedApartAboveModules(rootAttribute: rootAttribute)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		let builder = "live_ApiBuilder: { App.Fake(id: $0) }"
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock().x.g.api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock().h.x.g.api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock(\(builder)).x.g.api.instantiate(7) is App.Fake", "true"),
+			("App.Root.mock(\(builder)).h.x.g.api.instantiate(7) is App.Fake", "true"),
+			("App.Root.mock(\(builder)).f.api.instantiate(7) is App.Fake", "true"),
+		])
+	}
+
+	@Test(arguments: Self.inlineBuildingRootAttributes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeAboveThePublicMockIsBuiltInsideAndOutsideSendableFunction(rootAttribute: String) async throws {
+		let modules = Self.reachedApartInSendableFunctionModules(rootAttribute: rootAttribute)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		let builder = "live_ApiSendableBuilder: { App.Fake(id: $0) }"
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock().x.gBuilder.instantiate().api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock().xBuilder.instantiate().gBuilder.instantiate().api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock(\(builder)).x.gBuilder.instantiate().api.instantiate(7) is App.Fake", "true"),
+			("App.Root.mock(\(builder)).xBuilder.instantiate().gBuilder.instantiate().api.instantiate(7) is App.Fake", "true"),
+			("App.Root.mock(\(builder)).f.api.instantiate(7) is App.Fake", "true"),
+		])
+	}
+
+	@Test(arguments: Self.inlineBuildingRootAttributes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPlaceOfPublicMockBuiltInlineInsideFillWithBuilder_whenBuilderIsPassed(rootAttribute: String) async throws {
 		let modules = Self.insideFillModules(rootAttribute: rootAttribute)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -491,6 +523,167 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 				    @Instantiated public let f: F
 				    @Instantiated public let g: G
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `Root`, in module `App`, instantiates `F` and `X` of module `Feat`, and `H`, whose public mock instantiates `X` too.
+	/// `X` instantiates `G`, and `F` and `G` each hold an erased instantiator of `any Api` that only `App`'s `Live` fulfills.
+	/// `F`'s initializer is internal, so `Root`'s mock calls `F`'s mock and fills `api`, taking the builder of its hole type;
+	/// `G`'s and `H`'s are public, so the mock builds them inline. `X`'s place of `G` is reached outside any public mock and
+	/// beneath `H`, but `G`'s place reads the builder beneath `G` on both routes.
+	private static func reachedApartAboveModules(rootAttribute: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class F: Instantiable {
+				    init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class G: Instantiable {
+				    public init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable
+				public final class X: Instantiable {
+				    public init(g: G) {
+				        self.g = g
+				    }
+
+				    @Instantiated public let g: G
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class H: Instantiable {
+				    public init(x: X) {
+				        self.x = x
+				    }
+
+				    @Instantiated public let x: X
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				@Instantiable
+				public final class Live: Api, Instantiable {
+				    public init(id: Int) {
+				        self.id = id
+				    }
+
+				    @Forwarded public let id: Int
+				}
+
+				public final class Fake: Api {
+				    public init(id: Int) {}
+				}
+
+				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, x: X, h: H) {
+				        self.f = f
+				        self.x = x
+				        self.h = h
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let x: X
+				    @Instantiated public let h: H
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `Root`, in module `App`, instantiates `F` and `X` of module `Feat`, and `X` again through a `SendableInstantiator`, so
+	/// `X`'s place of `G`, a `SendableInstantiator` too, is reached outside any `@Sendable` function and inside one. `F` and
+	/// `G` each hold a `SendableErasedInstantiator` of `any Api` that only `App`'s `Live` fulfills. `F`'s initializer is
+	/// internal, so `Root`'s mock calls `F`'s mock and fills `api`, taking the `@Sendable` builder of its hole type; `G`'s is
+	/// public, so the mock builds `G` inline, in `X`'s place's `@Sendable` function on both routes.
+	private static func reachedApartInSendableFunctionModules(rootAttribute: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import SafeDI
+
+				public protocol Api: Sendable {}
+
+				@Instantiable(generateMock: .public)
+				public final class F: Instantiable {
+				    init(api: SendableErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: SendableErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class G: Instantiable {
+				    public init(api: SendableErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: SendableErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable
+				public final class X: Instantiable {
+				    public init(gBuilder: SendableInstantiator<G>) {
+				        self.gBuilder = gBuilder
+				    }
+
+				    @Instantiated public let gBuilder: SendableInstantiator<G>
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				@Instantiable
+				public final class Live: Api, Instantiable {
+				    public init(id: Int) {
+				        self.id = id
+				    }
+
+				    @Forwarded public let id: Int
+				}
+
+				public final class Fake: Api {
+				    public init(id: Int) {}
+				}
+
+				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, x: X, xBuilder: SendableInstantiator<X>) {
+				        self.f = f
+				        self.x = x
+				        self.xBuilder = xBuilder
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let x: X
+				    @Instantiated public let xBuilder: SendableInstantiator<X>
 				}
 				""",
 			], dependencies: ["Feat"]),
