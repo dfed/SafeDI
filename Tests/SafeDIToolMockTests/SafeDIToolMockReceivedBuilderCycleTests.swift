@@ -3493,25 +3493,25 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_x_Instantiator__Abc() -> Abc {
-			            let x_Instantiator__Abc = Instantiator<Abc>(__safeDI_x_Instantiator__Abc)
-			            func __safeDI_inner() -> Inner {
-			                let x: Instantiator<Abc> = x_Instantiator__Abc
-			                return if let safeDIBuilder = safeDIOverrides.x_Instantiator__Abc.inner { safeDIBuilder(x) } else { Inner(x: x) }
+			        func __safeDI_x_Instantiator__Abc(safeDIOverrides: Abc.SafeDIMockConfiguration) -> Abc {
+			            let x_Instantiator__Abc = Instantiator<Abc> {
+			                __safeDI_x_Instantiator__Abc(safeDIOverrides: safeDIOverrides)
 			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.x_Instantiator__Abc.safeDIBuilder { safeDIBuilder(inner) } else { Abc(inner: inner) }
+			            let inner: Inner = __safeDI_inner(x_Instantiator__Abc: x_Instantiator__Abc, safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Abc(inner: inner) }
 			        }
-			        let x_Instantiator__Abc = Instantiator<Abc>(__safeDI_x_Instantiator__Abc)
-			        func __safeDI_x_Abc() -> Abc {
-			            func __safeDI_inner() -> Inner {
-			                let x: Instantiator<Abc> = x_Instantiator__Abc
-			                return if let safeDIBuilder = safeDIOverrides.x_Abc.inner { safeDIBuilder(x) } else { Inner(x: x) }
-			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.x_Abc.safeDIBuilder { safeDIBuilder(inner) } else { Abc(inner: inner) }
+			        func __safeDI_inner(x_Instantiator__Abc: Instantiator<Abc>, safeDIOverrides: ((Instantiator<Abc>) -> Inner)?) -> Inner {
+			            let x: Instantiator<Abc> = x_Instantiator__Abc
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(x) } else { Inner(x: x) }
 			        }
-			        let x_Abc: Abc = __safeDI_x_Abc()
+			        let x_Instantiator__Abc = Instantiator<Abc> {
+			            __safeDI_x_Instantiator__Abc(safeDIOverrides: safeDIOverrides.x_Instantiator__Abc)
+			        }
+			        func __safeDI_x_Abc(safeDIOverrides: Abc.SafeDIMockConfiguration) -> Abc {
+			            let inner: Inner = __safeDI_inner(x_Instantiator__Abc: x_Instantiator__Abc, safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Abc(inner: inner) }
+			        }
+			        let x_Abc: Abc = __safeDI_x_Abc(safeDIOverrides: safeDIOverrides.x_Abc)
 			        func __safeDI_consumer() -> Consumer {
 			            let x: Abc = x_Abc
 			            return if let safeDIBuilder = safeDIOverrides.consumer { safeDIBuilder(x) } else { Consumer(x: x) }
@@ -3608,25 +3608,25 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_x_Instantiator__Xyz() -> Xyz {
-			            let x_Instantiator__Xyz = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz)
-			            func __safeDI_inner() -> Inner {
-			                let x: Instantiator<Xyz> = x_Instantiator__Xyz
-			                return if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz.inner { safeDIBuilder(x) } else { Inner(x: x) }
+			        func __safeDI_x_Instantiator__Xyz(safeDIOverrides: Xyz.SafeDIMockConfiguration) -> Xyz {
+			            let x_Instantiator__Xyz = Instantiator<Xyz> {
+			                __safeDI_x_Instantiator__Xyz(safeDIOverrides: safeDIOverrides)
 			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz.safeDIBuilder { safeDIBuilder(inner) } else { Xyz(inner: inner) }
+			            let inner: Inner = __safeDI_inner(x_Instantiator__Xyz: x_Instantiator__Xyz, safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Xyz(inner: inner) }
 			        }
-			        let x_Instantiator__Xyz = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz)
-			        func __safeDI_x_Xyz() -> Xyz {
-			            func __safeDI_inner() -> Inner {
-			                let x: Instantiator<Xyz> = x_Instantiator__Xyz
-			                return if let safeDIBuilder = safeDIOverrides.x_Xyz.inner { safeDIBuilder(x) } else { Inner(x: x) }
-			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.x_Xyz.safeDIBuilder { safeDIBuilder(inner) } else { Xyz(inner: inner) }
+			        func __safeDI_inner(x_Instantiator__Xyz: Instantiator<Xyz>, safeDIOverrides: ((Instantiator<Xyz>) -> Inner)?) -> Inner {
+			            let x: Instantiator<Xyz> = x_Instantiator__Xyz
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(x) } else { Inner(x: x) }
 			        }
-			        let x_Xyz: Xyz = __safeDI_x_Xyz()
+			        let x_Instantiator__Xyz = Instantiator<Xyz> {
+			            __safeDI_x_Instantiator__Xyz(safeDIOverrides: safeDIOverrides.x_Instantiator__Xyz)
+			        }
+			        func __safeDI_x_Xyz(safeDIOverrides: Xyz.SafeDIMockConfiguration) -> Xyz {
+			            let inner: Inner = __safeDI_inner(x_Instantiator__Xyz: x_Instantiator__Xyz, safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Xyz(inner: inner) }
+			        }
+			        let x_Xyz: Xyz = __safeDI_x_Xyz(safeDIOverrides: safeDIOverrides.x_Xyz)
 			        func __safeDI_consumer() -> Consumer {
 			            let x: Xyz = x_Xyz
 			            return if let safeDIBuilder = safeDIOverrides.consumer { safeDIBuilder(x) } else { Consumer(x: x) }

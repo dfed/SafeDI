@@ -84,7 +84,12 @@ extension NodeRecords {
 		var visited = Set<DeclarationID>()
 		while node != world.rootDeclaration {
 			guard visited.insert(node).inserted, world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
-			if isBuiltInSendableFunction(node, in: world) {
+			// A call of another module's public mock reads its own override, which has no configuration's fields: it starts no
+			// extraction, though it reads its override from one an enclosing node starts, and its fills and what they build
+			// read none.
+			let isCall = world.construction(of: node) == .publicMockCall
+			guard !isCall || node == declaration else { return nil }
+			if isBuiltInSendableFunction(node, in: world), !isCall {
 				start = node
 			}
 			node = parent
@@ -286,13 +291,14 @@ extension NodeRecords {
 
 	/// The local the extraction that `parent`, a node of a public mock's world reading the extraction's locals, is built in
 	/// binds of the configuration of `declaration`, its child, which reads its configuration of the places its world's
-	/// cycles enter (`readsConfigurationOfEnteredPlaces(_:slots:)`): `parent`'s body has no configuration to hand
-	/// `declaration` with the places, so the body that binds the extraction's locals binds this one too, the field of its
-	/// overrides along the path down to `declaration`, which is `Sendable` where the places must be
+	/// cycles enter there (`readsConfigurationOfEnteredPlaces(_:inExtractionStartedBy:in:slots:)`): `parent`'s body has no
+	/// configuration to hand `declaration` with the places, or as the overrides of a function another parent that reads
+	/// them calls too, so the body that binds the extraction's locals binds this one too, the field of its overrides along
+	/// the path down to `declaration`, which is `Sendable` where the places must be
 	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`). `nil` where `parent` reads no
 	/// extraction's locals, reads its configuration of the places itself, or `declaration` does not.
 	static func publicMockEnteredConfigurationLocal(of declaration: DeclarationID, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PublicMockActorLocal? {
-		guard let slots, takesMockEnteredPlaces(declaration, in: slots), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(parent, inExtractionStartedBy: start, in: world, slots: slots), let label = world.property(of: declaration)?.label else { return nil }
+		guard let slots, let start = publicMockActorExtractionStart(of: parent, in: world), readsConfigurationOfEnteredPlaces(declaration, inExtractionStartedBy: start, in: world, slots: slots), !readsConfigurationOfEnteredPlaces(parent, inExtractionStartedBy: start, in: world, slots: slots), let label = world.property(of: declaration)?.label else { return nil }
 		// The labels from the start's child down through `parent`, along the first parents the extraction's walk names
 		// `parent`'s locals by, then `declaration`'s own.
 		var labels = [label]
@@ -377,15 +383,45 @@ extension NodeRecords {
 		return takesMockEnteredPlaces(declaration, in: slots) || slots.isBuiltBeneathEnteredPlacesByDeclaration[Int(declaration)]
 	}
 
+	/// Throws `sendable` where a hole of a public mock's world is built beneath a function that takes the `Sendable` places
+	/// its world's cycles enter, or is built by one (`readsConfigurationOfEnteredPlaces(_:slots:)`), and more than one
+	/// parent outside those functions enters them: each function is declared once for every place that enters it, so it
+	/// would read the struct of the hole's route that one parent's place binds, while the walk's copy at each place reads
+	/// its own place's struct, and every other parent's binding of its struct would go unread, unless the function is handed
+	/// the struct of each parent's own route (`MockRouteParameter`). Each node above a hole visited once per hole.
+	static func checkPublicMockHolesBeneathEnteredPlaces(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.mockRootNames.publicMock != nil else { return }
+		for hole in 1..<Int32(world.declarationCount) where world.kind(of: hole) == .hole && readsConfigurationOfEnteredPlaces(hole, slots: slots) {
+			var visited: Set<DeclarationID> = [hole]
+			var pending = [hole]
+			var hasEntry = false
+			while let node = pending.popLast() {
+				// A function handed the struct of each parent's own route reads none another parent's place binds
+				// (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`).
+				let readsEachEntrysRoute = slots?.routeParametersByDeclaration[node]?.contains { $0.readBy == node } ?? false
+				for parent in world.parents(of: node) where visited.insert(parent.parent).inserted {
+					if readsConfigurationOfEnteredPlaces(parent.parent, slots: slots) {
+						pending.append(parent.parent)
+					} else if !readsEachEntrysRoute {
+						guard !hasEntry else { throw .sendable }
+						hasEntry = true
+					}
+				}
+			}
+		}
+	}
+
 	/// Whether `declaration`, a node of the extraction `start` starts, reads its configuration of the places its world's
 	/// cycles enter (`readsConfigurationOfEnteredPlaces(_:slots:)`) rather than the extraction's locals: every node that
-	/// reads them does beneath a start that reads them too; beneath one that does not, a node that takes them, and a node
-	/// each of whose parents reads them, which hands it its configuration. A node that reads them only because a parent
-	/// elsewhere does, while a parent inside the extraction reads its locals, reads the locals there
-	/// (`checkPublicMockActorExtractions(in:slots:)` refuses it).
-	static func readsConfigurationOfEnteredPlaces(_ declaration: DeclarationID, inExtractionStartedBy start: DeclarationID, in world: some NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
+	/// reads them does beneath a start that reads them too; beneath one that does not, a node that takes them, a node each
+	/// of whose parents reads them, which hands it its configuration, and a node that builds a child, whose one function
+	/// reads the configuration each parent hands it: a parent inside the extraction hands the local the extraction binds of
+	/// it whole (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`). A node that builds no child and reads them
+	/// only because a parent elsewhere does, while a parent inside the extraction reads its locals, is built in place in
+	/// each parent's body, reading the locals there.
+	static func readsConfigurationOfEnteredPlaces(_ declaration: DeclarationID, inExtractionStartedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
 		guard let slots, readsConfigurationOfEnteredPlaces(declaration, slots: slots) else { return false }
-		guard !readsConfigurationOfEnteredPlaces(start, slots: slots), !takesMockEnteredPlaces(declaration, in: slots) else { return true }
+		guard !readsConfigurationOfEnteredPlaces(start, slots: slots), !takesMockEnteredPlaces(declaration, in: slots), world.edges(from: declaration).isEmpty else { return true }
 		return world.parents(of: declaration).allSatisfy { readsConfigurationOfEnteredPlaces($0.parent, slots: slots) }
 	}
 
@@ -404,9 +440,9 @@ extension NodeRecords {
 	/// that closes a cycle on it finds the configuration its place was entered with. So a start that takes them is laid out
 	/// where every node beneath it reads them too, and throws `sendable` where a node beneath it does not: that node would
 	/// read locals no parent binds. Beneath a start that does not take them, a node that does reads its configuration
-	/// whole from a local the extraction binds (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`), and the walk
-	/// goes no deeper there. Throws `sendable` where a node that reads the extraction's locals and builds a child is built
-	/// too by a parent that reads its configuration of the places: its one function would need its overrides from both.
+	/// whole from a local the extraction binds (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`), as does a node
+	/// that builds a child and is built too by a parent that reads its configuration of the places, and the walk goes no
+	/// deeper there.
 	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
@@ -424,10 +460,6 @@ extension NodeRecords {
 				// the extraction binds (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`), and so is each node
 				// beneath it by its parent: neither reads the extraction's locals, so the walk goes no deeper.
 				guard !nodeReadsPlaces || startReadsPlaces else { continue }
-				// A node that reads the extraction's locals, built also by a parent that reads its configuration of the places,
-				// is built in place in each parent's body, reading each parent's source; one that builds a child has one
-				// function for both, which would need its overrides from both: it stays refused.
-				guard nodeReadsPlaces || world.edges(from: node).isEmpty || !world.parents(of: node).contains(where: { readsConfigurationOfEnteredPlaces($0.parent, slots: slots) }) else { throw .sendable }
 				if let memberOf = startByMember[node] {
 					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
 					continue
@@ -479,19 +511,27 @@ extension NodeRecords {
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 
-	/// The labels from the child of `start` down to `declaration`, which `parent` builds: `declaration`'s own label, since
-	/// `parent` is `start`. A parent beneath the start of its extraction never builds a node of several parents: a
-	/// `@Sendable` function's descendant keeps one parent (`mockSendableRefusals(of:in:filledCalls:)` refuses `sendable`), and a node
-	/// beneath an actor's argument starts no extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`).
+	/// The labels from the child of `start` down to `declaration`, which `parent` builds: those of the nodes from the start's
+	/// child down through `parent`, along the first parents the extraction's walk names their locals by, then
+	/// `declaration`'s own. `nil` where that climb does not reach `start`.
 	static func labelsBeneathExtractionStart(_ start: DeclarationID, to declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [String]? {
-		guard parent == start, let label = world.property(of: declaration)?.label else { return nil }
-		return [label]
+		guard let label = world.property(of: declaration)?.label else { return nil }
+		var labels = [label]
+		var node = parent
+		// A climb longer than the world's declarations has met a node again, off any path down from the start.
+		while node != start {
+			guard labels.count <= world.declarationCount, let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
+			labels.append(nodeLabel)
+			node = nodeParent
+		}
+		return labels.reversed()
 	}
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
 	/// beneath it its builder, its fields, then its children's; the starting node its children's, then its builder and
-	/// its fields, or, for a wrapper, its fields and its builder.
-	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> [PublicMockActorLocal] {
+	/// its fields, or, for a wrapper, its fields and its builder. A call of `callsNothingConfigures`, whose records the body
+	/// that binds the locals has made, binds none.
+	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, callsNothingConfigures: Set<DeclarationID> = []) -> [PublicMockActorLocal] {
 		var locals = [PublicMockActorLocal]()
 		let startReadsPlaces = readsConfigurationOfEnteredPlaces(start, slots: slots)
 		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
@@ -518,10 +558,16 @@ extension NodeRecords {
 				}
 				continue
 			}
-			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
+			// A call whose record holds no override closure has no member of the start's configuration
+			// (`isCallNothingConfigures(_:in:)`), so no local (public seed 1931: `t9Builder.t6` read a member `t9Builder` lacks).
+			if !callsNothingConfigures.contains(node), let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
+			// A call of another module's public mock is handed its own configuration whole, which no field of the start's
+			// configuration holds, so the nodes beneath it, its holes' fills among them, read none of the extraction's
+			// locals (public seed 1479: `t9Builder.t6.hole` named a fill of `t6`'s hole).
+			guard world.scope(of: node).publicMockCall == nil else { continue }
 			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
