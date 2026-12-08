@@ -1137,13 +1137,16 @@ extension MockTreeNamesFromWorld {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		// What the fills read only through calls of other modules' public mocks that each omit it is read by nothing: the calls
+		// pass `nil` (`FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath:in:)`).
+		let labelsOmittedInFills = leavesOutReceivesBoundNowhere && !readByFills.isEmpty && receives.publicMockCallRows != nil ? FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath: declaration, in: world) : []
 		var omittedByEveryPublicMockCall = Set<Property>()
 		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
-				if leavesOutReceivesBoundNowhere, !readByFills.contains(property), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
