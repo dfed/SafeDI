@@ -651,6 +651,312 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEachParentsOverrideOfLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf() async throws {
+		// `Page`’s `@Sendable` function builds `Panel` as `first` and `second`, so `detail` has two parents inside one
+		// extraction. Each parent’s place reads the closure of its own path, `pageBuilder.first.detail` or
+		// `pageBuilder.second.detail`, which the extraction binds along each.
+		let fixture = Self.pageBuildingPanelTwice(detailInitializer: "public init() {}")
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail = if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder { safeDIBuilder() } else { Detail() }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail = if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder { safeDIBuilder() } else { Detail() }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachParentsLocalsToConfiguredLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf() async throws {
+		// As above, with `detail` configured by its default-valued `timeout`: its one function takes the builder and the
+		// field of each parent’s path as its arguments, which each parent hands from the locals the extraction binds.
+		let fixture = Self.pageBuildingPanelTwice(detailInitializer: "public init(timeout: Int = 30) {}")
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_timeout = safeDIOverrides.pageBuilder.first.detail.timeout
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_timeout = safeDIOverrides.pageBuilder.second.detail.timeout
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail: Detail = __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder, timeout: __safeDI_pageBuilder__pageBuilder_first_detail_timeout)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detail(safeDIBuilder: (@Sendable (Int) -> Detail)?, timeout: @escaping @Sendable () -> Int?) -> Detail {
+		            return Detail.__safeDI_init(timeout: timeout(), safeDIBuilder: safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail: Detail = __safeDI_detail(safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder, timeout: __safeDI_pageBuilder__pageBuilder_second_detail_timeout)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEachParentsOverrideOfLeaf_whenRootAlsoBuildsLeafThatSendableFunctionBuildsTwice() async throws {
+		// As in `mock_readsEachParentsOverrideOfLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf`, with `Root` also
+		// building `detail`: the root reads its own override, `detail`, beside each path's inside the function.
+		var fixture = Self.pageBuildingPanelTwice(detailInitializer: "public init() {}")
+		fixture[0] = """
+		@Instantiable(generateMock: .public)
+		public final class Root: Instantiable, Sendable {
+		    public init(detail: Detail, pageBuilder: SendableInstantiator<Page>) {
+		        self.detail = detail
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated let detail: Detail
+		    @Instantiated let pageBuilder: SendableInstantiator<Page>
+		}
+		"""
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            detail: (() -> Detail)? = nil,
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                detail: detail,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var detail: (() -> Detail)? { __safeDI_storage.detail }
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                detail: (() -> Detail)?,
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.detail = detail
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let detail: (() -> Detail)?
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder() } else { Detail() }
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail = if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder { safeDIBuilder() } else { Detail() }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail = if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder { safeDIBuilder() } else { Detail() }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(detail: detail, pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	/// A public mock whose `@Sendable` builder builds a `Page` that builds `Panel` twice, each building a `Detail`.
+	private static func pageBuildingPanelTwice(detailInitializer: String) -> [String] {
+		[
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, Sendable {
+			    public init(pageBuilder: SendableInstantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: SendableInstantiator<Page>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Page: Instantiable, Sendable {
+			    public init(first: Panel, second: Panel) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: Panel
+			    @Instantiated let second: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(detail: Detail) {
+			        self.detail = detail
+			    }
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    \(detailInitializer)
+			}
+			""",
+		]
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
 		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
 		// the root's binding reads it before it wraps the function that builds `Session`, as the walk binds it.
@@ -2470,10 +2776,11 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenSendableFunctionSharesConfiguredChildWithPlainParent() async throws {
+	mutating func mock_laysOutPublicMockWithWalksValues_whenSendableFunctionSharesConfiguredChildWithPlainParent() async throws {
 		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
-		// promotes for `Link`, whose default-valued `timeout` each path overrides apart. The `@Sendable` function would hand
-		// the function both parents call its field of a local a public mock never binds, so the root keeps the walk.
+		// promotes for `Link`, whose default-valued `timeout` each path overrides apart. `Link`'s function takes its builder
+		// and fields: the root hands it the members of its own configuration, and the `@Sendable` function the locals its
+		// extraction reads them into, as the walk's copy inside the function reads them.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -2503,7 +2810,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -2516,6 +2823,57 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesPublicMockForm_whenSendableFunctionSharesConfiguredChildBuildingAChildWithPlainParent() async throws {
+		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
+		// promotes for `Link`, whose default-valued `timeout` each path overrides apart, and `Link` builds `Tag`, whose
+		// configuration the `@Sendable` function would hand from a local a public mock never binds, so the records refuse the root.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+
+			    @Instantiated let link: Link
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int = 30) {
+			        self.nodeBuilder = nodeBuilder
+			        self.tag = tag
+			        self.timeout = timeout
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			    @Instantiated let tag: Tag
+			    let timeout: Int
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Tag: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Node`: mock built after records refused (publicMockForm). Please file an issue with this graph."])
 	}
 
 	@Test

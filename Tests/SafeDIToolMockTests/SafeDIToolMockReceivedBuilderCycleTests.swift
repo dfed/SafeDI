@@ -814,6 +814,242 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsTheCycleTheNameItsCallingBodyBindsApart_whenTwoRoutesEnterACycleWhoseMemberInstantiatesALabelTheRootReceivesOnlyIfAvailable() async throws {
+		// `Bottom` instantiates `unbuildable`, which the mock names apart as `unbuildable_Unbuildable`, and closes the cycle
+		// on `Top`, which receives `unbuildable` only if available: the cycle function of the `Top` that `Bottom` builds
+		// takes the name its calling body binds, as 2.4.5 does, on both routes into `Middle`.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public final class Unbuildable: Sendable {}
+
+				@Instantiable(generateMock: true)
+				public final class Top: Instantiable, Sendable {
+					public init(middleBuilder: SendableInstantiator<Middle>, otherMiddleBuilder: SendableInstantiator<Middle>, unbuildable: Unbuildable?) {
+						self.middleBuilder = middleBuilder
+						self.otherMiddleBuilder = otherMiddleBuilder
+						self.unbuildable = unbuildable
+					}
+
+					@Instantiated let middleBuilder: SendableInstantiator<Middle>
+					@Instantiated let otherMiddleBuilder: SendableInstantiator<Middle>
+					@Received(onlyIfAvailable: true) let unbuildable: Unbuildable?
+				}
+
+				@Instantiable
+				public final class Middle: Instantiable, Sendable {
+					public init(bottomBuilder: SendableInstantiator<Bottom>) {
+						self.bottomBuilder = bottomBuilder
+					}
+
+					@Instantiated let bottomBuilder: SendableInstantiator<Bottom>
+				}
+
+				@Instantiable
+				public final class Bottom: Instantiable, Sendable {
+					public init(topBuilder: SendableInstantiator<Top>, unbuildable: Unbuildable) {
+						self.topBuilder = topBuilder
+						self.unbuildable = unbuildable
+					}
+
+					@Instantiated let topBuilder: SendableInstantiator<Top>
+					@Instantiated let unbuildable: Unbuildable
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.mockFiles == [
+			"Top+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Top {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            middleBuilder: Middle.SafeDIMockConfiguration = .init(),
+			            otherMiddleBuilder: Middle.SafeDIMockConfiguration = .init(),
+			            unbuildable: Unbuildable? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                middleBuilder: middleBuilder,
+			                otherMiddleBuilder: otherMiddleBuilder
+			            )
+			            self.unbuildable = unbuildable
+			        }
+
+			        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+			        var otherMiddleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.otherMiddleBuilder }
+			        let unbuildable: Unbuildable?
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                middleBuilder: Middle.SafeDIMockConfiguration,
+			                otherMiddleBuilder: Middle.SafeDIMockConfiguration
+			            ) {
+			                self.middleBuilder = middleBuilder
+			                self.otherMiddleBuilder = otherMiddleBuilder
+			            }
+
+			            let middleBuilder: Middle.SafeDIMockConfiguration
+			            let otherMiddleBuilder: Middle.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        unbuildable_Unbuildable: @autoclosure @escaping @Sendable () -> Unbuildable,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Top {
+			        let __safeDI_unbuildable_Unbuildable = unbuildable_Unbuildable
+			        let unbuildable: Unbuildable? = safeDIOverrides.unbuildable
+			        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
+			        }
+			        nonisolated final class __safeDI_Place: Sendable {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: any Sendable
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
+			            var top: __safeDI_Place?
+			            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.configuration
+			            }
+			            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(configuration: found.configuration, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+			                }
+			                let configuration = handed()
+			                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+			        @Sendable nonisolated func __safeDI_middleBuilder(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>) -> Middle {
+			            let bottomBuilder = SendableInstantiator<Bottom> { __safeDI_bottomBuilder(__safeDI_entered: __safeDI_entered.entering(1, Bottom.SafeDIMockConfiguration())) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bottomBuilder) } else { Middle(bottomBuilder: bottomBuilder) }
+			        }
+			        @Sendable nonisolated func __safeDI_bottomBuilder(__safeDI_entered: __safeDI_Entered<Bottom.SafeDIMockConfiguration>) -> Bottom {
+			            let unbuildable_Unbuildable = __safeDI_unbuildable_Unbuildable()
+			            let topBuilder = SendableInstantiator<Top> { __safeDI_topBuilder(unbuildable_Unbuildable: unbuildable_Unbuildable, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.topBuilder)) }
+			            return Bottom(topBuilder: topBuilder, unbuildable: unbuildable_Unbuildable)
+			        }
+			        @Sendable nonisolated func __safeDI_topBuilder(unbuildable_Unbuildable: Unbuildable?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
+			            let unbuildable: Unbuildable? = unbuildable_Unbuildable
+			            let middleBuilder = SendableInstantiator<Middle> { __safeDI_middleBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middleBuilder, nearestOfType: true)) }
+			            let otherMiddleBuilder = SendableInstantiator<Middle> { __safeDI_middleBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.otherMiddleBuilder, nearestOfType: true)) }
+			            return Top(middleBuilder: middleBuilder, otherMiddleBuilder: otherMiddleBuilder, unbuildable: unbuildable)
+			        }
+			        let middleBuilder = SendableInstantiator<Middle> { __safeDI_middleBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_middleBuilder__overrides, nearestOfType: true)) }
+			        let __safeDI_otherMiddleBuilder__overrides = safeDIOverrides.otherMiddleBuilder
+			        let otherMiddleBuilder = SendableInstantiator<Middle> { __safeDI_middleBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_otherMiddleBuilder__overrides, nearestOfType: true)) }
+			        return Top(middleBuilder: middleBuilder, otherMiddleBuilder: otherMiddleBuilder, unbuildable: unbuildable)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Top {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    nonisolated struct SafeDIMockConfiguration: Sendable {
+			        init(
+			            middleBuilder: Middle.SafeDIMockConfiguration = .init(),
+			            otherMiddleBuilder: Middle.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: (@Sendable (SendableInstantiator<Middle>, SendableInstantiator<Middle>, Unbuildable?) -> Top)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                middleBuilder: middleBuilder,
+			                otherMiddleBuilder: otherMiddleBuilder,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+			        var otherMiddleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.otherMiddleBuilder }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: (@Sendable (SendableInstantiator<Middle>, SendableInstantiator<Middle>, Unbuildable?) -> Top)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                middleBuilder: Middle.SafeDIMockConfiguration,
+			                otherMiddleBuilder: Middle.SafeDIMockConfiguration,
+			                safeDIBuilder: (@Sendable (SendableInstantiator<Middle>, SendableInstantiator<Middle>, Unbuildable?) -> Top)?
+			            ) {
+			                self.middleBuilder = middleBuilder
+			                self.otherMiddleBuilder = otherMiddleBuilder
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let middleBuilder: Middle.SafeDIMockConfiguration
+			            let otherMiddleBuilder: Middle.SafeDIMockConfiguration
+			            let safeDIBuilder: (@Sendable (SendableInstantiator<Middle>, SendableInstantiator<Middle>, Unbuildable?) -> Top)?
+			        }
+			    }
+			}
+			#endif
+			""",
+		], "Unexpected output \(output.mockFiles)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWithOverride_whenTypeIsBuiltThroughWrapperMadeAgainInsideLoop() async throws {
 		// Each `B` the probe builds is built through the wrapper of `bBuilder` that `__safeDI_aBuilder` makes again, so the
 		// override counts two builds.
@@ -3046,46 +3282,52 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_rebindsBuilders_whenSiblingInstantiatorIsReceivedInsideLazyCycleOfEarlierSibling() async throws {
+		let fixture = [
+			"Parent.swift": """
+			@Instantiable(generateMock: true)
+			public struct Parent: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, qBuilder: Instantiator<Q>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			        self.qBuilder = qBuilder
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let qBuilder: Instantiator<Q>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public struct A: Instantiable {
+			    public init(innerBBuilder: Instantiator<B>, qBuilder: Instantiator<Q>) {
+			        self.innerBBuilder = innerBBuilder
+			        self.qBuilder = qBuilder
+			    }
+
+			    @Instantiated let innerBBuilder: Instantiator<B>
+			    @Received let qBuilder: Instantiator<Q>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public struct B: Instantiable {
+			    public init(innerABuilder: Instantiator<A>) { self.innerABuilder = innerABuilder }
+			    @Instantiated let innerABuilder: Instantiator<A>
+			}
+			""",
+			"Q.swift": """
+			@Instantiable
+			public struct Q: Instantiable {
+			    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
+			    @Received let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(generateMock: true)
-				public struct Parent: Instantiable {
-				    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, qBuilder: Instantiator<Q>) {
-				        fatalError("SafeDI doesn't inspect the initializer body")
-				    }
-
-				    @Instantiated let aBuilder: Instantiator<A>
-				    @Instantiated let bBuilder: Instantiator<B>
-				    @Instantiated let qBuilder: Instantiator<Q>
-				}
-				""",
-				"""
-				@Instantiable
-				public struct A: Instantiable {
-				    public init(innerBBuilder: Instantiator<B>, qBuilder: Instantiator<Q>) {
-				        fatalError("SafeDI doesn't inspect the initializer body")
-				    }
-
-				    @Instantiated let innerBBuilder: Instantiator<B>
-				    @Received let qBuilder: Instantiator<Q>
-				}
-				""",
-				"""
-				@Instantiable
-				public struct B: Instantiable {
-				    public init(innerABuilder: Instantiator<A>) { self.innerABuilder = innerABuilder }
-				    @Instantiated let innerABuilder: Instantiator<A>
-				}
-				""",
-				"""
-				@Instantiable
-				public struct Q: Instantiable {
-				    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
-				    @Received let bBuilder: Instantiator<B>
-				}
-				""",
-			],
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixture,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
@@ -3133,44 +3375,75 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Parent {
-			        func __safeDI_bBuilder() -> B {
-			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			            func __safeDI_innerABuilder() -> A {
-			                func __safeDI_innerBBuilder() -> B {
-			                    let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                    return if let safeDIBuilder = safeDIOverrides.bBuilder.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
-			                }
-			                let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
-			            }
-			            let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			            return if let safeDIBuilder = safeDIOverrides.bBuilder.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_bBuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_Parent_loopConfiguration: SafeDIOverrides) -> B {
+			            let innerABuilder = Instantiator<A> { __safeDI_innerABuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
 			        }
-			        func __safeDI_qBuilder() -> Q {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_innerABuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let innerBBuilder = Instantiator<B> { __safeDI_innerBBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.innerBBuilder, nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBBuilder, qBuilder) } else { A(innerBBuilder: innerBBuilder, qBuilder: qBuilder) }
+			        }
+			        func __safeDI_innerBBuilder(qBuilder: Instantiator<Q>, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+			            let innerABuilder = Instantiator<A> { __safeDI_innerABuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
+			        }
+			        func __safeDI_bBuilder_received(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>, __safeDI_Parent_loopConfiguration: SafeDIOverrides, __safeDI_Parent_loopConfiguration_qBuilder: SafeDIOverrides) -> B {
+			            let qBuilder = Instantiator<Q> {
+			                __safeDI_qBuilder_received(__safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration_qBuilder)
+			            }
+			            return __safeDI_bBuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered, __safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration)
+			        }
+			        func __safeDI_qBuilder(__safeDI_Parent_loopConfiguration: SafeDIOverrides) -> Q {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_Parent_loopConfiguration.bBuilder), __safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration, __safeDI_Parent_loopConfiguration_qBuilder: __safeDI_Parent_loopConfiguration)
+			            }
 			            return if let safeDIBuilder = safeDIOverrides.qBuilder { safeDIBuilder(bBuilder) } else { Q(bBuilder: bBuilder) }
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			        func __safeDI_aBuilder() -> A {
-			            func __safeDI_innerBBuilder() -> B {
-			                func __safeDI_innerABuilder() -> A {
-			                    let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                    return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(innerBBuilder, qBuilder) } else { A(innerBBuilder: innerBBuilder, qBuilder: qBuilder) }
-			                }
-			                let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                return if let safeDIBuilder = safeDIOverrides.aBuilder.innerBBuilder.safeDIBuilder { safeDIBuilder(innerABuilder) } else { B(innerABuilder: innerABuilder) }
-			            }
-			            let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(innerBBuilder, qBuilder) } else { A(innerBBuilder: innerBBuilder, qBuilder: qBuilder) }
+			        func __safeDI_qBuilder_received(__safeDI_Parent_loopConfiguration: SafeDIOverrides) -> Q {
+			            __safeDI_qBuilder(__safeDI_Parent_loopConfiguration: __safeDI_Parent_loopConfiguration)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        let bBuilder = Instantiator<B> {
+			            __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.bBuilder), __safeDI_Parent_loopConfiguration: safeDIOverrides, __safeDI_Parent_loopConfiguration_qBuilder: safeDIOverrides)
+			        }
+			        let qBuilder = Instantiator<Q> {
+			            __safeDI_qBuilder_received(__safeDI_Parent_loopConfiguration: safeDIOverrides)
+			        }
+			        let aBuilder = Instantiator<A> { __safeDI_innerABuilder(qBuilder: qBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.aBuilder)) }
 			        return Parent(aBuilder: aBuilder, bBuilder: bBuilder, qBuilder: qBuilder)
 			    }
 			}
 			#endif
 			""",
 		], "Unexpected output \(output.mockFiles)")
+		// The records make `qBuilder` again in `bBuilder`'s `_received` function, which hands it to the one function `B`'s
+		// builds share, where the walk makes it again at the top of `bBuilder`'s own function: the values are the walk's.
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Parent.mock()"),
+				DifferentialValueProbe("Parent.mock().bBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate().bBuilder.instantiate().innerABuilder.instantiate().innerBBuilder.instantiate()"),
+				DifferentialValueProbe("Parent.mock().qBuilder.instantiate().bBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate()"),
+				DifferentialValueProbe("Parent.mock().aBuilder.instantiate().innerBBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(#"""
+				{
+				    var log = [String]()
+				    let parent = Parent.mock(safeDIOverrides: .init(
+				        qBuilder: { bBuilder in log.append("qBuilder"); return Q(bBuilder: bBuilder) }
+				    ))
+				    _ = parent.bBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate().bBuilder.instantiate()
+				    _ = parent.qBuilder.instantiate().bBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate()
+				    _ = parent.aBuilder.instantiate().qBuilder.instantiate()
+				    return log
+				}()
+				"""#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test

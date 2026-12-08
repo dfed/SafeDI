@@ -1047,11 +1047,18 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenChildNamedApartAtRootIsAlsoBuiltByCyclesFunction() async throws {
+	mutating func mock_laysOutFromNodeRecords_whenChildNamedApartAtRootIsAlsoBuiltByCyclesFunction() async throws {
 		// `Feature` names `t1Builder` apart (`t1Builder_Instantiator__T1`, `t1Builder_T1`), and the lazy cycle through `T3`
 		// and `T0` builds the same declaration in `T0`'s body. The records bind the child under its label wherever it is
-		// built, and the world is refused on another row, `onlyIfAvailableAnsweredApart`, so the walk writes it.
+		// built, so the root's call of `T3`'s function passes it under its label too, and the values are the walk's.
 		let fixture = [
+			"Recorder.swift": """
+			public final class Recorder {
+			    public init() {}
+			    public private(set) var log = [String]()
+			    public func record(_ entry: String) { log.append(entry) }
+			}
+			""",
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"])
 				.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)"),
 			"Feature.swift": seamFixtureType(named: "Feature", isFinalClass: true, declarations: ["@Received let t3Builder: Instantiator<T3>", "@Received let t1Builder: T1"])
@@ -1066,9 +1073,36 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 
 		let feature = reports.filter { $0.isMockRoot && $0.root == "Feature" }
-		#expect(feature.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(feature.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == walkOutput.mockFiles["Feature+SafeDIMock.swift"])
+		#expect(feature.map(\.everyRefusal) == [[]])
+		#expect(feature.map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Feature.mock()"),
+				DifferentialValueProbe("Feature.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate()"),
+				DifferentialValueProbe(#"""
+				{
+				    let recorder = Recorder()
+				    let feature = Feature.mock(safeDIOverrides: .init(
+				        t1Builder_Instantiator__T1: { recorder.record("t1Builder_Instantiator__T1"); return T1() },
+				        t3Builder: .init(t0Builder: .init(t1Builder: { recorder.record("t3Builder.t0Builder.t1Builder"); return T1() })),
+				        t1Builder_T1: { recorder.record("t1Builder_T1"); return T1() },
+				    ))
+				    let t3 = feature.t3Builder.instantiate()
+				    _ = t3.t1Builder.instantiate()
+				    let t0 = t3.t0Builder.instantiate()
+				    _ = t0.t1Builder.instantiate()
+				    _ = t0.t3Builder.instantiate().t1Builder.instantiate()
+				    return recorder.log
+				}()
+				"""#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
