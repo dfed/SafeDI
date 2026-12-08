@@ -564,7 +564,11 @@ extension NodeRecords {
 		for field in world.edges(from: home) where component.contains(field) && mockLoopOverridesType(of: field, in: world) != nil && !mockConfigurationLeavesOut(field, builtBy: home, in: world) {
 			guard let property = world.property(of: field) else { continue }
 			let isLeftOut = level.map { mockConfigurationLeavesOut(field, builtBy: $0, in: world) } ?? false
-			let leftOutValue = if isLeftOut, let level { mockLoopLeftOutFieldValue(of: field, level: level, in: world, levels: levels) } else { nil as ValueSegment? }
+			let leftOutValue = if isLeftOut, let level {
+				mockLoopLeftOutFieldValue(of: field, level: level, in: world, levels: levels)
+			} else {
+				nil as ValueSegment?
+			}
 			guard !isLeftOut || leftOutValue != nil else { continue }
 			segments.append(.text("\(index == 0 ? "" : ", ")\(property.label.spelledAsArgumentLabel): "))
 			segments.append(leftOutValue ?? .value(.member(property.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
