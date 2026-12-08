@@ -664,6 +664,12 @@ extension NodeRecords {
 			if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
+			} else if let level, world.rootDeclaration == levels.homeLevelByMember[field.member], !world.edges(from: level).contains(where: { world.property(of: $0)?.label == label }) {
+				// The mock root's struct holds the fields of every loop the root is home to, and `level` builds no member of
+				// another loop than its own: it hands the field `mock()`'s own overrides hold, as the root's body does, which no
+				// member of its own loop reads, so no configuration is made again.
+				let property = world.property(of: field.member)
+				segments.append(.text("\(ReservedName.mockOverridesParameterName).\((property.flatMap { world.rootLevelNames.nameApart(of: $0) } ?? label).spelledAsMemberDeclarationName)"))
 			} else {
 				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			}
