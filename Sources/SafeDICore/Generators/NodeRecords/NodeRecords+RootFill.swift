@@ -739,15 +739,18 @@ struct FillFacts: Sendable {
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
 	/// whose tree reads `formsRead` where they are known: a field of a label the tree reads is received only where the tree
 	/// reads its form. `nil` reads every field of a label the tree reads.
-	/// The labels a call of another module's public mock in the tree beneath `node` reads of the scopes above it.
+	/// The labels a call of another module's public mock in the tree beneath `node` reads of the scopes above it: those of
+	/// the parameters it passes the called mock. A label only the call's own fills read, which a level of the called mock
+	/// binds, is handed those fills in their scope, as the tree hands it, so the fill around the call binds no field of it.
 	private static func labelsReadByPublicMockCalls(beneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		var labels = Set<String>()
 		var visited: Set = [node]
 		var pending = Array(world.edges(from: node))
 		while let declaration = pending.popLast() {
 			guard visited.insert(declaration).inserted else { continue }
-			if world.construction(of: declaration) == .publicMockCall {
-				for readID in world.reads(of: declaration) where world.read(readID).channel == .value || world.read(readID).channel == .optionalValue {
+			if world.construction(of: declaration) == .publicMockCall, let call = world.scope(of: declaration).publicMockCall {
+				let passedLabels = Set(call.passedParameters.map(\.dependency.property.label))
+				for readID in world.reads(of: declaration) where (world.read(readID).channel == .value || world.read(readID).channel == .optionalValue) && passedLabels.contains(world.text(ofLabel: world.read(readID).label)) {
 					labels.insert(world.text(ofLabel: world.read(readID).label))
 				}
 			}
@@ -790,7 +793,7 @@ struct FillFacts: Sendable {
 	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
 	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
-			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world)
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world, reenteringCalls: [])
 		})
 	}
 
