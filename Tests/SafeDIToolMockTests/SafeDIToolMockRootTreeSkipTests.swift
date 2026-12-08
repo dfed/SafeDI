@@ -1687,7 +1687,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// the world judges it, so the module's one answer leaves every root's tree unbuilt. `Aux0` and `Aux1` make the call
 		// inside that fill themselves, so the module answers for it too.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1790,7 +1790,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// graph cannot: its world built whole judges the fill, which builds a `panel` of its own above a call's fill, and
 		// leaves the tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames"],
+			["Root0": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1873,7 +1873,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_leavesTreesUnbuilt_whenRootsWorldJudgesFillBuildingRouteLabelAboveCallsFill() async throws {
 		// With no answer of the module's, each root's world judges the same fill, and the root leaves its tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
