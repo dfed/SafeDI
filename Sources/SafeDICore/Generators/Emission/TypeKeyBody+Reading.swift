@@ -299,8 +299,10 @@ extension TypeKeyLayout {
 	private mutating func recordCloser(_ record: ClosingPlaceRecord, at site: (body: Int, index: Int), closing target: Int) {
 		closersByTarget[target, default: []].append(site)
 		var argumentsByLabel = [String: PlaceRead]()
-		for argument in record.cycleArguments where argumentsByLabel[argument.label] == nil {
-			argumentsByLabel[argument.label] = argument
+		// Keyed by the parameter's label: an argument read by a name the mock root binds the label's form apart by
+		// (`PlaceRead.label`) still passes the parameter of its own label.
+		for argument in record.cycleArguments where argumentsByLabel[argument.argumentLabel] == nil {
+			argumentsByLabel[argument.argumentLabel] = argument
 		}
 		cycleArgumentsByCloser[CallSite(owner: site.body, index: site.index)] = argumentsByLabel
 	}

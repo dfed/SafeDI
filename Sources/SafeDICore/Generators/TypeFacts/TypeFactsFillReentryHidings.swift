@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 /// What the calls inside one seam call's fills hide from each of those fills (`DependencyTreeGenerator.FillReentryHidings`),
-/// answered from a world in place of the call's generator tree. Read today only where a test compares it with the tree's
-/// (`FillFindingsObservation`); the fill findings of re-entering calls read it once their kinds are answered from the world.
+/// answered from a world in place of the call's generator tree, which the fill findings of re-entering calls and the
+/// builder parameters of seams read.
 extension TypeFactsGraph {
 	/// A fill edge of a call: the key of the place it fills, the place, and the declaration it leads to, the fulfiller
 	/// built as the place's property.
@@ -451,8 +451,7 @@ extension TypeFactsGraph {
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
 				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
-				// at it, and its function takes no cycle parameter there (`SafeDIToolFillFindingsComparisonTests`' cell whose fill's
-				// root is on the cycle).
+				// at it, and its function takes no cycle parameter there.
 				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
 				while let frame = frames.popLast() {
 					work += 1

@@ -116,9 +116,9 @@ struct SafeDIToolPublicMockHoleBoundApartTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsHoleBoundApartError_whenPromotedTypeInstantiatesDependencyBeforeReceivingHoleLabel() async {
-		// `Settings` instantiates `dial` before it receives `gizmo: Widget`: the search for the receive passes over what
-		// `Settings` instantiates and names the receive.
+	mutating func mock_throwsHoleBoundApartErrorWithNoteAtReceive_whenReceivingTypeInstantiatesBeforeItReceives() async {
+		// `Settings` instantiates `thing` before it receives `gizmo: Widget`: the search for the receive the note names passes
+		// over what a type instantiates, and finds the receive after it.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -148,18 +148,18 @@ struct SafeDIToolPublicMockHoleBoundApartTests: ~Copyable {
 					public final class Widget: Instantiable {}
 
 					@Instantiable
-					public final class Dial: Instantiable {
+					public final class Thing: Instantiable {
 					    public init() {}
 					}
 					""",
 					"""
 					@Instantiable
 					public final class Settings: Instantiable {
-					    public init(dial: Dial, gizmo: Widget) {
+					    public init(thing: Thing, gizmo: Widget) {
 					        fatalError("SafeDI doesn't inspect the initializer body")
 					    }
 
-					    @Instantiated let dial: Dial
+					    @Instantiated let thing: Thing
 					    @Received let gizmo: Widget
 					}
 					""",

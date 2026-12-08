@@ -98,11 +98,12 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
-		// The count holds `F`’s own two questions too (`answersOfRoot`). The root keeps its tree, laid out by the walk, so its
-		// world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`).
+		// The count holds `F`’s own two questions too (`answersOfRoot`). The records lay the fill out, `x` inside it built as
+		// production builds it though the root builds `x` too, so its world answers the check of its fills
+		// (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock is laid out.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: layout == .byTheWalk ? 5 : 3,
-			sendableCapture: CaptureFinding(foldClears: true, world: false),
+			questionsAskedOfWorld: 4,
+			sendableCapture: CaptureFinding(foldClears: false, world: false),
 			cycleLabel: CycleLabelFinding(foldClears: false, world: false, factsFind: false),
 		))
 	}
