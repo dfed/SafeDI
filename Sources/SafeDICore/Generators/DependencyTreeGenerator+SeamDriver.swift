@@ -549,7 +549,7 @@ extension DependencyTreeGenerator {
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
-		// calls is a leaf; the module's own seams below keep theirs (`TreeForcer.seamWorld`). The trees a test builds beside
+		// calls is a leaf; the module's own seams below keep theirs. The trees a test builds beside
 		// the node records keep a memo of their own, so that the trees a plain run builds share what they share without
 		// them. What a scope of the seam world receives is collected apart from the validated scopes'.
 		var roots = [RootScopeInfo?]()

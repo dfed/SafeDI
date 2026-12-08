@@ -311,16 +311,12 @@ extension DependencyTreeGenerator {
 		forcers: [TreeForcer],
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
 		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil, declaredTypeNames: declaredTypeNames)
-		return switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
+		return switch try NodeRecords.refusingWhatRecordsThrow({
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):
-			if let layout {
-				(forcers.isEmpty ? layout : nil, forcers)
-			} else {
-				(nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + forcers)
-			}
+			(forcers.isEmpty ? layout : nil, forcers)
 		case let .failure(refusal):
 			(nil, [.nodeRecordKind(refusal.rawValue)] + forcers)
 		}
@@ -336,13 +332,6 @@ extension DependencyTreeGenerator {
 		// The same fact node records refuse a fill on (`refusalsOfBuiltByInitializer(_:in:)`, `seamCallClaim(of:in:)`).
 		let passesFill = scopes.contains { $0.fillsAHole }
 		return passesFill ? [.seamCallCheck(.passesFill)] : []
-	}
-
-	/// The kind node records refuse the world of `rootInfo`, a root of a module with seams, with; empty where they make its
-	/// records, or the root is of a module without seams, whose forcers name the kind already.
-	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames: DeclaredTypeNames) async throws -> [TreeForcer] {
-		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = await typeFacts?.facts(of: rootScope, forMockGeneration: false, readBy: .refusalReport)?.world, case let .failure(refusal) = try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree, declaredTypeNames: declaredTypeNames) }) else { return [] }
-		return [.nodeRecordKind(refusal.rawValue)]
 	}
 
 	/// The plan of `rootInfo`'s code: its node records' layout where nothing forces its tree, and its tree's places
@@ -466,25 +455,6 @@ extension DependencyTreeGenerator {
 				typesDeclaredEscaping: nodeRecords.rootTypesDeclaredEscaping,
 				loopLevelsTypesInTree: nodeRecords.loopLevelsTypesInTree,
 			))
-		}
-	}
-}
-
-extension DependencyTreeGenerator {
-	/// Builds into `typeFacts` the world of each of `roots` that a step after its tree reads, and counts each such step
-	/// among the world's readers, so the frozen set gives the world up once the last of them has read it: the plan of a
-	/// root's code where a test observes node records, or roots are laid out from them
-	/// (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), which a seam's own root reads no world of the set for; the
-	/// report of what node records refuse of a seam world's root (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`);
-	/// and the fill findings a test compares, which read a world only where a step built one. A world the root's step
-	/// before its tree built already (`nodeRecordsLayout`) is not built again. Run in the serial phase, before the set is
-	/// frozen.
-	static func buildWorldsReadAfterTrees(of roots: [RootScopeInfo], into typeFacts: inout TypeFactsModuleSet.Builder) {
-		for root in roots {
-			guard let rootScope = root.rootScope else { continue }
-			if RootScopeInfo.keepsRootScopes, root.treeForcers.contains(.seamWorld) {
-				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .refusalReport)
-			}
 		}
 	}
 }
