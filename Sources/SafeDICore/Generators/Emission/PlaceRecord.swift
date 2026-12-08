@@ -61,6 +61,16 @@ struct PlaceRead: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function, so that no function sharing puts its read in one
 	/// captures it.
 	var staysOutsideSendableFunctions = false
+	/// The name the mock root's body reads the value by, where each body that builds the place reads its own name of the
+	/// label and the root's body sees it under the name the mock binds apart (`NodeRecords.labelsReadInRootBody`).
+	var rootBodyLabel: String? = nil
+
+	/// The read as the mock root's body makes it: of `rootBodyLabel`, where the root's body reads the label by a name of its
+	/// own.
+	var readInRootBody: PlaceRead {
+		guard let rootBodyLabel else { return self }
+		return PlaceRead(argumentLabel: argumentLabel, label: rootBodyLabel, property: Property(label: rootBodyLabel, typeDescription: property.typeDescription), source: .binding(label: rootBodyLabel), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
+	}
 }
 
 /// A place that builds `property`.
