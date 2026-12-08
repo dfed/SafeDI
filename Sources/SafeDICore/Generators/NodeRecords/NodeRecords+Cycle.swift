@@ -321,6 +321,11 @@ extension NodeRecords {
 			}
 			// The mock's variants that took a name apart that only some of the bodies that hold their places give them.
 			var variantsNamedApartByOnlySomeBodies = Set<VariantID>()
+			// The variants a call closes a cycle on, which a call refers to by name.
+			let variantsClosedOnAnywhere = variantsClosedOn.reduce(into: Set<VariantID>()) { $0.formUnion($1) }
+			// The variants no call refers to by name that two bodies name apart differently: each takes one name apart that
+			// meets nothing in any body that holds its place, which only the function's own declaration spells.
+			var variantsNamedApartTwoWays = Set<VariantID>()
 			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
@@ -365,10 +370,13 @@ extension NodeRecords {
 						// body that gives no name apart calls the function its shared generator declares under the name apart,
 						// so the two write the same code (`NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName`).
 						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
-						guard functionNames[Int(child)] == functionName || takesNameApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
+						let takesOneOfTwoNamesApart = functionNames[Int(child)] != functionName && !takesNameApart && !variantsClosedOnAnywhere.contains(child)
+						guard functionNames[Int(child)] == functionName || takesNameApart || takesOneOfTwoNamesApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
 							throw .cycleBuilderNameShared
 						}
-						if takesNameApart {
+						if takesOneOfTwoNamesApart {
+							variantsNamedApartTwoWays.insert(child)
+						} else if takesNameApart {
 							functionNames[Int(child)] = functionNames[Int(child)] ?? functionName
 							variantsNamedApartByOnlySomeBodies.insert(child)
 						}
@@ -404,9 +412,9 @@ extension NodeRecords {
 				}
 				return .none
 			}
-			var renamedAgain = Set<VariantID>()
-			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
-				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+			// A name apart that no body gives and every body leaves free: the first name apart, with `_` appended until it
+			// meets no function any body declares or refers to.
+			func nameApartNoBodyTakes(from oldName: String) -> String {
 				var takenNames = Set<String>()
 				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
 					takenNames.formUnion(variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)]).keys)
@@ -417,6 +425,17 @@ extension NodeRecords {
 				while takenNames.contains(name) {
 					name += "_"
 				}
+				return name
+			}
+			for child in variantsNamedApartTwoWays.sorted() {
+				if let oldName = functionNames[Int(child)] {
+					functionNames[Int(child)] = nameApartNoBodyTakes(from: oldName)
+				}
+			}
+			var renamedAgain = Set<VariantID>()
+			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
+				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+				let name = nameApartNoBodyTakes(from: oldName)
 				functionNames[Int(child)] = name
 				for variant in 0..<world.variantCount where enclosingFunctionNames[variant][child] == oldName {
 					enclosingFunctionNames[variant][child] = name

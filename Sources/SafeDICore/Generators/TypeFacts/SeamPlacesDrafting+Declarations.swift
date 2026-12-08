@@ -100,7 +100,7 @@ struct SeamPlacesDeclarationDrafter {
 		return labels
 	}
 
-	/// The places the tree a level's next edge builds holds or passes up, each once, in the order a last-in-first-out walk
+	/// The holes the tree a level's next edge builds holds, each once, in the order a last-in-first-out walk
 	/// of it reaches them. The walk follows the calls that build in line, so a call that closes a cycle adds nothing.
 	func placesInTree(of start: SeamPlacesLevelID) -> [SeamPlacesPlaceInTree] {
 		var places = [SeamPlacesPlaceInTree]()
@@ -110,9 +110,6 @@ struct SeamPlacesDeclarationDrafter {
 			let targets = world.edges(from: world.declaration(of: visited.variant))
 			let target = targets[targets.startIndex + Int(visited.edge)]
 			let node = world.graph.nodes[Int(target)]
-			for (holeIndex, passUp) in world.passUps(of: Int(target)).enumerated() where passUp.calledCaseIndex >= 0 {
-				places.append(.passedUp(call: target, passUpIndex: Int32(holeIndex)))
-			}
 			if node.key.leaf == .hole {
 				places.append(.hole(owner: visited.variant, hole: target))
 			}
@@ -331,12 +328,11 @@ struct SeamPlacesDraftedBuildability: Equatable, Sendable {
 	let placesInTree: [SeamPlacesPlaceInTree]
 }
 
-/// A place a declaration's tree holds or passes up.
+/// A place a declaration's tree holds. A place a call passes up is none: a called seam's stored graph numbers no case of
+/// its own (`TypeFactsPassUp.calledCaseIndex` is always `-1`).
 enum SeamPlacesPlaceInTree: Hashable, Sendable {
 	/// A hole, by the variant of the scope that declares it and its node.
 	case hole(owner: VariantID, hole: DeclarationID)
-	/// A hole of a called seam the call passes up, by the call's node and the hole's position among its pass-ups.
-	case passedUp(call: DeclarationID, passUpIndex: Int32)
 }
 
 /// What a public mock's root binds that its graph's root level reads: each parameter's receivers, which the root level

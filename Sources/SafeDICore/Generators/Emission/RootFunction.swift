@@ -358,7 +358,7 @@ public enum RootFunctionHoisting {
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
-				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+				if case let .alias(record) = plan.record, record.listsEveryRootFunctionOfPlan {
 					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
 						names.append(name)
 					}

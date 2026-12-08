@@ -100,7 +100,11 @@ extension NodeRecords {
 			for variant in receivesBoundAgain.indices {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
 				guard !unavailableProperties.isEmpty else { continue }
-				receivesBoundAgain[variant].removeAll { unavailableProperties.contains($0.property) }
+				// A receive by value of a lazy wrapper's instance binds the wrapper under its label, which it reads only where it
+				// is not passed `nil`.
+				receivesBoundAgain[variant].removeAll { receive in
+					unavailableProperties.contains(receive.property) || receive.property.asLazilyInstantiatedInstanceProperty.map { instance in unavailableProperties.contains { $0.asUnwrappedProperty == instance } } == true
+				}
 				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
 				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
 				for property in unavailableProperties {

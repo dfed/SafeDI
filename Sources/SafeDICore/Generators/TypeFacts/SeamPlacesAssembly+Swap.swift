@@ -34,8 +34,6 @@ struct SeamAssembledPlaces {
 	let drafts: SeamPlacesDrafts
 	/// Each own case's index by its sites' owner declaration, hole edge and family.
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
-	/// Each passed-up case's index by its call's level, its family and the called case it refers to.
-	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
@@ -142,7 +140,6 @@ extension SeamPlacesDrafts {
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
-			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,

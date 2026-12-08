@@ -1996,36 +1996,31 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                let mark = scope.mark
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_apiBuilder_tBuilder = __safeDI_inner_serviceBuilder.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values())
-			                    func __safeDI_tBuilder(mark: Mark?) -> T {
+			                    func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>) -> T {
 			                        let reader = MarkReader(mark: mark)
-			                        func __safeDI_cBuilder() -> C {
-			                            let mark = Mark()
-			                            let tBuilder = Instantiator<T> {
-			                                __safeDI_tBuilder(mark: mark)
-			                            }
-			                            return C(mark: mark, tBuilder: tBuilder)
+			                        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			                        let cBuilder = Instantiator<C> {
+			                            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			                        }
-			                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			                        let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark, reader: reader, cBuilder: cBuilder))
 			                        return T(reader: reader, cBuilder: cBuilder, api: api)
 			                    }
 			                    let tBuilder = Instantiator<T> {
-			                        __safeDI_tBuilder(mark: mark)
+			                        __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			                    }
 			                    let __safeDI_apiBuilder_cBuilder = __safeDI_inner_serviceBuilder.cBuilder(SafeDIMockScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
-			                    func __safeDI_cBuilder() -> C {
+			                    let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
+			                    func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>) -> C {
 			                        let mark = Mark()
-			                        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark))
-			                        func __safeDI_tBuilder() -> T {
-			                            let reader = MarkReader(mark: mark)
-			                            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                            let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark, reader: reader, cBuilder: cBuilder))
-			                            return T(reader: reader, cBuilder: cBuilder, api: api)
+			                        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			                        let tBuilder = Instantiator<T> {
+			                            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			                        }
-			                        let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			                        return C(mark: mark, tBuilder: tBuilder)
 			                    }
-			                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			                    let cBuilder = Instantiator<C> {
+			                        __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			                    }
 			                    return DefaultService(tBuilder: tBuilder, cBuilder: cBuilder)
 			                }
 			                let service: any Service = __safeDI_service()

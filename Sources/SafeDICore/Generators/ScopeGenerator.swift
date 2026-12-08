@@ -546,14 +546,6 @@ actor ScopeGenerator: Sendable {
 	// inlined into `generatePropertyCode`, whose async frame every task planning a scope holds, the record's temporaries
 	// grew that frame by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
 
-	/// The place of a scope that closes a cycle, written as `closingCode`.
-	/// The place of a fill, `code`, which is hosted as its text until fills are planned (`.claude/rules/emission-decisions.md`).
-	/// Never inlined, as the functions below are not, so that the place's plan takes no slot in `generatePropertyCode`'s frame.
-	@inline(never)
-	private static func fillPlace(_ code: GeneratedCode) -> GeneratedCode {
-		.place(PlacePlan(code: code))
-	}
-
 	/// The initializer generated for `instantiable`, a root of the dependency tree, or `nil` for a root without
 	/// dependencies, for which nothing is generated (`RootInitializer.init(of:argumentList:)`).
 	@inline(never)

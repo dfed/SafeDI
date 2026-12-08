@@ -404,10 +404,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailableBesideSendableWrapper(integration: MultiModuleIntegration) async throws {
+	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailableBesideSendableWrapper(integration: MultiModuleIntegration) async throws {
 		// `Client`'s public mock takes `theme` only if available, and `Service`'s tree holds a `SendableInstantiator`, inside
-		// whose `@Sendable` function a call may read it, which only the tree tells: the call needs the tree whatever the facts
-		// would read of `Service`'s builder parameters, so the plan is computed from the tree before any piece is asked.
+		// whose `@Sendable` function a call may read it: the world names the calls that omit `theme`, as the module's own run
+		// does, so the plan is named from it and `Root`'s mock is the one the tree gave.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
@@ -450,8 +450,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (call that needs tree)"])
-		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -634,14 +634,13 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
+	mutating func publicMockPlan_namesPlanFromWorld_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, and `B` instantiates a closure only
 		// if available, which nothing fulfills and whose spelling no hole can build (`canBeHole`), so the tree binds it to
-		// `nil`. `B` is also on a cycle through `C` that passes no `Sendable` wrapper, so not every path to `B` is inside a
-		// `@Sendable` function. Whether that binding is inside one reads which path reached `B`, so the world refuses to
-		// name the plan's root (`MockTreeNamesFromWorld.Refusal.sendableCycle`) and the plan is computed from its tree. A hole
-		// there would not do: a public mock's world names a root beneath whose cycle a hole sits, and the holes piece declines
-		// it after (`PublicMockHolesDecline.siteBesideCycle`).
+		// `nil`. `B` is also on a cycle through `C` that passes no `Sendable` wrapper, but every path to `B` enters through
+		// `A`'s `SendableInstantiator`, so the binding is inside a `@Sendable` function on each, and the world names the plan's
+		// root (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`). A hole there would not do: a public mock's world names
+		// a root beneath whose cycle a hole sits, and the holes piece declines it after (`PublicMockHolesDecline.siteBesideCycle`).
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -691,7 +690,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (treeNames)"])
+		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
