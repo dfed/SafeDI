@@ -426,6 +426,9 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
+				return textInsideSendableFunctions
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
@@ -898,6 +901,12 @@ extension TypeKeyLayout {
 				if let declaredType = type(of: declaration, label: read.label) {
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
+					} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, read.property.typeDescription == instanceType {
+						// A required read of an optional lazy wrapper's instance is a fill's read of a value the called public mock
+						// receives only in an optional wrapper, which the plugin rejects where the build compiles the generated mocks
+						// (`publicMockHandsOptionalWrapperOfRequiredValue`). A build that leaves the mock condition inactive compiles
+						// no mock and passes the wrapper as 2.4.5 passes it.
+						value = read.label
 					} else {
 						// In a production root's layout, a receive only if available whose label's nearest declaration is neither its
 						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A

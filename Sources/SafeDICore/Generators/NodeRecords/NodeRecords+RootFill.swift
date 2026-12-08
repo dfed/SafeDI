@@ -355,15 +355,18 @@ struct FillFacts: Sendable {
 	/// hands the called mock from the caller's scope, each the property a scope above the call instantiates, is forwarded or
 	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
 	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
-	/// value of the caller's own from that declaration, which its function captures. A label whose routes to the call meet
-	/// different declarations, or that reaches the mock root, which binds what its tree receives apart from its label, has
-	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
+	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
+	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
+	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
+	/// them. A label whose routes to the call meet different declarations, or that reaches a root that binds nothing of it
+	/// apart, has none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
 	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
 	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
 		var declarations = NearestDeclarations()
 		for parameter in publicMockCall.passedParameters where parameter.builder == nil && parameter.dependency.source.isReceived {
 			let label = parameter.dependency.property.label
 			var declared = Set<Property>()
+			var declaredByMockRoot = [Property]()
 			var answered = true
 			var pending = world.parents(of: call).map(\.parent)
 			var visited = Set(pending)
@@ -376,6 +379,11 @@ struct FillFacts: Sendable {
 				}
 			}
 			while answered, let binder = pending.popLast() {
+				let bindingsApart = binder == world.rootDeclaration ? mockRootBindingsApart(ofLabel: label, in: world) : []
+				guard bindingsApart.isEmpty else {
+					declaredByMockRoot = bindingsApart
+					continue
+				}
 				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
 					climb(from: binder)
 					continue
@@ -388,10 +396,24 @@ struct FillFacts: Sendable {
 					climb(from: binder)
 				}
 			}
-			guard answered, declared.count == 1, let property = declared.first else { continue }
-			declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+			guard answered else { continue }
+			if declared.isEmpty, !declaredByMockRoot.isEmpty {
+				declarations.replace(eachOf: declaredByMockRoot, ofLabel: label)
+			} else if declaredByMockRoot.isEmpty, declared.count == 1, let property = declared.first {
+				declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+			}
 		}
 		return declarations
+	}
+
+	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
+	/// child of the label it promotes, that the root binds under a name of its own (`MockRootNames.bindingNameApart(of:)`).
+	/// Empty in any other world.
+	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+		guard world.isMockWorld else { return [] }
+		let received = world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source.isReceived && $0.property.label == label }.map(\.property)
+		let promoted = world.edges(from: world.rootDeclaration).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
+		return (received + promoted).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }.sorted()
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
@@ -1121,11 +1143,50 @@ struct FillCallerSources {
 	/// function takes, else the caller's nearest declaration. Then, in a mock root's world, each builder `mock()` takes that
 	/// a node of the fill's tree binds a place from (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), once, in the order the
 	/// tree first binds it, which the fill captures as the walk's does.
+	/// A label whose nearest declaration is a mock root's, which binds it apart from its label, is declared by the binding of
+	/// the forms the fill's tree reads (`mockRootBindingApart(of:above:reading:)`).
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
 		let read = facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) }.compactMap { label in
-			callsOwnDeclaration(of: label, call: call) ?? nearestDeclaration(of: label, above: variant)
+			callsOwnDeclaration(of: label, call: call)
+				?? mockRootBindingApart(of: label, above: variant, reading: formsRead(ofLabel: label, by: facts, call: call))
+				?? nearestDeclaration(of: label, above: variant)
 		}
 		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
+	}
+
+	/// The name a mock root binds each of `visibleDeclarations(facts:call:variant:)` under apart from its label, by label: the
+	/// fill binds the label to that name before its tree, as the walk's fill bound it.
+	func rootBindingNamesApart(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [String: String] {
+		var names = [String: String]()
+		for label in facts.readLabels where !facts.labelsHiddenByFieldsOfOtherForms.contains(label) && callsOwnDeclaration(of: label, call: call) == nil {
+			guard let binding = mockRootBindingApart(of: label, above: variant, reading: formsRead(ofLabel: label, by: facts, call: call)) else { continue }
+			names[label] = world.rootLevelNames.bindingNameApart(of: binding)
+		}
+		return names
+	}
+
+	/// The forms of `label` the tree of the fill `facts` are of, a fill of `call`, receives.
+	private func formsRead(ofLabel label: String, by facts: FillFacts, call: DeclarationID) -> Set<Property> {
+		(world.scope(of: call).fillReceivedProperties[facts.hole.site] ?? []).filter { $0.label == label }
+	}
+
+	/// The binding a mock's root makes of `label` apart from it that provides every form of `formsRead`, where the nearest
+	/// declaration of `label` above `variant` is the root's (`FillFacts.mockRootBindingsApart(ofLabel:in:)`), and `nil` where
+	/// a scope beneath the root declares the label, the root binds it under its label, or no one binding provides those forms.
+	private func mockRootBindingApart(of label: String, above variant: VariantID, reading formsRead: Set<Property>) -> Property? {
+		guard world.isMockWorld else { return nil }
+		let number = ownDeclarations.number(ofLabel: label)
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			let binder = world.declaration(of: caller)
+			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else {
+				guard binder == world.rootDeclaration else { return nil }
+				let providing = FillFacts.mockRootBindingsApart(ofLabel: label, in: world).filter { formsRead.isSubset(of: CycleParameter.forms(providedBy: $0)) }
+				return providing.count == 1 ? providing.first : nil
+			}
+			variant = caller
+		}
+		return nil
 	}
 
 	/// Whether the fill `facts` are of, a fill of `call`, reads a label from above it that none of the call's own children
