@@ -236,9 +236,6 @@ extension DependencyTreeGenerator {
 					scopeEnums: plan.scopeEnums,
 					places: plan.places,
 					caseIndexByHole: plan.caseIndexByHole,
-					// A plan holds no place graph (its holes and places are read from its facts, which store none), so no case
-					// refers into a mock beneath.
-					placesOfSeamsBeneath: { _ in nil },
 				),
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
 			)
