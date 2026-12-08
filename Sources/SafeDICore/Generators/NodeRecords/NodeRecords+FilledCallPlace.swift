@@ -157,15 +157,7 @@ extension NodeRecords {
 		// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
 		// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
 		var declaredFillKeys = Set<String>()
-		let positionByDeclaration = childPlaces.enumerated().reduce(into: [DeclarationID: Int]()) { positions, child in
-			positions[child.element.declaration] = positions[child.element.declaration] ?? child.offset
-		}
-		let fillsInBuildOrder = records.fills.enumerated().sorted { first, second in
-			let firstPosition = positionByDeclaration[first.element.facts.declaration] ?? Int.max
-			let secondPosition = positionByDeclaration[second.element.facts.declaration] ?? Int.max
-			return firstPosition == secondPosition ? first.offset < second.offset : firstPosition < secondPosition
-		}.map(\.element)
-		for fill in fillsInBuildOrder {
+		for fill in records.fills {
 			if let variant = fill.variant,
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
 			   declaredFillKeys.insert(fill.facts.key).inserted
