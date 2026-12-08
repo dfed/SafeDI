@@ -277,20 +277,27 @@ extension MockLowering {
 		let countsDiffer: Bool
 		/// No place of another module's public mock built inline reads a builder `mock()` takes.
 		let callsBindNothing: Bool
-		/// `mock()` binds an adapter of a builder a call passes up.
-		let bindsAdapters: Bool
 
 		var bindsOnlyNodes: Bool {
-			!countsDiffer && callsBindNothing && !bindsAdapters
+			!countsDiffer && callsBindNothing
 		}
 
 		var sites: [NodeRecordRefusalSite] {
 			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
 				(!callsBindNothing, .callBindsBuilderBeforeNodes),
-				(bindsAdapters, .passedUpBuilderAdapter),
 				(countsDiffer, .bindingsBeforeNodesDifferFromRecords),
 			]
 			return terms.compactMap { $0.holds ? $0.site : nil }
+		}
+	}
+
+	/// The adapter of each builder a call passes up in a form that takes a value the builder does not take, in builder order,
+	/// each line, indented by `bodyIndent`, binding a function of the call's form that calls the builder and drops the value.
+	/// The records declare each before their nodes (`RootSignature.builderDeclarationsAndPlaceBindings`) and the calls read
+	/// it (`RootSignature.passedUpBuilderNames`).
+	static func passedUpBuilderAdapterLines(of signature: RootSignature, bodyIndent: String = "") -> [String] {
+		signature.passedUpBuilders.flatMap { builder in
+			builder.adapters.map { "\(bodyIndent)let \($0.name): \($0.typeSource) = { _ in \(builder.internalName)() }" }
 		}
 	}
 
@@ -342,7 +349,6 @@ extension MockLowering {
 		return BindingsBeforeNodes(
 			countsDiffer: bindingsBeforeNodes != rootPlaceCount,
 			callsBindNothing: callsBindNothing,
-			bindsAdapters: !signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty),
 		)
 	}
 }
