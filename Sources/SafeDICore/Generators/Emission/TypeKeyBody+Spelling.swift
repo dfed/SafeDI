@@ -426,6 +426,9 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
+				return textInsideSendableFunctions
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
