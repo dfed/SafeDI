@@ -307,12 +307,22 @@ struct AliasPlaceRecord: Sendable {
 	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
 	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter of its function, which a call
+	/// that sees no wrapper passes `nil` (`text`), for a place where the wrapper is a non-optional declaration, which has no
+	/// optional to read through: a class the layout gives no such parameter, its look-up finding the wrapper itself
+	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for every other rename.
+	var textReadingDeclaredWrapper: String?
 	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
 	/// writes it there, while `text` binds `mock()`'s override of it elsewhere: one declaration can be built by bodies inside
 	/// and outside `@Sendable` functions, and the override is not `Sendable`
 	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
 	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
 	var textInsideSendableFunctions: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
+	/// calls (`x?.instance ?? nil`), reading it from a non-optional wrapper (`x.instance`), for a place where the type key's
+	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
+	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingNonOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

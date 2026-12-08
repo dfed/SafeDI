@@ -2667,9 +2667,6 @@ struct CalledBuilders: Sendable {
 			holeBySite[hole.site] = hole
 		}
 		self.holeBySite = holeBySite
-		// No signature or plan numbers a case of its own (`SeamBuilderParameters.HolesAndPlaces.caseIndexBySite` has no
-		// entry), so every entry of `caseIndexByHole` is `-1` and no site has a case.
-		caseIndexBySite = [:]
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		self.enumsByKey = enumsByKey
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
@@ -2953,9 +2950,6 @@ struct CalledBuilders: Sendable {
 	/// The place graph of the called seam (`SeamSignature.places`) or public mock (`StoredPublicMockPlan.places`), which
 	/// answers what the routes to a case hand its places.
 	let places: SeamSignature.Places
-	/// The case in `places` of the place at each site (`SeamSignature.caseIndexByHole`). A place a call passes up, which
-	/// is no case of the graph yet, and every place of a call whose graph was not built, has no entry.
-	let caseIndexBySite: [SeamSignature.Hole.Site: Int]
 	/// The case in `places` of each of `holes` (`SeamSignature.caseIndexByHole`), as given.
 	let caseIndexByHole: [Int]
 
