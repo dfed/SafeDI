@@ -3690,6 +3690,60 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenRootBuiltAgainInSendableFunctionReceivesInstantiatorAndItsWorldNamesNotItsTree() async {
+		// `Screen` builds itself again in a `@Sendable` function (`anyScreenBuilder`) and in a plain one (`screenBuilder`), and
+		// takes `token`, which nothing builds, so its world does not name its tree (`UnbuiltMockRoot.Refusal.treeNames`). Its
+		// world still finds the `@Sendable` function capturing `items`, which is the error, as 2.4.5 reports it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):12:5: error: @Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>` on `Screen` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Screen` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable, @unchecked Sendable {
+					    public init(anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>, screenBuilder: Instantiator<Screen>, items: Instantiator<Value>, token: SendableLazilyInstantiated<Unbuildable>) {
+					        self.anyScreenBuilder = anyScreenBuilder
+					        self.screenBuilder = screenBuilder
+					        self.items = items
+					        self.token = token
+					    }
+
+					    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    @Received let items: Instantiator<Value>
+					    @Instantiated let token: SendableLazilyInstantiated<Unbuildable>
+					}
+					""",
+					"""
+					public final class AnyScreen: Sendable {
+					    public init(_ value: Screen) {
+					        self.value = value
+					    }
+
+					    public let value: Screen
+					}
+
+					public final class Unbuildable: Sendable {}
+
+					@Instantiable
+					public final class Value: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsErrorsInSourceOrder_whenEachOfTwentyOneMockRootsBuildsInSendableFunctionTypeReceivingInstantiatorMockCannotBuild() async {
 		// The mock roots' trees are walked in parallel, so their captures arrive in any order; the errors are reported in
 		// source order.
