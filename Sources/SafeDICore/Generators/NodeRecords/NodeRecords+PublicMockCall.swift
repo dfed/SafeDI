@@ -338,8 +338,9 @@ extension NodeRecords {
 	/// a value's `LazilyInstantiated` as a parameter (`PublicMockRootNames.instancesReadThroughWrapperParameters`) hands the
 	/// call its instance, as the walk does
 	/// (mock_laysOutCallReadingInstance_whenPublicMockTakesWrapperOfValueCallReceivesOnlyIfAvailable). A call that passes a
-	/// builder is answered only by a declaration (`passesBuilder`): a place built inside the builder can read the label only
-	/// if available where a value of the called scope hides it, which the records do not tell apart.
+	/// builder is answered only by a declaration (`passesBuilder`), but at the root's body inside a `@Sendable` function,
+	/// which passes `nil`: a place built inside the builder can read the label only if available where a value of the called
+	/// scope hides it, which the records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -408,11 +409,12 @@ extension NodeRecords {
 			// read by its label and type: where `mock()` takes one of the label of another type alone, the call is passed `nil`
 			// (`rootTakesLabelOfAnotherType`; mock_laysOutCallPassingNil_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
 			// A call built in a `@Sendable` function, or beneath one, reads no override, which that function could not capture:
-			// where nothing above declares the label it passes `nil`, as the tree's does
-			// (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction).
+			// where nothing above declares the label it passes `nil`, as the tree's does, a call that passes a builder too
+			// (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction,
+			// mock_laysOutCallPassingNil_whenCallPassingHoleBuilderReceivesLabelOnlyIfAvailableInSendableFunction).
 			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
 				isPassedNil
-					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
+					|| (world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 					|| world.rootLevelNames.publicMockReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
@@ -421,7 +423,7 @@ extension NodeRecords {
 			)) else { throw .onlyIfAvailable }
 			// The root's body hands the call a value, its override or parameter, unless it passes the label `nil` (a label no
 			// call reads but inside a `@Sendable` function, a call built in one, or a label `mock()` takes of another type alone).
-			if !isCalled, !isPassedNil, !(!passesBuilder && world.isMockWorld && next.isInsideSendableFunction) {
+			if !isCalled, !isPassedNil, !(world.isMockWorld && next.isInsideSendableFunction) {
 				if rootTakesLabelOfAnotherType {
 					passesNil = true
 					rootPassesNilOfAnotherType = true
