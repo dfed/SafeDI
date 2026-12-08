@@ -721,8 +721,11 @@ struct NodeRecords: Sendable {
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
 		let order: NodeBuildOrder? = holdsCycle ? nil : try NodeBuildOrder(world: world)
 		// A mock root's functions on a cycle are handed the places entered above them (`NodeRecords+MockCycle.swift`), except
-		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`).
-		var madeEnteredSlots = holdsCycle && world.isMockWorld && !filledCalls.holdsCyclesOnlyInsideFills(in: world) ? MockEnteredSlots(world: world) : nil
+		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`), or
+		// is a public mock call that a fill's tree builds again, which re-enters the call's functions and enters no place
+		// (`reenteredCallCycleDischarges(of:in:)`).
+		let everyCycleReentersPublicMockCall = holdsCycle && (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !Self.reenteredCallCycleDischarges(of: $0, in: world).isEmpty }
+		var madeEnteredSlots = holdsCycle && world.isMockWorld && !everyCycleReentersPublicMockCall && !filledCalls.holdsCyclesOnlyInsideFills(in: world) ? MockEnteredSlots(world: world) : nil
 		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
 		if let seamHoles, let slots = madeEnteredSlots {
 			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
@@ -2438,6 +2441,14 @@ struct NodeRecords: Sendable {
 				switch entry {
 				case let .closer(closingOn: callee, building: builtDeclaration):
 					let closedOnDeclaration = world.declaration(of: callee)
+					// A fill's tree that builds again the public mock call it fills re-enters the call's function, whose route structs
+					// the fill binds again from the builder it is handed, before the call, as 2.4.5 writes it: the payloads at the
+					// closer's own path.
+					if world.isMockWorld, let seamHoles, !Self.reenteredCallCycleDischarges(of: closedOnDeclaration, in: world).isEmpty {
+						for place in Self.payloadPlacesOnEdge(to: closedOnDeclaration, from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
+							children.append(.indented(place, by: indentation))
+						}
+					}
 					let functionName = functionNames?.closedOnFunctionName(of: callee, inBodyOf: variant)
 					let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant)
 					var closer = try Self.closingRecord(
@@ -3144,8 +3155,9 @@ struct NodeRecords: Sendable {
 				// world holds no place, only values `mock()` takes that its tree cannot build.
 				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
 				?? renameClaim(of: declaration, in: world)
-				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
-				?? fillClaim(of: declaration, in: world)
+				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`). A row
+				// holds no fill.
+				?? world.wholeWorld.flatMap { fillClaim(of: declaration, in: $0) }
 				// So is each node only a fill's tree builds (`insideFillClaim(of:in:filledCalls:)`).
 				?? insideFillClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.

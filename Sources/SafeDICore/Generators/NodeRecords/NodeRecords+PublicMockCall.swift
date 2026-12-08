@@ -137,11 +137,23 @@ extension NodeRecords {
 		// a deliberate gap, stated under "A call of another module's public mock" in `mock-node-records-layout.md`, where
 		// the call keeps its `sendable` refusal.
 		var discharges: Set<NodeRecordRefusal> = fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable]
+		if fillRefusal == nil {
+			discharges.formUnion(reenteredCallCycleDischarges(of: declaration, in: world))
+		}
 		if !call.takesOverrides || world.mockRootNames.publicMock == nil || callReadsOverridesOfSendableForm(declaration, in: world) == true {
 			discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
 			refusals += mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		}
 		return NodeRecordClaim(kind: .publicMockCall, discharges: discharges, refusals: refusals)
+	}
+
+	/// `cycle` where `declaration`, a call of another module's public mock or a fill of one, is on a cycle that the call's
+	/// fill closes by building the call again in its tree, an `Instantiator` of the type that holds it: the call inside the
+	/// fill re-enters the functions the call declares (`PublicMockEnclosingCalls`), as the walk closes it. Empty otherwise.
+	static func reenteredCallCycleDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
+		guard world.isOnCycle(declaration) else { return [] }
+		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent) : [declaration]
+		return calls.allSatisfy { world.construction(of: $0) == .publicMockCall && FillInnerScopes.reentersEnclosingCall($0, in: world) } ? [.cycle] : []
 	}
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
@@ -198,10 +210,14 @@ extension NodeRecords {
 		// A leaf built by its initializer that a body outside the tree builds too, as the root builds a value of the label and
 		// type a node of the tree builds, reads its override there and none here, where its place drops it
 		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+		// A call of another module's public mock that reaches a level an enclosing call fills is laid out with the functions
+		// that call declares, wherever its parents are, as the walk lays it out: the call itself, which the fill's tree builds
+		// again, is one.
 		return tree.allSatisfy { node in
 			node == fill
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
+				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
 		}
 	}
 
