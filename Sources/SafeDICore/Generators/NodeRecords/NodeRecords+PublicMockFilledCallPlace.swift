@@ -92,10 +92,15 @@ extension NodeRecords {
 		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
 		// place of the fills: of the `@Sendable` family for a call built inside a `@Sendable` function, as the walk's
 		// (`FilledCall.filledBuilders`).
+		// A call inside a fill that a `@Sendable` function of its own encloses (a fill of a place built in a `@Sendable`
+		// function) is of the `@Sendable` family though neither its world's variant nor its records say so: `mock()` takes a
+		// builder for every family its calls fill, so where it takes none of the plain family of a hole type this call fills
+		// and one of the `@Sendable` family, the call is of the `@Sendable` one, whose builder it reads, as the walk's does.
 		var builders = [String: MockFilledCallBuilder]()
 		for label in records.rootCallsByLabel.keys where !handsEnclosingFunctionsOnly {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction || variantIsBuiltInSendableFunction) }
-			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
+			let sendableFamily = family.flatMap { isInsideFillTree && !$0.isSendable ? MockFilledCallBuilder.Family(holeType: $0.holeType, isSendable: true) : nil }
+			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) } ?? sendableFamily.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
 		// A public mock takes a builder for the places of each family its calls fill, which the call tries before its fills
 		// (`PublicMockPlan.filledCallBuildersByFamily`), whether its plan is read from its tree or from its world
