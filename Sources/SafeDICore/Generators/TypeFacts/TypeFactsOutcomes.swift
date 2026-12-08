@@ -146,14 +146,14 @@ struct TypeFactsOutcomes: Sendable {
 			}
 			if input.hasRoot {
 				for cell in Int(readOffsets[0])..<Int(readOffsets[1]) where input.cellReadsOnlyIfAvailable[cell] {
-					offer(.mockRootValue, to: cell)
+					offer(input.rootTakesMockValues ? .mockRootValue : .nilValue, to: cell)
 				}
 			}
 			forEachCall { caller, callee, _, sources, _, firstSource in
 				for (read, source) in sources.enumerated() {
 					let cell = Int(readOffsets[callee]) + read
 					guard input.cellReadsOnlyIfAvailable[cell] else { continue }
-					let callerIsRoot = input.hasRoot && caller == 0
+					let callerIsRoot = input.hasRoot && input.rootTakesMockValues && caller == 0
 					switch Self.callAnswer(of: source, callerIsRoot: callerIsRoot, pin: firstSource >= 0 ? pin(firstSource + read) : .unpinnable) {
 					case .nilValue:
 						offer(.nilValue, to: cell)
@@ -181,6 +181,7 @@ struct TypeFactsOutcomes: Sendable {
 		self.callAnswers = callAnswers
 		cellReadsOnlyIfAvailable = input.cellReadsOnlyIfAvailable
 		hasRoot = input.hasRoot
+		rootTakesMockValues = input.rootTakesMockValues
 		let keepsSourcePins = input.sourcePins.contains { $0 != .unpinnable }
 		sourcePins = keepsSourcePins ? input.sourcePins : []
 		pinnedCallOffsets = keepsSourcePins ? callOffsets : []
@@ -203,10 +204,12 @@ struct TypeFactsOutcomes: Sendable {
 			buildsInCallersBody: (_ variant: Int, _ edgeIndex: Int) -> Bool,
 			edgeOffset: (_ declaration: Int) -> Int,
 			hasRoot: Bool = true,
+			rootTakesMockValues: Bool = true,
 			sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> SourcePin)? = nil,
 			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
 		) {
 			self.hasRoot = hasRoot
+			self.rootTakesMockValues = rootTakesMockValues
 			cellReadsOnlyIfAvailable = []
 			readOffsets = [0]
 			cellRules = []
@@ -343,6 +346,10 @@ struct TypeFactsOutcomes: Sendable {
 		var rootSources: [AnswerSource]
 		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
 		var hasRoot: Bool
+		/// Whether the root's body takes values `mock()` is passed: a mock root's, whose call hands a read none of its
+		/// declarations answers the mock root's value (`TypeFactsCallAnswers.mockRootValue`). A production root takes none,
+		/// so its call hands such a read `nil`.
+		var rootTakesMockValues = true
 		// No seed's outcomes: a world folded whole is built from its root or, as the shared graph's rows are, from no
 		// seed; the seeds of the mock worlds' shared graph join their outcomes round by round (`Rounds.add`).
 	}
@@ -399,7 +406,7 @@ struct TypeFactsOutcomes: Sendable {
 		guard !cellReadsOnlyIfAvailable.isEmpty, cellReadsOnlyIfAvailable[cell] else {
 			return source.kind == .bound ? .declaration(source.payload) : .nilValue
 		}
-		return Self.callAnswer(of: source, callerIsRoot: hasRoot && variant == 0, pin: sourcePin(ofCall: edgeIndex, of: variant, at: position))
+		return Self.callAnswer(of: source, callerIsRoot: hasRoot && rootTakesMockValues && variant == 0, pin: sourcePin(ofCall: edgeIndex, of: variant, at: position))
 	}
 
 	/// What a call hands a read only if available from `source`, made by the root's body where `callerIsRoot`, with the mock
@@ -445,6 +452,8 @@ struct TypeFactsOutcomes: Sendable {
 	private let cellReadsOnlyIfAvailable: [Bool]
 	/// Whether variant 0 is the root's (`Input.hasRoot`).
 	private let hasRoot: Bool
+	/// Whether the root's body takes values `mock()` is passed (`Input.rootTakesMockValues`).
+	private let rootTakesMockValues: Bool
 	/// Per source, what the mock root's pins make of it (`Input.sourcePins`), with the offsets of each variant's calls and
 	/// each call's sources that find it; all empty where no source can be pinned. One byte per source of a mock root's
 	/// world, held as long as the world.
@@ -555,6 +564,7 @@ struct TypeFactsOutcomes: Sendable {
 		callAnswers = []
 		cellReadsOnlyIfAvailable = []
 		hasRoot = true
+		rootTakesMockValues = true
 		sourcePins = []
 		pinnedCallOffsets = []
 		pinnedSourceOffsets = []

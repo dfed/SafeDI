@@ -312,6 +312,64 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesAndBuildsReenteringCallsPlaces_whenFillOfHoleTypeBuildsCalledTypeAgainBesideCallOfAnotherType() async throws {
+		// As above, but `Root` also calls `FTwin`, whose place of `any Api` takes the same fill: the call of `F` inside
+		// `FTwin`'s fill re-enters the functions of `F`'s call on its first route, which `FTwin`'s call declares too, so its
+		// values are those 2.4.5 builds declaring `F`'s fills beneath `FTwin`'s.
+		let app = """
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public struct Live: Api, Instantiable {
+		    public init(fBuilder: Instantiator<F>) {
+		        self.fBuilder = fBuilder
+		    }
+
+		    @Instantiated public let fBuilder: Instantiator<F>
+		}
+		"""
+		let modules = Self.modules(feat: Self.featWithApiAndTwin, app: [app, Self.fakes, Self.root(instantiating: ["f: F", "fTwin: FTwin"])])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		#expect(Self.mockParameterLines(of: output) == [
+			"apiBuilder: (() -> any Api)? = nil,",
+			"safeDIOverrides: SafeDIOverrides = .init()",
+		])
+		try await expectValues(of: output, modules: modules, pairs: [
+			("((Root.mock().fTwin.api as! App.Live).fBuilder.instantiate().api as! App.Live).fBuilder.instantiate().api is App.Live", "true"),
+			("Root.mock(apiBuilder: { App.Fake() }).f.api", "App.Fake()"),
+			("Root.mock(apiBuilder: { App.Fake() }).fTwin.api", "App.Fake()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesAndBuildsReenteringCallsPlaces_whenFillOfOtherCallsHoleTypeBuildsCalledTypeAgain() async throws {
+		// `Root` calls `FTwin` alone, whose fill of `any Api` builds `F`: the call of `F` inside the fill declares its own
+		// level function, and its fill, whose tree builds `F` again, re-enters it, so `FTwin`'s call declares that fill.
+		let app = """
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public struct Live: Api, Instantiable {
+		    public init(fBuilder: Instantiator<F>) {
+		        self.fBuilder = fBuilder
+		    }
+
+		    @Instantiated public let fBuilder: Instantiator<F>
+		}
+		"""
+		let modules = Self.modules(feat: Self.featWithApiAndTwin, app: [app, Self.fakes, Self.root(instantiating: ["fTwin: FTwin"])])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		#expect(Self.mockParameterLines(of: output) == [
+			"apiBuilder: (() -> any Api)? = nil,",
+			"safeDIOverrides: SafeDIOverrides = .init()",
+		])
+		try await expectValues(of: output, modules: modules, pairs: [
+			("((Root.mock().fTwin.api as! App.Live).fBuilder.instantiate().api as! App.Live).fBuilder.instantiate().api is App.Live", "true"),
+			("Root.mock(apiBuilder: { App.Fake() }).fTwin.api", "App.Fake()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInnerCallsPlacesWithItsOwnBuilder_whenFillBuildsAnotherCalledTypeWithPlaceOfOtherHoleType() async throws {
 		// `F`'s fill of `any Api`, `Live`, builds `G`, whose place of `any Store` `Root`'s mock fills too: the mock takes a
 		// builder of each hole type, and each call reads its own.
@@ -1142,6 +1200,29 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 
 	@Instantiable(generateMock: .public)
 	public struct F: Instantiable {
+	    init(api: any Api) {
+	        self.api = api
+	    }
+
+	    @Instantiated public let api: any Api
+	}
+	"""
+
+	private static let featWithApiAndTwin = """
+	import Base
+	import SafeDI
+
+	@Instantiable(generateMock: .public)
+	public struct F: Instantiable {
+	    init(api: any Api) {
+	        self.api = api
+	    }
+
+	    @Instantiated public let api: any Api
+	}
+
+	@Instantiable(generateMock: .public)
+	public struct FTwin: Instantiable {
 	    init(api: any Api) {
 	        self.api = api
 	    }
