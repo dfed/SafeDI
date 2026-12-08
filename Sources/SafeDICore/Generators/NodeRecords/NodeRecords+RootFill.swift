@@ -1128,16 +1128,8 @@ struct FillCallerSources {
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
 	func of(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [ArgumentSource] {
-		zip(declarations(facts: facts, call: call, variant: variant), facts.parametersTakenOfCallerReads).map { declared, parameter -> ArgumentSource in
-			if let declared {
-				Self.argument(reading: parameter, declaredAs: declared)
-			} else if facts.labelsPassedTheirOwnName.contains(parameter.label) {
-				// A label a hand-written mock passes its own name that nothing above declares is passed that name, as the
-				// walk passes it.
-				.binding(label: parameter.label)
-			} else {
-				.nil
-			}
+		zip(declarations(facts: facts, call: call, variant: variant), facts.parametersTakenOfCallerReads).map { declared, parameter in
+			declared.map { Self.argument(reading: parameter, declaredAs: $0) } ?? .nil
 		}
 	}
 
