@@ -344,6 +344,54 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		#expect(refusals.refusals == ["onlyIfAvailableAnsweredApart"])
 	}
 
+	/// `Root` builds `Reader`'s `@Sendable` builder and `Holder`, which declares `value` and builds `Reader`'s builder too;
+	/// `Reader` receives `value` only if available, and the mock binds `value`'s wrapper apart, which no parameter of
+	/// `Reader`'s function answers, so generation refuses the root rather than hand `Holder`'s `Reader` the mock's `value`
+	/// (a drawn graph's shape).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenPlaceWithoutCycleReadsLabelWhoseWrapperMockBindsApart() async throws {
+		let fixture = ["F0.swift": """
+			public protocol Value: Sendable {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+				public init(readerBuilder: SendableInstantiator<Reader>, holder: Holder) { self.readerBuilder = readerBuilder; self.holder = holder }
+				@Instantiated let readerBuilder: SendableInstantiator<Reader>
+				@Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable, Sendable {
+				public init(value: SendableLazilyInstantiated<Value>, readerBuilder: SendableInstantiator<Reader>) { self.value = value; self.readerBuilder = readerBuilder }
+				@Instantiated(fulfilledByType: "DefaultValue") let value: SendableLazilyInstantiated<Value>
+				@Instantiated let readerBuilder: SendableInstantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+				public init(value: SendableLazilyInstantiated<Value>?) { self.value = value }
+				@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+			}
+
+			@Instantiable
+			public final class DefaultValue: Instantiable, Value {
+				public init() {}
+			}
+		"""]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+	}
+
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
 	/// which receives `T3`'s builder only if available; `T5`'s and `T3`'s functions take the places the mock's cycles
 	/// entered, and each makes the other again with no level's overrides to hand, so the root stays on the tree rather
