@@ -170,7 +170,7 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 }
 
 /// Counts every fallback to the place tree (`TreeFallback`), each with the root it was made for, where a test sets
-/// `observer` or a run lists its mock roots (`--tree-forcers-output`, `MockRootReport`).
+/// `observer`.
 enum TreeFallbackObservation {
 	@TaskLocal static var observer: TaskLocalFunction<@Sendable (_ root: String, _ fallback: TreeFallback) -> Void>?
 

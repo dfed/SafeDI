@@ -61,6 +61,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
+		Self.renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -635,6 +636,64 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			"Screen.swift": """
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
+			    public init(token: Badge?, reader: Reader) {
+			        self.token = token
+			        self.reader = reader
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Badge?
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(tokenAlias: Token?) {
+			        self.tokenAlias = tokenAlias
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// `Screen` receives `token` as a `Token` and the `Holder` it promotes receives `token` only if available as a
+	/// `Badge`, which the mock names apart; the `Reader` `Holder` builds renames `token` only if available as a `Token`, a
+	/// form the receive above does not provide, and reads the mock root’s `token`, bound under its label, as the walk
+	/// binds it.
+	private static let renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel: OnlyIfAvailableApartShape = .init(
+		name: "renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock().holder.reader.tokenAlias"],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, holder: Holder) {
+			        self.token = token
+			        self.holder = holder
+			    }
+
+			    @Received let token: Token
+			    @Received let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
 			    public init(token: Badge?, reader: Reader) {
 			        self.token = token
 			        self.reader = reader

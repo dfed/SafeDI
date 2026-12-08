@@ -432,7 +432,7 @@ extension TypeKeyLayout {
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
-				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 				if Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty) {
 					return textBoundToNil
 				}
@@ -671,13 +671,32 @@ extension TypeKeyLayout {
 	/// The name each cycle parameter's label the call that builds `place` passes is read by, where the place's record names
 	/// one apart from the label (`PlaceRead.label`): a name the mock root binds a form of the label apart by, which the
 	/// nearest declaration of the label, built for another form or another type, is not.
-	func namesRead(byCallOf place: Int) -> [String: String] {
+	func namesRead(byCallOf place: Int, atEdge edge: (parent: Int, position: Int)) -> [String: String] {
 		guard let record = bodies[place].record else { return [:] }
 		var namesRead = [String: String]()
-		for argument in record.callCycleArguments where argument.label != argument.argumentLabel {
+		for argument in record.callCycleArguments where argument.label != argument.argumentLabel && nameSeen(by: argument, atEdge: edge) != argument.argumentLabel {
 			namesRead[argument.argumentLabel] = argument.label
 		}
 		return namesRead
+	}
+
+	/// The name a call of `place` made where the place stands reads `argument` by: its name apart, unless a body between the
+	/// call and the mock root's declares the argument's label in a form the argument reads, which hides the name apart
+	/// there, as the walk's names beneath that body do. A place of a mock with no cycle that two bodies hold passes each
+	/// body's own (`NodeRecords.cycleArguments(of:holding:at:inBodyOf:)`).
+	func nameSeen(by argument: PlaceRead, atEdge edge: (parent: Int, position: Int)) -> String {
+		var body = edge.parent
+		let form = Property(label: argument.argumentLabel, typeDescription: argument.property.typeDescription)
+		while body != 0 {
+			if let position = bodies[body].positionsByLabel[argument.argumentLabel]?.last,
+			   let property = property(of: bodies[body].statements[position], label: argument.argumentLabel),
+			   ScopeGenerator.provides(property, aFormReadBy: form)
+			{
+				return argument.argumentLabel
+			}
+			body = bodies[body].parent
+		}
+		return argument.label
 	}
 
 	/// The name each cycle parameter's label the closing statement at `site` passes is read by, where its argument names one
@@ -701,7 +720,7 @@ extension TypeKeyLayout {
 	func namesRead(byStatementAt index: Int, inClass owner: Int) -> [String: String] {
 		switch statements(ofClass: owner)[index] {
 		case let .built(place):
-			namesRead(byCallOf: place)
+			namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))
 		case .closer:
 			namesRead(byCloserAt: CallSite(owner: owner == 0 ? 0 : membersByClass[owner][0], index: index))
 		case .inline, .alias, .function:
@@ -913,11 +932,13 @@ extension TypeKeyLayout {
 						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
 						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
 						// what the receive reads; and a layout whose root is passed arguments (`rootPassedArgumentNames`), as every
-						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it.
-						guard !hidesDeclarationsAboveLaterOnes,
-						      rootPassedArgumentNames.isEmpty,
+						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it. Where a mock's nearest declaration
+						// of the label is one of the mock's own parameters (`outerDeclarationCount`) holding another type, such as a
+						// public mock's call reading a label the mocked type receives as a lazy wrapper of another type, nothing names
+						// the label apart: the receive is passed `nil`, as 2.4.5 passes it.
+						let isProductionLayout = !hidesDeclarationsAboveLaterOnes && rootPassedArgumentNames.isEmpty && declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
+						guard isProductionLayout || declaresOwnParameter(declaration, holdingAnotherTypeThan: read.property.typeDescription, declaredAs: declaredType),
 						      read.property.typeDescription.isOptional,
-						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
 						else { return nil }
 						value = "nil"
@@ -929,6 +950,14 @@ extension TypeKeyLayout {
 			values.append(value)
 		}
 		return values
+	}
+
+	/// Whether `declaration` is one of a mock's own parameters, the root's outer declarations, typed `declaredType`, whose
+	/// type, optional or lazy wrapper's instance is another type than `receivedType` reads.
+	func declaresOwnParameter(_ declaration: TypeDeclaration, holdingAnotherTypeThan receivedType: TypeDescription, declaredAs declaredType: TypeDescription) -> Bool {
+		guard hidesDeclarationsAboveLaterOnes, case let .statement(owner: 0, index: index) = declaration, index < outerDeclarationCount else { return false }
+		let heldType = declaredType.unwrapped.lazilyInstantiatedInstanceType ?? declaredType
+		return heldType.unwrapped != receivedType.unwrapped
 	}
 
 	/// `values`, each after the argument label of its read, as a call's argument list.

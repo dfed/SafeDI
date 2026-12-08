@@ -264,6 +264,7 @@ struct FilledCallRecords: Sendable {
 		} else {
 			referencesFromSendableFunctions = FillReferences()
 		}
+		let labelsHiddenByReenteringCalls = Set(allFacts.flatMap(\.deferredLabelsHiddenByReenteringCalls))
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -289,6 +290,7 @@ struct FilledCallRecords: Sendable {
 				callerMemoArguments: callerMemoArguments,
 				references: referencesFromSendableFunctions,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
+				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}
 		// A fill the root would declare at its top, itself or in a dispatcher it declares there, that holds a call re-entering
@@ -466,7 +468,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
-			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: []),
+			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
@@ -809,11 +811,23 @@ struct FilledCallRecordsMemo {
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
 		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
-		      case let .success(records) = recordsByVariant[call],
-		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
+		      let fills = fills(ofCallReachedAs: call),
+		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property.label)
+	}
+
+	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
+	/// mock's, whose records were made; `nil` where none were.
+	private func fills(ofCallReachedAs variant: VariantID) -> [FilledCallRecords.Fill]? {
+		if case let .success(records) = recordsByVariant[variant] {
+			records.fills
+		} else if case let .success(records) = publicMockRecordsByVariant[variant] {
+			records.fills
+		} else {
+			nil
+		}
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -918,6 +932,9 @@ struct FilledCallRecordsMemo {
 		} else {
 			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
+			if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
+				holdsFillCallingInnerScopesWithForwardedValue = true
+			}
 			return records
 		}
 	}
@@ -928,11 +945,12 @@ struct FilledCallRecordsMemo {
 		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
-	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value
-	/// (`FillCallerSources.fillBindsValue(ofLabel:above:)`), asked only of a declaration a fill's tree builds.
-	mutating func fillBindsValue(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return false }
-		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBindsValue(ofLabel: label, above: variant)
+	/// The declaration of the field of `label` the fill enclosing `variant` binds, where the nearest declaration of `label`
+	/// above `variant` is that field (`FillCallerSources.fillBinding(ofLabel:above:)`), asked only of a declaration a fill's
+	/// tree builds.
+	mutating func fillBinding(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Property? {
+		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return nil }
+		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBinding(ofLabel: label, above: variant)
 	}
 
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk

@@ -175,7 +175,7 @@ extension TypeKeyLayout {
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
-					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 					// A rename only if available whose look-up finds no declaration that provides a form it reads, where the path key
 					// finds none either, is bound to `nil` (`spelledStatement(_:inClass:at:)`).
 					if record.textBoundToNil != nil,
@@ -327,7 +327,7 @@ extension TypeKeyLayout {
 		}
 		// A call that passes a name the mock root binds apart passes that name's declaration (`namesRead(byCallOf:)`).
 		// So does a closer's, which reads it as its argument does (`namesRead(byCloserAt:)`).
-		let namesRead = closer == nil ? namesRead(byCallOf: place) : namesRead(byCloserAt: CallSite(owner: body, index: index))
+		let namesRead = closer == nil ? namesRead(byCallOf: place, atEdge: (parent: body, position: index)) : namesRead(byCloserAt: CallSite(owner: body, index: index))
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
 			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a
