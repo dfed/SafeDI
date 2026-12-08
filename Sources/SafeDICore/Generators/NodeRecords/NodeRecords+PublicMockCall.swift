@@ -60,7 +60,8 @@ extension NodeRecords {
 	/// (`construction`; and `onlyIfAvailable`, since the leaf receives only if available each parameter its tier omits,
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
-	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
+	/// check still runs on the node, so a call erased, held lazily, `@Sendable` or on a cycle is refused by that check unless
+	/// a mark joins the claim and discharges it (`joiningProductionMarks(_:to:of:in:)`: erasure and laziness).
 	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A fill's node that calls another module's public mock is claimed as that call, as one that calls a seam is
 		// (`seamCallClaim(of:in:)`).
@@ -550,10 +551,10 @@ extension NodeRecords {
 				}
 			}
 		}
-		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
-		// builder again; any other constant call is made where it is bound.
+		// An `Instantiator`, an `ErasedInstantiator` or a `LazilyInstantiated` declares the builder function it holds, as does
+		// a call that binds a builder again; any other constant call is made where it is bound.
 		let isSendable = isBuiltInSendableFunction(declaration, in: world)
-		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
+		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || world.kind(of: declaration) == .lazy || !receivesBoundAgain.isEmpty
 		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
 		// it reads its member of it as a call with no function does, and is handed nothing. A call built in a `@Sendable`
 		// function of its own, spelled in place or not, reads the local its parent's body binds its override to before that
