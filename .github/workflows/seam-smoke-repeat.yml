@@ -20,7 +20,10 @@ name: Repeat Seam Smoke on Xcode 26
 # about twenty minutes each): the crash came in the first seconds, while the
 # five tests' first graphs ran side by side, so many short starts repeat that
 # moment more often than a few whole runs. A start that is stopped is not a
-# failure, and neither is a test that fails; only a signal is counted.
+# failure, and neither is a test that fails; only a signal is counted. The
+# step prints, for each start, how many lines of its log name a test starting
+# and the log's last line, and the summary counts the starts in which no test
+# started: a start stopped before its tests ran repeats nothing.
 #
 # It gates nothing and runs on no push: its summary gives the number of starts
 # a signal ended, and the artifact `seam-smoke-crash-reports` holds their
@@ -104,6 +107,7 @@ jobs:
           signalled=0
           stopped=0
           ended=0
+          silent=0
           start=1
           while [ "$start" -le "$STARTS" ]; do
             # A selection is a regular expression, whose `?` and `*` are not
@@ -149,7 +153,15 @@ jobs:
               find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -exec mv {} "crash-reports/start-$start/" \; 2>/dev/null || true
               cp "logs/start-$start.txt" "crash-reports/start-$start/log.txt"
             fi
-            echo "start $start of $STARTS: $outcome"
+            # A start proves something only if its tests ran before it was
+            # stopped: the log names each test as it starts. Its last line
+            # shows how far the start came.
+            begun=$(grep -c -E 'Test .*started\.' "logs/start-$start.txt" || true)
+            if [ "$begun" -eq 0 ]; then
+              silent=$((silent + 1))
+            fi
+            last=$(tail -n 1 "logs/start-$start.txt" | cut -c 1-200)
+            echo "start $start of $STARTS: $outcome; $begun lines of a test starting; last line: $last"
             start=$((start + 1))
           done
           {
@@ -158,6 +170,7 @@ jobs:
             echo "- Starts in which a signal ended a process: **$signalled**"
             echo "- Starts stopped after $SECONDS_A_START s: $stopped"
             echo "- Starts that ended by themselves: $ended"
+            echo "- Starts whose log shows no test starting (they prove nothing): $silent"
             echo "- Compiler: $(xcrun swift --version 2>&1 | head -n 1)"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "signalled=$signalled" >> "$GITHUB_OUTPUT"
