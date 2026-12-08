@@ -83,6 +83,33 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(shape.name): \(comparison.report)")
 	}
 
+	/// `Pane`’s one function serves its place beneath `Plain`, which sees the mock root’s `token`, and its places beneath
+	/// `Opener` and `Drawer`, each of which builds its own: the lazy `Reader` each builds reads the `token` its caller
+	/// passes, as 2.4.5 builds it, where the mock’s walk reads the mock root’s for all three (corpus seed 938).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsTokenItsCallerBuilds_whenOneFunctionServesPlacesThatSeeTheMockRootsNameApart() async throws {
+		let shape = Self.mergedFunctionReadsItsOwnParameterBesideRootsName
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == shape.mockRoot }.map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
+			probes: shape.laterProbes.map { DifferentialValueProbe($0) },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock().opener.paneBuilder.instantiate().reader.instance.token?.instance
+		<1> Token
+		probe Screen.mock().drawer.pane.instance.reader.instance.token?.instance
+		<1> Token
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -951,6 +978,147 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			    @Instantiated let inbox: Inbox
 			    @Instantiated let profile: Profile
 			    @Instantiated let outbox: Outbox
+			}
+			""",
+		],
+	)
+
+	/// `Pane`’s one function serves its place beneath `Plain`, which sees the mock root’s `token`, and its places beneath
+	/// `Opener` and `Drawer`, which build their own: it takes `token` as a parameter, and its lazy `Reader` reads that
+	/// parameter, not the mock root’s name apart (corpus seed 938).
+	private static let mergedFunctionReadsItsOwnParameterBesideRootsName: OnlyIfAvailableApartShape = .init(
+		name: "mergedFunctionReadsItsOwnParameterBesideRootsName",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock().opener.paneBuilder.instantiate().reader.instance.token?.instance", "Screen.mock().drawer.pane.instance.reader.instance.token?.instance"],
+		files: [
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: SendableLazilyInstantiated<Token>?
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable(generateMock: true)
+			public final class Reader: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>?, helper: Instantiator<Helper>?, leaf: Leaf) {
+			        self.token = token
+			        self.helper = helper
+			        self.leaf = leaf
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: SendableLazilyInstantiated<Token>?
+			    @Received(onlyIfAvailable: true) let helper: Instantiator<Helper>?
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Pane.swift": """
+			@Instantiable
+			public final class Pane: Instantiable {
+			    public init(reader: LazilyInstantiated<Reader>) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>, panel: Panel, helper: Instantiator<Helper>) {
+			        self.token = token
+			        self.panel = panel
+			        self.helper = helper
+			    }
+
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let panel: Panel
+			    @Instantiated let helper: Instantiator<Helper>
+			}
+			""",
+			"Plain.swift": """
+			@Instantiable
+			public final class Plain: Instantiable {
+			    public init(helper: Instantiator<Helper>, pane: Pane, panel: Panel) {
+			        self.helper = helper
+			        self.pane = pane
+			        self.panel = panel
+			    }
+
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let pane: Pane
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Opener.swift": """
+			@Instantiable(generateMock: true)
+			public final class Opener: Instantiable {
+			    public init(paneBuilder: Instantiator<Pane>, token: SendableLazilyInstantiated<Token>, helper: Instantiator<Helper>) {
+			        self.paneBuilder = paneBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let paneBuilder: Instantiator<Pane>
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let helper: Instantiator<Helper>
+			}
+			""",
+			"Drawer.swift": """
+			@Instantiable(generateMock: true)
+			public final class Drawer: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>, helper: Instantiator<Helper>, pane: LazilyInstantiated<Pane>) {
+			        self.token = token
+			        self.helper = helper
+			        self.pane = pane
+			    }
+
+			    @Instantiated let token: SendableLazilyInstantiated<Token>
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let pane: LazilyInstantiated<Pane>
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(holder: Holder, plain: Plain, opener: Opener, helper: Instantiator<Helper>, drawer: Drawer) {
+			        self.holder = holder
+			        self.plain = plain
+			        self.opener = opener
+			        self.helper = helper
+			        self.drawer = drawer
+			    }
+
+			    @Instantiated let holder: Holder
+			    @Instantiated let plain: Plain
+			    @Instantiated let opener: Opener
+			    @Instantiated let helper: Instantiator<Helper>
+			    @Instantiated let drawer: Drawer
 			}
 			""",
 		],
