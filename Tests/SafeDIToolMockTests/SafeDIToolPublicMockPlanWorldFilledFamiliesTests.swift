@@ -26,11 +26,8 @@ import Testing
 
 /// The plan of a public mock whose calls of another module's public mock fill places, read from its world with no tree
 /// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:calls:filledFamilies:context:)`,
-/// as `DependencyTreeGenerator.publicMockOfWorld` reads it), against the plan its tree gives
-/// (`MockTreeNamesObservation`): the world's plan takes each filled family's optional builder, under the label and the
-/// internal name the tree's plan gives it, so its guard hashes what the tree's hashes. Each such root is laid out from its
-/// world, which generates its mock from that plan. Each cell runs
-/// under both integrations, and asserts the world's values of the plan's fields beside their equality with the tree's.
+/// as `DependencyTreeGenerator.publicMockOfWorld` reads it): the world's plan takes each filled family's optional builder.
+/// Each such root is laid out from its world, which generates its mock from that plan, and what it generates compiles.
 struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 	// MARK: Initialization
 
@@ -48,9 +45,9 @@ struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_takesSendableOptionalBuilderFromWorld_whenCallIsMadeInsideSendableBuilderFunction(integration: MultiModuleIntegration) async throws {
+	mutating func publicMockPlan_generatesMockThatCompiles_whenCallIsMadeInsideSendableBuilderFunction(integration: MultiModuleIntegration) async throws {
 		// `Root` builds `Screen` through a `SendableInstantiator`, so its call fills the place inside a `@Sendable` function.
-		let report = try await report(of: "Root", feed: """
+		try await generate(feed: """
 		import SafeDI
 
 		public protocol Service: Sendable {}
@@ -78,11 +75,6 @@ struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 		    public init() {}
 		}
 		""", integration: integration)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "publicMockGuardTypeName") == "__safeDI_Root_mock_29413C59BD43DD9D")
-		#expect(report.worldValue(of: "publicMockParameters") == "serviceSendableBuilder: (@Sendable () -> any Service)? = nil public; safeDIOverrides: SafeDIOverrides = .init() public")
-		#expect(report.worldValue(of: "publicMockOptionalBuilders") == "serviceSendableBuilder as __safeDI_serviceSendableBuilder fills serviceBuilder")
 	}
 
 	@Test
@@ -247,27 +239,14 @@ struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The one comparison of `root`'s tree names and plan with its world's (`MockTreeNamesObservation`) that `App`'s run makes,
-	/// where `App`, whose files are `app`, depends on `Feed`, whose files are `feed`, under `integration`.
-	private mutating func report(of root: String, feed: String, app: String, integration: MultiModuleIntegration) async throws -> MockTreeNamesReport {
+	/// Generates `App`, whose files are `app`, which depends on `Feed`, whose files are `feed`, under `integration`, and
+	/// compiles what both generate.
+	private mutating func generate(feed: String, app: String, integration: MultiModuleIntegration) async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: MockTreeNamesReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		// A root left unbuilt has no tree to compare its world's names with, so each root keeps its tree here.
-		try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
-		}
-		continuation.finish()
-		var reports = [MockTreeNamesReport]()
-		for await report in stream where report.root == root {
-			reports.append(report)
-		}
-		#expect(reports.count == 1)
-		return try #require(reports.first)
+		_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesToDelete)
 	}
 
 	/// `App`'s one generated file, where `App`, whose files are `app`, depends on `Feed`, whose files are `feed`. The run

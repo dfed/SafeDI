@@ -316,6 +316,9 @@ struct FillReferencesMemo: Sendable {
 
 	/// Each call's own answer, by its key.
 	fileprivate(set) var referencesByCall = [Key: FillReferences]()
+	/// The world's seam calls that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
+	/// found once, where a filled call first asks (`FilledCallRecords.reenteringCalls(in:memo:)`).
+	var reenteringCalls: Set<DeclarationID>?
 
 	/// Keeps `references`, a call's own answer, the first a walk found for its key.
 	fileprivate mutating func keep(_ references: FillReferences, of key: Key) {
@@ -327,5 +330,6 @@ struct FillReferencesMemo: Sendable {
 	/// Adds what `other`, a memo of walks made apart, holds of keys this one does not.
 	mutating func add(_ other: FillReferencesMemo) {
 		referencesByCall.merge(other.referencesByCall, uniquingKeysWith: { kept, _ in kept })
+		reenteringCalls = reenteringCalls ?? other.reenteringCalls
 	}
 }

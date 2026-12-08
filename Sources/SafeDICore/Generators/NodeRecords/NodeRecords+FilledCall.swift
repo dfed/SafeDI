@@ -97,6 +97,22 @@ struct FilledCallRecords: Sendable {
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
+	/// The seam calls of `world` that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
+	/// found once for the world's filled calls: a call that calls no builder re-enters nothing, so most worlds find none
+	/// without reading a call's ancestors, and a filled call then walks no fill's tree for one.
+	static func reenteringCalls(in world: TypeFactsGraph, memo: inout FillReferencesMemo) -> Set<DeclarationID> {
+		if let found = memo.reenteringCalls {
+			return found
+		} else {
+			let found = Set((0..<DeclarationID(world.declarationCount)).filter { declaration in
+				let scope = world.scope(of: declaration)
+				return scope.seamCall != nil && scope.calledBuilders != nil && FillInnerScopes.reentersEnclosingCall(declaration, in: world)
+			})
+			memo.reenteringCalls = found
+			return found
+		}
+	}
+
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
 	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
 	/// for a fill the root would declare at its top beneath a call that declares a function in place.
@@ -227,7 +243,8 @@ struct FilledCallRecords: Sendable {
 		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
 		// tree's levels read, nothing is refused.
 		let referencesFromSendableFunctions: FillReferences
-		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
+		let worldHoldsReenteringCall = !Self.reenteringCalls(in: world, memo: &fillReferences).isEmpty
+		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || worldHoldsReenteringCall && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
 			let references: FillReferences
 			do {
 				references = try FillReferences.of(
@@ -387,7 +404,25 @@ struct FilledCallRecords: Sendable {
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))
 		}
-		guard namedEnclosingKeys.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isBeneathFunctionACycleMakesSendable(call, in: world) else { throw .fillHoldsCall }
+		// Where the call is spelled outside every `@Sendable` function, only its own `@Sendable` functions capture what they
+		// name: the enclosing keys its `@Sendable` dispatchers and fills reach along the dispatchers' cases, and each fill it
+		// passes a `@Sendable` builder by name. A plain function of its names a plain enclosing function (graph fuzzer seed 794).
+		let isSpelledInsideSendableFunction = world.isBuiltInsideSendableFunction(call) || isBeneathFunctionACycleMakesSendable(call, in: world)
+		var keysReachedFromSendableFunctions = Set(dispatchers.filter(\.isSendable).map(\.key) + fills.filter(\.signature.isSendable).map(\.facts.key))
+		if !isSpelledInsideSendableFunction {
+			let targetKeysByKey = Dictionary(levels.dispatchers.map { ($0.key, $0.dispatcher.cases.compactMap(\.target?.key)) }, uniquingKeysWith: { first, _ in first })
+			var pendingKeys = Array(keysReachedFromSendableFunctions)
+			while let key = pendingKeys.popLast() {
+				for target in targetKeysByKey[key] ?? [] where keysReachedFromSendableFunctions.insert(target).inserted {
+					pendingKeys.append(target)
+				}
+			}
+			for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where hole.isSendable {
+				keysReachedFromSendableFunctions.insert(ScopeGenerator.fillKey(of: hole))
+			}
+		}
+		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
+		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()

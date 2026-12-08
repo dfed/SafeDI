@@ -350,9 +350,6 @@ struct MockRootWorldAnswers: Sendable {
 	/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), none where the fold clears the question or the world holds
 	/// no such label; `nil` where the root does not ask it (`MockRootTreeChecks.asksWorldForCycleLabels`).
 	let unpassableCycleLabels: [UnpassableCycleLabel]?
-	/// The world, kept only where a test compares the fill findings it answers with the tree's
-	/// (`FillFindingsObservation`); `nil` otherwise.
-	let worldComparedForFillFindings: TypeFactsGraph?
 	/// The `@Sendable` captures the fold over the world finds (`WorldCaptureFold`), where the root's scopes or a test ask
 	/// for them and the module's fold does not clear them; `nil` where they are not asked. Where the module's fold clears
 	/// them and a test asks, the fold's own finding.

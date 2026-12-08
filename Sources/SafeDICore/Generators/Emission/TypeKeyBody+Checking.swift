@@ -333,7 +333,7 @@ extension TypeKeyLayout {
 			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
 			let declaration = typeLookUp(namesRead[label] ?? label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
-			if closer == nil, labelsPassedNilByCall[[body, index]]?.contains(label) == true {
+			if labelsPassedNilByCall[[body, index]]?.contains(label) == true {
 				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of
 				// the parameter in the call's place reads `nil`, which `evaluate(_:inBody:)` checks.
 				continue
@@ -425,7 +425,7 @@ extension TypeKeyLayout {
 extension TypeKeyLayout {
 	/// Whether a declaration of a rename's fulfilling label, of `type` (`nil` where there is none), gives a rename only if
 	/// available of `fulfillingProperty` no value: an instantiator of any kind provides none of the forms the rename reads,
-	/// so the walk binds the rename `nil` (`NearestDeclarations.resolvingBinding(of:)`). A value or a lazy wrapper, a seam's
+	/// so the walk binds the rename `nil` (`Property.formsReadByOnlyIfAvailableReceive`). A value or a lazy wrapper, a seam's
 	/// deferred parameter's memo included, is left to the record's own text.
 	static func givesRenameNoValue(_ type: TypeDescription?, renaming fulfillingProperty: Property) -> Bool {
 		guard let type else { return true }
