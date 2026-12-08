@@ -541,7 +541,7 @@ struct FillFacts: Sendable {
 				}
 			})
 			var readsInAnotherForm = false
-			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool, readsWrapper: Bool) {
+			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool, readsWrapper: Bool, readsValueInsideSendable: Bool) {
 				guard insideSendable || beneathFillingCall, labels.contains(label), !declaredLabels.contains(label) else { return }
 				labelsRead.insert(label)
 				if insideSendable {
@@ -549,6 +549,9 @@ struct FillFacts: Sendable {
 				}
 				if readsWrapper {
 					labelsReadAsWrapper.insert(label)
+				}
+				if readsValueInsideSendable {
+					labelsOfValuesReadInsideSendable.insert(label)
 				}
 				// Beneath a call that fills a place, the walk cannot tell whether a read outside every `@Sendable` function it
 				// sees is inside one.
@@ -562,16 +565,13 @@ struct FillFacts: Sendable {
 				// A parameter taken as spelled, read inside a `@Sendable` function: the world does not hand the call the fill’s memo there.
 				guard !(insideSendable && !readsValue && labels.contains(parameter.property.label) && !declaredLabels.contains(parameter.property.label)) else { return nil }
 				// A call reads the memo's value, which a value the fill binds serves too, as the tree's call reads it.
-				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue, readsWrapper: false)
-				if insideSendable, readsValue, labels.contains(parameter.property.label), !declaredLabels.contains(parameter.property.label) {
-					labelsOfValuesReadInsideSendable.insert(parameter.property.label)
-				}
+				recordRead(of: parameter.property.label, insideSendable: readsValue || insideSendable, isValueUnderOwnLabel: readsValue, readsWrapper: false, readsValueInsideSendable: insideSendable && readsValue)
 			}
 			let declaredHere = Set(NodeRecords.labelsDeclared(by: declaration, in: world))
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case .received:
-					recordRead(of: dependency.property.label, insideSendable: insideSendable, isValueUnderOwnLabel: dependency.property.propertyType.isConstant, readsWrapper: !dependency.property.propertyType.isConstant)
+					recordRead(of: dependency.property.label, insideSendable: insideSendable, isValueUnderOwnLabel: dependency.property.propertyType.isConstant, readsWrapper: !dependency.property.propertyType.isConstant, readsValueInsideSendable: false)
 				case let .aliased(fulfillingProperty, _, _):
 					// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 					if fulfillingProperty.label == dependency.property.label || !declaredHere.contains(fulfillingProperty.label) {
@@ -579,10 +579,7 @@ struct FillFacts: Sendable {
 						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
 						// (`FillCallerSources.fillBinding(ofLabel:above:)`).
-						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true, readsWrapper: false)
-						if insideSendable, labels.contains(fulfillingProperty.label), !declaredLabels.contains(fulfillingProperty.label) {
-							labelsOfValuesReadInsideSendable.insert(fulfillingProperty.label)
-						}
+						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true, readsWrapper: false, readsValueInsideSendable: insideSendable)
 					}
 				case .instantiated, .forwarded:
 					continue
