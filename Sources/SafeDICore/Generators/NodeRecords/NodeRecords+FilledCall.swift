@@ -485,14 +485,19 @@ struct FilledCallRecords: Sendable {
 		)
 	}
 
-	/// Whether a `@Sendable` function lies between the outermost seam call whose fills enclose `call`, along its first route,
-	/// and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make `@Sendable`, or a
-	/// fill of the route among `sendableKeys`, which its call makes `@Sendable`.
+	/// Whether a `@Sendable` function may lie between the outermost seam call whose fills enclose `call`, along its first
+	/// route, and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make
+	/// `@Sendable`, a fill of the route among `sendableKeys`, which its call makes `@Sendable`, or a node that another route
+	/// reaches, whose functions that route may make `@Sendable`. A parent inside the route is a call re-entering it.
 	private static func holdsSendableFunctionBetweenEnclosingCalls(and call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
 		let route = world.firstRoute(to: call)
 		guard let outermost = route.indices.dropLast().first(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return true }
+		let segment = Set(route[outermost...])
 		for (caller, child) in zip(route[outermost...], route[outermost...].dropFirst()) {
-			guard !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
+			// A node reached from outside the route, or from its caller through two fills, is reached on another route too, which
+			// this walk does not read (graph fuzzer seed 4686: one fill node beneath a plain place and a `@Sendable` one).
+			let parents = world.parents(of: child)
+			guard parents.allSatisfy({ segment.contains($0.parent) }), parents.count(where: { $0.parent == caller }) == 1, !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
 			guard world.construction(of: child) == .fill else { continue }
 			let holeArguments = world.scope(of: caller).holeArguments
 			let edges = world.edges(from: caller)
