@@ -229,12 +229,19 @@ extension NodeRecords {
 		var pending = [node]
 		var seen: Set<DeclarationID> = [node]
 		while let declaration = pending.popLast() {
-			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node else { return false }
+			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node || readsInlinePlaceBuilderAlone(declaration, in: world) else { return false }
 			for child in world.edges(from: declaration) where seen.insert(child).inserted {
 				pending.append(child)
 			}
 		}
 		return true
+	}
+
+	/// Whether `declaration`, a node of a fill's tree, is a place of a public mock built inline that reads the builder
+	/// `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`) and builds no child: its `@Sendable` function reads
+	/// that builder, or builds the place by its initializer, and reads no override.
+	private static func readsInlinePlaceBuilderAlone(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.rootLevelNames.inlinePlaceBuilders[declaration] != nil && world.edges(from: declaration).isEmpty
 	}
 
 	/// Whether `node`, a call of another module's public mock, fills a builder it takes: the call has records of its own,
@@ -751,13 +758,15 @@ extension NodeRecords {
 	/// Whether the configuration `declaration`, a call of another module's public mock that takes overrides, reads its
 	/// overrides from holds them as a `@Sendable` closure: the configuration of a node that builds the call is
 	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a
-	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
+	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are, but
+	/// for a call built in a `@Sendable` function of its own, whose field there is a `@Sendable` closure that makes them.
 	/// `nil` where the nodes that build the call hold them in both forms. A call built in a `@Sendable` function of its own
 	/// is laid out only where this is `true` (`publicMockCallClaim(of:in:filledCalls:)`).
 	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool? {
 		let forms = Set(world.parents(of: declaration).map { parent in
-			parent.parent != world.rootDeclaration
-				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
+			parent.parent == world.rootDeclaration
+				? isBuiltInSendableFunction(declaration, in: world)
+				: world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
 		})
 		return forms.count > 1 ? nil : forms.contains(true)
 	}

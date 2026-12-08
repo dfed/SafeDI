@@ -92,6 +92,22 @@ struct FilledCallRecords: Sendable {
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
+	/// The seam calls of `world` that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
+	/// found once for the world's filled calls: a call that calls no builder re-enters nothing, so most worlds find none
+	/// without reading a call's ancestors, and a filled call then walks no fill's tree for one.
+	static func reenteringCalls(in world: TypeFactsGraph, memo: inout FillReferencesMemo) -> Set<DeclarationID> {
+		if let found = memo.reenteringCalls {
+			return found
+		} else {
+			let found = Set((0..<DeclarationID(world.declarationCount)).filter { declaration in
+				let scope = world.scope(of: declaration)
+				return scope.seamCall != nil && scope.calledBuilders != nil && FillInnerScopes.reentersEnclosingCall(declaration, in: world)
+			})
+			memo.reenteringCalls = found
+			return found
+		}
+	}
+
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
 	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
 	/// for a fill the root would declare at its top beneath a call that declares a function in place.
@@ -222,7 +238,8 @@ struct FilledCallRecords: Sendable {
 		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
 		// tree's levels read, nothing is refused.
 		let referencesFromSendableFunctions: FillReferences
-		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
+		let worldHoldsReenteringCall = !Self.reenteringCalls(in: world, memo: &fillReferences).isEmpty
+		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || worldHoldsReenteringCall && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
 			let references: FillReferences
 			do {
 				references = try FillReferences.of(

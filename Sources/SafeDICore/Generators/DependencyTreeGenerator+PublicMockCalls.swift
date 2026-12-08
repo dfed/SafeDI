@@ -354,8 +354,16 @@ extension DependencyTreeGenerator {
 			seams: seams,
 			plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
 		)
-		// A computation over the callers' view that fails reports its own error, as the callers' generation would.
-		let callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+		// A computation over the callers' view that fails reports its own error, as the callers' generation would, but for a
+		// mock the callers' view binds a site of apart from its label (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`):
+		// the site is a hole only there, so the callers have no plan of it, and the module reports the declaration they cannot
+		// see, as for a plan that differs.
+		let callersPlan: OwnPublicMockPlan?
+		do {
+			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+		} catch DependencyTreeGeneratorError.publicMockCannotBeGenerated {
+			callersPlan = nil
+		}
 		guard callersPlan?.plan.guardTypeName != ownPlan.plan.guardTypeName else { return nil }
 		struct ParameterShape: Hashable {
 			let name: String

@@ -1247,6 +1247,55 @@ extension MockTreeNamesFromWorld {
 		return instantiables
 	}
 
+	/// A receive in a mock root's tree: the type that declares it, the property it receives from the types above it (the
+	/// fulfilling property of an alias), and where it is declared.
+	struct Receive {
+		let receivingType: TypeDescription
+		let receivedProperty: Property
+		let declarationLocation: Dependency.DeclarationLocation?
+	}
+
+	/// The first receive of `holeProperty`'s label in the tree of the mock root whose world is `world` that a declaration of
+	/// `holeProperty` does not provide, in the order the tree's property nodes first meet the types it builds (each type
+	/// before its children, depth first in generation order, as `builtInstantiables(ofWorld:)` meets them), every type's
+	/// dependencies in declaration order, beneath no type that declares the label itself; `nil` where none does. A public
+	/// mock's finding of a hole bound apart names it (`PublicMockFinding.holeSiteBoundApart(_:receive:of:)`).
+	static func firstReceive(ofLabelOf holeProperty: Property, inWorld world: TypeFactsGraph) -> Receive? {
+		let declaredProperties: Set<Property> = [holeProperty, holeProperty.asValidatedForDependencyCycles]
+		/// The property a dependency receives from the types above it: the fulfilling property of an alias, the declared
+		/// property of a receive, and `nil` for a property the type declares.
+		func receivedProperty(of dependency: Dependency) -> Property? {
+			switch dependency.source {
+			case .received:
+				dependency.property
+			case let .aliased(fulfillingProperty, _, _):
+				fulfillingProperty
+			case .instantiated, .forwarded:
+				nil
+			}
+		}
+		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
+		}
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		isVisited[0] = true
+		// Each child before the next, so the last pushed is visited first.
+		var pending = Array(builtChildren(of: 0).reversed())
+		while let declaration = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			let instantiable = world.scope(of: declaration).instantiable
+			for dependency in instantiable.dependencies {
+				guard let property = receivedProperty(of: dependency), property.label == holeProperty.label, !ScopeGenerator.provides(property, declaredProperties: declaredProperties, forwardedProperties: []) else { continue }
+				return Receive(receivingType: instantiable.concreteInstantiable, receivedProperty: property, declarationLocation: dependency.declarationLocation)
+			}
+			// A type that declares the label itself is what the types it builds receive under it.
+			guard !instantiable.dependencies.contains(where: { !$0.source.isReceived && $0.property.label == holeProperty.label }) else { continue }
+			pending.append(contentsOf: builtChildren(of: declaration).reversed())
+		}
+		return nil
+	}
+
 	/// A node the mock root's tree builds beneath its root, as `query needs` reads it (`MockTreeNames.PropertyNode`).
 	struct BuiltNode {
 		let property: Property

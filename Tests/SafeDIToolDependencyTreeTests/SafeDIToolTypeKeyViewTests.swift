@@ -588,10 +588,10 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsThePathKeysBody_whenACloserLeavesNilALabelTheFunctionItCallsTakes() async throws {
+	mutating func generate_passesMidTheOuterLabel_whenACloserLeavesNilALabelTheFunctionItCallsTakes() async throws {
 		// As above, but `Mid` receives the router only if available, as another type, so it is passed `nil`: its closer
-		// has no `router` to pass the `router` that `Detail`'s function takes, so the layout gives up, and the root keeps the
-		// path key's body.
+		// still hands `Detail`'s function the `router` of the screen above the loop, so `Mid`'s function takes that router
+		// as a parameter while building `Mid` with `nil`, as the path key's nested functions capture it.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -612,31 +612,31 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_detailBuilder(router: Router) -> Detail {
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(router: router)
+		            }
+		            return Detail(router: router, midBuilder: midBuilder)
+		        }
+		        func __safeDI_midBuilder(router: Router) -> Mid {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(router: router)
+		            }
+		            return Mid(router: nil, detailBuilder: detailBuilder)
+		        }
 		        func __safeDI_first() -> First {
 		            let router = Router()
-		            func __safeDI_detailBuilder() -> Detail {
-		                func __safeDI_midBuilder() -> Mid {
-		                    let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		                    return Mid(router: nil, detailBuilder: detailBuilder)
-		                }
-		                let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		                return Detail(router: router, midBuilder: midBuilder)
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(router: router)
 		            }
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return First(router: router, detailBuilder: detailBuilder)
 		        }
 		        let first: First = __safeDI_first()
 		        func __safeDI_second() -> Second {
 		            let router = Router()
-		            func __safeDI_detailBuilder() -> Detail {
-		                func __safeDI_midBuilder() -> Mid {
-		                    let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		                    return Mid(router: nil, detailBuilder: detailBuilder)
-		                }
-		                let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		                return Detail(router: router, midBuilder: midBuilder)
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(router: router)
 		            }
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return Second(router: router, detailBuilder: detailBuilder)
 		        }
 		        let second: Second = __safeDI_second()

@@ -128,8 +128,9 @@ extension MockLowering {
 	/// Whether a place of `kind` builds its value, and so reads the builder in its own function's construction
 	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
 	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
-	/// the wrapper made of the builder itself would. An alias or a hole builds nothing: it reads the value of the place it
-	/// names, which reads the builder.
+	/// the wrapper made of the builder itself would; a `Sendable` wrapper's function is `@Sendable`, and so is the builder
+	/// it reads, of the `@Sendable` family. An alias or a hole builds nothing: it reads the value of the place it names,
+	/// which reads the builder.
 	private static func buildsItsValue(_ kind: TypeFactsKind) -> Bool {
 		switch kind {
 		case .constant,
