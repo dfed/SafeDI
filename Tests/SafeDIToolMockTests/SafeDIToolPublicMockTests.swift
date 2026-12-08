@@ -2214,6 +2214,211 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresConfigurationsSendableOnlyThroughSendableClosures_whenTypesBuiltInSendableBuilderAreNotSendable() async throws {
+		// A public configuration declares `Sendable` only from what SafeDI makes: `Child`, `Grand` and `Cache` are classes
+		// that are not `Sendable`, so each configuration holds their values only behind `@Sendable` closures, never a value
+		// of a person's type, and the module compiles in Swift 6 without a warning.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: .public)
+				public struct Root: Instantiable {
+				    public init(childBuilder: SendableInstantiator<Child>) {
+				        self.childBuilder = childBuilder
+				    }
+
+				    @Instantiated let childBuilder: SendableInstantiator<Child>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init(grand: Grand) {
+				        self.grand = grand
+				    }
+
+				    @Instantiated let grand: Grand
+				    public var visits = 0
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Grand: Instantiable {
+				    public init(cache: Cache = Cache(), label: String? = "grand") {
+				        self.cache = cache
+				    }
+
+				    let cache: Cache
+				}
+				""",
+				"""
+				public final class Cache {
+				    public init() {}
+
+				    public var hits = 0
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Root+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            childBuilder: __safeDI_Child_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                childBuilder: childBuilder
+			            )
+			        }
+
+			        public var childBuilder: __safeDI_Child_MockConfiguration { __safeDI_storage.childBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                childBuilder: __safeDI_Child_MockConfiguration
+			            ) {
+			                self.childBuilder = childBuilder
+			            }
+
+			            let childBuilder: __safeDI_Child_MockConfiguration
+			        }
+			    }
+
+			    public static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let __safeDI_childBuilder__childBuilder_grand_safeDIBuilder = safeDIOverrides.childBuilder.grand.safeDIBuilder
+			        let __safeDI_childBuilder__childBuilder_grand_cache = safeDIOverrides.childBuilder.grand.cache
+			        let __safeDI_childBuilder__childBuilder_grand_label = safeDIOverrides.childBuilder.grand.label
+			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_grand() -> Grand {
+			            return Grand.__safeDI_init(cache: __safeDI_childBuilder__childBuilder_grand_cache(), label: __safeDI_childBuilder__childBuilder_grand_label(), safeDIBuilder: __safeDI_childBuilder__childBuilder_grand_safeDIBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+			            let grand: Grand = __safeDI_grand()
+			            return Child.__safeDI_init(grand: grand, safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
+			        }
+			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+			        return Root(childBuilder: childBuilder)
+			    }
+			}
+
+			extension Root {
+			    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			/// Configuration for how `Grand` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Grand_MockConfiguration: Sendable {
+			    public init(
+			        cache: @autoclosure @escaping @Sendable () -> Cache? = nil,
+			        label: @autoclosure @escaping @Sendable () -> String? = __safeDI_Grand_mockDefault_label(),
+			        _ safeDIBuilder: (@Sendable (Cache, String?) -> Grand)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            cache: cache,
+			            label: label,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// `nil` keeps the default of `Grand`’s `cache`.
+			    public var cache: @Sendable () -> Cache? { __safeDI_storage.cache }
+			    /// The default of `Grand`’s `label` unless set.
+			    public var label: @Sendable () -> String? { __safeDI_storage.label }
+			    /// Overrides how `Grand` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Cache, String?) -> Grand)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage: Sendable {
+			        init(
+			            cache: @escaping @Sendable () -> Cache?,
+			            label: @escaping @Sendable () -> String?,
+			            safeDIBuilder: (@Sendable (Cache, String?) -> Grand)?
+			        ) {
+			            self.cache = cache
+			            self.label = label
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let cache: @Sendable () -> Cache?
+			        let label: @Sendable () -> String?
+			        let safeDIBuilder: (@Sendable (Cache, String?) -> Grand)?
+			    }
+			}
+
+			extension Grand {
+			    nonisolated static func __safeDI_mockDefault_label() -> String? { "grand" }
+			    static func __safeDI_init(cache: Cache?, label: String?, safeDIBuilder: (@Sendable (Cache, String?) -> Grand)?) -> Grand {
+			        let cache = cache ?? (Cache())
+			        return if let safeDIBuilder { safeDIBuilder(cache, label) } else { Grand(cache: cache, label: label) }
+			    }
+			}
+			@usableFromInline nonisolated func __safeDI_Grand_mockDefault_label() -> String? { Grand.__safeDI_mockDefault_label() }
+
+			/// Configuration for how `Child` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Child_MockConfiguration: Sendable {
+			    public init(
+			        grand: __safeDI_Grand_MockConfiguration = .init(),
+			        _ safeDIBuilder: (@Sendable (Grand) -> Child)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            grand: grand,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var grand: __safeDI_Grand_MockConfiguration { __safeDI_storage.grand }
+			    /// Overrides how `Child` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Grand) -> Child)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage: Sendable {
+			        init(
+			            grand: __safeDI_Grand_MockConfiguration,
+			            safeDIBuilder: (@Sendable (Grand) -> Child)?
+			        ) {
+			            self.grand = grand
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let grand: __safeDI_Grand_MockConfiguration
+			        let safeDIBuilder: (@Sendable (Grand) -> Child)?
+			    }
+			}
+
+			extension Child {
+			    static func __safeDI_init(grand: Grand, safeDIBuilder: (@Sendable (Grand) -> Child)?) -> Child {
+			        if let safeDIBuilder { safeDIBuilder(grand) } else { Child(grand: grand) }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesForwardedTypeAsOptionalParameter_whenItsMockOnlyMockDefaultsIt() async throws {
 		// M2.8b: the forwarded `user` defaults to its `package` `mockOnly` mock, so the public tier takes it as `T? = nil`
 		// and resolves it in the mock's module, which can call that mock; another package calls the public tier. (M2.8,
