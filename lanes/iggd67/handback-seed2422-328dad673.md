@@ -19,3 +19,7 @@ values: 328dad6733031f409d2f6760c8f7ba4f50f3923b: touched-values.sh 19:17-19:26Z
 speed: 328dad6733031f409d2f6760c8f7ba4f50f3923b: no hot path touched; the added walk (typesRead of one label at and beneath a callee) runs only where two calls of a variant see a mock's wrapper names apart, which before refused the root.
 
 removes: 328dad6733031f409d2f6760c8f7ba4f50f3923b: none: a mock root that refused now lays out from its records.
+mt200f16: 328dad6733031f409d2f6760c8f7ba4f50f3923b: pending (container-built head; the change touches only mock roots that refused before, so no seam or production path changes).
+H1200: 328dad6733031f409d2f6760c8f7ba4f50f3923b: pending (as for mt200f16).
+work: 328dad6733031f409d2f6760c8f7ba4f50f3923b: nothing new per seam or per mock (no new GenerationWork step; one walk of the reads beneath a callee only for a label whose wrappers two calls see apart).
+next: 328dad6733031f409d2f6760c8f7ba4f50f3923b: the offer of 2386775e5d835dc5ec15ed41ac5ac77ccec27153 (place tree's four onlyIfAvailable Verify rows), then the K2/K3 recount, then NodeRecords+OnlyIfAvailable.swift:535.
