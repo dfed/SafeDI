@@ -492,13 +492,14 @@ extension NodeRecords {
 		isBuiltAlongEachParentsPath(declaration, in: world, besideRoot: true) && isOverriddenByConfiguration(declaration, in: world)
 	}
 
-	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents,
-	/// each in an extraction (`publicMockActorExtractionStart(of:in:)`), one or several: a type two `@Sendable` functions
-	/// build, or a node of a public mock built twice in one. The walk builds it in each parent's body, reading the
-	/// overrides of that parent's own path, so each extraction binds the node's locals along each path, and each parent's
-	/// place reads its own: a configured node's (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides
-	/// any other (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so
-	/// the locals grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
+	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents
+	/// that build it in an extraction (`publicMockActorExtractionStart(of:in:)`), one or several: a type two `@Sendable`
+	/// functions build, or a node of a public mock built twice in one, beside any parent outside every extraction, such as
+	/// the root. The walk builds it in each parent's body, reading the overrides of that parent's own path, so each
+	/// extraction binds the node's locals along each path, and each parent's place reads its own: a configured node's
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides any other
+	/// (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so the locals
+	/// grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
 	///
 	/// `besideRoot` also takes a configured node the root builds too, which the root's body hands the members of its own
 	/// configuration in place of locals (`publicMockRootHandedFields(to:in:overrides:)`), and holes beneath the node, which
@@ -512,6 +513,10 @@ extension NodeRecords {
 		      world.kind(of: declaration) != .hole,
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
+		// A configured node's one function takes the locals of each parent's path, which only a parent in an extraction
+		// holds, or, beside the root (`besideRoot`), the members of the root's configuration. Another node's parent outside
+		// every extraction reads its override as its body hands it.
+		guard isOverriddenByConfiguration(declaration, in: world) else { return true }
 		var hasParentInExtraction = false
 		for parent in world.parents(of: declaration) {
 			guard parent.parent != world.rootDeclaration || !besideRoot else { continue }
