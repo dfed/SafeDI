@@ -1032,6 +1032,7 @@ extension NodeRecords {
 		cycleParameters: [Property],
 		labelsTakenAsParameters: Set<String> = [],
 		rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
+		rebindingCallsTakingNoLevel: Set<DeclarationID> = [],
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
 		mockLoopLevels: MockLoopLevels,
 		ownFunctionArguments: [PassedArgument],
@@ -1073,7 +1074,12 @@ extension NodeRecords {
 			if let level {
 				// A call of a `_received` function hands it, after these, what it hands its rebinding of the variant
 				// (`rebindingCalls(of:)`).
-				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .loopRebinding(reboundIn: declaration, level: level, levels: mockLoopLevels, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed + closer.passedArguments
+				var handed = mockCallArguments(to: member, labeled: property.label, from: .loopRebinding(reboundIn: declaration, level: level, levels: mockLoopLevels, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
+				// A `_received` function whose call takes no level's overrides is handed none (`rebindingCallsTakingNoLevel`).
+				if rebindingCalls[member] != nil, rebindingCallsTakingNoLevel.contains(member) {
+					handed.removeAll { $0.parameterName == level.parameterName }
+				}
+				closer.passedArguments = handed + closer.passedArguments
 			} else if member == declaration {
 				// A member that makes only itself again hands the rebinding what its own function was handed, under the names
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
@@ -1262,8 +1268,8 @@ extension NodeRecords {
 	/// The level's overrides a mock's call in `caller`'s body that closes a cycle on `member`, a member of a loop of builders,
 	/// hands the member's function: that level's, as a place there hands it, or what the body was itself handed. A closer is
 	/// no level of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-	static func mockCloserLevelArgument(closingOn member: DeclarationID, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
-		guard let level = mockLoopLevelArgument(of: member, variant: nil, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: levels) else { return nil }
+	static func mockCloserLevelArgument(closingOn member: DeclarationID, variant closedOn: VariantID? = nil, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
+		guard let level = mockLoopLevelArgument(of: member, variant: closedOn, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: levels) else { return nil }
 		// A `@Sendable` member is handed the struct its level binds, which a level of another type than the home makes
 		// of the fields it holds (`mockLoopSendableCloserLevelValue(of:closedFrom:in:levels:)`).
 		if let home = levels.homeLevelByMember[member], let sendableStruct = levels.sendableStructByLevel[home], world.property(of: member)?.propertyType.isSendable == true {
