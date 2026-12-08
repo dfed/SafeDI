@@ -597,6 +597,8 @@ struct ConstructionAlternative: Sendable {
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// Called with the values of the construction's arguments at these positions alone, in this order.
+		case calledWithArguments(at: [Int])
 		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.

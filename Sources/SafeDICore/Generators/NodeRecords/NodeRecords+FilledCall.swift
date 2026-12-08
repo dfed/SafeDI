@@ -811,11 +811,23 @@ struct FilledCallRecordsMemo {
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
 		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
-		      case let .success(records) = recordsByVariant[call],
-		      let fill = records.fills.first(where: { $0.facts.declaration == declaration }),
+		      let fills = fills(ofCallReachedAs: call),
+		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property.label)
+	}
+
+	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
+	/// mock's, whose records were made; `nil` where none were.
+	private func fills(ofCallReachedAs variant: VariantID) -> [FilledCallRecords.Fill]? {
+		if case let .success(records) = recordsByVariant[variant] {
+			records.fills
+		} else if case let .success(records) = publicMockRecordsByVariant[variant] {
+			records.fills
+		} else {
+			nil
+		}
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -920,6 +932,9 @@ struct FilledCallRecordsMemo {
 		} else {
 			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
+			if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
+				holdsFillCallingInnerScopesWithForwardedValue = true
+			}
 			return records
 		}
 	}
