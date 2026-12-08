@@ -228,8 +228,6 @@ protocol NodeRecordCallSources {
 /// top graph once (`TypeFactsGraph.FrontierRows`).
 protocol NodeRecordParentFacts {
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
-	/// Whether `parent` reaches `child` by a call that closes a cycle, not by building it in line (`TypeFactsEdge.isCallEdge`).
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool
 	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
 	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
 	func isSentToActor(_ declaration: DeclarationID) -> Bool
@@ -288,11 +286,12 @@ protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts,
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
 protocol NodeRecordLoopFacts {
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	var loopMembersSharedApart: [Int32] { get }
-	/// Whether the world has a loop of builders: where it has none, `madeAgain(from:)` and `madeAgain(of:)` answer nothing
-	/// for every node, so a loop's ask answers without walking the world (`NodeRecords.isMockLoopMember(_:in:)`).
-	var hasLoopOfBuilders: Bool { get }
+	/// The world's loops of builders, which answer what a declaration's members make again (`TypeFactsWorld.madeAgain(from:)`)
+	/// and the members two parents share apart (`TypeFactsWorld.loopMembersSharedApart`); `nil` where the world has none,
+	/// where `madeAgain(of:)` answers nothing for every node too, so a loop's ask answers without walking the world
+	/// (`NodeRecords.isMockLoopMember(_:in:)`). A row of the mock worlds' shared graph holds no part of a loop of builders
+	/// (`MockWorldsRows`), so its world answers `nil`.
+	var loopsOfBuilders: TypeFactsGraph? { get }
 	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
 	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
@@ -423,16 +422,12 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
-		edgeFacts(from: parent).contains { $0.child == child && $0.isCallEdge }
-	}
-
 	var wholeWorld: TypeFactsGraph? {
 		self
 	}
 
-	var hasLoopOfBuilders: Bool {
-		madeAgain != nil
+	var loopsOfBuilders: TypeFactsGraph? {
+		madeAgain == nil ? nil : self
 	}
 
 	var rootLevelNames: MockRootNames {
@@ -744,7 +739,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
+			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots, levels: mockLoopLevels) {
+				throw NodeRecordRefusal.builderLoop
+			}
+			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
 				throw NodeRecordRefusal.builderLoop
 			}
 			// A loop member's function that takes the places entered above it is handed them only where its level hands its
@@ -752,7 +750,7 @@ struct NodeRecords: Sendable {
 			// level would be called without them, so such a world keeps its tree, which reads the root's overrides there.
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
-				guard Self.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil else { continue }
+				guard Self.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil else { continue }
 			}
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
@@ -811,6 +809,7 @@ struct NodeRecords: Sendable {
 			mockNamesReadApart: mockNamesReadApart,
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
+			loopsOfBuilders: world.loopsOfBuilders,
 			enteredSlots: enteredSlots,
 			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
@@ -971,7 +970,7 @@ struct NodeRecords: Sendable {
 			if case let .alias(alias) = record, let callRecord = alias.call?.record, world.scope(of: declaration).publicMockCall?.takesOverrides == false, !callRecord.alternatives.contains(where: { $0.bindingName == ReservedName.configurationBuilderPropertyName }) {
 				callsNothingConfigures.insert(declaration)
 			}
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, callsNothingConfigures: callsNothingConfigures)
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
 			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
@@ -1172,7 +1171,7 @@ struct NodeRecords: Sendable {
 			if let property = followedProperty(of: declaration) {
 				nearest[property.label] = NearestDeclaration(depth: depth, property: nil)
 			}
-			for member in world.madeAgain(from: declaration) {
+			for member in world.loopsOfBuilders?.madeAgain(from: declaration) ?? [] {
 				if let property = followedProperty(of: member) {
 					nearest[property.label] = NearestDeclaration(depth: depth, property: property)
 				}
@@ -1370,7 +1369,7 @@ struct NodeRecords: Sendable {
 			// production world, each call of a member that takes a label its loop makes again is wrapped through a
 			// `_received` function that makes the mates its own variant makes again (`variantsWrappedThroughReceivedFunctions`);
 			// in a mock, only the variants a level builds beside another member of their loop take the loop's level
-			// (`mockLoopLevelArgument(of:variant:in:levels:)`).
+			// (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
 			// A read only if available is answered at each call by what is built above that call: the function of a variant
 			// takes it as an optional parameter, which each call passes its own nearest declaration of (`twoWaysParameters(of:)`).
 			for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
@@ -1408,6 +1407,9 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
+		// The variants of a mock world with cycle facts that no call closes a cycle on and that take a label their calls see
+		// apart, which each call passes the name its body sees (`argumentReadingNameSeen`), as in a world with none.
+		var variantsTakingLabelsSeenApartBesideCycles = Set<VariantID>()
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
 		// passes it `nil` (`cycleArguments(of:holding:at:inBodyOf:)`). Each is typed as today's tree
@@ -1488,6 +1490,52 @@ struct NodeRecords: Sendable {
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
 		let labelsReadSeenApartInWorld = Set(mockNamesReadApart.labelsReadSeenApart.values.joined())
+		// A constant or rename of a mock world that reads a label its calls see apart reads it where its caller is
+		// built, and its caller's function, or the nearest function above it that declares or takes the label, answers it
+		// (`labelsReadAsCallersParameter`). Where no function between it and the mock root's body declares the label, the
+		// function the root's body calls on that path takes it as a parameter, which the root's body passes the name it sees,
+		// as the walk's nested function reads the root's name (`argumentReadingNameSeen`). Each such function takes the form the
+		// reading types receive; where they receive another, the world keeps the refusal.
+		var labelsTakenForCalleesBeneath = [VariantID: [Property]]()
+		if world.isMockWorld, !labelsReadSeenApartInWorld.isEmpty {
+			var callersByVariant = [[VariantID]](repeating: [], count: world.variantCount)
+			for caller in 0..<VariantID(world.variantCount) {
+				for callee in world.calls(of: caller) {
+					callersByVariant[Int(callee)].append(caller)
+				}
+			}
+			var formsTaken = [VariantID: [String: Property?]]()
+			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
+				for label in labels.sorted() {
+					let form: Property? = world.scope(of: world.declaration(of: reader)).instantiable.dependencies.lazy.compactMap { dependency -> Property? in
+						switch dependency.source {
+						case let .aliased(fulfillingProperty, _, onlyIfAvailable) where fulfillingProperty.label == label:
+							onlyIfAvailable ? Property(label: label, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)) : fulfillingProperty
+						case .received where dependency.property.label == label:
+							dependency.property
+						case .aliased, .received, .instantiated, .forwarded:
+							nil
+						}
+					}.first
+					var pending = [reader]
+					var visited: Set<VariantID> = [reader]
+					while let callee = pending.popLast() {
+						for caller in callersByVariant[Int(callee)] {
+							if caller == world.rootVariant {
+								guard callee != reader else { continue }
+								let taken = formsTaken[callee]?[label]
+								formsTaken[callee, default: [:]][label] = taken == nil || taken == form ? form : Property?.none
+							} else if !world.scope(of: world.declaration(of: caller)).declaredLabels.contains(label), visited.insert(caller).inserted {
+								pending.append(caller)
+							}
+						}
+					}
+				}
+			}
+			for (variant, forms) in formsTaken {
+				labelsTakenForCalleesBeneath[variant] = forms.values.compactMap(\.self).sorted { $0.label < $1.label }
+			}
+		}
 		// A mock's variant that binds a receive again from the binding a type above makes of a dependency `mock()` takes
 		// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
 		// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
@@ -1522,7 +1570,10 @@ struct NodeRecords: Sendable {
 			// writes a function per body.
 			if world.isMockWorld, world.cycleFacts == nil, !isBuiltTwoWays, variant != world.rootVariant, !labelsReadSeenApartInWorld.isEmpty, world.kind(of: world.declaration(of: variant)) != .alias {
 				// The labels the variant's own reads see apart: its own, and those of the renames it calls, which read where it is built.
-				var labels = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
+				// A constant with no children has no function: it is built in its caller's body and reads the labels its calls see
+				// apart where its callers' functions answer them (`labelsReadAsCallersParameter`), so it takes none itself.
+				let isBuiltInCallersBody = world.kind(of: world.declaration(of: variant)) == .constant && world.calls(of: variant).isEmpty
+				var labels = isBuiltInCallersBody ? [] : mockNamesReadApart.labelsReadSeenApart[variant] ?? []
 				for callee in world.calls(of: variant) where world.kind(of: world.declaration(of: callee)) == .alias {
 					labels.formUnion(mockNamesReadApart.labelsReadSeenApart[callee] ?? [])
 				}
@@ -1537,12 +1588,15 @@ struct NodeRecords: Sendable {
 						continue
 					}
 				}
+				for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
+					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
 				parameters.sort { $0.property.label < $1.property.label }
 				cycleParametersByVariant[Int(variant)] = parameters
 				return parameters
 			}
 			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
-			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || labelsTakenForCalleesBeneath[variant] != nil || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
 				return []
 			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
@@ -1581,6 +1635,11 @@ struct NodeRecords: Sendable {
 			// variant's body reads (`MockNamesReadApart.wrapperArgumentNames`), the parameter takes that name, so the body reads
 			// the parameter and no binding of the label above the function (corpus seed 1691: `mock()` binds the value its
 			// override takes as `lazyT7` and its wrapper as `lazyT7_lazilyInstantiated_S1691_T2`).
+			// A variant with a function of its own whose calls see the label under different names apart, none of them `nil`,
+			// takes it too, which each call passes the name its body sees, as in a world with no cycle; a constant with no
+			// children and a rename are built in their caller's body, which answers what they read apart.
+			let ownKind = world.kind(of: world.declaration(of: variant))
+			let hasFunctionOfItsOwn = ownKind != .alias && !(ownKind == .constant && world.calls(of: variant).isEmpty)
 			for label in labelsSeenApart.sorted() where !parameters.contains(where: { $0.property.label == label }) {
 				let reads = world.reads(of: world.declaration(of: variant))
 				let answersPerCall = reads.indices.contains { position in
@@ -1588,10 +1647,21 @@ struct NodeRecords: Sendable {
 					return world.text(ofLabel: world.read(reads[position]).label) == label && answers.contains(.nilValue) && answers != .nilValue
 				}
 				let received = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.first { $0.property.label == label && $0.source == .received(onlyIfAvailable: true) }
-				if answersPerCall, let received {
-					let name = mockNamesReadApart.wrapperArgumentNames[Int(variant)][received.property] ?? label
+				if answersPerCall || world.isMockWorld && !isBuiltTwoWays && hasFunctionOfItsOwn, let received {
+					// A label some call answers `nil` is named as the mock root binds it apart, which that call's body reads;
+					// any other is named as the label, which each call hands the name its own body sees
+					// (`argumentReadingNameSeen`), and the variant's construction reads that parameter.
+					let name = answersPerCall ? mockNamesReadApart.wrapperArgumentNames[Int(variant)][received.property] ?? label : label
 					parameters.append(TypeFactsParameter(property: Property(label: name, typeDescription: received.property.typeDescription), readsInstanceOfWrapper: false))
+					if !answersPerCall {
+						variantsTakingLabelsSeenApartBesideCycles.insert(variant)
+						recordMaker.labelsTakenUnderTheirOwnName[variant, default: []].insert(label)
+					}
 				}
+			}
+			for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
+				parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				variantsTakingLabelsSeenApartBesideCycles.insert(variant)
 			}
 			if !followedLabels.isEmpty, !world.isMockWorld {
 				parameters = joiningLabelsNoCallAnswers(to: parameters, of: variant, in: cycleFacts)
@@ -1634,7 +1704,7 @@ struct NodeRecords: Sendable {
 				while let callee = pendingCallees.popLast() {
 					for caller in 0..<VariantID(world.variantCount) where world.calls(of: caller).contains(callee) {
 						guard caller != world.rootVariant else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
-						guard !labels.isSubset(of: Set(cycleParameters(of: caller).map(\.property.label))), visited.insert(caller).inserted else { continue }
+						guard !labels.isSubset(of: Set(cycleParameters(of: caller).map(\.property.label))), !labels.isSubset(of: world.scope(of: world.declaration(of: caller)).declaredLabels), visited.insert(caller).inserted else { continue }
 						pendingCallees.append(caller)
 					}
 				}
@@ -1964,7 +2034,10 @@ struct NodeRecords: Sendable {
 				// body reads (`callPlaceRecord`), so only the first call reads `atCall`. The check of what a seam call drops
 				// judges each label once per variant (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`), so a world with
 				// a seam call keeps its tree.
-				guard instancePropertiesAtCall[Int(variant)] == atCall || cycleVariantIndex[Int(variant)] != nil && !worldHoldsSeamCall else { throw NodeRecordRefusal.cycleTakesParameters }
+				// A label the function takes as a lazy wrapper is passed the binding of the wrapper at every call
+				// (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`), so what its instance is at a call sets no two places apart.
+				let labelsTakenAsWrappers = Set(cycleParameters(of: variant).lazy.filter(\.property.asUnwrappedProperty.propertyType.isLazilyInstantiated).map(\.property.label))
+				guard instancePropertiesAtCall[Int(variant)].filter({ !labelsTakenAsWrappers.contains($0.label) }) == atCall.filter({ !labelsTakenAsWrappers.contains($0.label) }) || cycleVariantIndex[Int(variant)] != nil && !worldHoldsSeamCall else { throw NodeRecordRefusal.cycleTakesParameters }
 				continue
 			}
 			instancePropertiesAtCall[Int(variant)] = atCall
@@ -2300,7 +2373,7 @@ struct NodeRecords: Sendable {
 					// A mate such a member makes again through a `_received` function of its own that takes its level's overrides is
 					// handed the level its place in the body is handed.
 					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
-						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, levels: mockLoopLevels) {
+						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
 							rebindings[index].passedArguments = [levelArgument]
 						}
 					}
@@ -2712,7 +2785,14 @@ struct NodeRecords: Sendable {
 					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { receivedFunction in
 						GeneratedCode.sequence(builtPieces + [Self.receivedFunctionPlace(receivedFunction(world.declaration(of: variant), record), resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant)])
 					} ?? builtPlace
-					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + [placeWithReceivedFunction])
+					// The payloads join the pieces of a place that is itself a sequence, as a place on a path in a `@Sendable` function
+					// is, so the body still reads one level of places.
+					let placePieces: [GeneratedCode] = if case let .sequence(pieces) = placeWithReceivedFunction.node {
+						pieces
+					} else {
+						[placeWithReceivedFunction]
+					}
+					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + placePieces)
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -2845,7 +2925,7 @@ struct NodeRecords: Sendable {
 			fromSendableFunction.remove(variant)
 			closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 			// A loop member wrapped through a `_received` function is called by that function, which passes its parameters.
-			let takesParametersWithoutCycle = world.isMockWorld && world.cycleFacts == nil && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty
+			let takesParametersWithoutCycle = world.isMockWorld && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty && (world.cycleFacts == nil || variantsTakingLabelsSeenApartBesideCycles.contains(variant) && !body.closedOn.contains(variant))
 			var callArguments = !isBuiltTwoWays && (body.closedOn.contains(variant) || takesParametersWithoutCycle) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
 			// A place that builds the label it reads is passed `nil` for it, as the walk passes a read beneath a declaration still
 			// being built. Every other label is read under the name apart the body of its first call sees
@@ -3210,7 +3290,7 @@ struct NodeRecords: Sendable {
 	/// payloads before its own loop, which one shared place cannot follow. Every other loop of a seam's own world binds
 	/// its payloads as the tree does (`seamLoopPayloads`).
 	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
+		guard seamTree == nil || world.loopsOfBuilders?.loopMembersSharedApart.contains(declaration) != true else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
@@ -3391,6 +3471,8 @@ extension NodeRecords {
 		let mockNamesReadApart: MockNamesReadApart
 		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
 		let mockLoopLevels: MockLoopLevels
+		/// The world's loops of builders (`NodeRecordLoopFacts.loopsOfBuilders`), read once for the walk.
+		let loopsOfBuilders: TypeFactsGraph?
 		/// The level's overrides each function between a member of a mock's loop of builders and a call inside it that closes
 		/// a cycle on a member of that loop takes, to hand on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
 		var carriedLoopLevelByDeclaration = [DeclarationID: PassedArgument]()
@@ -3410,6 +3492,10 @@ extension NodeRecords {
 		/// it up to the nearest that takes the label as a parameter reads there (`cycleParameters(of:)`), rather than the
 		/// name apart its first call sees.
 		var labelsReadAsCallersParameter = [VariantID: Set<String>]()
+		/// The labels each variant of a mock world takes as parameters named as the labels themselves because its calls see
+		/// them under different names apart (`cycleParameters(of:)`), by variant: its construction reads the parameter, never
+		/// the name apart its first call sees.
+		var labelsTakenUnderTheirOwnName = [VariantID: Set<String>]()
 
 		/// The record of `variant`, a node of `kind`, made of `memberCallPlaces` (empty but on a route to a seam's hole) and
 		/// `children`, its children's places, and the types its function
@@ -3449,25 +3535,27 @@ extension NodeRecords {
 			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), but a
 			// member whose function takes the places a mock's cycles entered must be handed them by every call, which such a
 			// rebinding has none of to hand: the world keeps the walk.
-			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) }) {
+			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) }) {
 				throw NodeRecordRefusal.builderLoop
 			}
 			// A fill that returns an instantiator's builder first calls each inner seam's function it is handed with the value the
 			// instantiator forwards, `()` where it forwards nothing, one value as itself, several as the labeled tuple it forwards,
 			// as the tree does.
 			let forwardedInnerScopePlaces: [GeneratedCode] = world.wholeWorld.map { wholeWorld -> [GeneratedCode] in
-				let labels = filledCalls.innerScopesCalledWithForwardedValue(byFill: variant, in: wholeWorld)
-				guard !labels.isEmpty else { return [] }
+				let innerScopes = filledCalls.innerScopesCalledWithForwardedValue(byFill: variant, in: wholeWorld)
+				guard !innerScopes.isEmpty else { return [] }
 				let forwardedLabels = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted().map(\.label)
 				let forwardedValue = forwardedLabels.count == 1 ? forwardedLabels.joined() : "(\(forwardedLabels.map { "\($0.spelledAsArgumentLabel): \($0)" }.joined(separator: ", ")))"
-				// Each binding is a place of its own, which declares the struct under the label of the function it calls, so the
-				// places of the fill's tree read the struct, declared in the builder function, not the function the fill takes.
-				return labels.map { label in
+				// Each binding is a place of its own, which declares the struct under the label of the function it calls, typed as
+				// the struct the places of the fill's tree read, so they read the struct, declared in the builder function, not the
+				// function the fill takes.
+				return innerScopes.map { innerScope in
+					let label = innerScope.label
 					let line = "let \(label) = \(label)(\(forwardedValue))"
 					let reads = ([label] + forwardedLabels).map { name in
 						PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .simple(name: name)), source: .binding(label: name))
 					}
-					let record = AliasPlaceRecord(property: Property(label: label, typeDescription: .simple(name: label)), fulfillingProperty: nil, text: line, reads: reads)
+					let record = AliasPlaceRecord(property: innerScope, fulfillingProperty: nil, text: line, reads: reads)
 					return .indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
 				}
 			} ?? []
@@ -3483,6 +3571,7 @@ extension NodeRecords {
 					mockLoopLevels: mockLoopLevels,
 					ownFunctionArguments: ownFunctionArguments,
 					enteredSlots: enteredSlots,
+					namesApartSeen: mockNamesReadApart.namesApartSeenInBodies[variant] ?? [:],
 				) + builtChildren
 			}
 			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
@@ -3549,7 +3638,7 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true }, typesDeclaredEscaping: escaping, children: children))
+					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: mockNamesReadApart.instanceArgumentNames[variant] ?? [:], typesDeclaredEscaping: escaping, children: children))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
@@ -3599,12 +3688,12 @@ extension NodeRecords {
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
 			// says once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 			// The variant's own set says so: another variant of the member may make nothing again.
-			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 			// A mock's member of a loop of builders is handed its level's overrides after its own (`NodeRecords+Loops.swift`).
-			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration] {
+			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) ?? carriedLoopLevelByDeclaration[declaration] {
 				built.passedArguments.append(level)
 				record = .built(built)
 			}

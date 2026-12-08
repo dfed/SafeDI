@@ -362,8 +362,10 @@ struct FillFacts: Sendable {
 	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
 	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
 	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
-	/// them. A label whose routes to the call meet different declarations, or that reaches a root that binds nothing of it
-	/// apart, has none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
+	/// them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
+	/// (`mockRootPromotedChild(ofLabel:binder:in:)`), which the walk's root holds under the label. A label whose routes to
+	/// the call meet different declarations, or that reaches a root that binds it neither apart nor as such a child, has
+	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
 	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
 	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
 		var declarations = NearestDeclarations()
@@ -397,7 +399,13 @@ struct FillFacts: Sendable {
 					// An alias binds its label to the value it is fulfilled by, as `let service: Service = liveService`.
 					declared.insert(dependency.property)
 				case .received:
-					climb(from: binder)
+					// A mock's root binds a child it promotes for what its type receives under the label, which the tree's
+					// walk reads as the caller's declaration there.
+					if let promoted = mockRootPromotedChild(ofLabel: label, binder: binder, in: world) {
+						declared.insert(promoted)
+					} else {
+						climb(from: binder)
+					}
 				}
 			}
 			guard answered else { continue }
@@ -408,6 +416,14 @@ struct FillFacts: Sendable {
 			}
 		}
 		return declarations
+	}
+
+	/// The one child of `label` a mock's root promotes, where `binder` is that root: it binds the child under its label,
+	/// since a child bound apart is among `mockRootBindingsApart(ofLabel:in:)`. `nil` in any other world or scope.
+	static func mockRootPromotedChild(ofLabel label: String, binder: DeclarationID, in world: TypeFactsGraph) -> Property? {
+		guard world.isMockWorld, binder == world.rootDeclaration else { return nil }
+		let promoted = world.edges(from: binder).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
+		return promoted.count == 1 ? promoted.first : nil
 	}
 
 	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
@@ -785,6 +801,47 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels only the calls of other modules' public mocks at or beneath `node` receive, where each such call omits
+	/// the label on the tier it reaches (`PublicMockCall.omittedParameters`): every reader passes `nil`, so the tree reads
+	/// nothing of the label above it, as the walk's call passes nothing for it. A label any other scope beneath receives, or
+	/// a call's fill is handed, is read.
+	static func labelsOmittedByEveryPublicMockCall(atOrBeneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		var omitted = Set<String>()
+		var read = Set<String>()
+		var visited = Set<DeclarationID>()
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			let scope = world.scope(of: declaration)
+			var omittedByCall = Set<String>()
+			if let call = scope.publicMockCall {
+				for parameter in call.omittedParameters {
+					if case let .received(property, _) = parameter.role {
+						omittedByCall.insert(property.label)
+					}
+				}
+				omitted.formUnion(omittedByCall)
+			}
+			for dependency in scope.instantiable.dependencies {
+				switch dependency.source {
+				case .instantiated, .forwarded:
+					break
+				case .received:
+					if !omittedByCall.contains(dependency.property.label) {
+						read.insert(dependency.property.label)
+					}
+				case let .aliased(fulfillingProperty, _, _):
+					read.insert(fulfillingProperty.label)
+				}
+			}
+			for properties in scope.fillReceivedProperties.values {
+				read.formUnion(properties.map(\.label))
+			}
+			pending.append(contentsOf: world.edges(from: declaration))
+		}
+		return omitted.subtracting(read)
+	}
+
 	/// The labels a hand-written mock that builds `node` or a node of the tree beneath it in a mock root's world passes the
 	/// value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`), as the walk does: each argument without a
 	/// default no dependency of its type is passed to, which only an `#if` clause the build does not select declares, in a
@@ -833,7 +890,9 @@ struct FillFacts: Sendable {
 		let filledProperty = world.property(of: node)
 		let labelsBuiltBeneath = labelsBuiltByFills(beneath: node, in: world)
 		let labelsReadOnlyByOtherFills = world.isOnCycle(call) ? labelsReadOnlyThroughOtherFills(of: call, by: node, in: world) : []
-		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) {
+		// A label only calls beneath omit is read by nothing: each call passes `nil` for it.
+		let labelsOmittedByEveryCall = world.receives.publicMockCallRows != nil ? labelsOmittedByEveryPublicMockCall(atOrBeneath: node, in: world) : []
+		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) && !labelsOmittedByEveryCall.contains(world.text(ofLabel: world.read(readID).label)) {
 			let read = world.read(readID)
 			// A fill of a call inside the fill's tree builds its place's property as the node does, so its read of that label
 			// is no read of the caller's, even where a child of that fill receives the label only if available.
@@ -917,7 +976,7 @@ struct FillFacts: Sendable {
 			|| filledScope.seamCall != nil
 			|| filledScope.publicMockCall != nil
 			// The builder function of a type that binds a place of an internal mock's fill from its builder (`FillPlace`).
-			|| filledScope.instantiatedDependenciesNotGenerated.contains { world.mockRootNames.placeBuilderBinding(of: $0.property) != nil }
+			|| filledScope.instantiatedDependenciesNotGenerated.contains { NodeRecords.placeBuilderBinding(of: $0.property, at: node, in: world) != nil }
 		var facts = FillFacts(
 			key: fill.key,
 			declaration: node,
