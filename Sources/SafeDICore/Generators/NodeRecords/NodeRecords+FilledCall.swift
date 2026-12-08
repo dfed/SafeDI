@@ -83,16 +83,10 @@ struct FilledCallRecords: Sendable {
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
 	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
 	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
-	/// Where a `@Sendable` fill of the call binds a memo deferred as not `@Sendable`, a call inside it that re-enters the call
-	/// would capture that memo (graph fuzzer seed 272), so the call's other places stay plain and such a call keeps the tree.
 	var sendableKeys: Set<String> {
 		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
-		let sendableFillBindsNonSendableMemo = fills.contains { fill in
-			fill.signature.isSendable && fill.facts.memberParameters.contains { $0.bindsMemo && $0.deferral == .deferred(isSendable: false) }
-		}
-		guard !sendableFillBindsNonSendableMemo else { return keys }
 		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
@@ -252,6 +246,7 @@ struct FilledCallRecords: Sendable {
 					call: call,
 					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 					dispatchers: levels.dispatchers.map(\.dispatcher),
+					enclosingKeys: Set(enclosing.functionNameByKey.keys),
 					in: world,
 					memo: &fillReferences,
 				)
