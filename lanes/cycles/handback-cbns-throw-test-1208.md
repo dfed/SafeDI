@@ -16,6 +16,6 @@ values: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: touched-values CLEAN, touched 
 speed: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: test-only, no source change.
 work: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: nothing new per seam or per mock root.
 removes: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: one unexecuted line (productivity's coverage delta on 25d491f17).
-mt200f16: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: test-only
-H1200: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: test-only
+mt200f16: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: no change under Sources or Plugins
+H1200: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: no change under Sources or Plugins
 next: f1c02f1181791e1a74f9da63cacfdd73eeb371d2: K21 seam 664 when loops sends a sha.
