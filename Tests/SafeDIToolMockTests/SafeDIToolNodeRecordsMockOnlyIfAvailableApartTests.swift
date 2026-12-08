@@ -62,6 +62,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
 		Self.nearestFunctionAboveRendererTakesRootsName,
+		Self.nearestFunctionAboveRenameReaderTakesRootsName,
 		Self.nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts,
 		Self.lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts,
 	])
@@ -721,6 +722,70 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			        self.session = session
 			    }
 			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
+			        self.reader = reader
+			        self.session = session
+			    }
+			    @Instantiated let reader: Reader
+			    @Instantiated let session: LazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(feed: Feed, profile: Profile) {
+			        self.feed = feed
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// As above, where `Reader` builds a `Gauge` first and reads `session` through a rename only if available: `Feed`’s
+	/// function takes the label in the optional form the rename receives.
+	private static let nearestFunctionAboveRenameReaderTakesRootsName: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRenameReaderTakesRootsName",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.renamedSession?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Gauge.swift": """
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(gauge: Gauge, renamedSession: LazilyInstantiated<Session>?) {
+			        self.gauge = gauge
+			        self.renamedSession = renamedSession
+			    }
+			    @Instantiated let gauge: Gauge
+			    @Received(fulfilledByDependencyNamed: "session", ofType: LazilyInstantiated<Session>.self, onlyIfAvailable: true) let renamedSession: LazilyInstantiated<Session>?
 			}
 			""",
 			"Feed.swift": """
