@@ -1566,9 +1566,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	@Test
 	mutating func mock_answersOnceForCallInsideFill_whenFillOfSharedCallCallsAnotherPublicMock() async throws {
 		// The fill of `Screen`'s builder calls `Panel`'s mock and fills its builder, a call the module judges with the fill
-		// that holds it.
+		// that holds it: the records lay out the inner call, and `mock()` takes a builder for the family it fills.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1956,10 +1956,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_leavesTreeUnbuilt_whenFillBuildingRouteLabelAboveCallsFillReadsFieldTheCalledMockBinds() async throws {
 		// `Card`'s fill of `helper` receives `token`, a field `Inner` binds before the place, inside `Screen`'s fill of
 		// `service`, which builds a `panel` of its own above `Card`'s call, while `Panel` declares `token` after `service`.
-		// The world judges the fill with its route-built scopes and finds what the tree finds, nothing, so the root's tree
-		// is left unbuilt.
+		// `Card`'s call passes its mock no `token`, so `Screen`'s fill binds no field of it, and the root's tree is left unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames"],
+			["Root0": "left unbuilt"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}

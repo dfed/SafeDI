@@ -407,18 +407,16 @@ struct PublicMockPlan: Sendable {
 
 extension ScopeGenerator {
 	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
-	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
-	/// nodes, `treePropertyNodes`, which only the fills of its calls of other modules' public mocks are read from, and the
-	/// calls themselves, `calls`, which its tree or its world lists, with the families those calls fill and the names its body
-	/// declares, `filledFamilies`, which a world gives and a tree's nodes give where it is `nil`: a mock root's world
-	/// that answers holds no call (`MockTreeNamesFromWorld`), so it answers the plan with none.
+	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, the calls of other
+	/// modules' public mocks, `calls`, which its world lists, and the families those calls fill with the names its body
+	/// declares, `filledFamilies`: a mock root's world that answers holds no call (`MockTreeNamesFromWorld`), so it answers
+	/// the plan with none.
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		parameters: MockRootParameters,
 		parameterNames: MockRootParameterNames,
 		rootLevelProperties: [Property],
 		builtInstantiables: [Instantiable],
-		treePropertyNodes: [MockTreeNames.PropertyNode],
 		calls: PublicMockPlanCalls,
 		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
 		context: PublicMockContext,
@@ -437,7 +435,6 @@ extension ScopeGenerator {
 			},
 			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
-			treePropertyNodes: treePropertyNodes,
 			calls: calls,
 			builders: parameters.mockBuilders,
 			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
@@ -531,7 +528,6 @@ extension ScopeGenerator {
 		promotedNodes: [(property: Property, name: String)],
 		onlyIfAvailableOverrides: [OnlyIfAvailableOverride],
 		wrapperParameterByInstance: [Property: Property],
-		treePropertyNodes: [MockTreeNames.PropertyNode],
 		calls: PublicMockPlanCalls,
 		builders shapedBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		hasOverrides: Bool,
@@ -709,7 +705,6 @@ extension ScopeGenerator {
 
 		// The optional builders follow the required ones, so that no required builder's position moves.
 		let optionalBuilders = publicMockOptionalBuilders(
-			treePropertyNodes: treePropertyNodes,
 			filledFamilies: givenFilledFamilies,
 			requiredBuilders: builders,
 			otherParameters: (leadingParameters + optionalReceivedParameters).map { (label: $0.name, access: $0.access) }
@@ -754,14 +749,13 @@ extension ScopeGenerator {
 		return plan
 	}
 
-	/// The builders a public mock whose tree's nodes are `treePropertyNodes` takes optional (`PublicMockParameter.Role.optionalBuilder`), one
+	/// The builders a public mock takes optional (`PublicMockParameter.Role.optionalBuilder`), one
 	/// per hole type and family its calls of other modules' public mocks fill, in the sorted order of the properties a call
 	/// would receive each as (`ScopeGenerator.filledFamilies(of:)`). Each tier labels one as it would label a builder of its
 	/// hole type it took required (`TierNames.label(ofStem:isSendable:)`), from the stems of every hole type of the mock's
 	/// builders, unless those would rename a required builder's stem, when the optional builders' hole types are named apart
 	/// among themselves; a label a parameter of the tier has takes `_`. Each is as visible as the type it builds.
 	static func publicMockOptionalBuilders(
-		treePropertyNodes: [MockTreeNames.PropertyNode],
 		// D1 lane hook (lane C): the mock lowering hands the families and the body's names.
 		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
 		requiredBuilders: [SeamSignature.Builder],
@@ -787,10 +781,6 @@ extension ScopeGenerator {
 		var namesInBody = Set<String>(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
 		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? [])
-		for node in treePropertyNodes {
-			namesInBody.insert(functionName(toBuildPropertyNamed: node.property.label))
-			namesInBody.formUnion(node.instantiable.dependencies.map(\.property.label))
-		}
 		var internalNames = GeneratedNameAllocator(reserving: namesInBody)
 		var claimedLabels = [(label: String, access: AccessLevel)]()
 		var parameters = [PublicMockParameter]()
@@ -1067,6 +1057,38 @@ struct PublicMockFinding: Hashable, Sendable {
 		let message = "SafeDI cannot generate the public mock of \(typeName): it takes its parameters at the access this declaration of \(declarationName) proves, which is in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see it, so they would count \(declarationName) as `public`, and their calls would not match the mock. Declare \(declarationName) in a file of this module, or of a module it depends on."
 		return PublicMockFinding(sourceDiagnostics: [
 			SourceDiagnostic(severity: .error, location: declaration.access.declarationStartLocation ?? instantiable.mockGenerationArgumentLocation, message: message),
+		])
+	}
+
+	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
+	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
+	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	/// Reported at the hole's declaration, with a note at the receive. The one remedy renames the hole, which is local to
+	/// `instantiable`: renaming the receive would mean renaming the declaration that production hands it too.
+	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: MockTreeNamesFromWorld.Receive, of instantiable: Instantiable) -> PublicMockFinding {
+		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
+		let hole = "`\(holeDependency.property.asSource)`"
+		let receivedProperty = "`\(receive.receivedProperty.asSource)`"
+		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and `\(receive.receivingType.asSource)` receives \(receivedProperty) with the same label, so the mock holds two values labeled `\(holeDependency.property.label)` and cannot hand `\(holeDependency.property.label)` to the builder `mock()` is passed. Declare \(hole) on \(typeName) under another label to fix."
+		return PublicMockFinding(sourceDiagnostics: [
+			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
+			SourceDiagnostic(severity: .note, location: receive.declarationLocation, message: "\(receivedProperty) is received here"),
+		])
+	}
+
+	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, has a label that no type in
+	/// the mock's tree receives but that equals a name SafeDI generates for another value of the mock (a sibling or a flat
+	/// parameter named apart, the binding of a `LazilyInstantiated` the mock wraps), which the mock binds beside it, so it
+	/// cannot hand the builders `mock()` is passed the hole's value under its label. Reported at the hole's declaration,
+	/// with no note, since no declaration receives the label. The one remedy renames the hole, as `holeSiteBoundApart`'s
+	/// does.
+	static func holeSiteBoundApartFromGeneratedName(_ holeDependency: Dependency, of instantiable: Instantiable) -> PublicMockFinding {
+		let typeName = "`\(instantiable.concreteInstantiable.asSource)`"
+		let hole = "`\(holeDependency.property.asSource)`"
+		let label = "`\(holeDependency.property.label)`"
+		let message = "SafeDI cannot generate the public mock of \(typeName): the mock builds \(hole), which \(typeName) instantiates, with a builder `mock()` is passed, and cannot hand \(label) to the builder `mock()` is passed, because SafeDI names another value of the mock \(label). Declare \(hole) on \(typeName) under another label to fix."
+		return PublicMockFinding(sourceDiagnostics: [
+			SourceDiagnostic(severity: .error, location: holeDependency.declarationLocation, message: message),
 		])
 	}
 
@@ -1421,12 +1443,6 @@ struct PublicMockCall: Sendable {
 	/// The builders the mock takes.
 	var builders: [SeamSignature.Builder] {
 		calledBuilders.builders
-	}
-
-	/// The function the call calls: the one only generated code calls, `__safeDI_mock`, which every tier of every public mock
-	/// declares beside its `mock()`. Generated code never calls a function meant for code people write in another module.
-	var functionName: String {
-		ReservedName.publicMockFunctionName
 	}
 
 	/// The builders a caller that fills `filledHoles` passes up, as the leaf receives them: each whose routes reach a place

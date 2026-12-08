@@ -3000,7 +3000,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 
 			#if DEBUG
 			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
-			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration: Sendable {
 			    public init(
 			        token: (@Sendable () -> Token)? = nil,
 			        part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)? = nil,
@@ -3020,7 +3020,7 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 
 			    private let __safeDI_storage: __safeDI_Storage
 
-			    private final class __safeDI_Storage {
+			    private final class __safeDI_Storage: Sendable {
 			        init(
 			            token: (@Sendable () -> Token)?,
 			            part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)?,

@@ -364,8 +364,16 @@ extension DependencyTreeGenerator {
 			seams: seams,
 			plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
 		)
-		// A computation over the callers' view that fails reports its own error, as the callers' generation would.
-		let callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+		// A computation over the callers' view that fails reports its own error, as the callers' generation would, but for a
+		// mock the callers' view binds a site of apart from its label (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`):
+		// the site is a hole only there, so the callers have no plan of it, and the module reports the declaration they cannot
+		// see, as for a plan that differs.
+		let callersPlan: OwnPublicMockPlan?
+		do {
+			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+		} catch DependencyTreeGeneratorError.publicMockCannotBeGenerated {
+			callersPlan = nil
+		}
 		guard callersPlan?.plan.guardTypeName != ownPlan.plan.guardTypeName else { return nil }
 		struct ParameterShape: Hashable {
 			let name: String
@@ -591,7 +599,6 @@ extension DependencyTreeGenerator {
 			parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
 			rootLevelProperties: rootLevelProperties,
 			builtInstantiables: builtInstantiables,
-			treePropertyNodes: [],
 			calls: PublicMockPlanCalls(world: world),
 			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
 				(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
@@ -623,7 +630,7 @@ extension DependencyTreeGenerator {
 		var labels = Set<String>()
 		let passedUpBuilderLabels = takesBuildersFromOwnEnums ? [] : Set(publicMockCall.passedUpBuilders.map(\.label))
 		for parameter in publicMockCall.passedParameters where labels.insert(parameter.dependency.property.label).inserted {
-			// A builder the call fills is passed its fill or dispatcher (`ScopeGenerator.BuilderCallArgument`), so the leaf
+			// A builder the call fills is passed its fill or dispatcher, so the leaf
 			// receives nothing for it.
 			if parameter.builder.map({ passedUpBuilderLabels.contains($0.label) }) ?? true {
 				dependencies.append(parameter.dependency)

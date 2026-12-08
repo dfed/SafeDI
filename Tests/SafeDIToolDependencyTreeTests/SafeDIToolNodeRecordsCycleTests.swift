@@ -3887,4 +3887,77 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		return (output, reports)
 	}
+
+	/// `B` builds `A` beside its own `SendableInstantiator<B>`, whose function its body names apart, as it shares the name of
+	/// the `B` that `A`'s `bBuilder` closes on. `A`'s place is held by that body and by the body of that renamed function,
+	/// and `A`'s tree closes only on the outer `B`: both bodies hand it the same names, so the records lay the root out as
+	/// the tree does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeIsPlacedInBodiesThatNameAFunctionTheyEncloseApart() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public final class AnyA {
+					    public init(_ a: A) {}
+					}
+
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) let anyABuilder: ErasedInstantiator<B, AnyA>
+					    public init(anyABuilder: ErasedInstantiator<B, AnyA>) { self.anyABuilder = anyABuilder }
+					}
+
+					@Instantiable public final class A: Instantiable {
+					    @Forwarded let b: B
+					    @Instantiated let bBuilder: Instantiator<B>
+					    public init(b: B, bBuilder: Instantiator<B>) {
+					        self.b = b
+					        self.bBuilder = bBuilder
+					    }
+					}
+
+					@Instantiable public final class B: Instantiable {
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let bBuilder: SendableInstantiator<B>
+					    public init(aBuilder: Instantiator<A>, bBuilder: SendableInstantiator<B>) {
+					        self.aBuilder = aBuilder
+					        self.bBuilder = bBuilder
+					    }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(b: $0)
+			            }
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return B(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder(b: B) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(b: b, bBuilder: bBuilder)
+			        }
+			        func __safeDI_anyABuilder(b: B) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(b: b, bBuilder: bBuilder)
+			        }
+			        let anyABuilder = ErasedInstantiator<B, AnyA> {
+			            AnyA(__safeDI_anyABuilder(b: $0))
+			        }
+			        self.init(anyABuilder: anyABuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
 }

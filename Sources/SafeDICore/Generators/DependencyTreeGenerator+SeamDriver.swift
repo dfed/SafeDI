@@ -1269,10 +1269,6 @@ extension DependencyTreeGenerator {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
 					passFailedSeams.insert(seam.concreteInstantiable)
-				} catch let error as any SourceLocatedError {
-					// Building the tree threw: an erased instantiator whose generic argument mismatches its type.
-					passErrors.append(.sourceLocated(error))
-					passFailedSeams.insert(seam.concreteInstantiable)
 				}
 			}
 			// The pass read every seam as the pass before left it; the next reads what this one found.

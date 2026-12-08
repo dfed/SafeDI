@@ -20,7 +20,7 @@
 
 /// A place of another module's public mock that a mock root's world builds inline reads the builder `mock()` takes for the
 /// places of its hole type and family that the root's calls fill, where no override of its own is set, as a call of the
-/// public mock hands the place the builder (`HoleBuilder.inlinePlaceValue`), whatever label the place has
+/// public mock hands the place the builder (`PlaceRecord.requiresAbsent`), whatever label the place has
 /// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`).
 extension NodeRecords {
 	/// `record`, the record of a constant `mock()` builds as `declaration`, reading first the builder `mock()` takes for it
@@ -29,6 +29,12 @@ extension NodeRecords {
 	static func readingInlinePlaceBuilder(_ record: BuiltPlaceRecord, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> BuiltPlaceRecord {
 		guard let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] else { return record }
 		var record = record
+		// The builder returns the place's type, as an erased node's override does, so the place's function returns that
+		// type too, its construction erased to it (`mockErasedDecoration(of:)`): a node a fill's tree builds by its
+		// initializer has no override to decorate it.
+		if record.hasFunction {
+			record.returnsPropertyType = true
+		}
 		let override = record.alternatives.last { $0.bindingName == ReservedName.configurationBuilderPropertyName }
 		record.alternatives.insert(ConstructionAlternative(
 			closure: .spliced([.text(builder.name)]),
