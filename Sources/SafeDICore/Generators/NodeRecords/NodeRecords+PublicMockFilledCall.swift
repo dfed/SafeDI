@@ -78,16 +78,28 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
 	/// - Parameter publicMockCalls: What the calls of other modules' public mocks made before found that this call's records
 	///   read, its enclosing calls' records among them, to which it adds its own (`PublicMockFilledCallsMemo`).
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
+	/// - Parameter reenteringFill: The fill, of another call, inside which a call re-enters `call`'s root level functions,
+	///   whose fields answer the reads of labels it binds (`FillCallerSources.of(facts:call:variant:reenteredFrom:)`), or
+	///   `nil` for the call itself.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo, reenteredFrom reenteringFill: VariantID? = nil) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
 		var readsAboveRoot = false
 		var callerReadDeclarationsByLabel = [String: Property]()
 		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles, memo: &publicMockCalls)
 		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, enclosing: enclosing, fillReferences: &publicMockCalls.fillReferences) { facts in
 			readsAboveRoot = readsAboveRoot || callerSources.readsAboveRoot(facts: facts, call: call, variant: variant)
-			for case let declared? in callerSources.declarations(facts: facts, call: call, variant: variant) where callerReadDeclarationsByLabel[declared.label] == nil {
+			let declarations = if let reenteringFill {
+				callerSources.declarations(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
+			} else {
+				callerSources.declarations(facts: facts, call: call, variant: variant)
+			}
+			for case let declared? in declarations where callerReadDeclarationsByLabel[declared.label] == nil {
 				callerReadDeclarationsByLabel[declared.label] = declared
 			}
-			return callerSources.of(facts: facts, call: call, variant: variant)
+			if let reenteringFill {
+				return callerSources.of(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
+			} else {
+				return callerSources.of(facts: facts, call: call, variant: variant)
+			}
 		}
 		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
