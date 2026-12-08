@@ -307,6 +307,12 @@ struct AliasPlaceRecord: Sendable {
 	/// finds no declaration (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which the path key's look-up confirms
 	/// (`checkEveryRead`). `nil` for a rename with no fulfilling label, a required one, or one called as an autoclosure.
 	var textBoundToNil: String?
+	/// The text of a mock's property nothing fulfills, bound to `nil`, for a place in a `@Sendable` function, as the walk
+	/// writes it there, while `text` binds `mock()`'s override of it elsewhere: one declaration can be built by bodies inside
+	/// and outside `@Sendable` functions, and the override is not `Sendable`
+	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
+	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
+	var textInsideSendableFunctions: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

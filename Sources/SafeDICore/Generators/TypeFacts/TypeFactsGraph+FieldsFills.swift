@@ -228,11 +228,21 @@ private struct FillPathEntries {
 }
 
 extension TypeFactsGraph {
-	/// Whether a fill of this world is built in a `@Sendable` function its edge does not open: one made `@Sendable` only where
-	/// a `@Sendable` function that does not enclose it refers to it (`TypeFactsFillSendability`), which a world's capture
-	/// check does not read as a `@Sendable` function. It reads this world's own column, fixed when its fields are made,
-	/// never a fact joined over the mock worlds.
-	var holdsFillSendableBeyondItsEdge: Bool {
-		fills.contains { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }
+	/// Whether the fill of `edge` builds its tree in a `@Sendable` function: one its edge opens, or one made `@Sendable`
+	/// where a `@Sendable` function that does not enclose it refers to it (`TypeFactsFillSendability`), whose places a mock
+	/// then takes `@Sendable` builders of. The fills are in edge order, so the fill is found by halving.
+	func fillBuildsInSendableFunction(atEdge edge: Int) -> Bool {
+		guard !edgeFacts[edge].opens.isSendable else { return true }
+		var lower = 0
+		var upper = fills.count
+		while lower < upper {
+			let middle = (lower + upper) / 2
+			if Int(fills[middle].edge) < edge {
+				lower = middle + 1
+			} else {
+				upper = middle
+			}
+		}
+		return lower < fills.count && Int(fills[lower].edge) == edge && fills[lower].buildsInSendableFunction
 	}
 }

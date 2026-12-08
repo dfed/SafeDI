@@ -157,6 +157,12 @@ extension NodeRecords {
 			holdsHoleOrFill = holdsCycle && world.isMockWorld && (0..<DeclarationID(world.declarationCount)).contains { world.kind(of: $0) == .hole || world.construction(of: $0) == .fill }
 		}
 
+		/// Whether `declaration` is a call of another module's public mock that its own fill's tree builds again, or a fill of
+		/// one, the call inside the fill re-entering the functions the call declares (`NodeRecords.reenteredCallCycleDischarges(of:in:)`).
+		private func reentersItsOwnCall(_ declaration: DeclarationID) -> Bool {
+			!NodeRecords.reenteredCallCycleDischarges(of: declaration, in: world).isEmpty
+		}
+
 		/// Notes that the walk enters a place of `declaration`.
 		/// - Throws: `cycleVariantsPartitionApart` in a mock's world where a place of its twin is on the path: the walk closes
 		///   the cycle on that place, which repeats the declaration's property and type, where the facts' variant builds it
@@ -166,7 +172,7 @@ extension NodeRecords {
 		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill else { throw .cycleVariantsPartitionApart }
+			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill || reentersItsOwnCall(declaration) else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }

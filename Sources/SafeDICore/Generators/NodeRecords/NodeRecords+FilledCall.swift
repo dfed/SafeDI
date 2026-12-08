@@ -29,12 +29,13 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], variant: VariantID?) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?) {
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
 			self.scopeParameterName = scopeParameterName
 			self.callerDeclarations = callerDeclarations
+			self.callerDeclarationNamesApart = callerDeclarationNamesApart
 			self.variant = variant
 		}
 
@@ -45,6 +46,10 @@ struct FilledCallRecords: Sendable {
 		/// The declaration visible where the call declares the fill of each label its tree reads from above it, as declared
 		/// there, which the fill's function captures where it takes no parameter of the label.
 		let callerDeclarations: [Property]
+		/// The name a mock root binds each of `callerDeclarations` under apart from its label, by label
+		/// (`FillCallerSources.rootBindingNamesApart(facts:call:variant:)`): the fill's function binds the label to it before
+		/// its tree, where it captures the declaration.
+		let callerDeclarationNamesApart: [String: String]
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
 		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
 		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
@@ -259,6 +264,7 @@ struct FilledCallRecords: Sendable {
 		} else {
 			referencesFromSendableFunctions = FillReferences()
 		}
+		let labelsHiddenByReenteringCalls = Set(allFacts.flatMap(\.deferredLabelsHiddenByReenteringCalls))
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -284,6 +290,7 @@ struct FilledCallRecords: Sendable {
 				callerMemoArguments: callerMemoArguments,
 				references: referencesFromSendableFunctions,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
+				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}
 		// A fill the root would declare at its top, itself or in a dispatcher it declares there, that holds a call re-entering
@@ -365,6 +372,7 @@ struct FilledCallRecords: Sendable {
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
+				callerDeclarationNamesApart: callerSources.rootBindingNamesApart(facts: facts, call: call, variant: variant),
 				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}
@@ -460,7 +468,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
-			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: []),
+			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
@@ -950,6 +958,35 @@ struct FilledCallRecordsMemo {
 		if let holdsCyclesOnlyInsideFills {
 			return holdsCyclesOnlyInsideFills
 		} else {
+			let isReachedOutsideFills = declarationsReachedOutsideFills(in: world)
+			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
+			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
+			return holdsCyclesOnlyInsideFills
+		}
+	}
+
+	/// Whether only fills' trees build `declaration`: a fill's tree builds it (`isBuiltBeneathFill(_:in:)`), and no route
+	/// from the root that enters no fill reaches it.
+	mutating func isBuiltOnlyBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		isBuiltBeneathFill(declaration, in: world) && !declarationsReachedOutsideFills(in: world)[Int(declaration)]
+	}
+
+	/// Whether `declaration` is built as production builds it, reading no override (`insideFillClaim(of:in:filledCalls:)`):
+	/// a fill's tree builds it, unless it is a leaf its initializer builds that a route outside the fills reaches too, as
+	/// the root builds a value of the label and type a node of the tree builds. Such a leaf reads its override outside the
+	/// fills, and its place in a body only fills' trees write drops it
+	/// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+	mutating func readsNoOverrideBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		guard isBuiltBeneathFill(declaration, in: world) else { return false }
+		return !(world.edges(from: declaration).isEmpty && world.construction(of: declaration) == .initializer && declarationsReachedOutsideFills(in: world)[Int(declaration)])
+	}
+
+	/// Whether a route from the root that enters no fill reaches each declaration of `world`, by declaration: found in one
+	/// walk down from the root, the first time it is asked.
+	private mutating func declarationsReachedOutsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Bool] {
+		if let isReachedOutsideFillsByDeclaration {
+			return isReachedOutsideFillsByDeclaration
+		} else {
 			var isReachedOutsideFills = Array(repeating: false, count: world.declarationCount)
 			var pending = [world.rootDeclaration]
 			while let node = pending.popLast() {
@@ -957,9 +994,8 @@ struct FilledCallRecordsMemo {
 				isReachedOutsideFills[Int(node)] = true
 				pending.append(contentsOf: world.edges(from: node).filter { world.construction(of: $0) != .fill })
 			}
-			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
-			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
-			return holdsCyclesOnlyInsideFills
+			isReachedOutsideFillsByDeclaration = isReachedOutsideFills
+			return isReachedOutsideFills
 		}
 	}
 
@@ -1022,6 +1058,7 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var holdsCyclesOnlyInsideFills: Bool?
+	private var isReachedOutsideFillsByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()

@@ -375,6 +375,92 @@ struct SafeDIToolSeamRequiredAliasTests: ~Copyable {
 		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsPassThroughBeforeSeam_whenTypeAboveAliasDeclaresAliasOfLabelFromAnotherPassThrough() async throws {
+		// `Panel`, above `Detail`, declares its own only-if-available alias `authToken`, of the pass-through `otherToken`:
+		// `Child`'s requirement reaches `Panel` as a requirement of `Detail`'s alias's label, which `Panel`'s alias does not
+		// take on, so the seam still requires `token` only through `Detail`'s alias and the caller builds it first, as inline
+		// does, passing `nil` for `otherToken`, which nothing declares.
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen", "@Instantiated let token: Token"]),
+			seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let panel: Panel"]),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let detail: Detail", "@Received(fulfilledByDependencyNamed: \"otherToken\", ofType: Token.self, onlyIfAvailable: true) let authToken: Token?"]),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: [Self.alias, "@Instantiated let child: Child"]),
+			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Received let authToken: Token?"]),
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let token = Token()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_D4021EAC44E00D96.self
+			            return Screen(__safeDI_otherToken: nil, __safeDI_token: token)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(screen: screen, token: token)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_otherToken: @autoclosure @escaping () -> Token?, __safeDI_token: @autoclosure @escaping () -> Token?) {
+			        let otherToken = LazilyInstantiated<Token?>(__safeDI_otherToken)
+			        let token = LazilyInstantiated<Token?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Token? = token.instance // Declared as Detail.authToken
+			            let child = Child(authToken: authToken)
+			            return Detail(authToken: authToken, child: child)
+			        }
+			        @inline(never) func __safeDI_panel() -> Panel {
+			            let detail: Detail = __safeDI_detail()
+			            let authToken: Token? = otherToken.instance // Declared as Panel.authToken
+			            return Panel(detail: detail, authToken: authToken)
+			        }
+			        let panel: Panel = __safeDI_panel()
+			        self.init(panel: panel)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_D4021EAC44E00D96 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let token = Token()
+			        func __safeDI_panel() -> Panel {
+			            let detail: Detail = __safeDI_detail()
+			            let authToken: Token? = nil // Declared as Panel.authToken
+			            return Panel(detail: detail, authToken: authToken)
+			        }
+			        func __safeDI_detail() -> Detail {
+			            let authToken: Token? = token // Declared as Detail.authToken
+			            let child = Child(authToken: authToken)
+			            return Detail(authToken: authToken, child: child)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let panel: Panel = __safeDI_panel()
+			            return Screen(panel: panel)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(screen: screen, token: token)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Across modules
 
 	@Test(arguments: MultiModuleIntegration.allCases)

@@ -127,7 +127,7 @@ extension NodeRecords {
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
 			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
 			// has no instance, and the records keep the walk.
-			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
+			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 			// A place whose call sees no declaration of the fulfilling label, or only one of no form the rename reads, where
 			// another call of the variant's one function sees one that gives it a value, binds `nil`
