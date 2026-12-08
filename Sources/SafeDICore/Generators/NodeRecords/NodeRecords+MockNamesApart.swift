@@ -436,9 +436,8 @@ extension NodeRecords {
 							// A rename on the node, or a receive or rename beneath it, reads the label's own binding, which a
 							// binding again under the label would hide, so the construction is passed the name apart, as the
 							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
-							// is passed no name. A public mock's hole values read the label's bare name beneath it, where the walk
-							// passes them the name apart, so a public mock with a hole keeps the walk's body.
-							guard world.mockRootNames.publicMock == nil || !(0..<DeclarationID(world.declarationCount)).contains(where: { world.kind(of: $0) == .hole }) else { throw .publicMockForm }
+							// is passed no name. A public mock's hole values that the node's body binds read the same name
+							// (`HoleSitePlaces.valuesBindingPlaces(of:readingInstancesOf:namesReadApart:)`).
 							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))

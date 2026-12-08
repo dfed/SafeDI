@@ -96,9 +96,9 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-	) -> [GeneratedCode] {
+	) -> (_ namesReadApart: [Property: String]) -> [GeneratedCode] {
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
-		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+		return { namesReadApart in payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties, namesReadApart: namesReadApart) }
 	}
 
 	/// The payloads the seam's tree binds just before building `declaration` in `parent`'s body, each a place of its own: a
@@ -110,15 +110,17 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
+		namesReadApart: [Property: String],
 	) -> [GeneratedCode] {
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
-		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties, namesReadApart: namesReadApart)
 	}
 
 	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
-	/// payloads bound before the node's place on one of its paths (`PlaceOnPath.payloadsBefore`).
-	static func payloadPlacesOnRouteToHole(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode] {
-		HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) ?? []
+	/// payloads bound before the node's place on one of its paths (`PlaceOnPath.payloadsBefore`), each field read by the name
+	/// apart the parent's body passes its construction (`namesReadApart`).
+	static func payloadPlacesOnRouteToHole(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, namesReadApart: [Property: String]) -> [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties, namesReadApart: namesReadApart) ?? []
 	}
 
 	/// The place of a node built at `path`, after the payloads the seam's tree binds just before building it there, read
