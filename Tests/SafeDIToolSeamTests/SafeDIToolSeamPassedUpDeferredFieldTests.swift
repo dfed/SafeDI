@@ -272,6 +272,140 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBindsStructsValue_whenSeamFillsPassedUpPlaceWhoseTreeAliasesValueAndHandsItToSeamTakingItSendable() async throws {
+		// As above, but the caller is the seam `Top`, whose signature reads what the fill's tree receives from above it, and
+		// `HoleImpl` also renames `chainToken`, only if available. The fill hands `chainToken` to `Relay`, which takes it
+		// `@Sendable`, so it binds the struct's value, which `HoleImpl`'s rename reads too; `Top` takes `chainToken` for
+		// `Outer` alone.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: ["""
+			import SafeDI
+
+			public final class ChainToken: Sendable { public init() {} }
+
+			@Instantiable
+			public final class ChainLeaf: Instantiable, Sendable {
+				public init(chainToken: ChainToken?) { self.chainToken = chainToken }
+				@Received(onlyIfAvailable: true) let chainToken: ChainToken?
+			}
+
+			public protocol HoleService: Sendable {}
+			public protocol NestService: Sendable {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Nest: Instantiable, Sendable {
+				public init(nestService: any NestService) { self.nestService = nestService }
+				@Instantiated let nestService: any NestService
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Min", swiftFileContent: ["""
+			import Core
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Seam: Instantiable, @unchecked Sendable {
+				public init(chainLeaf: ChainLeaf, holeService: any HoleService) {
+					self.chainLeaf = chainLeaf
+					self.holeService = holeService
+				}
+				@Instantiated let chainLeaf: ChainLeaf
+				@Instantiated let holeService: any HoleService
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [NestService.self])
+			public final class NestImpl: Instantiable, NestService {
+				public init(holeService: any HoleService) { self.holeService = holeService }
+				@Instantiated let holeService: any HoleService
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Relay: Instantiable, Sendable {
+				public init(leafBuilder: SendableInstantiator<ChainLeaf>) { self.leafBuilder = leafBuilder }
+				@Instantiated let leafBuilder: SendableInstantiator<ChainLeaf>
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Outer: Instantiable, @unchecked Sendable {
+				public init(seam: Seam) { self.seam = seam }
+				@Instantiated let seam: Seam
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "Other", packageName: "Min", swiftFileContent: ["""
+			import Core
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
+			public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
+				public init(relayBuilder: Instantiator<Relay>, token: ChainToken?) {
+					self.relayBuilder = relayBuilder
+					self.token = token
+				}
+				@Instantiated let relayBuilder: Instantiator<Relay>
+				@Received(fulfilledByDependencyNamed: "chainToken", ofType: ChainToken.self, onlyIfAvailable: true) let token: ChainToken?
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Top: Instantiable {
+				public init(outer: Outer) { self.outer = outer }
+				@Instantiated let outer: Outer
+			}
+			"""], dependencies: ["Core", "Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Top {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken?) {
+		        let chainToken = LazilyInstantiated<ChainToken?>(__safeDI_chainToken)
+		        @inline(never) func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_BCFF6ABF5A6F0C6F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken?>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
+		                let chainToken = scope_chainToken.instance
+		                @inline(never) func __safeDI_holeService() -> HoleImpl {
+		                    @inline(never) func __safeDI_relayBuilder() -> Relay {
+		                        _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Relay(__safeDI_chainToken: chainToken)
+		                    }
+		                    let relayBuilder = Instantiator<Relay>(__safeDI_relayBuilder)
+		                    let token: ChainToken? = chainToken // Declared as HoleImpl.token
+		                    return HoleImpl(relayBuilder: relayBuilder, token: token)
+		                }
+		                let holeService: any HoleService = __safeDI_holeService()
+		                return holeService
+		            }
+		            @inline(never) func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		                .init(seam: __safeDI_holeServiceBuilder_Seam())
+		            }
+		            @inline(never) func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		                .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
+		            }
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		}
+
+		extension Top {
+		    public enum __safeDI_Top_A1C09555F3F34201 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillBindsStructsValue_whenPassedUpPlacesFillHandsRequiredValueToSeamTakingItSendable() async throws {
 		// As above, with `chainToken` required and built by `OtherRoot`.
 		let modules = [

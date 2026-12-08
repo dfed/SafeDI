@@ -460,13 +460,13 @@ extension DependencyTreeGenerator {
 		let property: Property
 	}
 
-	/// The `@Sendable` function a scope built as `property`, of the type `builtType`, opens: a level of a seam's own tree,
-	/// or a call that presents the places of the seam it builds.
+	/// The `@Sendable` function a scope built as `property`, of the type `builtType`, opens where a cycle that closes on it
+	/// from inside a `@Sendable` function makes its builder function `@Sendable`: a level of a seam's own tree, or a call that
+	/// presents the places of the seam it builds. A `SendableLazilyInstantiated` property is never asked: the edge that
+	/// builds it opens its wrapper's function (`TypeFactsGraph.opens(_:)`), which `SeamPlacesLevelAssembly` reads first.
 	static func sendableFunction(openedBy property: Property, building builtType: TypeDescription) -> SeamSignature.Hole.UncarriedDeclaration.SendableFunction {
 		if ScopeGenerator.isBuilder(property) {
 			.instantiator(builtType: builtType)
-		} else if case .sendableLazilyInstantiated = property.propertyType {
-			.sendableLazyWrapper(builtType: builtType)
 		} else {
 			.other
 		}
