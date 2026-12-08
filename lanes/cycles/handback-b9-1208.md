@@ -20,6 +20,6 @@ values: 74cee2fa6e87dc02e162d480244cbd6510b3a063: test-only; the four graphs equ
 speed: 74cee2fa6e87dc02e162d480244cbd6510b3a063: test-only, no source change.
 work: 74cee2fa6e87dc02e162d480244cbd6510b3a063: nothing new per seam or per mock; test-only.
 removes: 74cee2fa6e87dc02e162d480244cbd6510b3a063: none: closes cycles' half of green-line row B9 (call roots' writesSettledTree half is 486d00cf9).
-mt200f16: 74cee2fa6e87dc02e162d480244cbd6510b3a063: test-only, no source change
-H1200: 74cee2fa6e87dc02e162d480244cbd6510b3a063: test-only, no source change
+mt200f16: 74cee2fa6e87dc02e162d480244cbd6510b3a063: no change under Sources or Plugins
+H1200: 74cee2fa6e87dc02e162d480244cbd6510b3a063: no change under Sources or Plugins
 next: 74cee2fa6e87dc02e162d480244cbd6510b3a063: unreached GeneratedCode arms (TypeKeyBody+NodeShapes bodyShape, RootFunction.outermostNames) by 10:00Z.
