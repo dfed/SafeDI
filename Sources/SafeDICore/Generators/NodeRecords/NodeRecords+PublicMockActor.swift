@@ -408,10 +408,10 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration` reads its configuration of the places its world's cycles enter, where those must be `Sendable`
-	/// (`MockEnteredSlots.handsPlacesToSendableFunction`): it takes them (`takesMockEnteredPlaces(_:in:)`), or is built
+	/// (`MockEnteredSlots.placesMustBeSendable`): it takes them (`takesMockEnteredPlaces(_:in:)`), or is built
 	/// beneath a node that does, whose configuration holds its own (`mockOverridesStayOutsideSendableFunctions(of:in:)`).
 	static func readsConfigurationOfEnteredPlaces(_ declaration: DeclarationID, slots: MockEnteredSlots?) -> Bool {
-		guard let slots, slots.handsPlacesToSendableFunction else { return false }
+		guard let slots, slots.placesMustBeSendable else { return false }
 		return takesMockEnteredPlaces(declaration, in: slots) || slots.isBuiltBeneathEnteredPlacesByDeclaration[Int(declaration)]
 	}
 

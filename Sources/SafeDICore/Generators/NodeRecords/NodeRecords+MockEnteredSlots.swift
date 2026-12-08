@@ -264,6 +264,9 @@ struct MockEnteredSlots: Sendable {
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
 		handsPlacesToSendableFunction = takesPlacesInsideSendableFunction
+		placesMustBeSendable = takesPlacesInsideSendableFunction || declarations.contains { declaration in
+			takesEnteredPlaces[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
+		}
 		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [], walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
 		let isHandedSendablePlaces = isHandedSendablePlacesBesidePlainByDeclaration
@@ -310,6 +313,11 @@ struct MockEnteredSlots: Sendable {
 	/// captures `mock()`'s own, so `mock()` declares them in their `Sendable` form
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	let handsPlacesToSendableFunction: Bool
+	/// Whether `mock()` declares the places in their `Sendable` form: a `@Sendable` function is handed them
+	/// (`handsPlacesToSendableFunction`), or an actor built with its initializer is sent a value a function that takes
+	/// them builds, which the places' region must not share with the overrides
+	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
+	let placesMustBeSendable: Bool
 	/// By declaration: whether its function is handed the `Sendable` twin of the places
 	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`). Empty where `mock()` declares one form of the places: every
 	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being
