@@ -3554,10 +3554,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenTypeBuiltInsidePromotedDependencyRenamesLabelThatPromotedDependencyReceivesOnlyIfAvailableAsAnotherType() async throws {
+	mutating func mock_writesTheWalksMock_whenTypeBuiltInsidePromotedDependencyRenamesLabelThatPromotedDependencyReceivesOnlyIfAvailableAsAnotherType() async throws {
 		// `Child`, built inside the promoted `Promoted`, renames `leaf` as `Leaf` only if available beneath `Promoted`'s
-		// receive of `leaf` only if available as `Unbuildable?`. The walk binds the rename to the mock's own `leaf`; the
-		// records would hand `Child` `Promoted`'s `leaf`, of another type, so they keep the walk.
+		// receive of `leaf` only if available as `Unbuildable?`, which the mock names apart (`leaf_Unbuildable`). The walk
+		// binds the rename to the mock's own `leaf`, bound under its label, and so do the records, which lay the root out.
 		let fixture: [String] = [
 			"""
 			@Instantiable(generateMock: true)
@@ -3596,7 +3596,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles == walkOutput.mockFiles)
 	}
 
