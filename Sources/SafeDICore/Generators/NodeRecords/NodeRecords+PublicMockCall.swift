@@ -151,9 +151,11 @@ extension NodeRecords {
 	/// `cycle` where `declaration`, a call of another module's public mock or a fill of one, is on a cycle that the call's
 	/// fill closes by building the call again in its tree, an `Instantiator` of the type that holds it: the call inside the
 	/// fill re-enters the functions the call declares (`PublicMockEnclosingCalls`), as the walk closes it. Empty otherwise.
+	/// A fill two calls share asks only its parents on the cycle: a call of another type off the cycle enters it, and declares
+	/// the functions the call inside re-enters (`callsReenteredBeneath(_:in:filledCalls:)`).
 	static func reenteredCallCycleDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
 		guard world.isOnCycle(declaration) else { return [] }
-		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent) : [declaration]
+		let calls = world.construction(of: declaration) == .fill ? world.parents(of: declaration).map(\.parent).filter { world.isOnCycle($0) } : [declaration]
 		return calls.allSatisfy { world.construction(of: $0) == .publicMockCall && FillInnerScopes.reentersEnclosingCall($0, in: world) } ? [.cycle] : []
 	}
 
