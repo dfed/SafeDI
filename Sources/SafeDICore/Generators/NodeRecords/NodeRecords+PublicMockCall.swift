@@ -122,7 +122,7 @@ extension NodeRecords {
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
 		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
+			refusals.append(.mockOverrideNotParentField)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
