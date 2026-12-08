@@ -815,7 +815,7 @@ struct FillFacts: Sendable {
 	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
 	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
-			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world)
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world, reenteringCalls: [])
 		})
 	}
 
