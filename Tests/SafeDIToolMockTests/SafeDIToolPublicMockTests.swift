@@ -9903,6 +9903,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		                        func __safeDI_defaultWidget_AnyWidgetBuilder_Board() -> Board.SafeDIMockScope_DefaultWidget_AnyWidget.__safeDI_Builder<AnyWidget> {
 		                            .init(widget: { scope in __safeDI_defaultWidget_AnyWidgetBuilder_Board_widget(scope) })
 		                        }
+		                        _ = Board.__safeDI_Board_mock_2ECD77E1B52BA367.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		                        return Board.__safeDI_mock(defaultWidget_AnyWidgetBuilder: __safeDI_defaultWidget_AnyWidgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultWidget_AnyWidgetBuilder_Board())
 		                    }
 		                    let board: Board = __safeDI_board()

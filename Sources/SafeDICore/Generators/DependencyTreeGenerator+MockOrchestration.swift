@@ -75,12 +75,12 @@ extension DependencyTreeGenerator {
 		publicMockContext: PublicMockContext?,
 	) async throws -> MockGenerationResult {
 		// The roots of the mock roots' worlds are recorded on every run, since node records lay every mock root out from
-		// them, and the tree names comparison reads the same roots (`MockTreeNamesObservation`).
+		// them.
 		// The root of each mock root's world, by mocked type: handed on through a task local, so that a run that neither
 		// observes node records or the mock worlds' sharing nor lays mocks out from them threads nothing through the mock
 		// roots' construction.
 		let worldRootRecording = AsyncStream.makeStream(of: (mockedType: TypeDescription, worldRoot: MockWorldRoot).self)
-		// What each mock root's promotion decides before its tree is built, which the tree names comparison reads.
+		// What each mock root's promotion decides before its tree is built, which the world's names read.
 		let promotionRecording = AsyncStream.makeStream(of: MockRootPromotion.self)
 		return try await NodeRecordsObservation.$recordsMockWorldRoot.withValue(TaskLocalFunction { worldRootRecording.continuation.yield(($0, $1)) }) {
 			try await MockTreeNamesObservation.$recordsMockRootPromotion.withValue(TaskLocalFunction { promotionRecording.continuation.yield($0) }) {
