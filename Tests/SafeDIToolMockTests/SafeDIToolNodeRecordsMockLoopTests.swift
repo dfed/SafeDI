@@ -378,10 +378,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	/// A loop of plain builders whose home is the mock root `Root`, where `C`, built by the root itself, leaves out its edge
-	/// back to `Root`, and every member takes a default with a side effect. No place of `rootBuilder` is above `C`, so `B`,
-	/// which `C` builds beside that edge, makes `Root` again from the field `C` hands, as the walk makes it with no override
-	/// beneath `C`'s own edge. That field must be an empty configuration, made on every call where the walk makes none, so
+	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
+	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
+	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as
+	/// the walk makes it with no override beneath `T9`'s own edge. That field must be an empty configuration, made on every call where the walk makes none, so
 	/// the root is refused rather than laid out with defaults evaluated again.
 	@Test
 	mutating func mock_refusesLoop_whenLevelLeavingMemberOutIsBuiltBesideEveryPlaceOfIt() async throws {
@@ -397,40 +397,40 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			    }
 			}
 			""",
-			"Root.swift": """
+			"T7.swift": """
 			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, stamp: Stamp = Stamp()) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
+			public final class T7: Instantiable {
+			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>, stamp: Stamp = Stamp()) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
 			        self.stamp = stamp
 			    }
-			    @Received let bBuilder: Instantiator<B>
-			    @Instantiated let cBuilder: Instantiator<C>
+			    @Received let t8Builder: Instantiator<T8>
+			    @Instantiated let t9Builder: Instantiator<T9>
 			    let stamp: Stamp
 			}
 			""",
-			"B.swift": """
+			"T8.swift": """
 			@Instantiable
-			public final class B: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
-			        self.rootBuilder = rootBuilder
+			public final class T8: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
 			        self.stamp = stamp
 			    }
-			    @Received let rootBuilder: Instantiator<Root>
+			    @Received let t7Builder: Instantiator<T7>
 			    let stamp: Stamp
 			}
 			""",
-			"C.swift": """
+			"T9.swift": """
 			@Instantiable
-			public final class C: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
-			        self.rootBuilder = rootBuilder
-			        self.bBuilder = bBuilder
+			public final class T9: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, stamp: Stamp = Stamp()) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
 			        self.stamp = stamp
 			    }
-			    @Instantiated let rootBuilder: Instantiator<Root>
-			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
 			    let stamp: Stamp
 			}
 			""",
@@ -447,7 +447,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 				line.components(separatedBy: ": error: ").last ?? String(line)
 			}
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+		#expect(messages == ["SafeDI cannot yet generate code for `T7`: mock built after records refused (builderLoop). Please file an issue with this graph."])
 	}
 
 	/// The loop of `mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration`, whose member `B` takes
