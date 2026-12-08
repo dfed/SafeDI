@@ -943,8 +943,13 @@ extension TypeKeyLayout {
 						else { return nil }
 						value = "nil"
 					}
-				} else {
+				} else if read.property.typeDescription.isOptional {
 					value = "nil"
+				} else {
+					// A required read nothing declares is a hand-written mock's argument passed the value of its own name, in
+					// a build that compiles no generated mock, which the walk passes as that name
+					// (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+					value = read.label
 				}
 			}
 			values.append(value)
