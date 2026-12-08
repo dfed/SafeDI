@@ -8658,10 +8658,10 @@ struct SafeDIToolGraphFuzzerTests {
 			seeds: [
 				15, 38, 69, 93, 94, 98, 121, 151, 164, 227, 273, 277, 283, 298, 309, 341, 347, 348, 407, 478, 481, 494,
 				500, 527, 556, 562, 564, 594, 605, 618, 663, 669, 670, 699, 701, 710, 752, 769, 787, 838, 850, 876, 883,
-				892, 905, 930, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320, 1_336, 1_340,
-				1_355, 1_454, 1_463, 1_471, 1_511, 1_528, 1_536, 1_541, 1_569, 1_581, 1_599, 1_605, 1_610, 1_637, 1_657,
-				1_661, 1_668, 1_674, 1_720, 1_763, 1_773, 1_788, 1_790, 1_794, 1_813, 1_849, 1_850, 1_860, 1_890, 1_914,
-				1_954,
+				892, 905, 930, 931, 976, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320, 1_336,
+				1_340, 1_355, 1_393, 1_454, 1_463, 1_471, 1_475, 1_511, 1_528, 1_536, 1_541, 1_569, 1_581, 1_599, 1_605,
+				1_610, 1_637, 1_657, 1_661, 1_668, 1_674, 1_678, 1_720, 1_763, 1_773, 1_788, 1_790, 1_794, 1_813, 1_849,
+				1_850, 1_860, 1_890, 1_914, 1_954,
 			],
 		),
 		// The chains of hole draws that re-enter one another of seeds 391 and 1311 hold more wrappers than a graph compared on
@@ -8684,8 +8684,8 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "\(seamBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				163, 383, 484, 567, 595, 742, 749, 751, 836, 886, 940, 948, 1_145, 1_149, 1_232, 1_352, 1_464, 1_524,
-				1_804, 1_888,
+				163, 383, 484, 567, 595, 742, 749, 751, 836, 886, 940, 948, 1_065, 1_145, 1_149, 1_232, 1_352, 1_464,
+				1_524, 1_804, 1_888,
 			],
 		),
 		GraphFuzzerKnownIssue(
@@ -9416,14 +9416,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// shape before the draw, and 1042, 1072 and 1492 failed theirs no longer. 1049 fails only the base corpus's split
 	/// across modules (the compile-time assertions of a module that generates nothing else), which this corpus does not run.
 	private static let seamCorpusSeedsOfOtherShapes: Set<UInt64> = [
-		7, 14, 21, 27, 45, 51, 107, 114, 157, 167, 204, 272, 281, 300, 309, 323, 338, 342, 364,
-		371, 381, 383, 431, 434, 455, 461, 476, 508, 525, 527, 545, 548, 567, 577, 593, 595, 617, 624, 628, 632, 634,
-		657, 695, 714, 728, 735, 742, 749, 751, 768, 772, 774, 786, 801, 808, 836, 840, 847, 848, 886, 903, 912, 940,
-		948, 953, 993, 1_024, 1_029, 1_035, 1_042, 1_044, 1_049, 1_051, 1_061, 1_072, 1_073, 1_081, 1_084, 1_092, 1_139, 1_145, 1_147,
-		1_149, 1_163, 1_300, 1_301, 1_322, 1_329, 1_335, 1_352, 1_362, 1_366, 1_369, 1_372, 1_432, 1_433, 1_434, 1_436,
-		1_447, 1_464, 1_483, 1_492, 1_504, 1_521, 1_524, 1_525, 1_531, 1_559, 1_561, 1_563, 1_567, 1_572, 1_602,
-		1_633, 1_646, 1_659, 1_664, 1_724, 1_742, 1_758, 1_784, 1_804, 1_805, 1_816, 1_832, 1_857, 1_864, 1_867, 1_896,
-		1_898, 1_935, 1_959, 1_970,
+		7, 14, 21, 27, 35, 45, 51, 107, 114, 116, 157, 167, 204, 264, 272, 281, 300, 309, 323, 338, 342, 364, 371, 381,
+		383, 431, 434, 455, 461, 476, 508, 525, 527, 545, 548, 567, 577, 593, 595, 617, 624, 628, 632, 634, 657, 695,
+		714, 728, 735, 742, 749, 751, 768, 772, 774, 786, 801, 808, 836, 840, 847, 848, 886, 903, 912, 940, 948, 953,
+		993, 1_024, 1_029, 1_035, 1_042, 1_044, 1_049, 1_051, 1_061, 1_072, 1_073, 1_081, 1_084, 1_092, 1_139, 1_145,
+		1_147, 1_149, 1_163, 1_300, 1_301, 1_322, 1_329, 1_335, 1_352, 1_362, 1_366, 1_369, 1_372, 1_432, 1_433, 1_434,
+		1_436, 1_447, 1_464, 1_483, 1_492, 1_504, 1_521, 1_524, 1_525, 1_531, 1_559, 1_561, 1_563, 1_567, 1_572, 1_580,
+		1_602, 1_633, 1_646, 1_659, 1_664, 1_724, 1_742, 1_758, 1_784, 1_804, 1_805, 1_816, 1_832, 1_857, 1_864, 1_867,
+		1_896, 1_898, 1_935, 1_959, 1_970,
 	]
 
 	/// Seeds that `knownIssues` does not list under an inherited shape, whose graphs the seam's draw changes so that
@@ -9724,11 +9724,12 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: lazyCycleConfigurationFieldReason,
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				3, 4, 6, 16, 48, 63, 93, 99, 104, 112, 116, 118, 143, 145, 170, 171, 190, 194, 206, 212, 213, 219, 241,
-				265, 272, 289, 296, 301, 302, 309, 319, 331, 343, 362, 368, 371, 372, 402, 425, 432, 440, 466, 492, 498,
-				509, 516, 542, 551, 561, 566, 571, 572, 574, 582, 583, 595, 598, 602, 603, 612, 616, 619, 620, 646, 649,
-				653, 655, 674, 677, 681, 692, 697, 720, 726, 749, 757, 784, 786, 789, 808, 812, 814, 818, 820, 823, 825,
-				832, 833, 875, 884, 887, 899, 906, 907, 909, 917, 934, 939, 940, 944, 946, 956, 974, 975, 995,
+				3, 4, 6, 16, 35, 48, 63, 93, 99, 104, 112, 116, 118, 143, 145, 170, 171, 190, 194, 206, 212, 213, 219,
+				241, 264, 265, 272, 289, 296, 301, 302, 309, 319, 331, 343, 362, 368, 371, 372, 402, 425, 432, 440, 466,
+				492, 498, 509, 516, 542, 551, 561, 566, 571, 572, 574, 582, 583, 595, 598, 602, 603, 612, 616, 619, 620,
+				646, 649, 653, 655, 674, 677, 681, 692, 697, 720, 726, 749, 757, 784, 786, 789, 808, 812, 814, 818, 820,
+				823, 825, 832, 833, 875, 884, 887, 899, 906, 907, 909, 917, 934, 939, 940, 944, 946, 956, 974, 975, 995,
+				1_580, 2_152, 3_004, 3_298, 3_858, 4_603,
 			],
 		),
 		// A shape the corpus first compiled once SafeDI proved a type's access from its plain declaration (2026-11-03):
@@ -10135,14 +10136,11 @@ struct SafeDIToolGraphFuzzerTests {
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
 
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
-	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 2616, 2727
-	/// and 3040 follow the name in the last release too: 2.4.5's mocks change under the same renamings, and the values both
-	/// namings build equal 2.4.5's (lead, 2026-12-02). 107 and 2974 follow the name in the last two releases too: the released 2.4.5 and 2.4.6 tools change these graphs' mocks under the same
+	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 107 and 2974 follow the name in the last two releases too: the released 2.4.5 and 2.4.6 tools change these graphs' mocks under the same
 	/// renamings, byte for byte alike, gaining and losing the same override fields (lead, 2026-12-04). The change that stops
 	/// choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 107, 168, 204, 993, 1_677, 1_970, 2_553, 2_616, 2_669, 2_727, 2_974, 3_040, 3_049, 3_577, 3_579, 3_805, 3_894,
-		4_206, 4_781, 4_786,
+		24, 107, 168, 204, 993, 1_677, 1_970, 2_553, 2_669, 2_974, 3_049, 3_577, 3_579, 3_805, 3_894, 4_206, 4_786,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
@@ -10231,7 +10229,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// of its configuration under a renaming, but for those already listed under that shape, copied from a run of the
 	/// rolls' seeds.
 	static let repeatedAncestorLazyCycleSeeds: [UInt64] = [
-		24, 249, 279, 355, 579, 609, 850, 1_014, 1_093, 1_121, 1_175, 1_391, 1_513, 1_538, 1_572, 1_661, 1_677,
+		16, 24, 249, 279, 355, 579, 609, 850, 1_014, 1_093, 1_121, 1_175, 1_391, 1_513, 1_538, 1_572, 1_661, 1_677,
 		1_759, 2_096, 2_147, 2_298, 2_330, 2_620, 2_634, 2_645, 2_665, 2_901, 3_049, 3_080, 3_393, 3_452, 3_909, 3_964,
 		4_123,
 	]
@@ -10273,9 +10271,10 @@ struct SafeDIToolGraphFuzzerTests {
 				1_163, 1_185, 1_216, 1_217, 1_300, 1_301, 1_335, 1_369, 1_432, 1_434, 1_442, 1_483, 1_521, 1_563, 1_572,
 				1_646, 1_659, 1_664, 1_675, 1_742, 1_795, 1_805, 1_816, 1_817, 1_853, 1_867, 1_959, 2_051, 2_057, 2_083,
 				2_149, 2_296, 2_337, 2_484, 2_532, 2_594, 2_626, 2_707, 2_790, 2_791, 2_836, 2_841, 2_863, 2_916, 2_935,
-				2_949, 3_013, 3_040, 3_160, 3_352, 3_470, 3_491, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613, 3_623,
-				3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_015, 4_025, 4_103, 4_191,
-				4_192, 4_278, 4_430, 4_541, 4_607, 4_613, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865, 4_891, 4_947, 4_955, 4_983,
+				2_949, 3_013, 3_040, 3_160, 3_352, 3_470, 3_491, 3_513, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613,
+				3_623, 3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_015, 4_025, 4_090,
+				4_103, 4_191, 4_192, 4_278, 4_430, 4_541, 4_607, 4_613, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865,
+				4_891, 4_947, 4_955, 4_983,
 			],
 		),
 		GraphFuzzerKnownIssue(
