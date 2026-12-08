@@ -31,7 +31,7 @@ A node of an internal mock whose construction passes a field to a `@Sendable` `@
 
 ## Which site refuses a root
 
-`NodeRecordRefusalSiteObservation`, task-local, names the site of each `mockOverrideNotParentField`, `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter` refusal (`NodeRecordRefusalSite`; two sites no test meets are unnamed), every failing term of what `mock()` binds before its nodes included. Tests read it through `NodeRecordRefusalSiteChecks` (`SafeDIToolNodeRecordRefusalSiteTests`, a cell per site); `SAFEDI_REFUSAL_SITES_REPORT` names a sweep's file. A new site gets a case and a cell.
+`NodeRecordRefusalSiteObservation`, task-local, names the site of each `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter` refusal (`NodeRecordRefusalSite`; two sites no test meets are unnamed), every failing term of what `mock()` binds before its nodes included. Tests read it through `NodeRecordRefusalSiteChecks` (`SafeDIToolNodeRecordRefusalSiteTests`, a cell per site); `SAFEDI_REFUSAL_SITES_REPORT` names a sweep's file. A new site gets a case and a cell.
 
 ## Functions on a cycle
 
