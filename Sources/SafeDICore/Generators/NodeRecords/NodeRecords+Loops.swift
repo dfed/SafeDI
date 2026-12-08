@@ -786,7 +786,8 @@ extension NodeRecords {
 	/// where `member` is a `@Sendable` member of a loop `level` builds it in and the body binds one
 	/// (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`): the struct the level hands the loop's members is
 	/// made of that local (`mockLoopSendableStructBindings(atLevel:in:levels:slots:fieldsReadOfOverrides:)`), so the level binds it with the loop's
-	/// other locals, ahead of the struct and of every member's place. `nil` for every other place.
+	/// other locals, ahead of the struct and of every member's place. A member only the mock root builds, `variant` of which
+	/// makes a mate again, is bound so too. `nil` for every other place.
 	static func mockLoopEnteredConfigurationBinding(of member: DeclarationID, variant: VariantID, atLevel level: DeclarationID, record: PlaceRecord?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
 		guard case let .built(built) = record, takesMockEnteredPlaces(member, in: slots) else { return nil }
 		let isFieldOfLevelsStruct = world.property(of: member)?.propertyType.isSendable == true
