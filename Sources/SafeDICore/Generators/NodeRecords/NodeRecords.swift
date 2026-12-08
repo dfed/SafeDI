@@ -1957,6 +1957,26 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
+		// The places outside the cycle a call closes on from beneath a declaration between of a label its tree reads, by the
+		// first member of their type, gathered once where `twoWaysParameters(of:)` first asks.
+		var outsidePlacesTakingLabelsByFirstMember: [VariantID: [VariantID]]?
+		func outsidePlacesTakingLabels(ofTypeFirstBuiltBy variant: VariantID) -> [VariantID] {
+			if let outsidePlacesTakingLabelsByFirstMember {
+				return outsidePlacesTakingLabelsByFirstMember[variant] ?? []
+			}
+			var firstMemberByType = [TypeDescription: VariantID]()
+			for member in cycleVariants where firstMemberByType[world.scope(of: world.declaration(of: member)).instantiable.concreteInstantiable] == nil {
+				firstMemberByType[world.scope(of: world.declaration(of: member)).instantiable.concreteInstantiable] = member
+			}
+			var gathered = [VariantID: [VariantID]]()
+			for outside in 0..<VariantID(world.variantCount) where outside != world.rootVariant && cycleVariantIndex[Int(outside)] == nil && !labelsDeclaredBetween[Int(outside)].isEmpty {
+				if let firstMember = firstMemberByType[world.scope(of: world.declaration(of: outside)).instantiable.concreteInstantiable] {
+					gathered[firstMember, default: []].append(outside)
+				}
+			}
+			outsidePlacesTakingLabelsByFirstMember = gathered
+			return gathered[variant] ?? []
+		}
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
@@ -2000,6 +2020,19 @@ struct NodeRecords: Sendable {
 					// Where a lazily instantiated declaration answers the variant's own read, the function takes the wrapper, as a
 					// parameter the facts fold takes it, and a call that holds the value wraps it.
 					if let wrapper = Self.lazilyInstantiatedWrapper(answeringReceiveOf: parameter.property.label, of: world.declaration(of: variant), variant: variant, in: world) {
+						parameters.append(TypeFactsParameter(property: wrapper, readsInstanceOfWrapper: true))
+					} else {
+						parameters.append(parameter)
+					}
+				}
+			}
+			// The first member of a type is the one function of every place of that type outside the cycle
+			// (`entryParameters(of:)`), so it takes too each label such a place takes because a call closes on it from beneath
+			// a declaration between of a label its tree reads: each place and each call pass their own nearest declaration
+			// (`C` declaring its own `zMark` and closing on the root's `B`, beside an `X` whose lazy `B` no call closes on).
+			for outside in outsidePlacesTakingLabels(ofTypeFirstBuiltBy: variant) {
+				for parameter in cycleParameters(of: outside) where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+					if let wrapper = Self.lazilyInstantiatedWrapper(answeringReceiveOf: parameter.property.label, of: world.declaration(of: outside), variant: outside, in: world) {
 						parameters.append(TypeFactsParameter(property: wrapper, readsInstanceOfWrapper: true))
 					} else {
 						parameters.append(parameter)
