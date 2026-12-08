@@ -136,6 +136,10 @@ extension NodeRecords {
 			if autoclosureCall == nil {
 				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			}
+			// A function's `@Sendable` copy that only calls handing the wrapper reach takes it non-optional.
+			if readsWrapperFromOptionalParameter, !readsRootWrappersInstance {
+				record.textReadingNonOptionalWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference).text
+			}
 			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
