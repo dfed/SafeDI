@@ -281,10 +281,17 @@ extension NodeRecords {
 		for member in component {
 			let callsOneFunction = callsOneFunctionAtEveryLevel(member, loopsOfBuilders: world.loopsOfBuilders, in: world)
 			levelsByMember[member] = Set(world.parents(of: member).map(\.parent).filter { parent in
-				!closesCycle(onMember: member, from: parent, in: world) && (callsOneFunction || (membersByLevel[parent]?.count ?? 0) > 1)
+				!closesCycle(onMember: member, from: parent, in: world) && ((callsOneFunction && !buildsAloneOnCycle(member, at: parent, membersByLevel: membersByLevel, in: world)) || (membersByLevel[parent]?.count ?? 0) > 1)
 			})
 		}
 		return levelsByMember
+	}
+
+	/// Whether `parent` builds `member`, a member on a cycle whose variants make no one set again, beside no other member of
+	/// its loop: the function it builds there is the one the cycle's closers call, which reads that level's overrides as
+	/// the walk does, so it takes no loop's level.
+	static func buildsAloneOnCycle(_ member: DeclarationID, at parent: DeclarationID, membersByLevel: [DeclarationID: Set<DeclarationID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		world.loopsOfBuilders?.madeAgain(from: member).isEmpty != false && (membersByLevel[parent]?.count ?? 0) <= 1
 	}
 
 	/// Whether every level that builds `member`, a member of a mock's loop of builders, calls one function of it, which
@@ -540,7 +547,7 @@ extension NodeRecords {
 	/// cycle's closer of it calls too.
 	static func mockLoopLevelArgument(of member: DeclarationID, variant: VariantID?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, loopsOfBuilders: TypeFactsGraph?, levels: MockLoopLevels) -> PassedArgument? {
 		guard levels.takingLevel.contains(member),
-		      callsOneFunctionAtEveryLevel(member, loopsOfBuilders: loopsOfBuilders, in: world) || variant.map({ variant in world.madeAgain(of: variant).contains { $0 != member } }) ?? true,
+		      (callsOneFunctionAtEveryLevel(member, loopsOfBuilders: loopsOfBuilders, in: world) && levels.loopLevelsByMember[member]?.isEmpty == false) || variant.map({ variant in world.madeAgain(of: variant).contains { $0 != member } }) ?? true,
 		      let home = levels.homeLevelByMember[member],
 		      let parameterName = levels.parameterNameByLevel[home]
 		else { return nil }
