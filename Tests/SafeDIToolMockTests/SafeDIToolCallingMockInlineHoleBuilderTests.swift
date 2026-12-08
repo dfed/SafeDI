@@ -216,6 +216,21 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 	@Test(arguments: Self.inlineBuildingRootAttributes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksWrappedPlaceWithBuilder_whenBuiltTypeForwardsTwoValues(rootAttribute: String) async throws {
+		let modules = Self.twoForwardsModules(rootAttribute: rootAttribute)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		let builder = #"live_ApiBuilder: { App.Fake(id: $0.id, name: $0.name) }"#
+		try await expectValues(of: output, modules: modules, pairs: [
+			(#"App.Root.mock().g.api.instantiate((id: 7, name: "seven")) is App.Live"#, "true"),
+			(#"(App.Root.mock().g.api.instantiate((id: 7, name: "seven")) as! App.Live).name"#, #""seven""#),
+			(#"(App.Root.mock(\#(builder)).g.api.instantiate((id: 7, name: "seven")) as! App.Fake).name"#, #""seven""#),
+			(#"(App.Root.mock(\#(builder)).f.api.instantiate((id: 7, name: "seven")) as! App.Fake).id"#, "7"),
+		])
+	}
+
+	@Test(arguments: Self.inlineBuildingRootAttributes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPlaceOfPublicMockBuiltInlineInsideFillWithBuilder_whenBuilderIsPassed(rootAttribute: String) async throws {
 		let modules = Self.insideFillModules(rootAttribute: rootAttribute)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -403,6 +418,68 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 				public final class Other: Api, Sendable {
 				    public init(id: Int) {}
+				}
+
+				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, g: G) {
+				        self.f = f
+				        self.g = g
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let g: G
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `Root`, in module `App`, instantiates `F` and `G` of module `Feat`, each holding an erased instantiator of `any Api`
+	/// that forwards an `id` and a `name`, which only `App`'s `Live` fulfills. `F`'s initializer is internal, so `Root`'s
+	/// mock calls `F`'s mock and fills `api`, taking the builder of its hole type, which takes both forwarded values as one
+	/// tuple; `G`'s is public, so the mock builds `G` inline, and `G`'s place calls that builder with the tuple.
+	private static func twoForwardsModules(rootAttribute: String) -> [ModuleFixture] {
+		let types = [("F", ""), ("G", "public ")].map { name, access in
+			"""
+			@Instantiable(generateMock: .public)
+			public final class \(name): Instantiable {
+			    \(access)init(api: ErasedInstantiator<(id: Int, name: String), any Api>) {
+			        self.api = api
+			    }
+
+			    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<(id: Int, name: String), any Api>
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": (["import SafeDI\n\npublic protocol Api {}"] + types).joined(separator: "\n\n"),
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				@Instantiable
+				public final class Live: Api, Instantiable, Sendable {
+				    public init(name: String, id: Int) {
+				        self.name = name
+				        self.id = id
+				    }
+
+				    @Forwarded public let name: String
+				    @Forwarded public let id: Int
+				}
+
+				public final class Fake: Api, Sendable {
+				    public init(id: Int, name: String) {
+				        self.id = id
+				        self.name = name
+				    }
+
+				    public let id: Int
+				    public let name: String
 				}
 
 				\(rootAttribute)

@@ -110,11 +110,10 @@ extension MockLowering {
 				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
 			)
 			guard let builder = filledCallBuilders[family], Self.buildsItsValue(world.kind(of: declaration)) else { continue }
-			// A wrapper that forwards a value hands it to the builder, which takes the forwarded value alone, so its function calls
-			// the builder with its construction's argument of that value, whatever else the construction receives
-			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): only where it forwards at most one value.
-			let forwardedCount = world.scope(of: declaration).instantiable.dependencies.count { $0.source == .forwarded }
-			guard !world.isOnCycle(declaration), forwardedCount <= 1 else { return nil }
+			// A wrapper that forwards values hands them to the builder, which takes the forwarded values alone, so its function
+			// calls the builder with its construction's arguments of those values, whatever else the construction receives
+			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`).
+			guard !world.isOnCycle(declaration) else { return nil }
 			builders[declaration] = builder
 		}
 		return builders
