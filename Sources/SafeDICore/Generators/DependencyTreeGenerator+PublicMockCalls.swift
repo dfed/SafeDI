@@ -33,16 +33,6 @@ struct PublicMockPlans: Sendable {
 		try plansByType[type]?.get()
 	}
 
-	/// The place graph of the plan of `type`'s public mock, with the plan's places, or `nil` when the run holds no plan of
-	/// it.
-	func called(of type: TypeDescription) -> SeamSignature.Places.Called? {
-		var called: SeamSignature.Places.Called?
-		if case let .success(plan)? = plansByType[type] {
-			called = plan.map { SeamSignature.Places.Called(places: $0.places, holes: $0.holes, caseIndexByHole: $0.caseIndexByHole) }
-		}
-		return called
-	}
-
 	mutating func add(plan: StoredPublicMockPlan?, of type: TypeDescription) {
 		plansByType[type] = .success(plan)
 	}
@@ -179,8 +169,6 @@ extension DependencyTreeGenerator {
 		}
 		try await computePublicMockPlans(of: calledTypes, into: &foreignPublicMockPlans, modulesReadByRunOfModule: emittingModule.modulesReadByRunOfModule)
 		var publicMockCalls = [TypeDescription: PublicMockCall]()
-		// The plans a case of a place passed up through two public mocks is resolved in.
-		let plansOfCalledMocks = foreignPublicMockPlans
 		// The first type in type order whose plan its module cannot compute reports its error.
 		for (type, foreignPublicMock) in calledTypes {
 			guard let plan = try foreignPublicMockPlans.plan(of: type) else { continue }
@@ -248,7 +236,6 @@ extension DependencyTreeGenerator {
 					scopeEnums: plan.scopeEnums,
 					places: plan.places,
 					caseIndexByHole: plan.caseIndexByHole,
-					placesOfSeamsBeneath: { plansOfCalledMocks.called(of: $0.seamType) },
 				),
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
 			)
@@ -445,8 +432,7 @@ extension DependencyTreeGenerator {
 	/// plan is read from its world (`publicMockOfWorld(of:unbuilt:builders:mockDefaults:publicMockContext:recordFacts:)`), as
 	/// `generateMockCode` reads the plan of a public mock it leaves with no tree, with the builders its facts shape for the
 	/// holes its tree holds (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). The
-	/// root's tree is built only where its world cannot name it: where a call needs the tree
-	/// (`MockRootTreeChecks.callThatNeedsTree`), where the facts do not read a piece of its builder parameters
+	/// root's tree is built only where its world cannot name it: where the facts do not read a piece of its builder parameters
 	/// (`PublicMockPlanTreeReason.declined`: a call or a fill in its tree, or a hole they do not read), or where its world
 	/// refuses the root (`UnbuiltMockRoot.Refusal`), whose tree's build then reports what the world refused, such as an
 	/// erased instantiator that forwards other properties. Each such root
@@ -502,20 +488,17 @@ extension DependencyTreeGenerator {
 		)
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		let reason: PublicMockPlanTreeReason
-		// A call that needs the tree keeps it whatever the builders read; a root that holds a call or a fill keeps it for
-		// each piece of its builder parameters the facts do not read, and one whose tree holds only holes is named from its
-		// world, with the builders its facts shape.
+		// A root that holds a call or a fill keeps its tree for each piece of its builder parameters the facts do not read,
+		// and one whose tree holds only holes is named from its world, with the builders its facts shape.
 		// The world built whole, where the root's tree holds a piece of its builder parameters, which its world says.
 		var builtWorld: TypeFactsGraph?
 		var declines = [PublicMockBuilderDecline]()
-		if promoted.scopeTreeChecks.callsThatNeedTree, !promoted.scopeTreeChecks.callThatNeedsTree {
+		if promoted.scopeTreeChecks.callsThatNeedTree {
 			let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
 			builtWorld = world
 			declines = Self.publicMockBuilderDeclines(in: world, holdings: PublicMockBuilderHoldings(ofWorld: world))
 		}
-		if promoted.scopeTreeChecks.callThatNeedsTree {
-			reason = .callThatNeedsTree
-		} else if !declines.isEmpty {
+		if !declines.isEmpty {
 			reason = .declined(declines)
 		} else {
 			var worldsBuiltWhole = 0
@@ -531,16 +514,17 @@ extension DependencyTreeGenerator {
 				worldsBuiltWhole: &worldsBuiltWhole,
 				recordFacts: &recordFacts,
 			) {
-			case let .leftUnbuilt(named):
+			case var .leftUnbuilt(named):
+				// A root whose scopes hold a call omitting a parameter has its world asked which calls omit what, as the module's
+				// own run asks it, so the plan's parameters on no tier name the omissions callers report.
+				if promoted.scopeTreeChecks.holdsCallOmittingParameter {
+					named.omittingPublicMockCalls = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted)).omittingCalls
+				}
 				guard promoted.scopeTreeChecks.callsThatNeedTree else {
 					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 				}
-				switch try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts) {
-				case let .read(builders):
-					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-				case let .declined(holesDecline):
-					reason = .declined([.holes(holesDecline)])
-				}
+				let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+				return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 			case let .keepsTree(refusal, _):
 				reason = .refused(refusal)
 			}

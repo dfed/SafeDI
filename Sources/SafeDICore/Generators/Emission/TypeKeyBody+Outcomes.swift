@@ -21,8 +21,11 @@
 extension TypeKeyLayout {
 	// MARK: Outcomes
 
-	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body.
-	func typeLookUp(_ label: String, inClass owner: Int, before index: Int) -> TypeDeclaration {
+	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body. Where
+	/// `readByStatementsOwnInitializer` holds, the read is the statement's own initializer's, which its own declaration of
+	/// the label does not hide: a rename under the label it fulfills, `let value: any Valuable = value`, reads the
+	/// declaration above it, as the path key's look-up climbs past the statement (`lookUp(_:inBody:before:)`).
+	func typeLookUp(_ label: String, inClass owner: Int, before index: Int, readByStatementsOwnInitializer: Bool = false) -> TypeDeclaration {
 		if let position = lastPosition(of: label, inClass: owner, before: index) {
 			.statement(owner: owner, index: position)
 		} else if owner == 0 {
@@ -31,7 +34,7 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= index {
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
 			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
 			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
 			// none. A
@@ -103,17 +106,6 @@ extension TypeKeyLayout {
 	func declarationSites(ofClass owner: Int) -> [CallSite] {
 		guard isCallingFunctionClass(owner) else { return [CallSite(owner: placementOwner[owner], index: placementIndex[owner])] }
 		return membersByClass[owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) }
-	}
-
-	/// Whether no function a place written as text declares reads a label its calls pass, other than what the text's
-	/// binding hands it (`CallingFunction.bindingArguments`): the binding hands its wrapper the function by name, with only
-	/// what the wrapper forwards, or a closure that calls it with those arguments too.
-	func callingFunctionsTakeNoParameters() -> Bool {
-		membersByClass.indices.allSatisfy { owner in
-			guard let function = callingFunction(ofClass: owner) else { return true }
-			let passedParameterLabels = Set(function.passedParameters.map(\.label))
-			return !outcomes[owner].contains { $0.value == .passed && !passedParameterLabels.contains($0.key) }
-		}
 	}
 
 	/// What each class's function does with each label it reads. A cycle parameter is read from the caller, or, where a
@@ -460,6 +452,15 @@ extension TypeKeyLayout {
 				// beside a declaration of the label by value: the function takes the optional instance, which a call
 				// holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`).
 				return instanceType
+			}
+			if !instanceType.isOptional, !wrappers.contains(where: \.isOptional), instances.contains(where: \.isOptional),
+			   instances.allSatisfy({ $0.unwrapped == instanceType })
+			{
+				// A wrapper beside its instance read only if available, as a cycle member's function that takes the instance
+				// optionally calls a member beneath a declaration of the wrapper: the function takes the optional instance,
+				// which a call holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`), as the path
+				// key types it.
+				return .optional(instanceType)
 			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
 			if passesNone || wrappers.contains(where: \.isOptional) {

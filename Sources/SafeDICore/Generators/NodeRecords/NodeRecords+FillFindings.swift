@@ -145,7 +145,7 @@ enum FillFindingFacts {
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a plain memo of, a lazy wrapper its tree receives: the
-	/// `sendableWrapperReadBesidePlainMemo` finding's fact, which `FillFindingsFromFacts.answeredKindNames` leaves out. The
+	/// `sendableWrapperReadBesidePlainMemo` finding's fact. The
 	/// finding is of a `LazilyInstantiated` memo alone, never of a `@Sendable` one the fill binds.
 	private static func mayReadWrapperBesideMemo(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		facts.contains { fill in
@@ -157,6 +157,49 @@ enum FillFindingFacts {
 				}
 			}
 		}
+	}
+
+	/// A type beneath a fill of `world`'s calls that receives a label as a `SendableLazilyInstantiated`, where the fill's
+	/// tree receives the label's instance too and the place's field of the label is a plain `LazilyInstantiated` memo of a
+	/// seam that defers it: the fill has no `Sendable` wrapper of the label to hand the reader, which neither 2.4.5 nor
+	/// 2.4.6 wrote compiling code for. The first such reader in declaration order, or `nil`.
+	static func readerOfSendableWrapperBesidePlainMemo(in world: TypeFactsGraph) -> (reader: Instantiable, property: Property, hole: SeamSignature.Hole, memo: SeamSignature.Hole.Field)? {
+		for call in 0..<DeclarationID(world.declarationCount) {
+			let holeArguments = world.scope(of: call).holeArguments
+			let edges = world.edges(from: call)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) {
+				let worldFill = world.fill(index)
+				// The world makes a fill of each `.fill` among the call's `holeArguments` (`fillNodesByKey(of:in:)`).
+				for case let .fill(hole, _, _) in [holeArguments[Int(worldFill.holeIndex)]] {
+					let memos = hole.fields.filter { $0.deferral == .deferred(isSendable: false) }
+					let forms = receivedForms(beneath: edges[Int(worldFill.edge)], ofLabels: Set(memos.map(\.property.label)), in: world)
+					for memo in memos {
+						let formsOfLabel = forms[memo.property.label] ?? []
+						for (property, _) in formsOfLabel where property.propertyType == .sendableLazilyInstantiated && !property.typeDescription.isOptional && formsOfLabel.contains(where: { $0.property == property.asLazilyInstantiatedInstanceProperty }) {
+							let reader = firstReceiver(of: property, beneath: edges[Int(worldFill.edge)], in: world)
+							return (reader, property, hole, memo)
+						}
+					}
+				}
+			}
+		}
+		return nil
+	}
+
+	/// The first type, in declaration order, beneath `fill` that receives `property`, which some type there receives.
+	private static func firstReceiver(of property: Property, beneath fill: DeclarationID, in world: TypeFactsGraph) -> Instantiable {
+		var pending = [fill]
+		var visited: Set = [fill]
+		var receivers = [DeclarationID]()
+		while let declaration = pending.popLast() {
+			if world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.property == property && $0.source.isReceived }) {
+				receivers.append(declaration)
+			}
+			for child in world.edges(from: declaration) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return world.scope(of: receivers.min() ?? fill).instantiable
 	}
 
 	/// Whether `property`, which a type in a fill's tree receives, is `hole`'s own property or its instance, as

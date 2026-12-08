@@ -464,6 +464,7 @@ struct MockWorldsRows: Sendable {
 				mockNamesReadApart: noNamesReadApart,
 				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 				mockLoopLevels: mockLoopLevels,
+				loopsOfBuilders: world.loopsOfBuilders,
 				enteredSlots: nil,
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
@@ -788,10 +789,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.declarationCount
 	}
 
-	var loopMembersSharedApart: [Int32] {
-		graph.loopMembersSharedApart
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
@@ -813,12 +810,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
 	}
 
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.madeAgain(from: declaration)
-	}
-
-	var hasLoopOfBuilders: Bool {
-		graph.hasLoopOfBuilders
+	/// The shared graph holds no part of a loop of builders.
+	var loopsOfBuilders: TypeFactsGraph? {
+		nil
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
@@ -831,11 +825,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
 		graph.parents(of: declaration)
-	}
-
-	/// The shared graph’s, whose parents a row answers.
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
-		graph.callsOnCycle(child, from: parent)
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {

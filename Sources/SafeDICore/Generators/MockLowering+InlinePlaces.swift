@@ -109,12 +109,12 @@ extension MockLowering {
 				holeType: Self.holeType(of: property, instantiating: instantiatedType),
 				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
 			)
-			guard let builder = filledCallBuilders[family] else { continue }
+			guard let builder = filledCallBuilders[family], Self.buildsItsValue(world.kind(of: declaration)) else { continue }
 			// A wrapper that forwards a value hands it to the builder, which takes the forwarded value alone, so its function calls
-			// the builder with its construction's arguments: only where those are the one forwarded value.
-			let dependencies = world.scope(of: declaration).instantiable.dependencies
-			let forwardedCount = dependencies.count { $0.source == .forwarded }
-			guard Self.readsInlinePlaceBuilderInItsFunction(world.kind(of: declaration)), !world.isOnCycle(declaration), forwardedCount == 0 || (forwardedCount == 1 && dependencies.count == 1) else { return nil }
+			// the builder with its construction's argument of that value, whatever else the construction receives
+			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): only where it forwards at most one value.
+			let forwardedCount = world.scope(of: declaration).instantiable.dependencies.count { $0.source == .forwarded }
+			guard !world.isOnCycle(declaration), forwardedCount <= 1 else { return nil }
 			builders[declaration] = builder
 		}
 		return builders
@@ -125,12 +125,13 @@ extension MockLowering {
 		SeamSignature.HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically)
 	}
 
-	/// Whether a place of `kind` reads the builder where its value is built, in its own function's construction
+	/// Whether a place of `kind` builds its value, and so reads the builder in its own function's construction
 	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
 	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
 	/// the wrapper made of the builder itself would; a `Sendable` wrapper's function is `@Sendable`, and so is the builder
-	/// it reads, of the `@Sendable` family.
-	private static func readsInlinePlaceBuilderInItsFunction(_ kind: TypeFactsKind) -> Bool {
+	/// it reads, of the `@Sendable` family. An alias or a hole builds nothing: it reads the value of the place it names,
+	/// which reads the builder.
+	private static func buildsItsValue(_ kind: TypeFactsKind) -> Bool {
 		switch kind {
 		case .constant,
 		     .instantiator,

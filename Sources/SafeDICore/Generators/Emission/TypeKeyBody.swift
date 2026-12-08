@@ -132,7 +132,6 @@ enum TypeKeyBody {
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
 		// records body's calls write such a function where they are themselves (`Hoisting.callsWriteKeptFunctions`).
-		let given = layout
 		// A body given without its root functions read is a node records body: the tree's callers read them and pass them.
 		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(ofNodeRecordsBody: rootBody)
 		let rootFunctionDeclarations = hoisting.declarations
@@ -140,23 +139,7 @@ enum TypeKeyBody {
 		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		layout.functionNamesCallsReferTo.formUnion(hoisting.rootFunctionNames)
-		let unread = layout
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
-		// A layout that does not lay out every loop keeps the path key's code for each statement of the root's body whose tree
-		// binds a seam's loop payloads before the loop, as it did while those payloads were text the type key could not read,
-		// and lays the root's other statements out by type: production text stays the path key's there. Only where the
-		// layout of every loop refuses the body too, as a seam's own root laid out from its records does
-		// (`laidOutSeamRootCode`): where that layout takes the body, its text is production's, and this one, which an
-		// observed run returns, reads the same.
-		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty, case .failure = { () -> Result<[GeneratedCode], TypeKeyRefusal> in
-			var everyLoop = given
-			return layOut(rootBody, in: &everyLoop, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
-		}() {
-			let kept = layout.rootStatementsBindingLoopPayloads
-			layout = unread
-			layout.rootStatementsKeptAsPathKeyCode = kept
-			guard layout.read(rootBody) else { return .failure(.placeNotRead) }
-		}
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
 		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
@@ -175,7 +158,6 @@ enum TypeKeyBody {
 		layout.computeOutcomes()
 		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
-		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
 		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
 		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
@@ -422,12 +404,6 @@ struct TypeKeyLayout {
 	var rootPassedArgumentNames = Set<String>()
 	/// The views whose bodies wrap a member of a loop of builders again (`ClosingPlaceRecord.rebindsLoopMember`).
 	var loopRebindingBodies = Set<Int>()
-	/// The positions of the statements of the root's body whose trees bind payloads of a seam's loop of builders
-	/// (`AliasPlaceRecord.bindsLoopPayloads`), which a layout that does not lay out every loop keeps as the path key's code.
-	var rootStatementsBindingLoopPayloads = Set<Int>()
-	/// The positions of the statements of the root's body the walk keeps as the path key's code whatever they hold
-	/// (`TypeKeyBody.layOut`).
-	var rootStatementsKeptAsPathKeyCode = Set<Int>()
 	/// The views other than the root's in post-order of the view DAG.
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
@@ -466,6 +442,9 @@ struct TypeKeyLayout {
 	/// The classes each class's body calls, and the call sites of each class.
 	var calleesByClass = [Set<Int>]()
 	var callSitesByClass = [Set<CallSite>]()
+	/// The `_received` functions' classes declared where every function is only because such a function calls them
+	/// (`callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs()`), set by `computePlacement`.
+	var callingFunctionClassesDeclaredForTheirCallers = Set<Int>()
 	/// Where each class's function is declared: the class whose body declares it (0 for the root's), the index of the
 	/// statement it is declared before, and the depth of that body.
 	var placementOwner = [Int]()
