@@ -186,7 +186,7 @@ extension MockLowering {
 		/// The declarations of the builders `mock()` takes only for the places its calls fill, which a root left unbuilt
 		/// declares as the walk does (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`):
 		/// optional where it replaces its calls' fills, and required where it builds a place inside a fill that nothing the
-		/// module sees fulfills, which the fill binds from it (`FillPlaceBindings`).
+		/// module sees fulfills, which the fill binds from it.
 		var filledCallBuilderDeclarations: [(label: String, declaration: String)] {
 			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty }.map { builder in
 				builder.isOptional
@@ -328,7 +328,7 @@ extension MockLowering {
 				}
 			}
 			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
-			// that instantiates it, as the walk binds it (`FillPlaceBindings`). A place bound inside a `@Sendable` function is
+			// that instantiates it. A place bound inside a `@Sendable` function is
 			// built by its family's `@Sendable` builder (`SeamMockBuilder.Family(of:)`), which the function captures; it is
 			// bound so only where no fill binds the property outside one, whose builder that function could not capture. Where
 			// the mock also takes a flat parameter for the property, which its own tree reads outside its fills, the place has
