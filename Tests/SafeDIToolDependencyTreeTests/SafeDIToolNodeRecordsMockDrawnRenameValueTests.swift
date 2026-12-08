@@ -298,10 +298,10 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 	}
 
 	/// `First` declares `value`, which `Page` receives only if available, and `Second` does not: the calls of `Page`'s cycle
-	/// answer `value` apart, so the root stays on the tree.
+	/// answer `value` apart, so `Page`'s one function takes `value` as a parameter, which each call passes what it sees.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsRootOnTree_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelApart() async throws {
+	mutating func mock_laysOutRootFromNodeRecords_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelApart() async throws {
 		let refusals = try await rootRefusalsAndValueDifferences(of: """
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
@@ -341,7 +341,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 				public init() {}
 			}
 		""")
-		#expect(refusals.refusals == ["onlyIfAvailableAnsweredApart"])
+		#expect(refusals.refusals == [nil])
+		#expect(refusals.valueDifferences == [])
 	}
 
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
