@@ -404,9 +404,9 @@ extension CalledBuilders {
 struct ScopeGeneratorUnderConstruction: Sendable {
 	/// The fills and dispatchers of a call that passes fills, and the names the call's one pass gave them.
 	struct CallFills {
-		var fills = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
-		var dispatchers = [ScopeGenerator.FillDispatcher]()
-		var names = GeneratedNameAllocator(reserving: [])
+		var fills: [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]
+		var dispatchers: [ScopeGenerator.FillDispatcher]
+		var names: GeneratedNameAllocator
 	}
 
 	/// The fills and dispatchers of the call `scope` makes, which passes `holeArguments`, at `callPath` in the tree of the
@@ -904,6 +904,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			// value, except where the copy does not provide every form the fill reads, such as the caller's `LazilyInstantiated`
 			// beside the value it holds: the fill reads the caller's declaration, which provides both.
 			guard !carriedLabels.contains(label) || readsPastCalledMockCopy else { continue }
+			// A mock root's binding apart from the label is read past the called mock's copy only where the copy lacks a form
+			// the fill reads, as 2.4.5's fill reads it: where the copy provides them all, the fill keeps the field the levels
+			// hand it.
+			guard !callerDeclaration.isMockRootBindingApart || !copyProvides(formsRead, of: label) else { continue }
 			if formsRead.allSatisfy({ callerDeclaration.bindings[$0]?.label == label }) {
 				// The forms being built where the call is need no check: a fill that reads
 				// one, such as an `Instantiator` whose tree makes the call, reads a label the called type receives, which its
@@ -1668,6 +1672,9 @@ struct NearestDeclaration: Sendable {
 	/// Each form the declaration provides (see `CycleParameter.forms(providedBy:)`), mapped to the declared property a
 	/// reader of that form is handed: the property itself, or the `LazilyInstantiated` whose instance a by-value form reads.
 	var bindings = [Property: Property]()
+	/// Whether the declaration is a mock root's binding apart from its label (`NearestDeclarations.replace(eachOf:ofLabel:)`),
+	/// which a fill reads only past a copy of the called mock that lacks a form it reads.
+	var isMockRootBindingApart = false
 }
 
 /// The nearest declaration of each label above a public mock's call, in its caller's scope
@@ -1687,6 +1694,23 @@ struct NearestDeclarations: Sendable {
 			nearestDeclaration.bindings[form] = property
 		}
 		declarations[property.label] = nearestDeclaration
+	}
+
+	/// Makes `properties`, a mock root's bindings of `label` apart from it in different forms, the nearest declaration of
+	/// the label, hiding every other: each form one of them alone provides is bound to it, and a form two provide to none.
+	mutating func replace(eachOf properties: [Property], ofLabel label: String) {
+		var providers = [Property: [Property]]()
+		for property in properties {
+			for form in CycleParameter.forms(providedBy: property) {
+				providers[form, default: []].append(property)
+			}
+		}
+		var nearestDeclaration = NearestDeclaration()
+		nearestDeclaration.isMockRootBindingApart = true
+		for (form, providing) in providers where providing.count == 1 {
+			nearestDeclaration.bindings[form] = providing[0]
+		}
+		declarations[label] = nearestDeclaration
 	}
 
 	private var declarations = [String: NearestDeclaration]()

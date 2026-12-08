@@ -220,7 +220,7 @@ final class MockWorldParents {
 					merged = seen
 					continue
 				}
-				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
+				merged = OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
 			}
 			return false
 		} catch {

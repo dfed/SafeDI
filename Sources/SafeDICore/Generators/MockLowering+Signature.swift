@@ -139,7 +139,11 @@ extension MockLowering {
 			struct Adapter {
 				let property: Property
 				let name: String
-				let typeSource: String
+				let typeDescription: TypeDescription
+
+				var typeSource: String {
+					typeDescription.asSource
+				}
 			}
 		}
 
@@ -295,7 +299,7 @@ extension MockLowering {
 		/// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), or `mock()` binds it before its nodes where the mocked type
 		/// instantiates it. The walk of a tree and a root left unbuilt read one answer
 		/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`, `MockLowering.outerDeclarations(of:signature:)`).
-		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding]) {
+		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding], fillPlaceBuilderBindings: [Property: MockPlaceBuilderBinding]) {
 			let parameterDeclarations = parameters.map(\.declaration)
 			var declarations = [Property]()
 			for builder in passedUpBuilders {
@@ -305,6 +309,11 @@ extension MockLowering {
 					if builder.internalName != builder.label {
 						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
+				}
+				// Each adapter of the builder to a call that passes it up in a form that takes a value, which `mock()` binds
+				// before its nodes (`MockLowering.passedUpBuilderAdapterLines(of:bodyIndent:)`).
+				for adapter in builder.adapters {
+					declarations.append(Property(label: adapter.name, typeDescription: adapter.typeDescription))
 				}
 			}
 			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
@@ -332,25 +341,33 @@ extension MockLowering {
 			// built by its family's `@Sendable` builder (`SeamMockBuilder.Family(of:)`), which the function captures; it is
 			// bound so only where no fill binds the property outside one, whose builder that function could not capture. Where
 			// the mock also takes a flat parameter for the property, which its own tree reads outside its fills, the place has
-			// no binding, so that no node outside a fill binds it from the builder.
+			// no binding, so that no node outside a fill binds it from the builder; the fill that instantiates it binds it from
+			// the builder all the same (`fillPlaceBuilderBindings`), as the walk does.
 			let flatParameterProperties = Set(uncoveredRootParameters.map(\.property))
+			var fillPlaceBuilderBindings = [Property: MockPlaceBuilderBinding]()
 			let propertiesBoundOutsideSendableFunctions = Set(seamMockBuilders.flatMap(\.fillPlaces).filter { !$0.isInsideSendableFunction }.map(\.dependency.property))
 			for builder in seamMockBuilders {
 				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
-				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
-					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
+				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && fillPlaceBuilderBindings[place.dependency.property] == nil {
+					let isAlsoFlatParameter = flatParameterProperties.contains(place.dependency.property)
+					let binding = MockPlaceBuilderBinding(
 						dependency: place.dependency.property,
 						property: place.dependency.property,
 						builder: builderProperty,
 						text: ScopeGenerator.SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
 					)
+					if isAlsoFlatParameter {
+						fillPlaceBuilderBindings[place.dependency.property] = binding
+					} else {
+						placeBuilderBindings[place.dependency.property] = binding
+					}
 					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
 					if !parameterDeclarations.contains(builderProperty), !declarations.contains(builderProperty) {
 						declarations.append(builderProperty)
 					}
 				}
 			}
-			return (declarations, placeBuilderBindings)
+			return (declarations, placeBuilderBindings, fillPlaceBuilderBindings)
 		}
 
 		/// Each `@Sendable` autoclosure parameter read into its local, as a line before any builder function, with the local
@@ -445,7 +462,7 @@ extension ScopeGenerator {
 				defaultExpression: builder.family.holeType.builtType.isOptional ? ReservedName.nilBuilderSource : nil,
 				places: builder.places,
 				family: builder.family,
-				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeSource: $0.typeDescription.asSource) },
+				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeDescription: $0.typeDescription) },
 			)
 		}
 		let builderLabels = Set(passedUpBuilders.map(\.label))

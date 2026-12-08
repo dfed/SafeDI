@@ -230,7 +230,8 @@ struct MockEnteredSlots: Sendable {
 		// built in a body that takes the places and making again a member that takes them hands them on, as a call of that
 		// member from its level does: the member's place then is the one entered above, as the walk's rebinding closes on
 		// the enclosing builder. Each pass can add a member that makes another such member again.
-		var pendingMembers = world.hasLoopOfBuilders ? declarations.filter { !world.madeAgain(from: $0).isEmpty } : []
+		let loopsOfBuilders = world.loopsOfBuilders
+		var pendingMembers = loopsOfBuilders.map { loops in declarations.filter { !loops.madeAgain(from: $0).isEmpty } } ?? []
 		var changed = !pendingMembers.isEmpty
 		while changed {
 			changed = false
@@ -238,7 +239,7 @@ struct MockEnteredSlots: Sendable {
 				walkStepCount += 1
 				guard !takes[Int(member)],
 				      world.parents(of: member).contains(where: { takes[Int($0.parent)] }),
-				      world.madeAgain(from: member).contains(where: { takes[Int($0)] })
+				      loopsOfBuilders?.madeAgain(from: member).contains(where: { takes[Int($0)] }) == true
 				else { return !takes[Int(member)] }
 				takes[Int(member)] = true
 				changed = true
@@ -364,6 +365,11 @@ struct MockEnteredSlots: Sendable {
 		var groupByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
 		var groupMustBeSendable = [Bool]()
 		let splitsAtSendableFunctions = splitsGroupsAtSendableFunctions(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction)
+		// The function inside, where an edge crosses into a `@Sendable` function: one on a cycle opens the `@Sendable` cycle,
+		// and a `Sendable` wrapper's own node off every cycle is called by its parent's closure alone.
+		func opensSendableGroup(_ inside: DeclarationID) -> Bool {
+			world.isOnCycle(inside) || NodeRecords.isBuiltInSendableFunction(inside, in: world)
+		}
 		for start in 0..<Int32(world.declarationCount) where takesEnteredPlaces[Int(start)] && groupByDeclaration[Int(start)] < 0 {
 			let group = Int32(groupMustBeSendable.count)
 			var mustBeSendable = false
@@ -381,7 +387,7 @@ struct MockEnteredSlots: Sendable {
 				// An edge from a function outside every `@Sendable` function to one inside on a cycle opens the
 				// `@Sendable` cycle, which then begins a group of its own. A node inside that is on no cycle and is built
 				// outside too keeps the groups joined: its one function is handed the places of each.
-				for neighbor in parents + world.edges(from: declaration) where takesEnteredPlaces[Int(neighbor)] && groupByDeclaration[Int(neighbor)] < 0 && !(splitsAtSendableFunctions && isInsideSendableFunction[Int(neighbor)] != isInsideSendableFunction[Int(declaration)] && world.isOnCycle(isInsideSendableFunction[Int(neighbor)] ? neighbor : declaration)) {
+				for neighbor in parents + world.edges(from: declaration) where takesEnteredPlaces[Int(neighbor)] && groupByDeclaration[Int(neighbor)] < 0 && !(splitsAtSendableFunctions && isInsideSendableFunction[Int(neighbor)] != isInsideSendableFunction[Int(declaration)] && opensSendableGroup(isInsideSendableFunction[Int(neighbor)] ? neighbor : declaration)) {
 					groupByDeclaration[Int(neighbor)] = group
 					pending.append(neighbor)
 				}

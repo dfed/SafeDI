@@ -1687,7 +1687,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// the world judges it, so the module's one answer leaves every root's tree unbuilt. `Aux0` and `Aux1` make the call
 		// inside that fill themselves, so the module answers for it too.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1790,7 +1790,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// graph cannot: its world built whole judges the fill, which builds a `panel` of its own above a call's fill, and
 		// leaves the tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames"],
+			["Root0": "left unbuilt"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1873,7 +1873,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_leavesTreesUnbuilt_whenRootsWorldJudgesFillBuildingRouteLabelAboveCallsFill() async throws {
 		// With no answer of the module's, each root's world judges the same fill, and the root leaves its tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeNames", "Root1": "treeNames"],
+			["Root0": "left unbuilt", "Root1": "left unbuilt"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -3089,7 +3089,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTreeAfterAll_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
+	mutating func mock_leavesTreeUnbuilt_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
 			import SafeDI
@@ -3135,11 +3135,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
-		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
-		// `Badge`'s own run leaves its tree unbuilt, binding that place from the builder its facts shape.
+		// its mock takes a builder. No call fills or passes up a builder, so no place of `Badge` built inline reads one, and the
+		// records lay `Shell` out with no tree. `Badge`'s own run leaves its tree unbuilt, binding that place from the builder
+		// its facts shape.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt),
-			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
 	}
@@ -4015,6 +4016,195 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            }
 		            _ = Home.__safeDI_Home_mock_CA86C3F0D6609DD5.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), service: service, safeDIOverrides: safeDIOverrides.home)
+		        }
+		        let home: Home = __safeDI_home()
+		        return Root(service: service, home: home)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsWrapperRootPromotesUnderItsLabel() async throws {
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+
+			@Instantiable
+			public final class Service: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Home: Instantiable {
+			    init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			final class Screen: Instantiable {
+			    init(id: Int, service: Service?, api: any Api) {
+			        self.id = id
+			        self.service = service
+			        self.api = api
+			    }
+
+			    @Forwarded let id: Int
+			    @Received(onlyIfAvailable: true) let service: Service?
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feat
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class LiveApi: Instantiable, Api {
+			    public init(id: Int, service: SendableLazilyInstantiated<Service>) {
+			        self.id = id
+			        self.service = service
+			    }
+
+			    @Received public let id: Int
+			    @Received public let service: SendableLazilyInstantiated<Service>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(service: SendableLazilyInstantiated<Service>, home: Home) {
+			        self.service = service
+			        self.home = home
+			    }
+
+			    @Received public let service: SendableLazilyInstantiated<Service>
+			    @Instantiated public let home: Home
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Top: Instantiable {
+			    public init(service: SendableLazilyInstantiated<Service>, root: Root) {
+			        self.service = service
+			        self.root = root
+			    }
+
+			    @Instantiated public let service: SendableLazilyInstantiated<Service>
+			    @Instantiated public let root: Root
+			}
+			"""], dependencies: ["Feat"]),
+		]
+		let (outputs, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules
+			}
+		}
+		// `Root` calls `Home`'s public mock, whose fill of `any Api` reads `service` as the wrapper `Root` receives, past the
+		// called mock's copy, which holds the value only if available: `Root`'s mock promotes the wrapper and binds it under
+		// its label, which the fill reads, as the tree's does, so `Root` is laid out from its records.
+		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		#expect(outputs["App"]?.generatedFiles["App.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feat)
+		import Feat
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Top {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_service() -> Service {
+		            Service()
+		        }
+		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
+		        func __safeDI_root() -> Root {
+		            func __safeDI_home() -> Home {
+		                _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
+		                    .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
+		                }
+		                func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		                    .init(api: { scope_id in
+		                        let id = scope_id
+		                        let api: any Api = LiveApi(id: id, service: service)
+		                        return api
+		                    })
+		                }
+		                return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            }
+		            let home: Home = __safeDI_home()
+		            return Root(service: service, home: home)
+		        }
+		        let root: Root = __safeDI_root()
+		        self.init(service: service, root: root)
+		    }
+		}
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: (@Sendable () -> Service)? = nil,
+		            home: Home.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                home: home
+		            )
+		        }
+
+		        var service: (@Sendable () -> Service)? { __safeDI_storage.service }
+		        var home: Home.SafeDIOverrides { __safeDI_storage.home }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: (@Sendable () -> Service)?,
+		                home: Home.SafeDIOverrides
+		            ) {
+		                self.service = service
+		                self.home = home
+		            }
+
+		            let service: (@Sendable () -> Service)?
+		            let home: Home.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_service__safeDIBuilder = safeDIOverrides.service
+		        @Sendable nonisolated func __safeDI_service() -> Service {
+		            if let safeDIBuilder = __safeDI_service__safeDIBuilder { safeDIBuilder() } else { Service() }
+		        }
+		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
+		        func __safeDI_home() -> Home {
+		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(screenBuilder: { _ in __safeDI_apiBuilder_Home_Screen_Scope() })
+		            }
+		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		                .init(api: { scope in
+		                    let id = scope.id
+		                    let api: any Api = LiveApi(id: id, service: service)
+		                    return api
+		                })
+		            }
+		            _ = Home.__safeDI_Home_mock_4D44497B6B4EF7C4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), service: service.instance, safeDIOverrides: safeDIOverrides.home)
 		        }
 		        let home: Home = __safeDI_home()
 		        return Root(service: service, home: home)

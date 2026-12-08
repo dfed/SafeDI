@@ -19,19 +19,11 @@
 // SOFTWARE.
 
 /// Where a mock root's imports and the `Sendable` configuration types it reads are read from: every root folds both over
-/// its world (`TypeFactsImports`, `TypeFactsSendableConfigurations`). A root its node records lay out
-/// (`NodeRecordsObservation.laysOutMockRoots`), or one left with no tree, folds them once it is accepted, so no world's
-/// table is kept until the roots are lowered; any other root folds them when its facts are made, which replaces the walks
-/// of its tree.
-enum MockRootTreeFacts: Sendable {
-	/// Folded over the root's world, which is not kept.
-	case folded(Folded)
-	/// The `Sendable` configuration types and the imports of a root with a tree, folded over its world when its facts are
-	/// made, so its world is not kept.
-	case readFromTree(sendableConfigurationTypeNames: Set<String>, fulfillers: Set<FulfillerImports.Fulfiller>)
-
+/// its world (`TypeFactsImports`, `TypeFactsSendableConfigurations`), once it is accepted, so no world's table is kept
+/// until the roots are lowered.
+enum MockRootTreeFacts {
 	/// A mock root's imports and `Sendable` configuration types, folded over its world: what a root left with no tree
-	/// reads, whatever the switch says.
+	/// reads.
 	struct Folded: Sendable {
 		/// The facts of the mock of `instantiable`, folded over its world, rooted at `worldRoot`.
 		init(worldRoot: ConstructionScope, of instantiable: Instantiable) {
@@ -50,28 +42,5 @@ enum MockRootTreeFacts: Sendable {
 		let fulfillers: Set<FulfillerImports.Fulfiller>
 		/// The concrete types whose configuration the mock reads in a `Sendable` scope.
 		let sendableConfigurationTypeNames: Set<String>
-	}
-
-	/// The facts of a mock root with a tree whose world is rooted at `worldRoot`, folded over it where `foldsWorld`.
-	init(worldRoot: ConstructionScope, of instantiable: Instantiable, foldsWorld: Bool) {
-		self = if foldsWorld {
-			.folded(Folded(worldRoot: worldRoot, of: instantiable))
-		} else {
-			.readFromTree(
-				sendableConfigurationTypeNames: Folded.sendableConfigurationTypeNames(ofWorldRoot: worldRoot, of: instantiable),
-				fulfillers: TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers,
-			)
-		}
-	}
-
-	/// The modules the mock imports for the types its world builds, each with the type it is needed for: folded over the
-	/// root's world (`TypeFactsImports`).
-	var fulfillers: Set<FulfillerImports.Fulfiller> {
-		switch self {
-		case let .folded(folded):
-			folded.fulfillers
-		case let .readFromTree(_, fulfillers):
-			fulfillers
-		}
 	}
 }

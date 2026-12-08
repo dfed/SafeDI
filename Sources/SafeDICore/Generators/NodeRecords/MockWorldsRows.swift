@@ -464,6 +464,7 @@ struct MockWorldsRows: Sendable {
 				mockNamesReadApart: noNamesReadApart,
 				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 				mockLoopLevels: mockLoopLevels,
+				loopsOfBuilders: world.loopsOfBuilders,
 				enteredSlots: nil,
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
@@ -492,6 +493,7 @@ struct MockWorldsRows: Sendable {
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
 				functionsClosedOnOutsideOf: { _ in [] },
+				filledCallsClosedOnBy: { _ in [] },
 				// No row is a seam call's place: the table shares no hole.
 				sitePath: nil,
 				filledCalls: &filledCalls,
@@ -787,10 +789,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.declarationCount
 	}
 
-	var loopMembersSharedApart: [Int32] {
-		graph.loopMembersSharedApart
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
@@ -812,12 +810,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
 	}
 
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.madeAgain(from: declaration)
-	}
-
-	var hasLoopOfBuilders: Bool {
-		graph.hasLoopOfBuilders
+	/// The shared graph holds no part of a loop of builders.
+	var loopsOfBuilders: TypeFactsGraph? {
+		nil
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {

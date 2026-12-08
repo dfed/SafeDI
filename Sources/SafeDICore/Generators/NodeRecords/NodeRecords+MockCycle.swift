@@ -70,7 +70,9 @@ extension NodeRecords {
 	/// (`mockPlace(_:record:of:builtBy:in:slots:)`) and a call that closes a cycle on the node both take their argument
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		// A call of another module's public mock is handed the called mock's overrides, or its override closure
+		// (`publicMockCallEnteredOverrides(of:in:)`).
+		let none = publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
@@ -85,7 +87,7 @@ extension NodeRecords {
 		// configurations leave out, is handed no overrides either, so each call hands a new one there too.
 		let parentHoldsNoMembers = parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)] && (world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots))
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers {
-			.emptyInitialization(configurationType)
+			none
 		} else if let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
 			// A parent that reads an extraction's locals has no configuration of the node: the extraction binds it.
 			.read(local.local)
@@ -97,7 +99,7 @@ extension NodeRecords {
 			.choice(
 				byMember: ReservedName.mockEnteredIsLeftOutMemberName,
 				of: held,
-				whenSet: .emptyInitialization(configurationType),
+				whenSet: none,
 				otherwise: .member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots)),
 			)
 		} else {
@@ -132,7 +134,9 @@ extension NodeRecords {
 		// A member of a loop of builders that hands the places on to a member it makes again
 		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
 		// it takes its closure with the places.
-		let configurationType: TypeDescription = if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
+		let configurationType: TypeDescription = if let overrides = publicMockCallEnteredOverrides(of: declaration, in: world) {
+			overrides.type
+		} else if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
 			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
 		} else {
 			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
@@ -195,7 +199,20 @@ extension NodeRecords {
 	/// plan's function of a member built two ways (`callPlaceRecord`) alike. `nil` where the call reads no local.
 	static func mockEnteredConfigurationBinding(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
 		mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots).map { local in
-			mockOverridesBinding(of: local, to: .member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots)))
+			let field = ValuePath.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
+			// A parent whose place may be entered left out holds a configuration made afresh there, which no construction
+			// beneath shares: the local takes a new one of the node's instead, as the call from a place that takes the
+			// places hands (`mockArgumentsHanded(to:labeled:by:in:slots:)`), so that reading the field makes no
+			// configuration the walk does not.
+			let mayBeEnteredLeftOut = takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
+			return mockOverridesBinding(of: local, to: mayBeEnteredLeftOut
+				? .choice(
+					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+					whenSet: .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
+					otherwise: field,
+				)
+				: field)
 		}
 	}
 
@@ -214,8 +231,8 @@ extension NodeRecords {
 	/// The local of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
 	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
 	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
-	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
-		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), !readsConfigurationOfEnteredPlaces(start, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
@@ -234,7 +251,13 @@ extension NodeRecords {
 	/// leaves out its own binding of that local. A place whose record differs from
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool, isWrittenInsideFillOnly: Bool = false) -> GeneratedCode {
+		// A leaf the root's own tree builds too, with its override, is built as production builds it in a body only fills'
+		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`).
+		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty {
+			built.alternatives = []
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		// The root reads the override of a child it names apart that another parent builds too under the name apart; the
 		// node's record, which the other parent shares, reads its label (`bindsUnderLabelBesideNameApart(_:in:)`).
@@ -256,14 +279,22 @@ extension NodeRecords {
 		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
 		// configuration its first parent's body hands it, which is not `Sendable`.
 		// A configured node each parent builds in an extraction of its own is handed, by each, that extraction's locals.
-		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world) {
+		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world, slots: slots) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields).map { argument, local in
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
+		// The root's body hands such a node the members of its own configuration.
+		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
+		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world, slots: slots) {
 			let label = world.property(of: declaration)?.label
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
@@ -288,7 +319,7 @@ extension NodeRecords {
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
 			// A member of a loop of builders has its local bound before its loop's first member (`mockLoopOverridesBindings`).
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil), isBuiltInSendableFunction(declaration, in: world), !((world as? TypeFactsGraph).map { isMockLoopMember(declaration, in: $0) } ?? false) else { return builtPlace }
-			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil)
+			let bindings = publicMockSendableBindingPlaces(of: declaration, record: unresolvedRecord, in: world, slots: nil, sendableAutoclosureExtractionStartByDeclaration: nil)
 				?? mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: nil, hasConfigurationByDeclaration: nil).map { [$0] }
 				?? []
 			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
@@ -430,7 +461,8 @@ extension NodeRecords {
 		}
 		guard actorIsSentValue || slots.handsPlacesToSendableFunction else { return nil }
 		return MockConfigurationTypeNamesThatMustBeSendable(
-			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
+			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default.
+			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
 			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)
@@ -457,45 +489,5 @@ extension NodeRecords {
 		func refusal(whereConfigurationsOfSendableFormAre sendableConfigurationTypeNames: Set<String>) -> NodeRecordRefusal? {
 			typeNames.isSubset(of: sendableConfigurationTypeNames) ? nil : refusalWhereOneIsNot
 		}
-	}
-
-	/// Refuses `world`, a mock root's that holds a cycle, in the shapes the slot form does not make yet.
-	///
-	/// A function that takes the places and is `@Sendable` needs no refusal here: the places are then declared `Sendable`,
-	/// and the root's lowering refuses the world as `sendable` where a configuration handed with them is not of that form
-	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`). The engine lays out no `@Sendable`
-	/// function that is handed any other value that stays outside one (`TypeKeyLayout.checkSendableMarks()`).
-	/// A function that takes the places and builds a `LazilyInstantiated` needs none either: its builder function is handed
-	/// the places as an instantiator's is, and the wrapper makes the instance once, where the walk's does. Nor does an
-	/// actor that is sent a value such a function builds: the places are then declared `Sendable`
-	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
-	/// A node built along an edge the configurations leave out, or beneath one, that reads a field of its configuration
-	/// for a default-valued parameter needs none either: its place is entered left out, and each call hands it a new
-	/// configuration (`mockArgumentsHanded(to:labeled:by:in:slots:)`). Nor does a child of a `@Sendable` function with
-	/// another parent (`isSharedChildOfSendableFunction(_:in:)`): each parent hands it the `Sendable` form of its
-	/// configuration, as in a world with no cycle, beside the places.
-	/// - Throws: `sendable` where a `@Sendable` function is handed the
-	///   places and a node built in a `@Sendable` function, or beneath one, is a property nothing fulfills that `mock()`
-	///   takes an override of: its function is `@Sendable`, as every function a `@Sendable` one calls is, and would
-	///   capture the override, which is not `Sendable`. The walk binds the property to `nil` there and to the override
-	///   outside every `@Sendable` function, which one function called from both does not do yet.
-	static func checkMockCycles(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) throws(NodeRecordRefusal) {
-		guard slots.handsPlacesToSendableFunction else { return }
-		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
-		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }
-		while let declaration = pendingInside.popLast() {
-			guard !isBuiltInsideSendableFunction[Int(declaration)] else { continue }
-			isBuiltInsideSendableFunction[Int(declaration)] = true
-			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
-			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
-	}
-
-	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills that reads the override
-	/// `mock()` takes of it, under the property's label or a name apart
-	/// (`mockUnavailableDependencyRecord(of:in:)`).
-	static func readsMockUnavailableDependencyOverride(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		guard world.scope(of: declaration).isUnavailableDependency, let property = world.property(of: declaration) else { return false }
-		return world.mockRootNames.unavailableDependencyOverrideName(of: property) != nil
 	}
 }
