@@ -24,9 +24,8 @@ extension TypeFactsGraph {
 	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); a cycle keeps no tree, since the
 	/// world names the labels no one parameter of a cycle's function can pass, a fill's receives included
 	/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), and no tree checks them; the root's `Sendable` captures, a
-	/// fill's tree's included, are its world's fold's (`WorldCaptureFold`), and no tree checks them either; and every fill
-	/// built in a `@Sendable` function is one whose edge opens it. A world that declines its findings, or holds such a fill,
-	/// keeps its tree.
+	/// fill's tree's included, are its world's fold's (`WorldCaptureFold`), a fill made `@Sendable` by a function that does
+	/// not enclose it among them, and no tree checks them either. A world that declines its findings keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
@@ -39,8 +38,7 @@ extension TypeFactsGraph {
 
 	/// Whether the tree's check of fills finds nothing in the tree of this world's root, a root whose calls of other modules'
 	/// public mocks are its only fills (`MockRootTreeChecks.asksWorldForFills`), which keeps its tree for another of its
-	/// checks: the world answers its fills' findings and finds none, and every fill built in a `@Sendable` function is one
-	/// whose edge opens it, as the judge reads it. `answeredByCall` stands for the world's answer as it does in
+	/// checks: the world answers its fills' findings and finds none. `answeredByCall` stands for the world's answer as it does in
 	/// `filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`.
 	func filledCallsFindNothing(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
@@ -48,7 +46,6 @@ extension TypeFactsGraph {
 			callsPassingFills.append(declaration)
 		}
 		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
-		guard !holdsFillSendableBeyondItsEdge else { return false }
 		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 

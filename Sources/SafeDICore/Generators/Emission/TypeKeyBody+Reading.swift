@@ -218,8 +218,9 @@ extension TypeKeyLayout {
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
 						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
-						// (`reenteredCalls`), where no function declared around it builds the call.
-						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty {
+						// (`reenteredCalls`), where no function declared around it builds the call. A cycle argument the closer hands
+						// under the name it reads is the nearest declaration, which the call's record reads where it is placed too.
+						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.allSatisfy({ $0.argumentLabel == $0.label && $0.source == .binding(label: $0.label) }), closer.passedArguments.isEmpty {
 							statement = .alias(call)
 						} else {
 							// A body laid out on its own closes on a place above it by name: the function declared around it for that
@@ -316,8 +317,10 @@ extension TypeKeyLayout {
 	private mutating func recordCloser(_ record: ClosingPlaceRecord, at site: (body: Int, index: Int), closing target: Int) {
 		closersByTarget[target, default: []].append(site)
 		var argumentsByLabel = [String: PlaceRead]()
-		for argument in record.cycleArguments where argumentsByLabel[argument.label] == nil {
-			argumentsByLabel[argument.label] = argument
+		// Keyed by the parameter's label: an argument read by a name the mock root binds the label's form apart by
+		// (`PlaceRead.label`) still passes the parameter of its own label.
+		for argument in record.cycleArguments where argumentsByLabel[argument.argumentLabel] == nil {
+			argumentsByLabel[argument.argumentLabel] = argument
 		}
 		cycleArgumentsByCloser[CallSite(owner: site.body, index: site.index)] = argumentsByLabel
 	}

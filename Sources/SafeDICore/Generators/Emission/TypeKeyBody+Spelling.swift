@@ -426,6 +426,9 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
+				return textInsideSendableFunctions
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
@@ -702,10 +705,33 @@ extension TypeKeyLayout {
 		return argument.label
 	}
 
+	/// The name each cycle parameter's label the closing statement at `site` passes is read by, where its argument names one
+	/// apart from the label: a name the mock root binds a form of the label apart by, as `namesRead(byCallOf:)` reads for a
+	/// call that builds its place.
+	func namesRead(byCloserAt site: CallSite) -> [String: String] {
+		var namesRead = [String: String]()
+		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label {
+			namesRead[label] = argument.label
+		}
+		return namesRead
+	}
+
 	/// The name the call at `index` of `owner`'s body reads `label` by (`namesRead(byCallOf:)`), or the label itself.
 	func nameRead(_ label: String, byCallInClass owner: Int, at index: Int) -> String {
-		guard case let .built(place) = statements(ofClass: owner)[index] else { return label }
-		return namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))[label] ?? label
+		namesRead(byStatementAt: index, inClass: owner)[label] ?? label
+	}
+
+	/// The names the call at `index` of `owner`'s body reads its labels by: a call that builds its place
+	/// (`namesRead(byCallOf:)`) or a closer (`namesRead(byCloserAt:)`).
+	func namesRead(byStatementAt index: Int, inClass owner: Int) -> [String: String] {
+		switch statements(ofClass: owner)[index] {
+		case let .built(place):
+			namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))
+		case .closer:
+			namesRead(byCloserAt: CallSite(owner: owner == 0 ? 0 : membersByClass[owner][0], index: index))
+		case .inline, .alias, .function:
+			[:]
+		}
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -714,11 +740,7 @@ extension TypeKeyLayout {
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
 		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
-		let namesRead: [String: String] = if case let .built(place) = statements(ofClass: owner)[index] {
-			namesRead(byCallOf: place, atEdge: (parent: owner == 0 ? 0 : membersByClass[owner][0], position: index))
-		} else {
-			[:]
-		}
+		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
 			guard let parameterType = parameterTypes[callee][label],
@@ -904,17 +926,25 @@ extension TypeKeyLayout {
 				if let declaredType = type(of: declaration, label: read.label) {
 					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
+					} else if declaredType.isOptional, let instanceType = declaredType.unwrapped.lazilyInstantiatedInstanceType, read.property.typeDescription == instanceType {
+						// A required read of an optional lazy wrapper's instance is a fill's read of a value the called public mock
+						// receives only in an optional wrapper, which the plugin rejects where the build compiles the generated mocks
+						// (`publicMockHandsOptionalWrapperOfRequiredValue`). A build that leaves the mock condition inactive compiles
+						// no mock and passes the wrapper as 2.4.5 passes it.
+						value = read.label
 					} else {
 						// In a production root's layout, a receive only if available whose label's nearest declaration is neither its
 						// type, its optional nor a lazy wrapper, such as a builder of its type, is passed `nil`, as 2.4.6 passes it. A
 						// required receive never meets such a declaration, which the plugin's validation rejects. A mock's layout
 						// (`hidesDeclarationsAboveLaterOnes`) names such a label apart by type, so the label's declaration there is not
 						// what the receive reads; and a layout whose root is passed arguments (`rootPassedArgumentNames`), as every
-						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it.
-						guard !hidesDeclarationsAboveLaterOnes,
-						      rootPassedArgumentNames.isEmpty,
+						// mock's is, a home's included, reads the label from them, as 2.4.5 reads it. Where a mock's nearest declaration
+						// of the label is one of the mock's own parameters (`outerDeclarationCount`) holding another type, such as a
+						// public mock's call reading a label the mocked type receives as a lazy wrapper of another type, nothing names
+						// the label apart: the receive is passed `nil`, as 2.4.5 passes it.
+						let isProductionLayout = !hidesDeclarationsAboveLaterOnes && rootPassedArgumentNames.isEmpty && declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
+						guard isProductionLayout || declaresOwnParameter(declaration, holdingAnotherTypeThan: read.property.typeDescription, declaredAs: declaredType),
 						      read.property.typeDescription.isOptional,
-						      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil,
 						      !read.property.formsReadByOnlyIfAvailableReceive.contains(Property(label: read.label, typeDescription: declaredType))
 						else { return nil }
 						value = "nil"
@@ -926,6 +956,14 @@ extension TypeKeyLayout {
 			values.append(value)
 		}
 		return values
+	}
+
+	/// Whether `declaration` is one of a mock's own parameters, the root's outer declarations, typed `declaredType`, whose
+	/// type, optional or lazy wrapper's instance is another type than `receivedType` reads.
+	func declaresOwnParameter(_ declaration: TypeDeclaration, holdingAnotherTypeThan receivedType: TypeDescription, declaredAs declaredType: TypeDescription) -> Bool {
+		guard hidesDeclarationsAboveLaterOnes, case let .statement(owner: 0, index: index) = declaration, index < outerDeclarationCount else { return false }
+		let heldType = declaredType.unwrapped.lazilyInstantiatedInstanceType ?? declaredType
+		return heldType.unwrapped != receivedType.unwrapped
 	}
 
 	/// `values`, each after the argument label of its read, as a call's argument list.

@@ -461,6 +461,15 @@ extension TypeKeyLayout {
 				// holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`).
 				return instanceType
 			}
+			if !instanceType.isOptional, !wrappers.contains(where: \.isOptional), instances.contains(where: \.isOptional),
+			   instances.allSatisfy({ $0.unwrapped == instanceType })
+			{
+				// A wrapper beside its instance read only if available, as a cycle member's function that takes the instance
+				// optionally calls a member beneath a declaration of the wrapper: the function takes the optional instance,
+				// which a call holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`), as the path
+				// key types it.
+				return .optional(instanceType)
+			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
 			if passesNone || wrappers.contains(where: \.isOptional) {
 				guard instances.isEmpty else { return nil }
