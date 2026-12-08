@@ -62,11 +62,11 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
 			.productionRootTree(.reader(.dotGraph)),
-			.seamWorldRootTree(.seamWorld),
+			.seamWorldRootTree(.seamCallCheck(.passesFill)),
 			.seamOwnRootTree(.signatureReadsTree),
 			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
 			.seamOwnRootTree(.ownSitesNotReadFromFacts),
-			.seamOwnRootTree(.readersOfEveryTree([.reader(.dotGraph), .seamWorld])),
+			.seamOwnRootTree(.readersOfEveryTree([.reader(.dotGraph), .nodeRecordKind("cycle")])),
 			.seamOwnRootTree(.recordsRefused(.notLaidOut)),
 			.seamOwnRootTree(.notLaidOut),
 			.cycleVariantTreeView,
@@ -83,11 +83,11 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"production root tree: DOT graph",
-			"seam-world root tree: seam world",
+			"seam-world root tree: seam call passes a fill",
 			"seam own root tree: signature reads tree",
 			"seam own root tree: passed-up places not read from facts",
 			"seam own root tree: own sites not read from facts",
-			"seam own root tree: DOT graph, seam world",
+			"seam own root tree: DOT graph, kind cycle",
 			"seam own root tree: notLaidOut",
 			"seam own root tree: not laid out",
 			"cycle variant tree view: ",
