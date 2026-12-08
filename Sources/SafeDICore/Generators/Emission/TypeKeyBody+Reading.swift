@@ -218,8 +218,9 @@ extension TypeKeyLayout {
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
 						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
-						// (`reenteredCalls`), where no function declared around it builds the call.
-						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty {
+						// (`reenteredCalls`), where no function declared around it builds the call. A cycle argument the closer hands
+						// under the name it reads is the nearest declaration, which the call's record reads where it is placed too.
+						if !functionsDeclaredOutside.contains(closer.closedOnFunctionName), let call = reenteredCalls[closer.closedOnFunctionName], !closer.rebindsLoopMember, closer.cycleArguments.allSatisfy({ $0.argumentLabel == $0.label && $0.source == .binding(label: $0.label) }), closer.passedArguments.isEmpty {
 							statement = .alias(call)
 						} else {
 							// A body laid out on its own closes on a place above it by name: the function declared around it for that
