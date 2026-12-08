@@ -545,10 +545,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as
-	/// the walk makes it with no override beneath `T9`'s own edge. That field must be an empty configuration, made on every call where the walk makes none, so
-	/// the root is refused rather than laid out with defaults evaluated again.
+	/// 2.4.5 makes it with no override beneath `T9`'s own edge. That field is `nil`, so `T7` is entered left out and no
+	/// configuration is made on each call, where 2.4.5 makes none: each probe's count of defaults evaluated is 2.4.5's.
 	@Test
-	mutating func mock_refusesLoop_whenLevelLeavingMemberOutIsBuiltBesideEveryPlaceOfIt() async throws {
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavingMemberOutIsBuiltBesideEveryPlaceOfIt() async throws {
 		let fixture = [
 			"Counter.swift": """
 			public enum DefaultCount {
@@ -599,19 +599,37 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `T7`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()",
+			".t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()",
+			".t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
+			".t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.map { path in
+				DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = T7.mock()\(path); return DefaultCount.value - before }()")
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// 2.4.5 evaluates seven defaults when `mock()` makes its overrides, and one more for each `T7` made with no override.
+		#expect(description == """
+		probe defaults evaluated by .t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()
+		Int 8
+		probe defaults evaluated by .t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()
+		Int 9
+		probe defaults evaluated by .t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()
+		Int 8
+		probe defaults evaluated by .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()
+		Int 7
+
+		""")
 	}
 
 	/// A loop of `@Sendable` builders whose home is the mock root `T7`, where `T9`, which the root builds, leaves out its
