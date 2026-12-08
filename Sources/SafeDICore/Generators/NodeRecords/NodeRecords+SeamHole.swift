@@ -153,6 +153,18 @@ extension NodeRecords {
 		let bindings = seamHoles.memberCallsInsideFunction(at: path)
 		let parentCount = Set(world.parents(of: declaration).map(\.parent)).count
 		guard parentCount > 1, !bindings.isEmpty, !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
+			// The one shared place makes the member calls of the first route. Another parent's route that binds the same names
+			// on the struct of another level would read the first route's struct, which is in scope there too, where 2.4.6
+			// places the node once for each route: refused. A route that binds none of them, as a cycle's, reads nothing here.
+			if parentCount > 1, !bindings.isEmpty {
+				let names = bindings.map(\.bindingName)
+				let lines = bindings.map { $0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties) }
+				for parent in Set(world.parents(of: declaration).map(\.parent)) {
+					let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
+					let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
+					guard parentBindings.map(\.bindingName) != names || parentBindings.map({ $0.line(readingInstancesOf: parentInstances) }) == lines else { throw .fillHoldsCall }
+				}
+			}
 			return (memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties), false)
 		}
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
