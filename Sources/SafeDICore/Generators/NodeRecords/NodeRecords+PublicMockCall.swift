@@ -217,7 +217,15 @@ extension NodeRecords {
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
+				|| world.construction(of: node) == .fill && isFillOfReenteringCall(node, in: world)
 		}
+	}
+
+	/// Whether `node`, a fill, is passed by a call of another module's public mock that reaches a level an enclosing call
+	/// fills (`FillInnerScopes.reentersEnclosingCall(_:in:)`), whatever other call passes it too: the enclosing call's level
+	/// functions lay the fill out, as they lay out the call that passes it, so the records make it as they make the call.
+	private static func isFillOfReenteringCall(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
+		world.parents(of: node).contains { world.construction(of: $0.parent) == .publicMockCall && FillInnerScopes.reentersEnclosingCall($0.parent, in: world) }
 	}
 
 	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
@@ -227,7 +235,7 @@ extension NodeRecords {
 	/// enclosing fill. A call of another module's public mock that fills a builder is laid out by records of its own
 	/// (`fillsABuilder(_:in:)`). A call of another module's public mock that reaches a level an enclosing call fills
 	/// (`FillInnerScopes.reentersEnclosingCall`) is laid out with the functions the enclosing call declares
-	/// (`PublicMockEnclosingCalls`), as the walk lays it out.
+	/// (`PublicMockEnclosingCalls`), as the walk lays it out, and so is a fill such a call passes (`isFillOfReenteringCall(_:in:)`).
 	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
 		let construction = world.construction(of: node)
 		guard construction != .publicMockCall else {
@@ -236,7 +244,7 @@ extension NodeRecords {
 			}
 			return isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
-		return (construction == .initializer || construction == .handWrittenMock)
+		return (construction == .initializer || construction == .handWrittenMock || construction == .fill && isFillOfReenteringCall(node, in: world))
 			&& (world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world) || buildsPlacesRecordsMake(node, in: world))
 	}
 
