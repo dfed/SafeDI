@@ -228,8 +228,6 @@ protocol NodeRecordCallSources {
 /// top graph once (`TypeFactsGraph.FrontierRows`).
 protocol NodeRecordParentFacts {
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
-	/// Whether `parent` reaches `child` by a call that closes a cycle, not by building it in line (`TypeFactsEdge.isCallEdge`).
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool
 	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
 	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
 	func isSentToActor(_ declaration: DeclarationID) -> Bool
@@ -424,10 +422,6 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
-		edgeFacts(from: parent).contains { $0.child == child && $0.isCallEdge }
-	}
-
 	var wholeWorld: TypeFactsGraph? {
 		self
 	}
@@ -745,7 +739,10 @@ struct NodeRecords: Sendable {
 			}
 		}
 		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots) {
+			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots, levels: mockLoopLevels) {
+				throw NodeRecordRefusal.builderLoop
+			}
+			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
 				throw NodeRecordRefusal.builderLoop
 			}
 			// A loop member's function that takes the places entered above it is handed them only where its level hands its
@@ -973,7 +970,7 @@ struct NodeRecords: Sendable {
 			if case let .alias(alias) = record, let callRecord = alias.call?.record, world.scope(of: declaration).publicMockCall?.takesOverrides == false, !callRecord.alternatives.contains(where: { $0.bindingName == ReservedName.configurationBuilderPropertyName }) {
 				callsNothingConfigures.insert(declaration)
 			}
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, callsNothingConfigures: callsNothingConfigures)
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
 			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil

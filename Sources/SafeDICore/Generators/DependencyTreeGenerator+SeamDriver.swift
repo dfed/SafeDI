@@ -699,7 +699,7 @@ extension DependencyTreeGenerator {
 				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted,
 				// reported once the module's checks of every root find nothing (`RootsNotLaidOut`).
 				rootsNotLaidOut.record(
-					DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam),
+					DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam, note: reason == .recordsRefused(.fillFinding) ? Self.ownSeamRootFillNote(of: seam, seamRoot: finalSeamRoot, rootScope: frozenSeamRootScope()) : nil),
 					unpassableCycleLabels: ownRootUnpassableCycleLabels,
 					sendableCaptures: sendableCaptures(rootScope: nil),
 				)

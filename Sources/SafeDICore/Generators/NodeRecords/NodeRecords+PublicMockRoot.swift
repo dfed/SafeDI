@@ -160,10 +160,14 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
+	/// - Parameter sendableAutoclosureExtractionStartByDeclaration: By declaration, the node that starts the extraction whose
+	///   locals it reads (`checkSendableAutoclosureExtractions(in:slots:)`).
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
 		// A node of an extraction for an actor's argument reads locals its starting node's parent binds before it, as does an
-		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`).
+		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`),
+		// unless it keeps no extraction and is handed its fields as arguments instead, so reads no local.
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
+			guard sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] == declaration else { return [] }
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world, slots: slots).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
