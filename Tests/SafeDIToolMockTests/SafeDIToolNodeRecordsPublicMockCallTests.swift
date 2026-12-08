@@ -10381,6 +10381,397 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesNoOverrideOfLabelCallReceivesOnlyIfAvailableInSendableFunction_whenAnotherMockRootBuildsTheCallsCaller() async throws {
+		// `Shelf` builds `Screen`’s call inside the `@Sendable` function of its `SendableInstantiator`, passing a builder for
+		// `Screen`’s hole `gadget`, and `Root` builds `Shelf`. With two mock roots the module names them from their worlds’
+		// shared graphs, which read what only the calls pass from the promotion too: `Root.mock()` takes no override of
+		// `session`, which that function could not capture, and the call is passed `nil`, as 2.4.5 writes it.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session {
+			    public init() {}
+			}
+
+			public protocol Gadget {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session?, gadget: any Gadget) {
+			        self.session = session
+			        self.gadget = gadget
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let gadget: any Gadget
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Shelf: Instantiable {
+			    public init(screenBuilder: SendableInstantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+
+			    @Instantiated let shelf: Shelf
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shelf: Shelf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shelf: shelf
+		            )
+		        }
+
+		        var shelf: Shelf.SafeDIMockConfiguration { __safeDI_storage.shelf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shelf: Shelf.SafeDIMockConfiguration
+		            ) {
+		                self.shelf = shelf
+		            }
+
+		            let shelf: Shelf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        gadgetSendableBuilder: @escaping @Sendable () -> any Gadget,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIOverrides: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?) -> Screen {
+		            let gadgetBuilder: () -> any Gadget = gadgetSendableBuilder
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadgetBuilder, nil) } else { Screen.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), session: nil) }
+		        }
+		        func __safeDI_shelf(safeDIOverrides: Shelf.SafeDIMockConfiguration) -> Shelf {
+		            _ = Screen.__safeDI_Screen_mock_2871F771F2CBBDCE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
+		            let screenBuilder = SendableInstantiator<Screen> {
+		                __safeDI_screenBuilder(safeDIOverrides: __safeDI_screenBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenBuilder) } else { Shelf(screenBuilder: screenBuilder) }
+		        }
+		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
+		        return Root(shelf: shelf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Shelf {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder
+		            )
+		        }
+
+		        var screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? { __safeDI_storage.screenBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?
+		            ) {
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?
+		        }
+		    }
+
+		    static func mock(
+		        gadgetSendableBuilder: @escaping @Sendable () -> any Gadget,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Shelf {
+		        _ = Screen.__safeDI_Screen_mock_2871F771F2CBBDCE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            let gadgetBuilder: () -> any Gadget = gadgetSendableBuilder
+		            return if let safeDIBuilder = __safeDI_screenBuilder__safeDIBuilder { safeDIBuilder(gadgetBuilder, nil) } else { Screen.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), session: nil) }
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        return Shelf(screenBuilder: screenBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Shelf {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? = nil,
+		            _ safeDIBuilder: ((SendableInstantiator<Screen>) -> Shelf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? { __safeDI_storage.screenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((SendableInstantiator<Screen>) -> Shelf)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?,
+		                safeDIBuilder: ((SendableInstantiator<Screen>) -> Shelf)?
+		            ) {
+		                self.screenBuilder = screenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?
+		            let safeDIBuilder: ((SendableInstantiator<Screen>) -> Shelf)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToEveryCallPassingHoleBuilder_whenOneCallReceivesLabelOnlyIfAvailableInSendableFunction() async throws {
+		// `Root` builds `Screen`’s call twice, each passing a builder for `Screen`’s hole `gadget`: once beneath `Panel`, and
+		// once inside the `@Sendable` function of its `SendableInstantiator`. `Root.mock()` takes no override of `session`,
+		// which that function could not capture, so every call is passed `nil`, as 2.4.5 writes them.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public final class Session {
+			    public init() {}
+			}
+
+			public protocol Gadget {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session?, gadget: any Gadget) {
+			        self.session = session
+			        self.gadget = gadget
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let gadget: any Gadget
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(panel: Panel, screenBuilder: SendableInstantiator<Screen>) {
+			        self.panel = panel
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: ((@escaping () -> any Gadget, Session?) -> Screen)? = nil,
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.session = session
+		        }
+
+		        var screen: ((@escaping () -> any Gadget, Session?) -> Screen)? { __safeDI_storage.screen }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: ((@escaping () -> any Gadget, Session?) -> Screen)?
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: ((@escaping () -> any Gadget, Session?) -> Screen)?
+		        }
+		    }
+
+		    static func mock(
+		        gadgetBuilder: @escaping () -> any Gadget,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        let __safeDI_gadgetBuilder = gadgetBuilder
+		        let session: Session? = safeDIOverrides.session
+		        _ = Screen.__safeDI_Screen_mock_2871F771F2CBBDCE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screen() -> Screen {
+		            let gadgetBuilder: () -> any Gadget = __safeDI_gadgetBuilder
+		            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder(gadgetBuilder, session) } else { Screen.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), session: session) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Panel(screen: screen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: ((@escaping () -> any Gadget, Session?) -> Screen)? = nil,
+		            _ safeDIBuilder: ((Screen) -> Panel)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: ((@escaping () -> any Gadget, Session?) -> Screen)? { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: ((@escaping () -> any Gadget, Session?) -> Screen)?,
+		                safeDIBuilder: ((Screen) -> Panel)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: ((@escaping () -> any Gadget, Session?) -> Screen)?
+		            let safeDIBuilder: ((Screen) -> Panel)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: Panel.SafeDIMockConfiguration = .init(),
+		            screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                screenBuilder: screenBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+		        var screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)? { __safeDI_storage.screenBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIMockConfiguration,
+		                screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?
+		            ) {
+		                self.panel = panel
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let panel: Panel.SafeDIMockConfiguration
+		            let screenBuilder: (@Sendable (@escaping () -> any Gadget, Session?) -> Screen)?
+		        }
+		    }
+
+		    static func mock(
+		        gadgetSendableBuilder: @escaping @Sendable () -> any Gadget,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Screen.__safeDI_Screen_mock_2871F771F2CBBDCE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screen(safeDIOverrides: ((@escaping () -> any Gadget, Session?) -> Screen)?) -> Screen {
+		            let gadgetBuilder: () -> any Gadget = gadgetSendableBuilder
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadgetBuilder, nil) } else { Screen.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), session: nil) }
+		        }
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen) } else { Panel(screen: screen) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        _ = Screen.__safeDI_Screen_mock_2871F771F2CBBDCE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            let gadgetBuilder: () -> any Gadget = gadgetSendableBuilder
+		            return if let safeDIBuilder = __safeDI_screenBuilder__safeDIBuilder { safeDIBuilder(gadgetBuilder, nil) } else { Screen.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), session: nil) }
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        return Root(panel: panel, screenBuilder: screenBuilder)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallPassingNil_whenPublicMockRootTakesCalledMockReceivesLabelAsParameterOfAnotherType() async throws {
 		// `Root`, a public mock, takes `session` as a `Token` beside its overrides, while the call of `Screen`’s public mock
 		// receives `session` only if available as a `Session`: the call is passed `nil`, as the walk passes it.

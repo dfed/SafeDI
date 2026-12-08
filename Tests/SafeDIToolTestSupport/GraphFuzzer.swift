@@ -2638,6 +2638,11 @@ enum GraphFuzzerGenerator {
 	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
 	@TaskLocal static var drawsRootDeclaringWhatCycleMockBinds = false
 
+	/// Whether a graph may gain `SelfScreen`'s tree (`addingTypeBuildingItselfBesideSendableChildWithDefault`). Off in the
+	/// corpora, whose graphs drew no `SelfScreen` until its mock lays the `@Sendable` child's configuration out beside the
+	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
+	@TaskLocal static var drawsTypeBuildingItselfBesideSendableChildWithDefault = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3097,6 +3102,7 @@ enum GraphFuzzerGenerator {
 			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
 			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
+			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3206,6 +3212,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMainActorBuilderPassedFromPreview(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3761,6 +3769,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRootDeclaringWhatCycleMockBinds`'s choices: whether a graph gains `FoldRoot`'s tree, and the
 		/// order of each of its types' properties.
 		private var cycleMockBindingsRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingTypeBuildingItselfBesideSendableChildWithDefault`'s choices: whether a graph gains
+		/// `SelfScreen`'s tree, and every shape of it.
+		private var sendableChildWithDefaultRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9620,6 +9631,64 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let cycleMockBindingsRandomSeedMask: UInt64 = 0x466F6C6452746F
+
+		// MARK: A type that builds itself beside a `@Sendable` child with a default
+
+		/// The base corpus's draw of a mocked type that builds itself and, beside that, a child in a `@Sendable` builder
+		/// function whose initializer has a default-valued parameter. `SelfScreen` (`generateMock: true`) builds itself
+		/// through an `Instantiator` or a `SendableInstantiator`, and builds `SelfLeaf` through a `SendableInstantiator`,
+		/// in either order, optionally beneath `SelfPanel`, which `SelfScreen` builds by value. `SelfLeaf`'s initializer
+		/// takes `count: Int = 3`. The mock enters `SelfLeaf`'s place inside the cycle's left-out closer, so its
+		/// configuration is bound to a local before the `@Sendable` function rather than read through the cycle's
+		/// configuration, which is not `Sendable`; a mock that hands the `@Sendable` function the cycle's places refuses
+		/// `SelfScreen`, which 2.4.5 lays out. `sendableChildWithDefaultRandom` draws only for this pass, after every
+		/// other, and only in the base corpus.
+		private mutating func addingTypeBuildingItselfBesideSendableChildWithDefault(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, sendableChildWithDefaultRandom.percentChance(10), GraphFuzzerGenerator.drawsTypeBuildingItselfBesideSendableChildWithDefault else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let selfBuilderWrapper = sendableChildWithDefaultRandom.percentChance(50) ? "Instantiator" : "SendableInstantiator"
+			let selfBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "selfScreenBuilder", type: "\(selfBuilderWrapper)<\(name("SelfScreen"))>")
+			let leafBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "selfLeafBuilder", type: "SendableInstantiator<\(name("SelfLeaf"))>")
+			let selfBuilderIsFirst = sendableChildWithDefaultRandom.percentChance(50)
+			var screenProperties = selfBuilderIsFirst ? [selfBuilder] : []
+			if sendableChildWithDefaultRandom.percentChance(50) {
+				screenProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "selfPanel", type: name("SelfPanel")))
+				declarations.append(TypeDeclaration(
+					name: name("SelfPanel"),
+					instantiableArguments: [],
+					properties: [leafBuilder],
+					declaresHelperTypes: false,
+					additionalConformances: ["@unchecked Sendable"],
+				))
+			} else {
+				screenProperties.append(leafBuilder)
+			}
+			if !selfBuilderIsFirst {
+				screenProperties.append(selfBuilder)
+			}
+			declarations.append(TypeDeclaration(
+				name: name("SelfScreen"),
+				instantiableArguments: ["generateMock: true"],
+				properties: screenProperties,
+				declaresHelperTypes: false,
+				additionalConformances: ["@unchecked Sendable"],
+			))
+			var leaf = TypeDeclaration(
+				name: name("SelfLeaf"),
+				instantiableArguments: [],
+				properties: [],
+				declaresHelperTypes: false,
+				additionalConformances: ["@unchecked Sendable"],
+			)
+			leaf.defaultValuedParameters = [ParameterDeclaration(name: "count", type: "Int", defaultValue: "3")]
+			declarations.append(leaf)
+			return declarations
+		}
+
+		private static let sendableChildWithDefaultRandomSeedMask: UInt64 = 0x53656C6653637265
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 

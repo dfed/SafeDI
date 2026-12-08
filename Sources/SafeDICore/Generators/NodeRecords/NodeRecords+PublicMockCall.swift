@@ -211,12 +211,15 @@ extension NodeRecords {
 		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
 		// A call of another module's public mock that reaches a level an enclosing call fills is laid out with the functions
 		// that call declares, wherever its parents are, as the walk lays it out: the call itself, which the fill's tree builds
-		// again, is one.
+		// again, is one. A leaf call that fills no builder and passes none up, which another fill's tree or the root's builds
+		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
+		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree).
 		return tree.allSatisfy { node in
 			node == fill
 				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
+				|| world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
 	}
 
@@ -358,9 +361,11 @@ extension NodeRecords {
 	/// a value's `LazilyInstantiated` as a parameter (`PublicMockRootNames.instancesReadThroughWrapperParameters`) hands the
 	/// call its instance, as the walk does
 	/// (mock_laysOutCallReadingInstance_whenPublicMockTakesWrapperOfValueCallReceivesOnlyIfAvailable). A call that passes a
-	/// builder is answered only by a declaration (`passesBuilder`), but at the root's body inside a `@Sendable` function,
-	/// which passes `nil`: a place built inside the builder can read the label only if available where a value of the called
-	/// scope hides it, which the records do not tell apart.
+	/// builder is answered only by a declaration (`passesBuilder`), but where the root's body passes `nil`, inside a
+	/// `@Sendable` function or for a label every call is passed `nil`
+	/// (mock_passesNilToEveryCallPassingHoleBuilder_whenOneCallReceivesLabelOnlyIfAvailableInSendableFunction): a place
+	/// built inside the builder can read the label only if available where a value of the called scope hides it, which the
+	/// records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -375,7 +380,7 @@ extension NodeRecords {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
-		let isPassedNil = !passesBuilder && world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
+		let isPassedNil = world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
