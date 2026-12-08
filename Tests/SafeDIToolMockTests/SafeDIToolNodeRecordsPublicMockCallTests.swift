@@ -4270,6 +4270,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4498,6 +4499,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
