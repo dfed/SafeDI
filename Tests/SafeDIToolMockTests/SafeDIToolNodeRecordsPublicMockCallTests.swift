@@ -13639,6 +13639,123 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilForValueOnlyIfAvailable_whenRootBuildsCallOfPublicMockReceivingItInSendableFunction() async throws {
+		// `Root` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, and `Cache`'s public mock takes `filter`,
+		// which nothing in `Root`'s world fulfills: the call passes `nil` inside the function, which could not capture an
+		// override, as 2.4.5 does, while `Log` outside it reads `mock()`'s override of `token`.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol FilterProtocol {}
+			public final class Token {}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: (any FilterProtocol)?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+			}
+			""",
+			app: """
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(cacheBuilder: SendableInstantiator<Cache>, log: Log) {
+			        self.cacheBuilder = cacheBuilder
+			        self.log = log
+			    }
+
+			    @Instantiated let cacheBuilder: SendableInstantiator<Cache>
+			    @Instantiated let log: Log
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)? = nil,
+		            log: ((Token?) -> Log)? = nil,
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cacheBuilder: cacheBuilder,
+		                log: log
+		            )
+		            self.token = token
+		        }
+
+		        var cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)? { __safeDI_storage.cacheBuilder }
+		        var log: ((Token?) -> Log)? { __safeDI_storage.log }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)?,
+		                log: ((Token?) -> Log)?
+		            ) {
+		                self.cacheBuilder = cacheBuilder
+		                self.log = log
+		            }
+
+		            let cacheBuilder: (@Sendable () -> Cache.SafeDIOverrides)?
+		            let log: ((Token?) -> Log)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let token: Token? = safeDIOverrides.token
+		        _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let __safeDI_cacheBuilder__safeDIBuilder = safeDIOverrides.cacheBuilder
+		        @Sendable nonisolated func __safeDI_cacheBuilder() -> Cache {
+		            Cache.__safeDI_mock(filter: nil, safeDIOverrides: __safeDI_cacheBuilder__safeDIBuilder?() ?? .init())
+		        }
+		        let cacheBuilder = SendableInstantiator<Cache>(__safeDI_cacheBuilder)
+		        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder(token) } else { Log(token: token) }
+		        return Root(cacheBuilder: cacheBuilder, log: log)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle() async throws {
 		// `Root`’s public mock builds `First` and `Second` in `@Sendable` functions. `First` builds `Model`, whose
 		// `secondBuilder` closes the cycle `Second` → `Model` → `Second` that `Second`’s lazy `model` enters, so `Model` is

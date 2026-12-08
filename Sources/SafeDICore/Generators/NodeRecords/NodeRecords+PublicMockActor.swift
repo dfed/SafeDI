@@ -492,13 +492,14 @@ extension NodeRecords {
 		isBuiltAlongEachParentsPath(declaration, in: world) && isOverriddenByConfiguration(declaration, in: world)
 	}
 
-	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents,
-	/// each in an extraction (`publicMockActorExtractionStart(of:in:)`), one or several: a type two `@Sendable` functions
-	/// build, or a node of a public mock built twice in one. The walk builds it in each parent's body, reading the
-	/// overrides of that parent's own path, so each extraction binds the node's locals along each path, and each parent's
-	/// place reads its own: a configured node's (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides
-	/// any other (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so
-	/// the locals grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
+	/// Whether `declaration`, a node of a public mock's world that builds no child, off every cycle, has several parents
+	/// that build it in an extraction (`publicMockActorExtractionStart(of:in:)`), one or several: a type two `@Sendable`
+	/// functions build, or a node of a public mock built twice in one, beside any parent outside every extraction, such as
+	/// the root. The walk builds it in each parent's body, reading the overrides of that parent's own path, so each
+	/// extraction binds the node's locals along each path, and each parent's place reads its own: a configured node's
+	/// (`isBuiltInExtractionOfEachParent(_:in:)`), or the closure that overrides any other
+	/// (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:)`). Each parent has one path from its start, so the locals
+	/// grow with the node's parents. A place of a public mock's own tree, which its caller fills, keeps refusing.
 	static func isBuiltAlongEachParentsPath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard world.mockRootNames.publicMock != nil,
 		      declaration != world.rootDeclaration,
@@ -508,7 +509,9 @@ extension NodeRecords {
 		      world.kind(of: declaration) != .hole,
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil
 		else { return false }
-		return world.parents(of: declaration).allSatisfy { $0.parent != world.rootDeclaration && publicMockActorExtractionStart(of: $0.parent, in: world) != nil }
+		// A configured node's one function takes the locals of each parent's path, which only a parent in an extraction
+		// holds. Another node's parent outside every extraction reads its override as its body hands it.
+		return !isOverriddenByConfiguration(declaration, in: world) || world.parents(of: declaration).allSatisfy { $0.parent != world.rootDeclaration && publicMockActorExtractionStart(of: $0.parent, in: world) != nil }
 	}
 
 	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an
