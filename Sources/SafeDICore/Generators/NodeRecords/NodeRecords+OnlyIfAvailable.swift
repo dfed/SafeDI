@@ -605,16 +605,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
 						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
-						// declaration the records hand the rename's type, where the walk reads the mock's own binding: not laid
-						// out here yet.
-						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
+						// declaration the records hand the rename's type, where the walk reads the mock's own binding of the form
+						// the rename reads, the override the mock root names apart from the receive's: the rename reads that name.
+						// Without such a name it is not laid out here yet.
+						let isAboveInFormNotRead = childBindings.isEmpty && (onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
 							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
-						}) else { throw .onlyIfAvailableAnsweredApart }
-						var renameContext = context
-						if !childBindings.isEmpty {
-							renameContext[fulfillingProperty.label] = childBindings
+						})
+						if isAboveInFormNotRead {
+							guard world.isMockWorld, let (form, nameApart) = fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap({ form in world.rootLevelNames.nameApart(of: form).map { (form, $0) } }).first else { throw .onlyIfAvailableAnsweredApart }
+							binding = Binding(property: Property(label: nameApart, typeDescription: form.typeDescription), state: .available)
+						} else {
+							var renameContext = context
+							if !childBindings.isEmpty {
+								renameContext[fulfillingProperty.label] = childBindings
+							}
+							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 						}
-						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)

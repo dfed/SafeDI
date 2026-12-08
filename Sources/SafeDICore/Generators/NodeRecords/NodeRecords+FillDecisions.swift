@@ -274,15 +274,3 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		return keys
 	}
 }
-
-extension FillEmissionDecisions: CustomStringConvertible {
-	var description: String {
-		[
-			("sendable", sendableKeys),
-			("inlined", inlinedFillKeys),
-			("root function fills", rootFunctionFillKeys),
-			("root functions", rootFunctionDispatcherKeys),
-			("capturing", capturingDispatcherKeys),
-		].map { "\($0): \($1.sorted().joined(separator: ", "))" }.joined(separator: "\n")
-	}
-}

@@ -29,8 +29,7 @@
 /// What an override closure of a call of another module's public mock is handed for a builder the call fills: the
 /// builder `mock()` takes for the fill's places, which it takes for every hole type and family its calls fill
 /// (`calling-mock-hole-builders.md`), so that a builder a test passes is never ignored, or else a function over the call's
-/// fill (`PublicMockCallFillRecords.OverrideFill`; `ScopeGenerator.FillPlaceBindings.HoleBuilder`, whose text this
-/// spells piece by piece, since the engine spells each value the fill is handed). The function takes nothing and returns
+/// fill (`PublicMockCallFillRecords.OverrideFill`, whose text this spells piece by piece, since the engine spells each value the fill is handed). The function takes nothing and returns
 /// the value, as `ScopeGenerator.PublicMockOverrideBuilder.fill` spells it: a fill that returns its place's wrapper's
 /// builder is called with `()` where the place forwards nothing, and is handed as that builder where it forwards a value.
 struct MockOverrideFill: Sendable {
@@ -230,12 +229,19 @@ extension NodeRecords {
 		var pending = [node]
 		var seen: Set<DeclarationID> = [node]
 		while let declaration = pending.popLast() {
-			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node else { return false }
+			guard !isBuiltInSendableFunction(declaration, in: world) || declaration == node || readsInlinePlaceBuilderAlone(declaration, in: world) else { return false }
 			for child in world.edges(from: declaration) where seen.insert(child).inserted {
 				pending.append(child)
 			}
 		}
 		return true
+	}
+
+	/// Whether `declaration`, a node of a fill's tree, is a place of a public mock built inline that reads the builder
+	/// `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`) and builds no child: its `@Sendable` function reads
+	/// that builder, or builds the place by its initializer, and reads no override.
+	private static func readsInlinePlaceBuilderAlone(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.rootLevelNames.inlinePlaceBuilders[declaration] != nil && world.edges(from: declaration).isEmpty
 	}
 
 	/// Whether `node`, a call of another module's public mock, fills a builder it takes: the call has records of its own,

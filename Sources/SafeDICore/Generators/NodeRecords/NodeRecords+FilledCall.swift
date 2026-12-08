@@ -92,6 +92,22 @@ struct FilledCallRecords: Sendable {
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
 
+	/// The seam calls of `world` that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
+	/// found once for the world's filled calls: a call that calls no builder re-enters nothing, so most worlds find none
+	/// without reading a call's ancestors, and a filled call then walks no fill's tree for one.
+	static func reenteringCalls(in world: TypeFactsGraph, memo: inout FillReferencesMemo) -> Set<DeclarationID> {
+		if let found = memo.reenteringCalls {
+			return found
+		} else {
+			let found = Set((0..<DeclarationID(world.declarationCount)).filter { declaration in
+				let scope = world.scope(of: declaration)
+				return scope.seamCall != nil && scope.calledBuilders != nil && FillInnerScopes.reentersEnclosingCall(declaration, in: world)
+			})
+			memo.reenteringCalls = found
+			return found
+		}
+	}
+
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
 	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
 	/// for a fill the root would declare at its top beneath a call that declares a function in place.
@@ -157,7 +173,8 @@ struct FilledCallRecords: Sendable {
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.
-		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world) }) else { throw .fillHoldsCall }
+		let reenteringCalls = Self.reenteringCalls(in: world, memo: &fillReferences)
+		guard !allFacts.contains(where: { callsItsSeamAgainBeneathDeclaration(of: labelsReadFromWhereDeclared(by: $0), inTreeOf: $0.declaration, call: call, in: world, reenteringCalls: reenteringCalls) }) else { throw .fillHoldsCall }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -222,7 +239,8 @@ struct FilledCallRecords: Sendable {
 		// does not follow which values of a fill's case it reads, so no fill's payload labels are handed, and with no calling
 		// tree's levels read, nothing is refused.
 		let referencesFromSendableFunctions: FillReferences
-		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
+		let worldHoldsReenteringCall = !reenteringCalls.isEmpty
+		if allFacts.contains(where: { callerSources.holdsPlace(beneath: $0.declaration) || worldHoldsReenteringCall && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }) {
 			let references: FillReferences
 			do {
 				references = try FillReferences.of(
@@ -491,7 +509,9 @@ struct FilledCallRecords: Sendable {
 	/// labels the fill's tree reads from above it: the fill, one function, reads the outer declaration where the call
 	/// inside sees its own, so the tree, which reads the field the call inside hands it, is kept. Each declaration beneath
 	/// the fill is read at most twice, once beneath such a declaration and once not.
-	static func callsItsSeamAgainBeneathDeclaration(of labels: Set<String>, inTreeOf fill: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	/// - Parameter reenteringCalls: The calls of `world` that re-enter an enclosing call (`reenteringCalls(in:memo:)`): one of
+	///   another seam names that call's functions, declared where that call is, so the walk does not go beneath it.
+	static func callsItsSeamAgainBeneathDeclaration(of labels: Set<String>, inTreeOf fill: DeclarationID, call: DeclarationID, in world: TypeFactsGraph, reenteringCalls: Set<DeclarationID>) -> Bool {
 		guard !labels.isEmpty else { return false }
 		let seamType = world.scope(of: call).instantiable.concreteInstantiable
 		var pending = [(declaration: fill, isBeneathDeclaration: false)]
@@ -501,7 +521,11 @@ struct FilledCallRecords: Sendable {
 			let declaresLabel = isBeneathDeclaration || children.contains { world.property(of: $0).map { labels.contains($0.label) } ?? false }
 			for child in children where visited.insert([Int32(child), declaresLabel ? 1 : 0]).inserted {
 				guard !declaresLabel || world.scope(of: child).seamCall == nil || world.scope(of: child).instantiable.concreteInstantiable != seamType else { return true }
-				pending.append((child, declaresLabel))
+				// A call of another seam that re-enters an enclosing call names that call's functions, laid out where it is
+				// declared, so the seam calls of its fills are not laid out again here.
+				if !reenteringCalls.contains(child) || world.scope(of: child).instantiable.concreteInstantiable == seamType {
+					pending.append((child, declaresLabel))
+				}
 			}
 		}
 		return false

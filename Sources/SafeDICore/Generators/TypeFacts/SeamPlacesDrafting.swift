@@ -781,92 +781,11 @@ struct SeamPlacesDrafts: Sendable {
 		return (buildsInLine, closesCycle, arrivals)
 	}
 
-	/// Test only, deleted before merge: how the drafts' levels and own cases differ from `places`, the stored place graph
-	/// of the same seam, a line per difference, empty where none does. A stored level is a type built before a next
-	/// property, merged over every build, and a facts level one per variant and edge, so they are compared by that key.
-	/// A stored level that only owns a passed-up case is the passed-up cases' (`passedUpCases()`). Where the stored graph
-	/// splits a key's case per route (a ring), only the key is compared.
-	func levelAndSiteDifferences(from places: SeamSignature.Places) -> [String] {
-		func edgeTarget(of level: SeamPlacesLevelID) -> TypeFactsDeclaration {
-			let targets = world.edges(from: world.declaration(of: level.variant))
-			return world.graph.nodes[Int(targets[targets.startIndex + Int(level.edge)])]
-		}
-		// A fill's declaration builds the fulfiller's scope, which the stored graph holds as a level of its own beneath the
-		// fill's, which builds no type and is followed by the fill's property.
-		func builtType(of variant: VariantID) -> String {
-			world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable.concreteInstantiable.asSource
-		}
-		func key(of level: SeamPlacesLevelDraft) -> String {
-			let next = edgeTarget(of: level.id)
-			return "\(builtType(of: level.id.variant)) before \(next.key.isFill ? "fill" : next.property?.label ?? "fill")"
-		}
-		func storedKey(of level: SeamSignature.Places.Level) -> String {
-			"\(level.key.builtType?.asSource ?? "fill") before \(level.key.nextProperty?.label ?? "fill")"
-		}
-		let ownerLevelsOfOwnCases = Set(places.cases.filter { $0.passedUp == nil }.map(\.ownerLevel))
-		let ownerLevelsOfPassedUpCasesOnly = Set(places.cases.filter { $0.passedUp != nil }.map(\.ownerLevel)).subtracting(ownerLevelsOfOwnCases)
-		var storedKeys = Set<String>()
-		var passedUpKeys = Set<String>()
-		for (index, level) in places.levels.enumerated() {
-			if ownerLevelsOfPassedUpCasesOnly.contains(index) {
-				passedUpKeys.insert(storedKey(of: level))
-			} else {
-				storedKeys.insert(storedKey(of: level))
-			}
-		}
-		var draftKeys = Set(levels.map(key(of:)))
-		let closingKeys = Set(closingLevels.map(key(of:))).subtracting(draftKeys)
-		draftKeys.formUnion(closingKeys)
-		for level in levels + closingLevels {
-			let node = world.graph.nodes[Int(world.declaration(of: level.id.variant))]
-			if node.key.isFill, let property = node.property {
-				draftKeys.insert("fill before \(property.label)")
-			}
-		}
-		var differences = [String]()
-		for draftKey in draftKeys.subtracting(storedKeys).sorted() {
-			differences.append("level \(draftKey): drafted\(closingKeys.contains(draftKey) ? " on a route to a closing call only" : ""), not stored")
-		}
-		for storedKey in storedKeys.subtracting(draftKeys).subtracting(passedUpKeys).sorted() {
-			differences.append("level \(storedKey): stored, not drafted")
-		}
-		// The own cases, by type, hole and family, and each one's naming route where the stored graph holds one case of it.
-		func caseKey(type: String, hole: String, isSendable: Bool) -> String {
-			"\(type) before \(hole)\(isSendable ? ", @Sendable" : "")"
-		}
-		var storedCasesByKey = [String: [SeamSignature.Places.Case]]()
-		for placeCase in places.cases where placeCase.passedUp == nil {
-			let level = places.levels[placeCase.ownerLevel]
-			storedCasesByKey[caseKey(type: level.key.builtType?.asSource ?? "fill", hole: level.key.nextProperty?.label ?? "fill", isSendable: placeCase.isBuiltInSendableFunction), default: []].append(placeCase)
-		}
-		let caseKeys = cases.map { draftCase in
-			caseKey(type: builtType(of: draftCase.owner.variant), hole: world.graph.nodes[Int(draftCase.sites[0].hole)].property?.label ?? "fill", isSendable: draftCase.isBuiltInSendableFunction)
-		}
-		var draftCountByKey = [String: Int]()
-		for draftKey in caseKeys {
-			draftCountByKey[draftKey, default: 0] += 1
-		}
-		for (draftKey, draftCount) in draftCountByKey.sorted(by: { $0.key < $1.key }) {
-			guard let storedCount = storedCasesByKey[draftKey]?.count, storedCount != draftCount else { continue }
-			differences.append("case \(draftKey): \(draftCount) drafted, \(storedCount) stored")
-		}
-		let draftCaseKeys = Set(caseKeys)
-		differences += draftCaseKeys.subtracting(storedCasesByKey.keys).sorted().map { "case \($0): drafted, not stored" }
-		for (draftCase, draftKey) in zip(cases, caseKeys) {
-			guard let storedCases = storedCasesByKey[draftKey], storedCases.count == 1, draftCountByKey[draftKey] == 1 else { continue }
-			let draftRoute = draftCase.namingRoute.dropLast().flatMap { Self.pathLabels(of: $0, in: world) }
-			let storedRoute = storedCases[0].namingRoute.flatMap { places.levels[$0].pathSegment.map(\.label.spelledWithoutBackticks) }
-			if draftRoute != storedRoute {
-				let draftSteps = draftCase.namingRoute.dropLast().map { step in Self.pathLabels(of: step, in: world).joined(separator: "+") + (edgeTarget(of: step).key.isFill ? "*" : "") }
-				differences.append("case \(draftKey): named by \(draftRoute.joined(separator: ".")) drafted, \(storedRoute.joined(separator: ".")) stored (drafted steps \(draftSteps.joined(separator: " ")))")
-			}
-		}
-		differences += Set(storedCasesByKey.keys).subtracting(draftCaseKeys).sorted().map { "case \($0): stored, not drafted" }
-		// The naming fold's work beside the seam's size, which a growth row reads.
+	/// The naming fold's work beside the seam's size, which a growth row reads (the places-draft report). Test only.
+	func namingReport() -> String {
 		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
 		let callCount = world.variants.callOffset(of: world.variantCount)
-		differences.append("report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(world.variantCount) variants, \(callCount) calls")
-		return differences
+		return "report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(world.variantCount) variants, \(callCount) calls"
 	}
 }
 
