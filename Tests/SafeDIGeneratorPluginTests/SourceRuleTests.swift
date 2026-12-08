@@ -219,7 +219,7 @@ struct SourceRuleTests {
 	])
 	func sourceRuleCheck_findsTypeFactsRootedInitializer_whenAReaderBuildsFromARoot(source: String) {
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 		])
 	}
 
@@ -256,7 +256,7 @@ struct SourceRuleTests {
 		}
 		"""
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 		])
 	}
 

@@ -139,7 +139,11 @@ extension MockLowering {
 			struct Adapter {
 				let property: Property
 				let name: String
-				let typeSource: String
+				let typeDescription: TypeDescription
+
+				var typeSource: String {
+					typeDescription.asSource
+				}
 			}
 		}
 
@@ -306,6 +310,11 @@ extension MockLowering {
 						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
 				}
+				// Each adapter of the builder to a call that passes it up in a form that takes a value, which `mock()` binds
+				// before its nodes (`MockLowering.passedUpBuilderAdapterLines(of:bodyIndent:)`).
+				for adapter in builder.adapters {
+					declarations.append(Property(label: adapter.name, typeDescription: adapter.typeDescription))
+				}
 			}
 			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
 			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
@@ -445,7 +454,7 @@ extension ScopeGenerator {
 				defaultExpression: builder.family.holeType.builtType.isOptional ? ReservedName.nilBuilderSource : nil,
 				places: builder.places,
 				family: builder.family,
-				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeSource: $0.typeDescription.asSource) },
+				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeDescription: $0.typeDescription) },
 			)
 		}
 		let builderLabels = Set(passedUpBuilders.map(\.label))
