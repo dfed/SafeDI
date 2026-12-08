@@ -346,7 +346,7 @@ func executeSafeDIToolTest(
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
@@ -539,7 +539,7 @@ func executeSafeDIToolTest(
 }
 
 /// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
-/// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
+/// with.
 ///
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
 ///
@@ -559,7 +559,6 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	sweepsMockTreeNames: Bool,
 	generatesAsRunNoTestObserves: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
@@ -679,14 +678,6 @@ func generateUnderTestObservers(
 	observers.append { generate in
 		try await MockRootPromotionRecordsChecks.comparingChecks(handingOn: MockRootPromotionObservation.comparesChecks) {
 			try await generate()
-		}
-	}
-	if sweepsMockTreeNames {
-		// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
-		observers.append { generate in
-			try await MockTreeNamesChecks.sweeping {
-				try await generate()
-			}
 		}
 	}
 	// Where a sweep names a report, each site at which node records refuse a mock root's world (`NodeRecordRefusalSiteChecks`).

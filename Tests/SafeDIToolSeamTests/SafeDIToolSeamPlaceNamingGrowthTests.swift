@@ -97,7 +97,7 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 		#expect(naming.work <= 8 * (naming.calls + naming.routeSteps), "\(naming.work) work for \(naming.calls) calls and \(naming.routeSteps) route steps")
 	}
 
-	/// The naming fold's line of `Hub`'s drafts report (`SeamPlacesDrafts.levelAndSiteDifferences(from:)`).
+	/// The naming fold's line of `Hub`'s drafts report (`SeamPlacesDrafts.namingReport()`).
 	private mutating func namingOfHub(feature: [String]) async throws -> (work: Int, cases: Int, routeSteps: Int, calls: Int) {
 		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
