@@ -696,9 +696,10 @@ extension NodeRecords {
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
+			// A function handed the overrides the call makes of the field takes them as made, of the called mock's own type.
 			passedArguments = callsField
 				? slot.passedArguments.map { argument in
-					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					PassedArgument(parameterName: argument.parameterName, type: overridesProperty.typeDescription, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
 				: slot.passedArguments
 		} else if let slot = inputs.slot {

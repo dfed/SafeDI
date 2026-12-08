@@ -15326,6 +15326,106 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsCallsFunctionTheOverridesItMakes_whenCallBuiltInSendableFunctionReadsFieldOfSendableForm() async throws {
+		// `Holder` builds `Widget`, `Lib`'s public mock, inside the `@Sendable` function of a `SendableInstantiator`, so
+		// `Host`'s configuration holds the call's overrides as a `@Sendable` closure that makes them: the function the call is
+		// written in takes the overrides the closure makes, of `Widget`'s own type, which each call of it hands.
+		let modules = [
+			ModuleFixture(name: "Lib", packageName: "shop", swiftFileContentByFilePath: [
+				"Lib.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Token: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Part: Instantiable, @unchecked Sendable {
+				    public init(token: Token?) {
+				        self.token = token
+				    }
+
+				    @Received(onlyIfAvailable: true) let token: Token?
+				}
+
+				@Instantiable
+				public final class Step: Instantiable, @unchecked Sendable {
+				    public init(widgetBuilder: Instantiator<Widget>) {
+				        self.widgetBuilder = widgetBuilder
+				    }
+
+				    @Instantiated let widgetBuilder: Instantiator<Widget>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Widget: Instantiable, @unchecked Sendable {
+				    init(part: Part, step: Step) {
+				        self.part = part
+				        self.step = step
+				    }
+
+				    @Instantiated public let part: Part
+				    @Instantiated let step: Step
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: [
+				"App.swift": """
+				import Lib
+				import SafeDI
+
+				@Instantiable
+				public final class Holder: Instantiable, @unchecked Sendable {
+				    public init(token: Token?, widgetBuilder: SendableInstantiator<Widget>) {
+				        self.token = token
+				        self.widgetBuilder = widgetBuilder
+				    }
+
+				    @Received(onlyIfAvailable: true) let token: Token?
+				    @Instantiated let widgetBuilder: SendableInstantiator<Widget>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable, @unchecked Sendable {
+				    public init(holder: Holder) {
+				        self.holder = holder
+				    }
+
+				    @Instantiated let holder: Holder
+				}
+				""",
+			], dependencies: ["Lib"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [String]()
+		for await report in stream where report.isMockRoot && report.root == "Host" {
+			reports.append("\(report.refusal ?? "-") \(report.isLaidOutFromNodeRecords)")
+		}
+		#expect(reports == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("Host.mock()"),
+				DifferentialValueProbe(name: "built in the function", expression: "Host.mock().holder.widgetBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden", expression: #"Host.mock(safeDIOverrides: .init(holder: .init(widgetBuilder: { .init(part: { _ in Part(token: Token()) }) }))).holder.widgetBuilder.instantiate().part"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallIsBeneathPlaceSendableCycleClosesOn() async throws {
 		// `Screen` builds `Middle`, which builds `Hub`, which calls `F`’s public mock, and builds itself again through a
 		// `SendableInstantiator`, a cycle that closes on `Screen`: `Root` builds the first `Screen` outside any `@Sendable`
