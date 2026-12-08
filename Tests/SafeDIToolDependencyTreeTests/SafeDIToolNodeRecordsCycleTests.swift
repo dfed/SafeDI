@@ -2551,12 +2551,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenCycleClosesOnPlaceOutsideItBeneathDeclarationOfLabelItsTreeReads() async throws {
+	mutating func generate_passesEachPlacesNearestDeclaration_whenCycleClosesOnPlaceOutsideItBeneathDeclarationOfLabelItsTreeReads() async throws {
 		// `Root` builds `b` by value and `X` builds it lazily, so `B` is built two ways. `C`, which `B` builds, declares its
 		// own `zMark` and closes the cycle on the root's place of `B`, whose `ZMarkReader` reads `zMark`. That place is
-		// outside the cycle and takes its type's one function's parameters, those of `X`'s lazy `b`, on which no call closes,
-		// so it would take no `zMark` and the `B` that `C` builds again would read the root's: the world keeps its tree,
-		// which passes `C`'s.
+		// outside the cycle and its function takes `zMark`, so the root's place passes the root's and `C`'s call passes
+		// `C`'s own. `X`'s lazy `b`, on which no call closes, reads the root's `zMark` in a function of its own.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -2652,10 +2651,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            return C(zMark: zMark, b: b)
 		        }
 		        let b: B = __safeDI_b(zMark: zMark)
+		        @Sendable nonisolated func __safeDI_b_() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: zMark)
-		            }
+		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2663,7 +2665,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		    }
 		}
 		""")
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
