@@ -237,9 +237,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPassedUpBuilderAdapterSite_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {
+	mutating func mock_namesNoSite_whenRootBindsAdapterOfBuilderAnotherCallsPlaceTakesPlain() async throws {
 		// `First` holds `Gizmo` in an `Instantiator` and `Second` by value, so `Screen`'s mock takes one builder and binds
-		// an adapter of it for `First`'s call.
+		// an adapter of it for `First`'s call, which its records declare before their nodes.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -293,7 +293,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Screen B4 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
+		#expect(sites == [])
 	}
 
 	@Test
