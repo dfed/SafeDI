@@ -115,6 +115,8 @@ extension NodeRecords {
 		variantIsBuiltInSendableFunction: Bool,
 		ownStructRoute: PublicMockCallRoute?,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
+		enclosingCallsReenteredByFills: [String: AliasPlaceRecord] = [:],
+		makesReenteredCallOnly: Bool = false,
 		reenteredOutsideTheirCalls: [PublicMockFilledCallRecords] = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
@@ -168,9 +170,9 @@ extension NodeRecords {
 		functionNames.append(contentsOf: records.fills.map(\.functionName))
 		// The functions of the calls a call inside the fills re-enters, which this call's function declares too
 		// (`callsReenteredBeneath(_:in:filledCalls:)`).
-		for reentered in reenteredOutsideTheirCalls {
-			functionNames.append(contentsOf: reentered.levelFunctions.functionNames)
-			functionNames.append(contentsOf: reentered.fills.map(\.functionName))
+		for reenteredCall in reenteredOutsideTheirCalls {
+			functionNames.append(contentsOf: reenteredCall.levelFunctions.functionNames)
+			functionNames.append(contentsOf: reenteredCall.fills.map(\.functionName))
 		}
 		// The fills that call a body they may share with another fill of the world: their text depends on the world, so such a
 		// call is spelled by each root and read from no store.
@@ -209,7 +211,7 @@ extension NodeRecords {
 		}
 		let namesInScope: Set<String>
 		let spelledCall: SpelledCallKey?
-		if let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
+		if !makesReenteredCallOnly, let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
 			if let observer = ClosedCallStatementsObservation.observer {
 				let namesInScope = Set(functionNames)
 				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
@@ -281,7 +283,11 @@ extension NodeRecords {
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
 		reentered.call = InPlaceCall(record: reenteredRecord, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
-		let reenteredCalls = [record.functionName: reentered]
+		// An enclosing call of another module's public mock that a fill's tree closes a cycle on is declared in the fill's place
+		// as well, as the call itself is, by its function's name.
+		guard !makesReenteredCallOnly else { return reentered }
+		var reenteredCalls = enclosingCallsReenteredByFills
+		reenteredCalls[record.functionName] = reentered
 		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
 		// this root then lays out no fill and spells no level function.
 		let statements: [GeneratedCode]
@@ -296,14 +302,16 @@ extension NodeRecords {
 				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
 			}
 		}
+		// The fills and level functions of the calls a call inside this call's fills re-enters, which no call around this one
+		// declares (`callsReenteredBeneath(_:in:filledCalls:)`).
+		var reenteredStatements = [GeneratedCode]()
+		for reenteredCall in reenteredOutsideTheirCalls {
+			guard reenteredCall.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw NodeRecordRefusal.publicMockCallFills }
+			reenteredStatements += try statementsBeforeGuard(of: reenteredCall, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, reenteredCalls: reenteredCalls, variants: variants, in: world)
+		}
 		// The call names the mock's guard after its fills. A call inside a fill's tree that declares no fill of its own, whose
 		// builders re-enter the enclosing call's functions (`PublicMockEnclosingCalls`), names none, as 2.4.5 writes such a
 		// call, even where it declares a level function of its own around a re-entry: the enclosing call's guard is named first.
-		var reenteredStatements = [GeneratedCode]()
-		for reentered in reenteredOutsideTheirCalls {
-			guard reentered.fills.allSatisfy({ fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }) else { throw NodeRecordRefusal.publicMockCallFills }
-			reenteredStatements += try statementsBeforeGuard(of: reentered, sharedBodyFillKeys: [], spelledCall: nil, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variants: variants, in: world)
-		}
 		let declaresFillOfItsOwn = records.fills.contains { fill in childPlaces.contains { $0.declaration == fill.facts.declaration } }
 		let reentersEnclosingFunctionsOnly = !declaresFillOfItsOwn && isInsideFillTree
 		record.callFields = CallFields(leadingStatement: reentersEnclosingFunctionsOnly ? nil : CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])

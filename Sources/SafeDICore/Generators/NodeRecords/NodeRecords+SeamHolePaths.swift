@@ -29,10 +29,10 @@ struct SeamHolePathPlace: Hashable {
 /// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, and the payloads the seam's
 /// tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body writes before the place
 /// it makes of the variant's record, as it writes those of a variant placed once (`payloadPlacesBeforeVariant`): empty
-/// where `place` holds them.
+/// where `place` holds them. The body writing them hands the names apart it passes the constructions of its own node.
 struct PlaceOnPath {
 	let place: GeneratedCode
-	let payloadsBefore: [GeneratedCode]
+	let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode]
 }
 
 extension NodeRecords {
