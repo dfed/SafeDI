@@ -794,8 +794,10 @@ struct FillFacts: Sendable {
 	}
 
 	/// The labels of `fill`'s deferred parameters' fields its tree reads (`readLabels`) beneath whose declaration a call inside
-	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
-	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+	/// any fill of `call`, the fill's own or another's, builds the seam of `call` again, which the fill binds from its struct:
+	/// the fill, one function, would read the caller's declaration where the call inside hands its own. 2.4.6's tree walks
+	/// every fill of the call alike.
+	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
 			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: call, call: call, in: world, reenteringCalls: [])
 		})
@@ -840,7 +842,7 @@ struct FillFacts: Sendable {
 		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
 		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
 		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
-		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, node: node, call: call, in: world)
+		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, call: call, in: world)
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: deferredLabelsBoundFromStruct, deferredLabelsBoundByValue: labelsBoundByValue)
 		// What the fill's tree receives from above it of the labels of the fields it binds, in the forms it reads them.
 		let formsReceived = Set(receivedForms(beneath: node, ofLabels: Set(boundFill.fields.map(\.property.label)), in: world))
