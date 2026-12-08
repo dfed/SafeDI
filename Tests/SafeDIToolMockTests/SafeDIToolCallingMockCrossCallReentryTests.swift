@@ -2206,14 +2206,15 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		try await expectCompilesAndBuildsInlineValues(of: graph, output: output, modules: modules, probes: [Self.pageBinderBuildsProbe])
 	}
 
-	@Test(arguments: [("LazilyInstantiated<Token>", false), ("Token", true)])
+	@Test(arguments: ["LazilyInstantiated<Token>", "Token"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsWhetherTheCallFillsFromTheGates_whenFillReadingCallersValueReachesCalledTypeAgain(token: String, callFills: Bool) async throws {
+	mutating func generate_makesCallOfMockRoot_whenFillReadingCallersValueReachesCalledTypeAgain(token: String) async throws {
 		// The graph below: the fill of `Page`’s place reads the caller’s `token` and reaches `Page` again through `Book`. As a
 		// wrapper, the gates pass the place up whole before any fill is built
 		// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), and the call’s node in the mock
-		// world holds no fill, so node records claim it as a call that fills none; by value, the call fills the place, which
-		// node records leave to the fills’ records.
+		// world holds no fill, so node records claim it as a call that fills none; by value, the call fills the place, and the
+		// records of its fills make it, as
+		// `generate_reentersEnclosingCallsRootLevelWithNearestValue_whenTypeBetweenFillAndCallDeclaresCallersValueAgain` expects.
 		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: token, typeBetweenDeclaresToken: true)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -2225,7 +2226,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			refusalsOfMockRoots += report.everyRefusal
 		}
 
-		#expect(refusalsOfMockRoots.contains("publicMockCallFills") == callFills, "\(refusalsOfMockRoots)")
+		#expect(!refusalsOfMockRoots.contains("publicMockCallFills"), "\(refusalsOfMockRoots)")
 	}
 
 	@Test(arguments: GraphFuzzerCallingMockCell.Caller.allCases)

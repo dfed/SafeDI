@@ -404,9 +404,9 @@ extension CalledBuilders {
 struct ScopeGeneratorUnderConstruction: Sendable {
 	/// The fills and dispatchers of a call that passes fills, and the names the call's one pass gave them.
 	struct CallFills {
-		var fills = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
-		var dispatchers = [ScopeGenerator.FillDispatcher]()
-		var names = GeneratedNameAllocator(reserving: [])
+		var fills: [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]
+		var dispatchers: [ScopeGenerator.FillDispatcher]
+		var names: GeneratedNameAllocator
 	}
 
 	/// The fills and dispatchers of the call `scope` makes, which passes `holeArguments`, at `callPath` in the tree of the
