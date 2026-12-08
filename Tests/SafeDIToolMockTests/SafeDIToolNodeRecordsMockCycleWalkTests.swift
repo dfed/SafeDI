@@ -590,6 +590,83 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// `A`'s body names `Leaf`'s `aBuilder` apart as `__safeDI_aBuilder_Leaf`, and `Other`'s body names the same variant's
+	/// function apart again, as `__safeDI_aBuilder_Leaf_`, while `Leaf`'s own `aBuilder` closes a cycle on that function by
+	/// the name its body gives it: the two bodies hand the one place two names for the function a call beneath refers to,
+	/// so the records refuse the root (`cycleBuilderNameShared`), and the walk builds it.
+	@Test
+	mutating func mock_refusesRoot_whenTwoBodiesNameApartDifferentlyAFunctionItsOwnBodyClosesOn() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, other: Other, aBuilder: Instantiator<Leaf>) {
+			        self.bBuilder = bBuilder
+			        self.other = other
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let other: Other
+			    @Instantiated let aBuilder: Instantiator<Leaf>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"Other.swift": """
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(cBuilder: Instantiator<C>, aBuilder: Instantiator<Leaf>, aBuilder_Leaf: Instantiator<Leaf>) {
+			        self.cBuilder = cBuilder
+			        self.aBuilder = aBuilder
+			        self.aBuilder_Leaf = aBuilder_Leaf
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let aBuilder: Instantiator<Leaf>
+			    @Instantiated let aBuilder_Leaf: Instantiator<Leaf>
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(aBuilder: Instantiator<Leaf>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<Leaf>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (cycleBuilderNameShared). Please file an issue with this graph."])
+	}
+
 	/// `Screen`'s function, a member of the loop of `screenBuilder` and `Detail`'s received `screenBuilder`, takes `session`,
 	/// which `Step` declares again before the call that closes the cycle: where the mock enters the cycle's places, `Root`
 	/// calls the function in a closure that hands them, where the walk binds a `_received` function, and `Step`'s call hands
