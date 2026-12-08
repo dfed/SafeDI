@@ -415,7 +415,15 @@ extension DependencyTreeGenerator {
 					foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 					unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 					continue
-				case let .keepsTree(refusal, _):
+				case let .keepsTree(refusal, worldBuiltWhole):
+					// A root refused for its tree's check, whose world answers its fills' findings and finds one, reports them as
+					// production's twin does, where the tree reported them before it was deleted.
+					if refusal == .treeCheck {
+						let world = worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts)
+						if world.cycleFacts == nil, let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+							try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+						}
+					}
 					// A mock root its world does not name, which the place tree named before it was deleted.
 					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
 				}
