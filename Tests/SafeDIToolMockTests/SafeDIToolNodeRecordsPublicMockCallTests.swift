@@ -117,6 +117,205 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLeafInsideFillWithDefaultsOfConfigurationMadeAfresh_whenRootBuildsLeafWithDefaultValuedParameterToo() async throws {
+		// `Root` builds a `Token`, which takes a default-valued parameter, and so does `Middle`, in the fill of `Page`’s place.
+		// No override reaches the fill, so the fill’s `Token` is handed a configuration made afresh, whose field holds
+		// the default production’s call takes, never a field of overrides no body around the fill holds.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Page.swift": """
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated public let service: any Service
+			}
+			"""]),
+			ModuleFixture(name: "Mid", packageName: "midpkg", swiftFileContentByFilePath: ["Book.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Book: Instantiable {
+			    init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import Mid
+			import SafeDI
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(stamp: Int = 7) { self.stamp = stamp }
+			    let stamp: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+			final class DefaultService: Service, Instantiable {
+			    init(token: Token, middle: Middle) { self.token = token; self.middle = middle }
+			    @Received let token: Token
+			    @Instantiated let middle: Middle
+			}
+
+			@Instantiable
+			final class Middle: Instantiable {
+			    init(token: Token, book: Book) { self.token = token; self.book = book }
+			    @Instantiated let token: Token
+			    @Instantiated let book: Book
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(token: Token, page: Page) { self.token = token; self.page = page }
+			    @Instantiated let token: Token
+			    @Instantiated let page: Page
+			}
+			"""], dependencies: ["Core", "Mid"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: Token.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token
+		            )
+		        }
+
+		        var token: Token.SafeDIMockConfiguration { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: Token.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		            }
+
+		            let token: Token.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { Token(stamp: safeDIOverrides.stamp) }
+		        }
+		        let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		        func __safeDI_page() -> Page {
+		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_middle() -> Middle {
+		                        func __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		                            return Token(stamp: safeDIOverrides.stamp)
+		                        }
+		                        let token: Token = __safeDI_token(safeDIOverrides: Token.SafeDIMockConfiguration())
+		                        func __safeDI_book() -> Book {
+		                            func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
+		                            }
+		                            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
+		                        }
+		                        let book: Book = __safeDI_book()
+		                        return Middle(token: token, book: book)
+		                    }
+		                    let middle: Middle = __safeDI_middle()
+		                    return DefaultService(token: token, middle: middle)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
+		            }
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(token: token))
+		        }
+		        let page: Page = __safeDI_page()
+		        return Root(token: token, page: page)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Token {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: Int = 7,
+		            _ safeDIBuilder: ((Int) -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: Int { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int) -> Token)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: Int,
+		                safeDIBuilder: ((Int) -> Token)?
+		            ) {
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: Int
+		            let safeDIBuilder: ((Int) -> Token)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(),
@@ -413,6 +612,161 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 		            let screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?
 		            let safeDIBuilder: (@Sendable (SendableInstantiator<Screen>) -> Host)?
+		        }
+		    }
+		}
+		#endif
+
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsFieldOfCapturedLocal_whenCallThatFillsPlaceIsSpelledInPlaceBeneathSendableFunctionThatCapturesItsParentsLocal() async throws {
+		// As in `mock_readsCapturedOverridesLocal_whenCallThatFillsPlaceIsSpelledInPlaceInSendableFunctionOfNodeBeneathRoot`, but
+		// the root builds `Holder` in a `SendableLazilyInstantiated`, whose `@Sendable` function captures the local the root
+		// binds `Holder`'s configuration to. `Holder`'s body binds no local of the call's override: the call reads its field of
+		// that local, as 2.4.5 writes it.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol GadgetApi: Sendable {}
+
+			@Instantiable
+			public final class Tag: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Widget: Instantiable, Sendable {
+			    init(tag: Tag, gadget: any GadgetApi) {
+			        self.tag = tag
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let gadget: any GadgetApi
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [GadgetApi.self])
+			public final class Gadget: GadgetApi, Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable, Sendable {
+			    public init(widgetBuilder: SendableInstantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: SendableInstantiator<Widget>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(holder: SendableLazilyInstantiated<Holder>) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: SendableLazilyInstantiated<Holder>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holder: Holder.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holder: holder
+		            )
+		        }
+
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.holder = holder
+		            }
+
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        gadgetApiSendableBuilder: (@Sendable () -> any GadgetApi)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_holder__overrides = safeDIOverrides.holder
+		        @Sendable nonisolated func __safeDI_holder() -> Holder {
+		            @Sendable nonisolated func __safeDI_widgetBuilder() -> Widget {
+		                func __safeDI_gadgetApiBuilder_Widget() -> Widget.SafeDIMockScope_GadgetApi.__safeDI_Builder<any GadgetApi> {
+		                    .init(gadget: { _ in
+		                        let gadget: any GadgetApi = Gadget()
+		                        return gadget
+		                    })
+		                }
+		                _ = Widget.__safeDI_Widget_mock_91D9C6B26EFCDD39.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Widget.__safeDI_mock(gadgetApiBuilder: gadgetApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetApiBuilder_Widget(), safeDIOverrides: __safeDI_holder__overrides.widgetBuilder?() ?? .init())
+		            }
+		            let widgetBuilder = SendableInstantiator<Widget>(__safeDI_widgetBuilder)
+		            return if let safeDIBuilder = __safeDI_holder__overrides.safeDIBuilder { safeDIBuilder(widgetBuilder) } else { Holder(widgetBuilder: widgetBuilder) }
+		        }
+		        let holder = SendableLazilyInstantiated<Holder>(__safeDI_holder)
+		        return Root(holder: holder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            widgetBuilder: (@Sendable () -> Widget.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widgetBuilder: widgetBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var widgetBuilder: (@Sendable () -> Widget.SafeDIOverrides)? { __safeDI_storage.widgetBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                widgetBuilder: (@Sendable () -> Widget.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Holder)?
+		            ) {
+		                self.widgetBuilder = widgetBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let widgetBuilder: (@Sendable () -> Widget.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Holder)?
 		        }
 		    }
 		}

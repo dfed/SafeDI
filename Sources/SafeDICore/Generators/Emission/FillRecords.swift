@@ -313,7 +313,7 @@ struct FilledCallFields: Sendable {
 }
 
 /// What the tree a fill builds reads from above it, which decides the values the fill binds and takes
-/// (`ScopeGenerator.FillFieldSelection`, `ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`):
+/// (`ScopeGenerator.FillFieldSelection`, `ScopeGeneratorUnderConstruction.callerReads(of:child:)`):
 /// the tree's from its generator, node records' from the world's facts.
 struct FillTreeReadFacts: Sendable {
 	/// The properties the tree receives from above it.

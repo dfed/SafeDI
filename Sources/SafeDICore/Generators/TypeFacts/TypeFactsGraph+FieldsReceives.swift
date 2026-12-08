@@ -440,7 +440,7 @@ extension TypeFactsGraph {
 		}
 		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling, publicMockCallRows: publicMockCallRows)
 		// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
-		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:)`).
 		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
 		var fillCallerRequired = [[Int32]](repeating: [], count: nodes.count)
 		// And what each fill's tree receives only if available that no field the fill binds provides, unwrapped: the tree
@@ -485,7 +485,7 @@ extension TypeFactsGraph {
 				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 				// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
 				// scope on some route to its place, where a level of the place's case takes the caller's value
-				// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`'s `callerReadLabels`).
+				// (`Scope.callerReads(of:child:)`'s `callerReadLabels`).
 				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
 				let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
 				var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count)

@@ -108,8 +108,9 @@ extension DependencyTreeGenerator {
 		/// declaration's file cannot be read, where this module refers to the construction. See `InaccessibleConstruction`.
 		case inaccessibleConstructions([InaccessibleConstruction])
 		/// Reported at the declaration of a root whose code its node records do not lay out, which the place tree laid out
-		/// before it was deleted, with why (`TreeFallback`).
-		case notLaidOut(TreeFallback, root: Instantiable)
+		/// before it was deleted, with why (`TreeFallback`), and a note that names what the records could not lay out where
+		/// they know it.
+		case notLaidOut(TreeFallback, root: Instantiable, note: SourceDiagnostic? = nil)
 		/// Reported at the declaration of a seam whose generated initializer SafeDI cannot write. See `SeamError`.
 		case seam(SeamError)
 		/// An error located in source that a seam whose facts do not read its signature found – an `ErasedInstantiator`
@@ -187,12 +188,12 @@ extension DependencyTreeGenerator {
 			case let .inaccessibleConstructions(inaccessibleConstructions):
 				// A declaration that several constructions need to widen the same way is reported once.
 				SourceDiagnostic.joiningInSourceOrder(InaccessibleConstruction.sourceDiagnosticGroups(of: inaccessibleConstructions))
-			case let .notLaidOut(fallback, root):
+			case let .notLaidOut(fallback, root, note):
 				[SourceDiagnostic(
 					severity: .error,
 					location: root.declarationLocation,
 					message: "SafeDI cannot yet generate code for `\(root.concreteInstantiable.asSource)`: \(fallback.description). Please file an issue with this graph.",
-				)]
+				)] + [note].compactMap(\.self)
 			case let .seam(seamError):
 				seamError.sourceDiagnostics
 			case let .sourceLocated(error):

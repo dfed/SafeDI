@@ -93,14 +93,23 @@ extension NodeRecords {
 		/// takes the name apart as its cycle parameter, which each call passes the binding nearest it.
 		var labelsSeenApartByCalls: Set<String> = []
 
-		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
-		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
-		/// binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
+		/// Leaves each variant only the receives it binds again or reads by a wrapper's name that it is not passed `nil` for:
+		/// a receive only if available whose name apart is not built where the variant is, as `answers` find it, binds and
+		/// reads nothing, as the walk binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
 		mutating func removeReceivesBoundAgain(passedNilBy answers: OnlyIfAvailableAnswers) {
 			for variant in receivesBoundAgain.indices {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
 				guard !unavailableProperties.isEmpty else { continue }
-				receivesBoundAgain[variant].removeAll { unavailableProperties.contains($0.property) }
+				// A receive by value of a lazy wrapper's instance binds the wrapper under its label, which it reads only where it
+				// is not passed `nil`.
+				receivesBoundAgain[variant].removeAll { receive in
+					unavailableProperties.contains(receive.property) || receive.property.asLazilyInstantiatedInstanceProperty.map { instance in unavailableProperties.contains { $0.asUnwrappedProperty == instance } } == true
+				}
+				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
+				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
+				for property in unavailableProperties {
+					wrapperArgumentNames[variant][property] = nil
+				}
 			}
 		}
 
@@ -436,9 +445,8 @@ extension NodeRecords {
 							// A rename on the node, or a receive or rename beneath it, reads the label's own binding, which a
 							// binding again under the label would hide, so the construction is passed the name apart, as the
 							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
-							// is passed no name. A public mock's hole values read the label's bare name beneath it, where the walk
-							// passes them the name apart, so a public mock with a hole keeps the walk's body.
-							guard world.mockRootNames.publicMock == nil || !(0..<DeclarationID(world.declarationCount)).contains(where: { world.kind(of: $0) == .hole }) else { throw .publicMockForm }
+							// is passed no name. A public mock's hole values that the node's body binds read the same name
+							// (`HoleSitePlaces.valuesBindingPlaces(of:readingInstancesOf:namesReadApart:)`).
 							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))

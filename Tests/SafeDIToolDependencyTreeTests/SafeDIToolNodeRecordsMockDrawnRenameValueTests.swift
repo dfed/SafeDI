@@ -395,11 +395,12 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
 	/// which receives `T3`'s builder only if available; `T5`'s and `T3`'s functions take the places the mock's cycles
-	/// entered, and each makes the other again with no level's overrides to hand, so the root stays on the tree rather
-	/// than call a function without its places (a drawn graph's shape).
+	/// entered, and each makes the other again with no level's overrides to hand. Each rebinding hands the other's
+	/// function the root's override entered beneath the places entered above it, as the walk makes it again there, so the
+	/// records lay the root out, and its values equal the walk's (a drawn graph's shape).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsRootOnTree_whenLoopMembersTakingEnteredPlacesMakeEachOtherAgainWithNoLevel() async throws {
+	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMembersTakingEnteredPlacesMakeEachOtherAgainWithNoLevel() async throws {
 		let refusals = try await rootRefusalsAndValueDifferences(of: """
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -482,7 +483,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 				public let value: T5
 			}
 		""")
-		#expect(refusals.refusals == ["builderLoop"])
+		#expect(refusals.refusals == [nil])
+		#expect(refusals.valueDifferences == [])
 	}
 
 	// MARK: Private
