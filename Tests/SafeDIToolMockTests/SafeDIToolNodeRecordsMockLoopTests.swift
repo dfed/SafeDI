@@ -1566,14 +1566,77 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of `@Sendable` builders, `aBuilder` and `bBuilder`, the mock root builds, and `A`'s builder `otherABuilder`, a
+	/// second level that builds `aBuilder` again inside its `@Sendable` function. That level's body reads its overrides from
+	/// the local its function captures, the root's from `mock()`'s own, and each level's place of `aBuilder` hands the
+	/// overrides its own body reads: the records lay the root out, and its values equal the walk's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenSecondLevelOfSendableLoopReadsItsOverridesInsideSendableFunction() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, otherABuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			        self.otherABuilder = otherABuilder
+			    }
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    @Instantiated let otherABuilder: SendableInstantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>?) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			    @Received(onlyIfAvailable: true) let bBuilder: SendableInstantiator<B>?
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>?) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let aBuilder: SendableInstantiator<A>?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().otherABuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate().aBuilder?.instantiate()"),
+				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder?.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(aBuilder: .init({ A(aBuilder: $0, bBuilder: $1) }), otherABuilder: .init({ A(aBuilder: $0, bBuilder: $1) }))).otherABuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(aBuilder: .init({ A(aBuilder: $0, bBuilder: $1) }), bBuilder: { B(aBuilder: $0) })).aBuilder.instantiate().bBuilder?.instantiate().aBuilder?.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A mock root `Root` builds the loop of `t7Builder` and `t8Builder`, and `T9`, beneath `T7`, builds both again: a
 	/// level of `T9`'s configuration type rather than the root's overrides, whose configuration leaves out the edge back to
-	/// `T7`, so the value of the root's type it hands takes an empty configuration for `t7Builder`. The root's `T8` takes
-	/// no places entered, so `T7` made again beneath it from that field takes the empty one, where the walk makes it from
-	/// the root's and keeps `t7Builder.t9Builder.t8Builder`'s override on every lap: the root is refused rather than laid
-	/// out with that override lost.
+	/// `T7`. Every path to `T9` passes a place of `t7Builder`, so the value of the root's type it hands takes `mock()`'s own
+	/// field for `t7Builder`, and `T7` made again beneath the root's `T8`, which takes no places entered, takes the root's
+	/// configuration, as the walk makes it, and keeps `t7Builder.t9Builder.t8Builder`'s override on every lap: the records
+	/// lay the root out, and its values equal the walk's.
 	@Test
-	mutating func mock_refusesLoop_whenLevelOfAnotherTypeLeavesOutMemberRootBuilds() async throws {
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelOfAnotherTypeLeavesOutMemberEveryPathReachesThroughItsPlace() async throws {
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -1588,6 +1651,110 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
 			    @Instantiated let t7Builder: Instantiator<T7>
 			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+			"T1.swift": """
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1>, t2Builder: Instantiator<T2>) {
+			        self.anyT1Builder = anyT1Builder
+			        self.t2Builder = t2Builder
+			    }
+			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
+			    @Received let t2Builder: Instantiator<T2>
+			}
+
+			public final class AnyT1 {
+			    public init(_ value: T1) {
+			        self.value = value
+			    }
+			    public let value: T1
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t2Builder: Instantiator<T2>) {
+			        self.t2Builder = t2Builder
+			    }
+			    @Received let t2Builder: Instantiator<T2>
+			}
+			""",
+			"T7.swift": """
+			@Instantiable
+			public final class T7: Instantiable {
+			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			    }
+			    @Received let t8Builder: Instantiator<T8>
+			    @Instantiated let t9Builder: Instantiator<T9>
+			}
+			""",
+			"T8.swift": """
+			@Instantiable
+			public final class T8: Instantiable {
+			    public init(t7Builder: Instantiator<T7>) {
+			        self.t7Builder = t7Builder
+			    }
+			    @Received let t7Builder: Instantiator<T7>
+			}
+			""",
+			"T9.swift": """
+			@Instantiable
+			public final class T9: Instantiable {
+			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			    }
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// As above, but `Root` builds `T9` itself too, so a path reaches `T9` through no place of `t7Builder`: the value of the
+	/// root's type `T9`'s level hands takes an empty configuration for `t7Builder`, and `T7` made again beneath the root's
+	/// `T8` from it would take that one, where the walk makes it from the root's and keeps
+	/// `t7Builder.t9Builder.t8Builder`'s override on every lap: the root is refused rather than laid out with that override lost.
+	@Test
+	mutating func mock_refusesLoop_whenLevelOfAnotherTypeLeavesOutMemberAndAPathReachesLevelThroughNoPlaceOfIt() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t2Builder: Instantiator<T2>, anyT1Builder: ErasedInstantiator<(), AnyT1>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
+			        self.t2Builder = t2Builder
+			        self.anyT1Builder = anyT1Builder
+			        self.t7Builder = t7Builder
+			        self.t8Builder = t8Builder
+			        self.t9Builder = t9Builder
+			    }
+			    @Instantiated let t2Builder: Instantiator<T2>
+			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
+			    @Instantiated let t7Builder: Instantiator<T7>
+			    @Instantiated let t8Builder: Instantiator<T8>
+			    @Instantiated let t9Builder: Instantiator<T9>
 			}
 			""",
 			"T1.swift": """
