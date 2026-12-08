@@ -2199,15 +2199,29 @@ struct NodeRecords: Sendable {
 			}
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				// A mock's member that takes its level's overrides makes its mates again from them, and its function takes none
-				// (`cycleParameters(of:)`): its `_received` function makes none again.
-				let madeAgain = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration) ? [] : call.madeAgain
+				// A mock's member that takes its level's overrides makes its mates again from them at the top of its own function,
+				// which takes none of them (`cycleParameters(of:)`): its `_received` function makes none again. But a place outside
+				// the cycle calls its type's one function, the first member's (`entryParameters(of:)`), which takes the mates where
+				// that member takes no level: its `_received` function makes them again, as any member's does, or the call would
+				// pass a mate not built yet.
+				let takesLevel = world.isMockWorld && mockLoopLevels.takingLevel.contains(declaration)
+				let callsFunctionTakingMates = takesLevel && call.placed.flatMap { placed in
+					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
+				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
+				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
 				// the same values, as each level of the recursion closes on the same call.
 				if let enteredSlots {
+					// A mate such a member makes again through a `_received` function of its own that takes its level's overrides is
+					// handed the level its place in the body is handed.
+					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
+						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, levels: mockLoopLevels) {
+							rebindings[index].passedArguments = [levelArgument]
+						}
+					}
 					for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
 						let label = rebindings[index].property.label
 						let closing = Self.mockArgumentsOfCallClosingOn(member, labeled: label, from: parentDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
