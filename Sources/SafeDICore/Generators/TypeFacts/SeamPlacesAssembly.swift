@@ -183,7 +183,6 @@ extension SeamPlacesDrafts {
 				continue
 			}
 			let hole = calledBuilders.holes[Int(fill.holeIndex)]
-			let calledType = world.typeTable[Int(fill.calledType)]
 			fillEntriesByVariant[callee, default: []].append(FillEntry(
 				call: draft.id,
 				fill: fill,
