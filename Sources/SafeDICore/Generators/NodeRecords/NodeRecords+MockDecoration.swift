@@ -20,8 +20,8 @@
 
 extension NodeRecords {
 	/// A term of production's chain that marks a node rather than making its record: what it discharges, the record that
-	/// makes the node honors by reading the node, never by the term's kind. `mockDecoratedRecord` honors both, a public mock
-	/// call's record an erasure (`publicMockCallRecord`).
+	/// makes the node honors by reading the node, never by the term's kind. `mockDecoratedRecord` honors both, and so does a
+	/// public mock call's record (`publicMockCallRecord`), which declares the builder function a lazy call's wrapper is made of.
 	enum ProductionMark {
 		/// `erasedClaim(of:in:)`: the record wraps what it builds in the property's type where the node is erased.
 		case erased
@@ -134,6 +134,7 @@ extension NodeRecords {
 		hasConfigurationByDeclaration: [Bool]?,
 		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
+		instanceArgumentNames: [Property: String] = [:],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
@@ -148,6 +149,7 @@ extension NodeRecords {
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
+			instanceArgumentNames: instanceArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)

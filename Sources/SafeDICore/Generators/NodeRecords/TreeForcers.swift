@@ -31,9 +31,6 @@
 ///   pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - The imports are folded over the root's declarations (`TypeFactsImports`).
 public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
-	/// The root is a seam's own, which node records do not lay out yet. Where the run names refusals
-	/// (`GenerationRequest.namesNodeRecordRefusals`), the kind node records refuse the root's world with follows it.
-	case seamWorld
 	/// Node records refused the root's world, with this kind: a `NodeRecordRefusal`'s raw value, `notLaidOut` where the
 	/// engine could not lay the records out.
 	case nodeRecordKind(String)
@@ -44,8 +41,6 @@ public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 
 	public var description: String {
 		switch self {
-		case .seamWorld:
-			"seam world"
 		case let .nodeRecordKind(kind):
 			"kind \(kind)"
 		case let .reader(reader):

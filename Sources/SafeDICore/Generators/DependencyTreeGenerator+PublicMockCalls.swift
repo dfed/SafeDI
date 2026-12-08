@@ -33,16 +33,6 @@ struct PublicMockPlans: Sendable {
 		try plansByType[type]?.get()
 	}
 
-	/// The place graph of the plan of `type`'s public mock, with the plan's places, or `nil` when the run holds no plan of
-	/// it.
-	func called(of type: TypeDescription) -> SeamSignature.Places.Called? {
-		var called: SeamSignature.Places.Called?
-		if case let .success(plan)? = plansByType[type] {
-			called = plan.map { SeamSignature.Places.Called(places: $0.places, holes: $0.holes, caseIndexByHole: $0.caseIndexByHole) }
-		}
-		return called
-	}
-
 	mutating func add(plan: StoredPublicMockPlan?, of type: TypeDescription) {
 		plansByType[type] = .success(plan)
 	}
@@ -179,8 +169,6 @@ extension DependencyTreeGenerator {
 		}
 		try await computePublicMockPlans(of: calledTypes, into: &foreignPublicMockPlans, modulesReadByRunOfModule: emittingModule.modulesReadByRunOfModule)
 		var publicMockCalls = [TypeDescription: PublicMockCall]()
-		// The plans a case of a place passed up through two public mocks is resolved in.
-		let plansOfCalledMocks = foreignPublicMockPlans
 		// The first type in type order whose plan its module cannot compute reports its error.
 		for (type, foreignPublicMock) in calledTypes {
 			guard let plan = try foreignPublicMockPlans.plan(of: type) else { continue }
@@ -248,7 +236,6 @@ extension DependencyTreeGenerator {
 					scopeEnums: plan.scopeEnums,
 					places: plan.places,
 					caseIndexByHole: plan.caseIndexByHole,
-					placesOfSeamsBeneath: { plansOfCalledMocks.called(of: $0.seamType) },
 				),
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
 			)
@@ -535,12 +522,8 @@ extension DependencyTreeGenerator {
 				guard promoted.scopeTreeChecks.callsThatNeedTree else {
 					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 				}
-				switch try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts) {
-				case let .read(builders):
-					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-				case let .declined(holesDecline):
-					reason = .declined([.holes(holesDecline)])
-				}
+				let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+				return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 			case let .keepsTree(refusal, _):
 				reason = .refused(refusal)
 			}

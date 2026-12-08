@@ -549,7 +549,7 @@ extension DependencyTreeGenerator {
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
-		// calls is a leaf; the module's own seams below keep theirs (`TreeForcer.seamWorld`). The trees a test builds beside
+		// calls is a leaf; the module's own seams below keep theirs. The trees a test builds beside
 		// the node records keep a memo of their own, so that the trees a plain run builds share what they share without
 		// them. What a scope of the seam world receives is collected apart from the validated scopes'.
 		var roots = [RootScopeInfo?]()
@@ -594,7 +594,7 @@ extension DependencyTreeGenerator {
 				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
 				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
 				// every root find nothing (`RootsNotLaidOut`).
-				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
+				let world = layoutWorld ?? TypeFactsGraph(walk: Self.walkOfRootNotLaidOut(constructionScope), forMockGeneration: false)
 				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 					throw error
 				}
@@ -683,7 +683,7 @@ extension DependencyTreeGenerator {
 				}
 				let constructionScope = frozenSeamRootScope()
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
-				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, treeReason: nil, drawsDOTGraph: drawsTrees)
+				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, drawsDOTGraph: drawsTrees)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels, dotGraph)
 			}
 			let (ownRootOutcome, ownRootUnpassableCycleLabels, ownRootDOTGraph) = try recordsLayout()
@@ -1005,16 +1005,6 @@ extension DependencyTreeGenerator {
 						reachedScopeEnums[scopeEnum.key] = scopeEnum
 					}
 				}
-				// A reached seam's place graph refers to the cases of the seams it calls and passes places up from
-				// (`SeamSignature.Places.CalledCase`), which the component's own trees may not reach: their roots come
-				// along, so that a reference through two seams resolves (`CalledBuilders.placesOfSeamsBeneath`). No tree
-				// of the component holds such a seam, so its enums do not.
-				var referencedSeamTypes = reachedSeamRoots.values.flatMap { $0?.signature.places.cases.compactMap(\.passedUp) ?? [] }
-				while let reference = referencedSeamTypes.popLast() {
-					guard !reference.isPublicMock, reachedSeamRoots[reference.seamType] == nil, case let referencedRoot?? = knownSeamRoots[reference.seamType] else { continue }
-					reachedSeamRoots[reference.seamType] = .some(referencedRoot)
-					referencedSeamTypes += referencedRoot.signature.places.cases.compactMap(\.passedUp)
-				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
 			}
 			// A level runs on more than one task only where its components reach mostly types of their own: at least half
@@ -1263,11 +1253,25 @@ extension DependencyTreeGenerator {
 							continue
 						}
 					}
-					// A seam whose signature its facts do not read, which the place tree read before it was deleted.
+					// A seam whose signature its facts do not read, which the place tree read before it was deleted, reports what
+					// its tree reported as it was built: an erased instantiator that does not forward the properties of the type
+					// it builds, at a place of its own or at a hole one of its seam calls fills.
+					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
+					factsRootRecords = rootRecords
+					let walk = Self.walkOfRootNotLaidOut(ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
+					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
+						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
+					{
+						throw error
+					}
 					throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
 				} catch let error as DependencyTreeGeneratorError {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
+					passFailedSeams.insert(seam.concreteInstantiable)
+				} catch let error as ErasedInstantiatorForwardedPropertiesMismatchError {
+					// A seam whose facts do not read its signature has an erased instantiator whose generic argument mismatches its type.
+					passErrors.append(.sourceLocated(error))
 					passFailedSeams.insert(seam.concreteInstantiable)
 				}
 			}
@@ -1467,7 +1471,6 @@ extension DependencyTreeGenerator {
 						seamRoot: finalSeamRoot,
 						walk: held.walk,
 						declaredTypeNames: declaredTypeNames,
-						treeReason: nil,
 						world: { rootDeclarations in
 							guard let world = held.world else {
 								return TypeFactsGraph(walk: held.walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, fillSendability: held.fillSendability)
@@ -1704,14 +1707,6 @@ extension DependencyTreeGenerator {
 	) -> [TypeDescription: Scope] {
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()
-		// The place graph of each seam that holds one, with the seam's places, which a case of a place passed up through two
-		// seams refers into. Only a run that drafts the graphs holds any.
-		var calledBySeamUnderConstruction = [TypeDescription: SeamSignature.Places.Called]()
-		for (seamType, seamRoot) in seamRoots {
-			guard let signature = seamRoot?.signature, !signature.places.cases.isEmpty else { continue }
-			calledBySeamUnderConstruction[seamType] = SeamSignature.Places.Called(places: signature.places, holes: signature.holes, caseIndexByHole: signature.caseIndexByHole)
-		}
-		let calledBySeam = calledBySeamUnderConstruction
 		// Visited in type order: a type the map holds under several keys gets one scope whichever key is met first.
 		for typeDescription in reachableTypeDescriptions.sortedBySpelling() {
 			guard let instantiable = instantiables[typeDescription], typeDescriptionToScopeMap[instantiable.concreteInstantiable] == nil else { continue }
@@ -1770,7 +1765,6 @@ extension DependencyTreeGenerator {
 						callerPackageName: callerModule.packageName,
 						places: signature.places,
 						caseIndexByHole: handed.caseIndexByHole,
-						placesOfSeamsBeneath: { calledBySeam[$0.seamType] },
 						everyPlace: handed.everyPlace,
 					),
 				)
@@ -1803,41 +1797,17 @@ extension DependencyTreeGenerator {
 		// Which labels each fill reads only if available, once every scope's tree is complete, for a place whose fields hold a
 		// `LazilyInstantiated`: a fill takes such a wrapper optionally where the caller hands it
 		// (`Scope.Fill.optionalLazilyInstantiatedLabels`). No other fill's parameters depend on it, so no other fill is walked.
-		// A call handed one place per case holds the case's other routes only in its place graph, where a route the handed place
-		// is not on can hold the wrapper the case's fill takes: such a call's every fill is walked where any level of the graph,
-		// or of the graph of a seam beneath that the case passes through, declares a wrapper. The walk enters the fills of the seam calls inside the fulfilling type's tree, which receive from
-		// the fill's scope as the fill's tree does.
+		// The walk enters the fills of the seam calls inside the fulfilling type's tree, which receive from the fill's scope as
+		// the fill's tree does.
 		var receivedPropertiesCache = ReceivedPropertiesCache(walksSeamCallFills: true)
 		for scope in scopes {
-			guard let calledBuilders = scope.seamCall?.calledBuilders else { continue }
-			let placesDeclareWrapper = Self.declaresLazilyInstantiatedValue(calledBuilders.places, placesOfSeamsBeneath: calledBuilders.placesOfSeamsBeneath)
-			for case let .fill(hole, fulfillingScope) in scope.holeArguments where placesDeclareWrapper || hole.fields.contains(where: { $0.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding != nil }) {
+			for case let .fill(hole, fulfillingScope) in scope.holeArguments where hole.fields.contains(where: { $0.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding != nil }) {
 				let received = Self.collectReceivedProperties(from: fulfillingScope, cache: &receivedPropertiesCache)
 				let requiredLabels = Set(received.received.subtracting(received.onlyIfAvailable).map(\.label))
 				scope.fillLabelsReadOnlyIfAvailable[hole.site] = Set(received.received.map(\.label)).subtracting(requiredLabels)
 			}
 		}
 		return typeDescriptionToScopeMap
-	}
-
-	/// Whether a level of `places`, or of the graph of a seam beneath whose case it presents or fills
-	/// (`placesOfSeamsBeneath`), declares a `LazilyInstantiated` value: a route through a call of a seam beneath reaches the
-	/// case's place through that seam's levels, which only its own graph holds.
-	private static func declaresLazilyInstantiatedValue(_ places: SeamSignature.Places, placesOfSeamsBeneath: (SeamSignature.Places.CalledCase) -> SeamSignature.Places.Called?) -> Bool {
-		var graphs = [places]
-		var calledCasesSeen = Set<SeamSignature.Places.CalledCase>()
-		while let graph = graphs.popLast() {
-			let declaresWrapper = graph.levels.indices.contains { level in
-				graph.declarations(ofLevel: level).contains { $0.field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding != nil }
-			}
-			guard !declaresWrapper else { return true }
-			for calledCase in graph.cases.compactMap(\.passedUp) + graph.levels.compactMap(\.key.filledCase) where calledCasesSeen.insert(calledCase).inserted {
-				if let called = placesOfSeamsBeneath(calledCase) {
-					graphs.append(called.places)
-				}
-			}
-		}
-		return false
 	}
 
 	/// Fills `scope.propertiesToGenerate` from `typeDescriptionToScopeMap`, as `createTypeDescriptionToScopeMapping`
@@ -2639,6 +2609,12 @@ extension DependencyTreeGenerator {
 		)
 		leaf.sourceFilePath = seam.sourceFilePath
 		return leaf
+	}
+
+	/// The walk of a root whose records or facts do not lay it out, a seam world's root or a seam's own, read only for the
+	/// errors and findings its tree reported before it was deleted.
+	private static func walkOfRootNotLaidOut(_ root: ConstructionScope) -> TypeFactsWalk {
+		TypeFactsWalk(root: root)
 	}
 }
 

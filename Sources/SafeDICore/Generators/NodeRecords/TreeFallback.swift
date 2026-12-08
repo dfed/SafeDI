@@ -170,62 +170,28 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 }
 
 /// Counts every fallback to the place tree (`TreeFallback`), each with the root it was made for, where a test sets
-/// `observer` or a run lists its mock roots (`--tree-forcers-output`, `MockRootReport`).
+/// `observer`.
 enum TreeFallbackObservation {
 	@TaskLocal static var observer: TaskLocalFunction<@Sendable (_ root: String, _ fallback: TreeFallback) -> Void>?
-	/// Where a mock root's body comes from, as its lowering decides it, where a run lists its mock roots.
-	@TaskLocal static var mockRootBodyObserver: TaskLocalFunction<@Sendable (_ root: String, _ body: MockRootBody) -> Void>?
 
 	static func record(_ fallback: TreeFallback, root: String) {
 		observer?(root, fallback)
 	}
-
-	static func record(_ body: MockRootBody, root: String) {
-		mockRootBodyObserver?(root, body)
-	}
 }
 
-/// A step of a mock root's lowering that decides where its body comes from: a root whose tree is walked
-/// (`walksTree`) and whose records do not lay that walk out (`laysOutWalkFromRecords`) keeps the walk's body.
-enum MockRootBody: Hashable, Sendable {
-	/// The root's tree is walked (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`).
-	case walksTree
-	/// The walk's body is replaced by the one its records lay out (`ScopeGenerator.nodeRecordsMockStatements`).
-	case laysOutWalkFromRecords
-}
-
-/// Each mock root a run generates, and whether its body is laid out from records or walked from its tree, with the
-/// fallbacks (`TreeFallback`) its lowering reached: the `mock root` lines of `--tree-forcers-output`.
+/// Each mock root a run generates, every one laid out from its records: the `mock root` lines of `--tree-forcers-output`.
 struct MockRootReport: Sendable {
-	/// Each mock root's type and, where its body is walked from its tree, the fallbacks its lowering reached, sorted.
-	let bodies: [(root: String, walkedBecause: [String]?)]
+	/// The mocked types in the order the run generated them, each once.
+	let roots: [String]
 
-	/// - Parameters:
-	///   - roots: The mocked types in the order the run generated them; a type generated twice is listed once.
-	///   - fallbacks: Every fallback recorded while the mocks were generated, by root.
-	///   - steps: Every step of the mock roots' lowering that decides where a body comes from, by root.
-	init(roots: [String], fallbacks: [(root: String, fallback: TreeFallback)], steps: [(root: String, body: MockRootBody)]) {
-		var stepsByRoot = [String: Set<MockRootBody>]()
-		for step in steps {
-			stepsByRoot[step.root, default: []].insert(step.body)
-		}
-		var fallbacksByRoot = [String: Set<String>]()
-		for fallback in fallbacks {
-			fallbacksByRoot[fallback.root, default: []].insert(fallback.fallback.description)
-		}
+	/// - Parameter roots: The mocked types in the order the run generated them; a type generated twice is listed once.
+	init(roots: [String]) {
 		var listed = Set<String>()
-		bodies = roots.compactMap { root in
-			guard listed.insert(root).inserted else { return nil }
-			let rootSteps = stepsByRoot[root] ?? []
-			let isWalked = rootSteps.contains(.walksTree) && !rootSteps.contains(.laysOutWalkFromRecords)
-			return (root: root, walkedBecause: isWalked ? (fallbacksByRoot[root] ?? []).sorted() : nil)
-		}
+		self.roots = roots.filter { listed.insert($0).inserted }
 	}
 
-	/// A line per mock root, `mock root<tab><root><tab><none, or the fallbacks its walk reached>`.
+	/// A line per mock root, `mock root<tab><root><tab>none`: no root walks a tree.
 	var lines: [String] {
-		bodies.map { body in
-			"mock root\t\(body.root)\t\(body.walkedBecause?.joined(separator: ", ") ?? "none")"
-		}
+		roots.map { "mock root\t\($0)\tnone" }
 	}
 }

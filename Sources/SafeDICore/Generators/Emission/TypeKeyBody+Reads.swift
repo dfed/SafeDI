@@ -291,7 +291,11 @@ extension TypeKeyLayout {
 					if target != body {
 						reads[target].forEach { add($0) }
 					}
-					variantCallSiteReads += record.callSiteReads.map(\.label)
+					// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
+					// settle on the least set, so a label the members of a loop only hand one another, which no statement of
+					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
+					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map(\.label)
+					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map(\.label)
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {

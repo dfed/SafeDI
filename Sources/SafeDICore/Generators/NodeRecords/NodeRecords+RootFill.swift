@@ -95,6 +95,10 @@ struct FillFacts: Sendable {
 	/// `SendableLazilyInstantiated` of a label whose `@Sendable` memo it binds no memo of, which reads the caller's
 	/// declaration (`FillEmissionDecisions.Fill.readsCallersFormOfHandedLabel`).
 	var readsCallersFormOfHandedLabel = false
+	/// The labels of the fill's deferred parameters' fields it binds from its struct, since a call inside a fill of its call
+	/// builds the call's seam again beneath another declaration of them (`deferredLabelsHiddenByReenteringCalls`): the root
+	/// dispatcher hands the fill the case's value of each, never the caller's.
+	var deferredLabelsHiddenByReenteringCalls = Set<String>()
 	/// Whether the property the fill builds is a constant.
 	let returnsBoundValue: Bool
 	/// Whether the fill's tree reads the inner-scope levels it is offered (`FillInnerScopes`): never, for a fill of a
@@ -355,8 +359,12 @@ struct FillFacts: Sendable {
 	/// hands the called mock from the caller's scope, each the property a scope above the call instantiates, is forwarded or
 	/// aliases, bound under its label, as the tree's walk holds them where it makes the call's fills (`Scope`'s
 	/// `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A fill reads such a
-	/// value of the caller's own from that declaration, which its function captures. A label whose routes to the call meet
-	/// different declarations, or that reaches the mock root, which binds what its tree receives apart from its label, has
+	/// value of the caller's own from that declaration, which its function captures. A label that reaches a mock's root,
+	/// which binds what its tree receives, or a child it promotes, apart from its label, is declared by those bindings
+	/// (`mockRootBindingsApart(ofLabel:in:)`), each the declaration of the forms it alone provides, as the walk's root held
+	/// them. A label the mock's root receives and promotes as one child bound under its label is declared by that child
+	/// (`mockRootPromotedChild(ofLabel:binder:in:)`), which the walk's root holds under the label. A label whose routes to
+	/// the call meet different declarations, or that reaches a root that binds it neither apart nor as such a child, has
 	/// none here: its fill keeps its field, which the records refuse where the fill reads the caller's own value
 	/// (`NodeRecordRefusal.fillReadsCallersOwnValue`).
 	static func callerDeclarations(of call: DeclarationID, handing publicMockCall: PublicMockCall, in world: TypeFactsGraph) -> NearestDeclarations {
@@ -364,6 +372,7 @@ struct FillFacts: Sendable {
 		for parameter in publicMockCall.passedParameters where parameter.builder == nil && parameter.dependency.source.isReceived {
 			let label = parameter.dependency.property.label
 			var declared = Set<Property>()
+			var declaredByMockRoot = [Property]()
 			var answered = true
 			var pending = world.parents(of: call).map(\.parent)
 			var visited = Set(pending)
@@ -376,6 +385,11 @@ struct FillFacts: Sendable {
 				}
 			}
 			while answered, let binder = pending.popLast() {
+				let bindingsApart = binder == world.rootDeclaration ? mockRootBindingsApart(ofLabel: label, in: world) : []
+				guard bindingsApart.isEmpty else {
+					declaredByMockRoot = bindingsApart
+					continue
+				}
 				guard let dependency = world.scope(of: binder).instantiable.dependencies.first(where: { $0.property.label == label }) else {
 					climb(from: binder)
 					continue
@@ -385,13 +399,41 @@ struct FillFacts: Sendable {
 					// An alias binds its label to the value it is fulfilled by, as `let service: Service = liveService`.
 					declared.insert(dependency.property)
 				case .received:
-					climb(from: binder)
+					// A mock's root binds a child it promotes for what its type receives under the label, which the tree's
+					// walk reads as the caller's declaration there.
+					if let promoted = mockRootPromotedChild(ofLabel: label, binder: binder, in: world) {
+						declared.insert(promoted)
+					} else {
+						climb(from: binder)
+					}
 				}
 			}
-			guard answered, declared.count == 1, let property = declared.first else { continue }
-			declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+			guard answered else { continue }
+			if declared.isEmpty, !declaredByMockRoot.isEmpty {
+				declarations.replace(eachOf: declaredByMockRoot, ofLabel: label)
+			} else if declaredByMockRoot.isEmpty, declared.count == 1, let property = declared.first {
+				declarations.replace(property, providing: Set(CycleParameter.forms(providedBy: property)))
+			}
 		}
 		return declarations
+	}
+
+	/// The one child of `label` a mock's root promotes, where `binder` is that root: it binds the child under its label,
+	/// since a child bound apart is among `mockRootBindingsApart(ofLabel:in:)`. `nil` in any other world or scope.
+	static func mockRootPromotedChild(ofLabel label: String, binder: DeclarationID, in world: TypeFactsGraph) -> Property? {
+		guard world.isMockWorld, binder == world.rootDeclaration else { return nil }
+		let promoted = world.edges(from: binder).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
+		return promoted.count == 1 ? promoted.first : nil
+	}
+
+	/// What a mock's root binds of `label` apart from it, in `Property` order: what its type receives of the label, and each
+	/// child of the label it promotes, that the root binds under a name of its own (`MockRootNames.bindingNameApart(of:)`).
+	/// Empty in any other world.
+	static func mockRootBindingsApart(ofLabel label: String, in world: TypeFactsGraph) -> [Property] {
+		guard world.isMockWorld else { return [] }
+		let received = world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source.isReceived && $0.property.label == label }.map(\.property)
+		let promoted = world.edges(from: world.rootDeclaration).filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.filter { $0.label == label }
+		return (received + promoted).filter { world.rootLevelNames.bindingNameApart(of: $0) != nil }.sorted()
 	}
 
 	/// `callFills` where the fills of one node take each label of their caller in one form, where the world lays the node
@@ -538,7 +580,7 @@ struct FillFacts: Sendable {
 						// Beneath a call that fills a place, the world binds the memo for an alias, where the tree binds the value.
 						guard !(beneathFillingCall && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)) else { return nil }
 						// Inside a `@Sendable` function, the alias reads the value the fill binds, as the tree's does
-						// (`FillCallerSources.fillBindsValue(ofLabel:above:)`).
+						// (`FillCallerSources.fillBinding(ofLabel:above:)`).
 						recordRead(of: fulfillingProperty.label, insideSendable: insideSendable, isValueUnderOwnLabel: true)
 						valueReadInsideSendable = valueReadInsideSendable || insideSendable && labels.contains(fulfillingProperty.label) && !declaredLabels.contains(fulfillingProperty.label)
 					}
@@ -790,10 +832,12 @@ struct FillFacts: Sendable {
 	}
 
 	/// The labels of `fill`'s deferred parameters' fields its tree reads (`readLabels`) beneath whose declaration a call inside
-	/// the tree of `node`, the fill's node, builds the seam of `call` again, which the fill binds from its struct.
-	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+	/// any fill of `call`, the fill's own or another's, builds the seam of `call` again, which the fill binds from its struct:
+	/// the fill, one function, would read the caller's declaration where the call inside hands its own. 2.4.6's tree walks
+	/// every fill of the call alike.
+	static func deferredLabelsHiddenByReenteringCalls(of fill: ScopeGeneratorUnderConstruction.Fill, readLabels: Set<String>, call: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		Set(fill.fields.filter { $0.isDeferredParameter && readLabels.contains($0.property.label) }.map(\.property.label).filter { label in
-			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: node, call: call, in: world, reenteringCalls: [])
+			FilledCallRecords.callsItsSeamAgainBeneathDeclaration(of: [label], inTreeOf: call, call: call, in: world, reenteringCalls: [])
 		})
 	}
 
@@ -836,7 +880,7 @@ struct FillFacts: Sendable {
 		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
 		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
 		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
-		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, node: node, call: call, in: world)
+		let deferredLabelsBoundFromStruct = deferredLabelsHiddenByReenteringCalls(of: fill, readLabels: readLabels, call: call, in: world)
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: deferredLabelsBoundFromStruct, deferredLabelsBoundByValue: labelsBoundByValue)
 		// What the fill's tree receives from above it of the labels of the fields it binds, in the forms it reads them.
 		let formsReceived = Set(receivedForms(beneath: node, ofLabels: Set(boundFill.fields.map(\.property.label)), in: world))
@@ -889,7 +933,7 @@ struct FillFacts: Sendable {
 			|| filledScope.seamCall != nil
 			|| filledScope.publicMockCall != nil
 			// The builder function of a type that binds a place of an internal mock's fill from its builder (`FillPlace`).
-			|| filledScope.instantiatedDependenciesNotGenerated.contains { world.mockRootNames.placeBuilderBinding(of: $0.property) != nil }
+			|| filledScope.instantiatedDependenciesNotGenerated.contains { NodeRecords.placeBuilderBinding(of: $0.property, at: node, in: world) != nil }
 		var facts = FillFacts(
 			key: fill.key,
 			declaration: node,
@@ -922,6 +966,7 @@ struct FillFacts: Sendable {
 		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
 		facts.sendableMemoBoundLabels = Set(boundFill.fields.filter { $0.bindsMemo && $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		facts.readsCallersFormOfHandedLabel = readsCallersFormOfHandedLabel(formsReceived, handedFields: boundFill.fields.filter { boundFill.boundLabels.contains($0.property.label) } + facts.memberParameters)
+		facts.deferredLabelsHiddenByReenteringCalls = deferredLabelsBoundFromStruct
 		return facts
 	}
 
@@ -1121,11 +1166,50 @@ struct FillCallerSources {
 	/// function takes, else the caller's nearest declaration. Then, in a mock root's world, each builder `mock()` takes that
 	/// a node of the fill's tree binds a place from (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), once, in the order the
 	/// tree first binds it, which the fill captures as the walk's does.
+	/// A label whose nearest declaration is a mock root's, which binds it apart from its label, is declared by the binding of
+	/// the forms the fill's tree reads (`mockRootBindingApart(of:above:reading:)`).
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
 		let read = facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) }.compactMap { label in
-			callsOwnDeclaration(of: label, call: call) ?? nearestDeclaration(of: label, above: variant)
+			callsOwnDeclaration(of: label, call: call)
+				?? mockRootBindingApart(of: label, above: variant, reading: formsRead(ofLabel: label, by: facts, call: call))
+				?? nearestDeclaration(of: label, above: variant)
 		}
 		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
+	}
+
+	/// The name a mock root binds each of `visibleDeclarations(facts:call:variant:)` under apart from its label, by label: the
+	/// fill binds the label to that name before its tree, as the walk's fill bound it.
+	func rootBindingNamesApart(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [String: String] {
+		var names = [String: String]()
+		for label in facts.readLabels where !facts.labelsHiddenByFieldsOfOtherForms.contains(label) && callsOwnDeclaration(of: label, call: call) == nil {
+			guard let binding = mockRootBindingApart(of: label, above: variant, reading: formsRead(ofLabel: label, by: facts, call: call)) else { continue }
+			names[label] = world.rootLevelNames.bindingNameApart(of: binding)
+		}
+		return names
+	}
+
+	/// The forms of `label` the tree of the fill `facts` are of, a fill of `call`, receives.
+	private func formsRead(ofLabel label: String, by facts: FillFacts, call: DeclarationID) -> Set<Property> {
+		(world.scope(of: call).fillReceivedProperties[facts.hole.site] ?? []).filter { $0.label == label }
+	}
+
+	/// The binding a mock's root makes of `label` apart from it that provides every form of `formsRead`, where the nearest
+	/// declaration of `label` above `variant` is the root's (`FillFacts.mockRootBindingsApart(ofLabel:in:)`), and `nil` where
+	/// a scope beneath the root declares the label, the root binds it under its label, or no one binding provides those forms.
+	private func mockRootBindingApart(of label: String, above variant: VariantID, reading formsRead: Set<Property>) -> Property? {
+		guard world.isMockWorld else { return nil }
+		let number = ownDeclarations.number(ofLabel: label)
+		var variant = variant
+		while let (caller, _) = callerByVariant[Int(variant)] {
+			let binder = world.declaration(of: caller)
+			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else {
+				guard binder == world.rootDeclaration else { return nil }
+				let providing = FillFacts.mockRootBindingsApart(ofLabel: label, in: world).filter { formsRead.isSubset(of: CycleParameter.forms(providedBy: $0)) }
+				return providing.count == 1 ? providing.first : nil
+			}
+			variant = caller
+		}
+		return nil
 	}
 
 	/// Whether the fill `facts` are of, a fill of `call`, reads a label from above it that none of the call's own children
@@ -1400,22 +1484,23 @@ struct FillCallerSources {
 		return (facts.parametersTaken + facts.payloadFields).first { $0.property.label == label }?.takenDeclaration
 	}
 
-	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value: a memo its
-	/// tree reads inside a `@Sendable` function, which the fill binds as the value, as the tree does
-	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`). A rename beneath reads that value, never an instance.
-	func fillBindsValue(ofLabel label: String, above variant: VariantID) -> Bool {
+	/// The declaration of the field of `label` the fill enclosing `variant` binds, where the nearest declaration of `label`
+	/// above `variant` is that field, or `nil` where it is not: a memo its tree reads inside a `@Sendable` function, which the
+	/// fill binds as the value, as the tree does (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), and a
+	/// rename beneath reads, never an instance; or the memo of a deferred field, whose instance a rename beneath reads.
+	func fillBinding(ofLabel label: String, above variant: VariantID) -> Property? {
 		let number = ownDeclarations.number(ofLabel: label)
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			guard ownDeclarations.built(number, by: binder) == nil else { return false }
+			guard ownDeclarations.built(number, by: binder) == nil else { return nil }
 			if let bound = fillBinding(ofLabel: label, fill: caller) {
-				return bound.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil
+				return bound
 			}
-			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return false }
+			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return nil }
 			variant = caller
 		}
-		return false
+		return nil
 	}
 
 	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
