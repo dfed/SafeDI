@@ -421,7 +421,7 @@ enum FillFindingsFromFacts {
 			let (_, boundFields) = ScopeGeneratorUnderConstruction.boundFill(judgedFill.fill, readsDeferredFieldsFromStruct: judgedFill.fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			guard !nonSendableMemoLabels.isEmpty,
-			      judgedFill.reads.reads.contains(where: { $0.readsSendableLazilyInstantiated || $0.readsLazilyInstantiated(labeledAmong: nonSendableMemoLabels) })
+			      judgedFill.reads.receivesSendableLazilyInstantiatedOrLazilyInstantiated(labeledAmong: nonSendableMemoLabels)
 			else { continue }
 			guard let node = fillNodeByKey[judgedFill.fill.key] else { return .declined(.fillWithoutNode) }
 			guard let labelsRead = labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
@@ -909,15 +909,6 @@ enum FillFindingsFromFacts {
 }
 
 extension DependencyTreeGenerator.FillTreeReads.Read {
-	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
-	fileprivate var readsSendableLazilyInstantiated: Bool {
-		if case let .receive(receive) = self {
-			receive.property.propertyType == .sendableLazilyInstantiated
-		} else {
-			false
-		}
-	}
-
 	/// Whether the read is a receive of a `LazilyInstantiated` or a `SendableLazilyInstantiated`.
 	fileprivate var readsLazilyInstantiatedWrapper: Bool {
 		if case let .receive(receive) = self {
@@ -926,13 +917,14 @@ extension DependencyTreeGenerator.FillTreeReads.Read {
 			false
 		}
 	}
+}
 
-	/// Whether the read is a receive of a `LazilyInstantiated` whose label is among `labels`.
-	fileprivate func readsLazilyInstantiated(labeledAmong labels: Set<String>) -> Bool {
-		if case let .receive(receive) = self {
-			receive.property.propertyType == .lazilyInstantiated && labels.contains(receive.property.label)
-		} else {
-			false
+extension DependencyTreeGenerator.FillTreeReads {
+	/// Whether the tree receives a `SendableLazilyInstantiated`, or the `LazilyInstantiated` of a label among `labels`.
+	fileprivate func receivesSendableLazilyInstantiatedOrLazilyInstantiated(labeledAmong labels: Set<String>) -> Bool {
+		for case let .receive(receive) in reads where receive.property.propertyType == .sendableLazilyInstantiated || (receive.property.propertyType == .lazilyInstantiated && labels.contains(receive.property.label)) {
+			return true
 		}
+		return false
 	}
 }
