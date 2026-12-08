@@ -118,6 +118,27 @@ extension DependencyTreeGenerator {
 		return nil
 	}
 
+	/// The error of the first fill `walk` passes, in edge order, whose hole is an erased instantiator whose first generic
+	/// argument is not the `@Forwarded` properties of the type that fills it, which the tree reported where it built the
+	/// fill, seeing through the modules of the seam that holds the hole (`SeamSignature.Hole.declaringModuleNames`). Read
+	/// before a seam world root's records are made, which do not check a production fill's place, and for a seam's own root
+	/// its records do not lay out.
+	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(in walk: TypeFactsWalk, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		for (edge, hole) in walk.fillHoles {
+			let filler = walk.graph.nodes[Int(walk.graph.edgeTargets[Int(edge)])]
+			guard let error = ErasedInstantiatorForwardedPropertiesMismatchError(
+				property: hole.property,
+				declarationLocation: hole.declarationLocation,
+				parent: hole.ownerType,
+				builtInstantiable: filler.scope.instantiable,
+				declaringModuleNames: hole.declaringModuleNames,
+				declaredTypeNames: declaredTypeNames,
+			) else { continue }
+			return error
+		}
+		return nil
+	}
+
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
 	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).
@@ -251,6 +272,11 @@ extension DependencyTreeGenerator {
 		try await recordFacts.makeCallDispatchers(of: constructionScope.table.scopesOfCallsPassingFills(reachedFrom: constructionScope.identity), width: ProcessInfo.processInfo.activeProcessorCount)
 		// A world that holds a cycle is built for the labels its facts find, whatever then forces the root's tree.
 		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
+		// A fill whose hole is an erased instantiator that does not forward the properties of the type that fills it throws
+		// as the tree threw where it built the fill, seeing through the hole's modules, which records do not read.
+		if let error = erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
 		let holdsCycle = walk.cycleShape != .none
 		var builtWorld: TypeFactsGraph?
 		func world() -> TypeFactsGraph {

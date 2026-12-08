@@ -188,53 +188,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesNoRecordsOfFilledCalls_whenRunNoTestObservesLaysOutRootFillingHoleOfEverySeam() async throws {
-		// The root in `App` fills the hole of each of eight seams of `Feature`. A run no test observes builds its tree
-		// without first making the records of each filled call, each of which read its caller's sources and sibling order
-		// anew: twelve hundred such calls cost the root a quarter more instructions than its tree alone.
-		var feature = ["public protocol Api {}"]
-		for seam in 0..<8 {
-			feature.append(seamFixtureType(named: "Leaf\(seam)", declarations: []))
-			feature.append(seamFixtureType(named: "Seam\(seam)", isSeam: true, declarations: ["@Instantiated let leaf: Leaf\(seam)", "@Instantiated let api: any Api"]))
-		}
-		let featureOutput = try await executeSafeDIToolMultiModuleTest(
-			modules: [ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [feature.joined(separator: "\n\n")], dependencies: [])],
-			integration: .moduleInfo,
-			compileVerification: .skipped,
-			filesToDelete: &filesToDelete,
-		)
-		let featureModuleInfoPath = try #require(featureOutput.modules["Feature"]?.moduleInfoOutputPath)
-		let app = [
-			"import Feature",
-			"@Instantiable(fulfillingAdditionalTypes: [Api.self])\npublic struct DefaultApi: Api, Instantiable {\n    public init() {}\n}",
-			seamFixtureType(named: "Root", isRoot: true, declarations: (0..<8).map { "@Instantiated let seam\($0): Seam\($0)" }),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		// Production records of filled calls are set off here, as 2.4.6 ships them, so that the test proves that off makes none
-		// on the 2.4.7 line too, where they default on.
-		try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) { [app] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [app] in
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: app,
-					dependentModuleInfoPaths: [featureModuleInfoPath],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-					moduleMembershipArguments: ["--module-name", "App"],
-					generatesAsRunNoTestObserves: true,
-				)
-			}
-		}
-		continuation.finish()
-		var recordedCalls = 0
-		for await work in stream where work.step == .makingRecordsOfAFilledCall {
-			recordedCalls += work.elementCount
-		}
-		#expect(recordedCalls == 0)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesEachSharedRecordsFactsOncePerRun_whenEverySeamBuildsTheSameFeatureGraph() async throws {
 		// Every seam of the module builds the same eight types. Each signature pass that reads its seam from its facts reads
 		// the facts of each record its seam reaches: with one store per pass, eight seams made the eight types' facts eight

@@ -594,7 +594,7 @@ extension DependencyTreeGenerator {
 				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
 				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
 				// every root find nothing (`RootsNotLaidOut`).
-				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
+				let world = layoutWorld ?? TypeFactsGraph(walk: Self.walkOfRootNotLaidOut(constructionScope), forMockGeneration: false)
 				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 					throw error
 				}
@@ -1253,11 +1253,25 @@ extension DependencyTreeGenerator {
 							continue
 						}
 					}
-					// A seam whose signature its facts do not read, which the place tree read before it was deleted.
+					// A seam whose signature its facts do not read, which the place tree read before it was deleted, reports what
+					// its tree reported as it was built: an erased instantiator that does not forward the properties of the type
+					// it builds, at a place of its own or at a hole one of its seam calls fills.
+					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
+					factsRootRecords = rootRecords
+					let walk = Self.walkOfRootNotLaidOut(ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
+					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
+						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
+					{
+						throw error
+					}
 					throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
 				} catch let error as DependencyTreeGeneratorError {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
+					passFailedSeams.insert(seam.concreteInstantiable)
+				} catch let error as ErasedInstantiatorForwardedPropertiesMismatchError {
+					// A seam whose facts do not read its signature has an erased instantiator whose generic argument mismatches its type.
+					passErrors.append(.sourceLocated(error))
 					passFailedSeams.insert(seam.concreteInstantiable)
 				}
 			}
@@ -2622,6 +2636,12 @@ extension DependencyTreeGenerator {
 		)
 		leaf.sourceFilePath = seam.sourceFilePath
 		return leaf
+	}
+
+	/// The walk of a root whose records or facts do not lay it out, a seam world's root or a seam's own, read only for the
+	/// errors and findings its tree reported before it was deleted.
+	private static func walkOfRootNotLaidOut(_ root: ConstructionScope) -> TypeFactsWalk {
+		TypeFactsWalk(root: root)
 	}
 }
 
