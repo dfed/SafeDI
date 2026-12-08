@@ -973,6 +973,14 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The records of `call`, reached as `variant`, as a call inside `reenteringFill`, a fill of another call, re-enters its
+	/// root level functions: each read of a label the fill binds reads the fill's field
+	/// (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:reenteredFrom:)`). Made
+	/// for each re-entering fill and kept by none, since the records of the call itself are another's.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		world.publicMockFilledCallRecords(of: call, variant: variant, reenteredFrom: reenteringFill, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
+	}
+
 	/// The variants `declaration` is reached as, in variant order, from the sources of the world's fills' caller reads,
 	/// which find them in their one pass over the variants (`FillCallerSources`).
 	mutating func variants(of declaration: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> [VariantID] {
