@@ -179,18 +179,18 @@ enum TreeFallbackObservation {
 	}
 }
 
-/// Each mock root a run generates: the `mock root` lines of `--tree-forcers-output`. No mock root's body is walked from a
-/// tree, so each line ends `none`.
+/// Each mock root a run generates, every one laid out from its records: the `mock root` lines of `--tree-forcers-output`.
 struct MockRootReport: Sendable {
-	/// The mocked types in the order the run generated them; a type generated twice is listed once.
+	/// The mocked types in the order the run generated them, each once.
 	let roots: [String]
 
+	/// - Parameter roots: The mocked types in the order the run generated them; a type generated twice is listed once.
 	init(roots: [String]) {
 		var listed = Set<String>()
 		self.roots = roots.filter { listed.insert($0).inserted }
 	}
 
-	/// A line per mock root, `mock root<tab><root><tab>none`.
+	/// A line per mock root, `mock root<tab><root><tab>none`: no root walks a tree.
 	var lines: [String] {
 		roots.map { "mock root\t\($0)\tnone" }
 	}

@@ -443,7 +443,7 @@ public actor DependencyTreeGenerator {
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
 
-	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report of each mock root.
+	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report that lists each mock root.
 	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
 		let mocks = try await generateMockCode(
 			mockConditionalCompilation: mockRequest.mockConditionalCompilation,
