@@ -313,7 +313,7 @@ extension NodeRecords {
 					resultWrapper: nil,
 				)]
 			}
-		} else if let firstParent = world.parents(of: declaration).first?.parent, let locals = publicMockExtractionLocals(handedBy: firstParent, to: declaration, in: world) {
+		} else if let locals = world.parents(of: declaration).lazy.compactMap({ publicMockExtractionLocals(handedBy: $0.parent, to: declaration, in: world) }).first {
 			// A configured node each parent builds in an extraction of its own takes the locals its builder and fields are
 			// read into as its arguments, which each parent hands from its own extraction (`mockPlace(_:record:of:builtBy:in:slots:)`).
 			let builderName = ReservedName.configurationBuilderPropertyName
