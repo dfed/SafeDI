@@ -994,16 +994,16 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 			        let promoted = if let promoted { promoted } else if let safeDIBuilder = safeDIOverrides.promoted { safeDIBuilder(user) } else { Promoted(user: user) }
 			        let __safeDI_apiBuilder_middle = __safeDI_apiBuilder.middle(SafeDIMockScope_Api.middle_Values(user: user, promoted: promoted))
-			        func __safeDI_middle() -> Middle {
-			            let __safeDI_apiBuilder_child = __safeDI_apiBuilder_middle.child(SafeDIMockScope_Api.Middle_Scope.child_Values(user: user_Draft))
-			            func __safeDI_child() -> Child {
-			                let api: any Api = __safeDI_apiBuilder_child.api(SafeDIMockScope_Api.Child_Scope.api_Values(user: user))
-			                return if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(user, api) } else { Child(user: user, api: api) }
-			            }
-			            let child: Child = __safeDI_child()
-			            return Middle.__safeDI_init(user: user_Draft, child: child, safeDIBuilder: safeDIOverrides.middle.safeDIBuilder)
+			        func __safeDI_child(__safeDI_apiBuilder_child: SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((User?, any Api) -> Child)?) -> Child {
+			            let api: any Api = __safeDI_apiBuilder_child.api(SafeDIMockScope_Api.Child_Scope.api_Values(user: user))
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user, api) } else { Child(user: user, api: api) }
 			        }
-			        let middle: Middle = __safeDI_middle()
+			        func __safeDI_middle(safeDIOverrides: __safeDI_Feature_Middle_MockConfiguration) -> Middle {
+			            let __safeDI_apiBuilder_child = __safeDI_apiBuilder_middle.child(SafeDIMockScope_Api.Middle_Scope.child_Values(user: user_Draft))
+			            let child: Child = __safeDI_child(__safeDI_apiBuilder_child: __safeDI_apiBuilder_child, safeDIOverrides: safeDIOverrides.child)
+			            return Middle.__safeDI_init(user: user_Draft, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 			        return Hub(middle: middle, promoted: promoted)
 			    }
 			}
@@ -1188,16 +1188,20 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 			        let promoted = if let promoted { promoted } else if let safeDIBuilder = safeDIOverrides.promoted { safeDIBuilder(user) } else { Promoted(user: user) }
 			        let __safeDI_apiBuilder_middleBuilder = __safeDI_apiBuilder.middleBuilder(SafeDIMockScope_Api.middleBuilder_Values(user: user, promoted: promoted))
-			        func __safeDI_middleBuilder() -> Middle {
-			            let __safeDI_apiBuilder_childBuilder = __safeDI_apiBuilder_middleBuilder.childBuilder(SafeDIMockScope_Api.Middle_Scope.childBuilder_Values(user: user_Draft))
-			            func __safeDI_childBuilder() -> Child {
-			                let api: any Api = __safeDI_apiBuilder_childBuilder.api(SafeDIMockScope_Api.Child_Scope.api_Values(user: user))
-			                return if let safeDIBuilder = safeDIOverrides.middleBuilder.childBuilder { safeDIBuilder(user, api) } else { Child(user: user, api: api) }
-			            }
-			            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-			            return Middle.__safeDI_init(user: user_Draft, childBuilder: childBuilder, safeDIBuilder: safeDIOverrides.middleBuilder.safeDIBuilder)
+			        func __safeDI_childBuilder(__safeDI_apiBuilder_childBuilder: SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((User?, any Api) -> Child)?) -> Child {
+			            let api: any Api = __safeDI_apiBuilder_childBuilder.api(SafeDIMockScope_Api.Child_Scope.api_Values(user: user))
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user, api) } else { Child(user: user, api: api) }
 			        }
-			        let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
+			        func __safeDI_middleBuilder(safeDIOverrides: __safeDI_Feature_Middle_MockConfiguration) -> Middle {
+			            let __safeDI_apiBuilder_childBuilder = __safeDI_apiBuilder_middleBuilder.childBuilder(SafeDIMockScope_Api.Middle_Scope.childBuilder_Values(user: user_Draft))
+			            let childBuilder = Instantiator<Child> {
+			                __safeDI_childBuilder(__safeDI_apiBuilder_childBuilder: __safeDI_apiBuilder_childBuilder, safeDIOverrides: safeDIOverrides.childBuilder)
+			            }
+			            return Middle.__safeDI_init(user: user_Draft, childBuilder: childBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let middleBuilder = Instantiator<Middle> {
+			            __safeDI_middleBuilder(safeDIOverrides: safeDIOverrides.middleBuilder)
+			        }
 			        return Hub(middleBuilder: middleBuilder, promoted: promoted)
 			    }
 			}
