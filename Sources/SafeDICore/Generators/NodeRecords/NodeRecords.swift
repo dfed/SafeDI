@@ -1392,6 +1392,9 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
+		// The variants of a mock world with cycle facts that no call closes a cycle on and that take a label their calls see
+		// apart, which each call passes the name its body sees (`argumentReadingNameSeen`), as in a world with none.
+		var variantsTakingLabelsSeenApartBesideCycles = Set<VariantID>()
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
 		// passes it `nil` (`cycleArguments(of:holding:at:inBodyOf:)`). Each is typed as today's tree
@@ -1472,6 +1475,52 @@ struct NodeRecords: Sendable {
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
 		let labelsReadSeenApartInWorld = Set(mockNamesReadApart.labelsReadSeenApart.values.joined())
+		// A constant or rename of a mock world that reads a label its calls see apart reads it where its caller is
+		// built, and its caller's function, or the nearest function above it that declares or takes the label, answers it
+		// (`labelsReadAsCallersParameter`). Where no function between it and the mock root's body declares the label, the
+		// function the root's body calls on that path takes it as a parameter, which the root's body passes the name it sees,
+		// as the walk's nested function reads the root's name (`argumentReadingNameSeen`). Each such function takes the form the
+		// reading types receive; where they receive another, the world keeps the refusal.
+		var labelsTakenForCalleesBeneath = [VariantID: [Property]]()
+		if world.isMockWorld, !labelsReadSeenApartInWorld.isEmpty {
+			var callersByVariant = [[VariantID]](repeating: [], count: world.variantCount)
+			for caller in 0..<VariantID(world.variantCount) {
+				for callee in world.calls(of: caller) {
+					callersByVariant[Int(callee)].append(caller)
+				}
+			}
+			var formsTaken = [VariantID: [String: Property?]]()
+			for (reader, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) where world.kind(of: world.declaration(of: reader)) == .constant || world.kind(of: world.declaration(of: reader)) == .alias {
+				for label in labels.sorted() {
+					let form: Property? = world.scope(of: world.declaration(of: reader)).instantiable.dependencies.lazy.compactMap { dependency -> Property? in
+						switch dependency.source {
+						case let .aliased(fulfillingProperty, _, onlyIfAvailable) where fulfillingProperty.label == label:
+							onlyIfAvailable ? Property(label: label, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)) : fulfillingProperty
+						case .received where dependency.property.label == label:
+							dependency.property
+						case .aliased, .received, .instantiated, .forwarded:
+							nil
+						}
+					}.first
+					var pending = [reader]
+					var visited: Set<VariantID> = [reader]
+					while let callee = pending.popLast() {
+						for caller in callersByVariant[Int(callee)] {
+							if caller == world.rootVariant {
+								guard callee != reader else { continue }
+								let taken = formsTaken[callee]?[label]
+								formsTaken[callee, default: [:]][label] = taken == nil || taken == form ? form : Property?.none
+							} else if !world.scope(of: world.declaration(of: caller)).declaredLabels.contains(label), visited.insert(caller).inserted {
+								pending.append(caller)
+							}
+						}
+					}
+				}
+			}
+			for (variant, forms) in formsTaken {
+				labelsTakenForCalleesBeneath[variant] = forms.values.compactMap(\.self).sorted { $0.label < $1.label }
+			}
+		}
 		// A mock's variant that binds a receive again from the binding a type above makes of a dependency `mock()` takes
 		// as a `@Sendable` autoclosure (`mockBindingsAtTopOfFunction(of:in:)`) reads that binding's name apart, not its
 		// label: its function takes the name apart as the parameter, and each call passes the binding its own body holds,
@@ -1506,7 +1555,10 @@ struct NodeRecords: Sendable {
 			// writes a function per body.
 			if world.isMockWorld, world.cycleFacts == nil, !isBuiltTwoWays, variant != world.rootVariant, !labelsReadSeenApartInWorld.isEmpty, world.kind(of: world.declaration(of: variant)) != .alias {
 				// The labels the variant's own reads see apart: its own, and those of the renames it calls, which read where it is built.
-				var labels = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
+				// A constant with no children has no function: it is built in its caller's body and reads the labels its calls see
+				// apart where its callers' functions answer them (`labelsReadAsCallersParameter`), so it takes none itself.
+				let isBuiltInCallersBody = world.kind(of: world.declaration(of: variant)) == .constant && world.calls(of: variant).isEmpty
+				var labels = isBuiltInCallersBody ? [] : mockNamesReadApart.labelsReadSeenApart[variant] ?? []
 				for callee in world.calls(of: variant) where world.kind(of: world.declaration(of: callee)) == .alias {
 					labels.formUnion(mockNamesReadApart.labelsReadSeenApart[callee] ?? [])
 				}
@@ -1521,12 +1573,15 @@ struct NodeRecords: Sendable {
 						continue
 					}
 				}
+				for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
+					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
 				parameters.sort { $0.property.label < $1.property.label }
 				cycleParametersByVariant[Int(variant)] = parameters
 				return parameters
 			}
 			let labelsSeenApart = mockNamesReadApart.labelsReadSeenApart[variant] ?? []
-			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || !labelsOnlyLaterCallsDeclare[Int(variant)].isEmpty || !labelsSeenApart.isEmpty || labelsTakenForCalleesBeneath[variant] != nil || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
 				return []
 			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
@@ -1565,6 +1620,11 @@ struct NodeRecords: Sendable {
 			// variant's body reads (`MockNamesReadApart.wrapperArgumentNames`), the parameter takes that name, so the body reads
 			// the parameter and no binding of the label above the function (corpus seed 1691: `mock()` binds the value its
 			// override takes as `lazyT7` and its wrapper as `lazyT7_lazilyInstantiated_S1691_T2`).
+			// A variant with a function of its own whose calls see the label under different names apart, none of them `nil`,
+			// takes it too, which each call passes the name its body sees, as in a world with no cycle; a constant with no
+			// children and a rename are built in their caller's body, which answers what they read apart.
+			let ownKind = world.kind(of: world.declaration(of: variant))
+			let hasFunctionOfItsOwn = ownKind != .alias && !(ownKind == .constant && world.calls(of: variant).isEmpty)
 			for label in labelsSeenApart.sorted() where !parameters.contains(where: { $0.property.label == label }) {
 				let reads = world.reads(of: world.declaration(of: variant))
 				let answersPerCall = reads.indices.contains { position in
@@ -1572,10 +1632,17 @@ struct NodeRecords: Sendable {
 					return world.text(ofLabel: world.read(reads[position]).label) == label && answers.contains(.nilValue) && answers != .nilValue
 				}
 				let received = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.first { $0.property.label == label && $0.source == .received(onlyIfAvailable: true) }
-				if answersPerCall, let received {
+				if answersPerCall || world.isMockWorld && !isBuiltTwoWays && hasFunctionOfItsOwn, let received {
 					let name = mockNamesReadApart.wrapperArgumentNames[Int(variant)][received.property] ?? label
 					parameters.append(TypeFactsParameter(property: Property(label: name, typeDescription: received.property.typeDescription), readsInstanceOfWrapper: false))
+					if !answersPerCall {
+						variantsTakingLabelsSeenApartBesideCycles.insert(variant)
+					}
 				}
+			}
+			for property in labelsTakenForCalleesBeneath[variant] ?? [] where !parameters.contains(where: { $0.property.label == property.label }) {
+				parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				variantsTakingLabelsSeenApartBesideCycles.insert(variant)
 			}
 			if !followedLabels.isEmpty, !world.isMockWorld {
 				parameters = joiningLabelsNoCallAnswers(to: parameters, of: variant, in: cycleFacts)
@@ -1610,7 +1677,7 @@ struct NodeRecords: Sendable {
 				while let callee = pendingCallees.popLast() {
 					for caller in 0..<VariantID(world.variantCount) where world.calls(of: caller).contains(callee) {
 						guard caller != world.rootVariant else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
-						guard !labels.isSubset(of: Set(cycleParameters(of: caller).map(\.property.label))), visited.insert(caller).inserted else { continue }
+						guard !labels.isSubset(of: Set(cycleParameters(of: caller).map(\.property.label))), !labels.isSubset(of: world.scope(of: world.declaration(of: caller)).declaredLabels), visited.insert(caller).inserted else { continue }
 						pendingCallees.append(caller)
 					}
 				}
@@ -1940,7 +2007,10 @@ struct NodeRecords: Sendable {
 				// body reads (`callPlaceRecord`), so only the first call reads `atCall`. The check of what a seam call drops
 				// judges each label once per variant (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`), so a world with
 				// a seam call keeps its tree.
-				guard instancePropertiesAtCall[Int(variant)] == atCall || cycleVariantIndex[Int(variant)] != nil && !worldHoldsSeamCall else { throw NodeRecordRefusal.cycleTakesParameters }
+				// A label the function takes as a lazy wrapper is passed the binding of the wrapper at every call
+				// (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`), so what its instance is at a call sets no two places apart.
+				let labelsTakenAsWrappers = Set(cycleParameters(of: variant).lazy.filter(\.property.asUnwrappedProperty.propertyType.isLazilyInstantiated).map(\.property.label))
+				guard instancePropertiesAtCall[Int(variant)].filter({ !labelsTakenAsWrappers.contains($0.label) }) == atCall.filter({ !labelsTakenAsWrappers.contains($0.label) }) || cycleVariantIndex[Int(variant)] != nil && !worldHoldsSeamCall else { throw NodeRecordRefusal.cycleTakesParameters }
 				continue
 			}
 			instancePropertiesAtCall[Int(variant)] = atCall
@@ -2780,7 +2850,7 @@ struct NodeRecords: Sendable {
 			fromSendableFunction.remove(variant)
 			closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 			// A loop member wrapped through a `_received` function is called by that function, which passes its parameters.
-			let takesParametersWithoutCycle = world.isMockWorld && world.cycleFacts == nil && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty
+			let takesParametersWithoutCycle = world.isMockWorld && !isBuiltTwoWays && !cycleParameters(of: variant).isEmpty && (world.cycleFacts == nil || variantsTakingLabelsSeenApartBesideCycles.contains(variant) && !body.closedOn.contains(variant))
 			var callArguments = !isBuiltTwoWays && (body.closedOn.contains(variant) || takesParametersWithoutCycle) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
 			// A place that builds the label it reads is passed `nil` for it, as the walk passes a read beneath a declaration still
 			// being built. Every other label is read under the name apart the body of its first call sees

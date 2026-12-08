@@ -61,6 +61,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
+		Self.nearestFunctionAboveRendererTakesRootsName,
+		Self.nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts,
+		Self.lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -664,6 +667,290 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiable
 			public final class Token: Instantiable {
 			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// A constant beneath the mock root’s call of a function, `Reader` built by `Feed`, receives `session` only if available,
+	/// and a sibling, `Profile`, builds its own `session` lazily beside another `Reader`: the two calls of `Reader` see the
+	/// label under the names apart the mock binds (the override’s wrapper) and `Profile`’s own. `Feed`’s function takes
+	/// `session`, which the mock root’s body passes its wrapper of the override, as the walk’s nested function reads it.
+	private static let nearestFunctionAboveRendererTakesRootsName: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRendererTakesRootsName",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
+			        self.reader = reader
+			        self.session = session
+			    }
+			    @Instantiated let reader: Reader
+			    @Instantiated let session: LazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(feed: Feed, profile: Profile) {
+			        self.feed = feed
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// As above, where the world holds builders whose facts the records fold (`Inbox` holds an `Instantiator<Store>`): the
+	/// function the root’s body calls above `Store`, `Feed`’s, takes the label too.
+	/// A type that holds a wrapper that is not `Sendable` is `@unchecked Sendable` here only so that the fixture compiles:
+	/// SafeDI reads no conformance.
+	private static let nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
+		name: "nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts",
+		mockRoot: "Hub",
+		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.store.reader.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
+			}
+			""",
+			"Avatar.swift": """
+			@Instantiable
+			public final class Avatar: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Store.swift": """
+			@Instantiable
+			public final class Store: Instantiable, Sendable {
+			    public init(avatar: SendableLazilyInstantiated<Avatar>, badge: Badge, reader: Reader) {
+			        self.avatar = avatar
+			        self.badge = badge
+			        self.reader = reader
+			    }
+			    @Instantiated let avatar: SendableLazilyInstantiated<Avatar>
+			    @Instantiated let badge: Badge
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable, Sendable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"Inbox.swift": """
+			@Instantiable
+			public final class Inbox: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, storeBuilder: Instantiator<Store>) {
+			        self.session = session
+			        self.storeBuilder = storeBuilder
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let storeBuilder: Instantiator<Store>
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable
+			public final class Profile: Instantiable, @unchecked Sendable {
+			    public init(store: LazilyInstantiated<Store>, session: SendableLazilyInstantiated<Session>) {
+			        self.store = store
+			        self.session = session
+			    }
+			    @Instantiated let store: LazilyInstantiated<Store>
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable, Sendable {
+			    public init(feed: Feed, inbox: Inbox, profile: Profile) {
+			        self.feed = feed
+			        self.inbox = inbox
+			        self.profile = profile
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated let inbox: Inbox
+			    @Instantiated let profile: Profile
+			}
+			""",
+		],
+	)
+
+	/// A `LazilyInstantiated<Reader>`, whose own function builds `Reader`, is built beneath `Shelf`, where `Reader` reads the
+	/// mock root’s `session` override, and beneath `Store`, which instantiates `session` itself: the function takes `session`,
+	/// which each call passes the name its body sees.
+	private static let lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
+		name: "lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts",
+		mockRoot: "Profile",
+		laterProbes: ["Profile.mock(safeDIOverrides: .init(session: Session())).shelf.reader.instance.session?.instance", "Profile.mock().store.reader.instance.session?.instance"],
+		files: [
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
+			}
+			""",
+			"Store.swift": """
+			@Instantiable
+			public final class Store: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, badge: Badge, reader: LazilyInstantiated<Reader>) {
+			        self.session = session
+			        self.badge = badge
+			        self.reader = reader
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let badge: Badge
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(reader: LazilyInstantiated<Reader>) {
+			        self.reader = reader
+			    }
+			    @Instantiated let reader: LazilyInstantiated<Reader>
+			}
+			""",
+			"Desk.swift": """
+			@Instantiable
+			public final class Desk: Instantiable, @unchecked Sendable {
+			    public init(badgeBuilder: Instantiator<Badge>, reader: Reader, shelfBuilder: SendableInstantiator<Shelf>) {
+			        self.badgeBuilder = badgeBuilder
+			        self.reader = reader
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			    @Instantiated let reader: Reader
+			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
+			}
+			""",
+			"Feed.swift": """
+			@Instantiable
+			public final class Feed: Instantiable, @unchecked Sendable {
+			    public init(storeBuilder: Instantiator<Store>, shelf: Shelf, session: SendableLazilyInstantiated<Session>) {
+			        self.storeBuilder = storeBuilder
+			        self.shelf = shelf
+			        self.session = session
+			    }
+			    @Instantiated let storeBuilder: Instantiator<Store>
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Inbox.swift": """
+			@Instantiable
+			public final class Inbox: Instantiable, Sendable {
+			    public init(deskBuilder: SendableInstantiator<Desk>, session: SendableLazilyInstantiated<Session>) {
+			        self.deskBuilder = deskBuilder
+			        self.session = session
+			    }
+			    @Instantiated let deskBuilder: SendableInstantiator<Desk>
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable(generateMock: true)
+			public final class Profile: Instantiable, @unchecked Sendable {
+			    public init(desk: LazilyInstantiated<Desk>, store: Store, shelf: Shelf) {
+			        self.desk = desk
+			        self.store = store
+			        self.shelf = shelf
+			    }
+			    @Instantiated let desk: LazilyInstantiated<Desk>
+			    @Instantiated let store: Store
+			    @Instantiated let shelf: Shelf
+			}
+			""",
+			"Outbox.swift": """
+			@Instantiable
+			public final class Outbox: Instantiable, @unchecked Sendable {
+			    public init(session: SendableLazilyInstantiated<Session>, shelfBuilder: Instantiator<Shelf>) {
+			        self.session = session
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let session: SendableLazilyInstantiated<Session>
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+			""",
+			"Hub.swift": """
+			@Instantiable
+			public final class Hub: Instantiable, @unchecked Sendable {
+			    public init(feedBuilder: Instantiator<Feed>, inbox: Inbox, profile: Profile, outbox: Outbox) {
+			        self.feedBuilder = feedBuilder
+			        self.inbox = inbox
+			        self.profile = profile
+			        self.outbox = outbox
+			    }
+			    @Instantiated let feedBuilder: Instantiator<Feed>
+			    @Instantiated let inbox: Inbox
+			    @Instantiated let profile: Profile
+			    @Instantiated let outbox: Outbox
 			}
 			""",
 		],
