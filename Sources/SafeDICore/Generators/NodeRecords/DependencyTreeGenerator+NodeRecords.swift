@@ -289,11 +289,6 @@ extension DependencyTreeGenerator {
 		}
 		let solvedCycleFunctionParameters = holdsCycle ? solvedCycleFunctionParameters(of: world()) : nil
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
-		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
-		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
-		// nor the records of each call (`makingRecordsOfAFilledCall`).
-		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		// A root that a reader forces is built from its tree whatever its records say, so only a run that names what they
 		// refuse builds its records: one that a test observes, or that reports what forced each tree. Any other run would
 		// pay for them and then for the tree.
