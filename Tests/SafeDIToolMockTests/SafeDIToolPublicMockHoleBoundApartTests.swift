@@ -114,6 +114,63 @@ struct SafeDIToolPublicMockHoleBoundApartTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsHoleBoundApartError_whenPromotedTypeInstantiatesDependencyBeforeReceivingHoleLabel() async {
+		// `Settings` instantiates `dial` before it receives `gizmo: Widget`: the search for the receive passes over what
+		// `Settings` instantiates and names the receive.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):8:5: error: SafeDI cannot generate the public mock of `Screen`: the mock builds `gizmo: Gizmo`, which `Screen` instantiates, with a builder `mock()` is passed, and `Settings` receives `gizmo: Widget` with the same label, so the mock holds two values labeled `gizmo` and cannot hand `gizmo` to the builder `mock()` is passed. Declare `gizmo: Gizmo` on `Screen` under another label to fix.
+				\(fixtures["Settings.swift"]):8:5: note: `gizmo: Widget` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Screen: Instantiable {
+					    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo, gadget: Gadget) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received let settingsBuilder: Instantiator<Settings>
+					    @Instantiated let gizmo: Gizmo
+					    @Instantiated let gadget: Gadget
+					}
+
+					public final class Gizmo: Instantiable {}
+
+					public final class Gadget: Instantiable {}
+
+					public final class Widget: Instantiable {}
+
+					@Instantiable
+					public final class Dial: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(dial: Dial, gizmo: Widget) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let dial: Dial
+					    @Received let gizmo: Widget
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				activeCompilationConditions: ["DEBUG"],
+			)
+		}
+	}
+
 	@Test(arguments: [MockCaptureCaller.internal, .listed], HoleBoundApartShape.allShapes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_generatesMock_whenInternalOrListedMockTakesHolePublicMockBindsApart(caller: MockCaptureCaller, shape: HoleBoundApartShape) async throws {
