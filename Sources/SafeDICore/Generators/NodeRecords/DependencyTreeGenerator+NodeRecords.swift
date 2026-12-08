@@ -469,7 +469,7 @@ extension DependencyTreeGenerator {
 			// (`laidOutRootCode(of:body:cycleVariants:)`).
 			let laidOutStatements: [GeneratedCode]? = if nodeRecords.cycleVariants.isEmpty {
 				nodeRecords.rootBody.allSatisfy(\.statementsAreLaidOutByTypeKey)
-					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, hidesDeclarationsAboveLaterOnes: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 					: nil
 			} else {
 				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)

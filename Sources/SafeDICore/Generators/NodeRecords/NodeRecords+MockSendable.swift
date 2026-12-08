@@ -423,8 +423,8 @@ extension NodeRecords {
 	/// The local a node of a mock root's world built as the property labeled `label` in a `@Sendable` function of its own
 	/// reads its override into, a value of `type`: its configuration where `isConfigured`, and otherwise its override
 	/// closure.
-	static func mockOverridesLocal(of _: DeclarationID, labeled label: String, typed type: TypeDescription, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead {
-		let name = mockOverridesLocalName(labeled: label, isConfigured: isConfigured, in: world)
+	static func mockOverridesLocal(of declaration: DeclarationID, labeled label: String, typed type: TypeDescription, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead {
+		let name = mockOverridesLocalName(of: declaration, labeled: label, isConfigured: isConfigured, in: world)
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
 	}
 
@@ -516,14 +516,29 @@ extension NodeRecords {
 		"\(ScopeGenerator.functionName(toBuildPropertyNamed: label))__\(isConfigured ? "overrides" : ReservedName.configurationBuilderPropertyName)".spelledAsJoinedIdentifier
 	}
 
-	/// The name of the local the override of a node labeled `label` is read into, named apart from every node's label and
-	/// function (`freshName(_:apartFrom:)`), so it shadows none of them and none shadows it. A world that takes rows
-	/// refuses a node whose local's name a node takes (`mockSendableRefusals(of:in:filledCalls:)`), so its locals keep
-	/// their names.
-	private static func mockOverridesLocalName(labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
+	/// The name of the local the override of `declaration`, a node labeled `label`, is read into, named apart from every
+	/// node's label and function (`freshName(_:apartFrom:)`), so it shadows none of them and none shadows it, and from
+	/// the local of each parent built in a `@Sendable` function that captures its own: each parent's body binds the
+	/// node's local of the parent's, which a local of one name would read before declaring it (a `t1Builder` built in
+	/// the function of the root's `t1Builder`). A world that takes rows refuses a node whose local's name a node takes
+	/// (`mockSendableRefusals(of:in:filledCalls:)`), so its locals keep their names.
+	private static func mockOverridesLocalName(of declaration: DeclarationID, labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
-		return freshName(name, apartFrom: (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world))
+		let taken = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
+		// Each parent's own local is named apart from its parents' alone, one level up: a chain of three nodes of one label,
+		// each built in a `@Sendable` function, could name two of them alike, which the layout's check refuses.
+		var parentLocalNames = Set<String>()
+		for edge in world.parents(of: declaration) where edge.parent != world.rootDeclaration && isBuiltInSendableFunction(edge.parent, in: world) && capturesOverridesLocal(edge.parent, in: world) {
+			if let property = world.property(of: edge.parent) {
+				parentLocalNames.insert(freshName(mockOverridesLocalName(ofNodeLabeled: mockBoundLabel(of: edge.parent, property: property, in: world), isConfigured: Self.isConfigured(edge.parent, in: world)), apartFrom: taken))
+			}
+		}
+		var fresh = freshName(name, apartFrom: taken)
+		while parentLocalNames.contains(fresh) {
+			fresh = freshName(fresh + "_", apartFrom: taken)
+		}
+		return fresh
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.

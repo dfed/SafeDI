@@ -1228,11 +1228,11 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let session = session ?? (3)
-			        func __safeDI_badge() -> Badge {
-			            let leaf = if let safeDIBuilder = safeDIOverrides.badge.leaf { safeDIBuilder(session_Session.instance) } else { Leaf(session: session_Session.instance) }
-			            return Badge.__safeDI_init(session: session_Session, leaf: leaf, safeDIBuilder: safeDIOverrides.badge.safeDIBuilder)
+			        func __safeDI_badge(safeDIOverrides: __safeDI_Feed_Badge_MockConfiguration) -> Badge {
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(session_Session.instance) } else { Leaf(session: session_Session.instance) }
+			            return Badge.__safeDI_init(session: session_Session, leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let badge: Badge = __safeDI_badge()
+			        let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
 			        return Screen(badge: badge, session: session)
 			    }
 			}
