@@ -237,14 +237,15 @@ extension DependencyTreeGenerator {
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
 	/// one builder forward other values, as the tree's build does, or where the mock binds a site apart from its label
-	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). Declines a root whose facts do not give a site.
+	/// (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`). Refuses a root whose facts do not give a site, which the
+	/// place tree shaped before it was deleted (`PublicMockHolesDecline.siteNotInFacts`).
 	func publicMockBuilders(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) throws -> PublicMockBuilderReading<ShapedBuilders, PublicMockHolesDecline> {
+	) throws -> ShapedBuilders {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
@@ -280,7 +281,7 @@ extension DependencyTreeGenerator {
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
 		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap) }
-		guard case let .success(holes) = readHoles else { return .declined(.siteNotInFacts) }
+		guard case let .success(holes) = readHoles else { throw DependencyTreeGeneratorError.notLaidOut(.mockPublicMockHolesDeclined(.siteNotInFacts), root: instantiable) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(
@@ -309,7 +310,7 @@ extension DependencyTreeGenerator {
 			.ownPlan.plan.parameters.filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
 		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
-		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? .read(builders) : .read(buildersNamedApart)
+		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? builders : buildersNamedApart
 	}
 
 	/// Whether a call of another module's public mock in `world` passes a place up, whose builder the public mock takes

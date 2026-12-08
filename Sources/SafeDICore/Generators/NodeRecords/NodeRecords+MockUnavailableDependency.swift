@@ -40,25 +40,27 @@ extension NodeRecords {
 		let record = try unavailableDependencyRecord(of: declaration, in: world)
 		guard let name = world.mockRootNames.unavailableDependencyOverrideName(of: record.property) else { return record }
 		// The walk binds the property to `nil` where a `@Sendable` function builds the type that declares it, and the
-		// override only outside one; the record is one binding for every body that builds the type, so a node some
-		// `@Sendable` function's tree reaches keeps the walk. Every world that makes records folds which nodes are reached
-		// so once ahead of its walk (`NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`): a whole world, and a
-		// row's world, from the shared graph's parents (`MockWorldsRowWorld`). A world that folded none keeps the walk too.
+		// override only outside one. A node some `@Sendable` function's tree reaches carries production's text, which binds
+		// `nil`, for a place in a `@Sendable` function (`AliasPlaceRecord.textInsideSendableFunctions`), which the engine
+		// writes in each body that builds the type inside one. Every world that makes records folds which nodes are reached so
+		// once ahead of its walk (`NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`): a whole world, and a row's
+		// world, from the shared graph's parents (`MockWorldsRowWorld`). A world that folded none keeps the walk.
 		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
-		guard !(reachedInsideSendableFunction.isEmpty || reachedInsideSendableFunction[Int(declaration)]) else { throw .sendable }
+		guard !reachedInsideSendableFunction.isEmpty else { throw .sendable }
+		let textInsideSendableFunctions = reachedInsideSendableFunction[Int(declaration)] ? record.text : nil
 		guard name != record.property.label else {
-			return AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: [])
+			// Outside every `@Sendable` function the node reads `mock()`'s binding of the label, so its place there is empty.
+			var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: [])
+			alias.textInsideSendableFunctions = textInsideSendableFunctions
+			return alias
 		}
 		let override = Property(label: name, typeDescription: record.property.typeDescription)
-		// The walk binds the property to `nil` inside a `@Sendable` function. No record does: `mock()` takes an override only
-		// where a type outside every `@Sendable` function declares the property, the declaration is every declaring type's
-		// child, and a node built in a `@Sendable` function shares no child (`mockSendableRefusals(of:in:filledCalls:)`), but one on a
-		// cycle, whose world is refused where such a node is built in a `@Sendable` function or beneath one
-		// (`checkMockCycles(in:slots:)`). The read is marked, so that the engine refuses the layout should either refusal be
-		// lifted.
+		// The read is marked, so that the engine refuses a layout that would read the override inside a `@Sendable` function.
 		var read = PlaceRead(argumentLabel: record.property.label, label: name, property: override, source: .binding(label: name))
 		read.staysOutsideSendableFunctions = true
-		return AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "let \(record.property.asSource) = \(name)", reads: [read])
+		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "let \(record.property.asSource) = \(name)", reads: [read])
+		alias.textInsideSendableFunctions = textInsideSendableFunctions
+		return alias
 	}
 
 	/// Whether some body that builds each declaration of `world`, a mock root's world, is built in a `@Sendable` function or
@@ -104,9 +106,12 @@ extension NodeRecords {
 	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills whose override `mock()` binds
 	/// before its nodes under the property's own label. That binding is the declaration every type that declares the
 	/// property reads, the root among them, so the node is no place of any body: a line that bound the label again would
-	/// declare it twice in `mock()`'s body.
-	static func isBoundBeforeMockNodes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+	/// declare it twice in `mock()`'s body. A node some `@Sendable` function's tree reaches is a place, whose text binds `nil`
+	/// there (`mockUnavailableDependencyRecord(of:in:)`).
+	static func isBoundBeforeMockNodes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		guard world.isMockWorld, world.scope(of: declaration).isUnavailableDependency, let property = world.property(of: declaration) else { return false }
+		let reachedInsideSendableFunction = world.reachedInsideSendableFunctionAnswers
+		guard reachedInsideSendableFunction.isEmpty || !reachedInsideSendableFunction[Int(declaration)] else { return false }
 		return world.mockRootNames.unavailableDependencyOverrideName(of: property) == property.label
 	}
 }
