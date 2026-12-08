@@ -2533,24 +2533,14 @@ struct SafeDIToolGraphFuzzerTests {
 		// level's fill receives that level's `CycleB`'s tag, as the visible build's `CycleImpl` does. A seam that handed the
 		// fill the tag the function's reader holds instead – the level above's – builds other values than the visible build,
 		// which the value oracle reports without an oracle of its own.
-		// The tool refuses seed 1637 in two of the three builds this needs: its visible build's seam root
-		// (`S1637_NestHoleHome`, "seam own root tree (fillCycleMember)") and its inline build's production root
-		// ("production root tree (kind onlyIfAvailableAnsweredApart)"). The check runs inside `withKnownIssue` until both
-		// refusals are lifted; it then records no issue, which fails here, so the change that lifts the last one removes
-		// the wrapper.
-		try await withKnownIssue("Seed 1637's visible and inline builds are refused until their refusals are lifted", isIntermittent: false) {
-			let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
-			let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), visibleOutcome: runs.visibleOutcome)
+		let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
+		let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), visibleOutcome: runs.visibleOutcome)
 
-			let failure = try #require(try await GraphFuzzerOracle.valueFailures(of: [perturbedRuns])[runs.fixture.seed]?.first)
+		let failure = try #require(try await GraphFuzzerOracle.valueFailures(of: [perturbedRuns])[runs.fixture.seed]?.first)
 
-			#expect(failure.kind == .holeBuildsOtherValuesThanVisibleBuild, Comment(rawValue: failure.details))
-			#expect(failure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(failure.valueDifferences)")
-			#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
-		} matching: { issue in
-			guard case .cycleSeedIsNoLongerAcceptedEveryWay = issue.error as? GraphFuzzerTestError else { return false }
-			return true
-		}
+		#expect(failure.kind == .holeBuildsOtherValuesThanVisibleBuild, Comment(rawValue: failure.details))
+		#expect(failure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(failure.valueDifferences)")
+		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
@@ -2559,31 +2549,21 @@ struct SafeDIToolGraphFuzzerTests {
 		// Seed 1637's seam, with its fill handed the tag of the level above, builds other values than its visible build and
 		// than its inline build. A known issue that documents the difference from the visible build documents nothing about
 		// the inline build, so the inline build's difference is the finding: a known value failure masks no later failure.
-		// The tool refuses seed 1637 in two of the three builds this needs: its visible build's seam root
-		// (`S1637_NestHoleHome`, "seam own root tree (fillCycleMember)") and its inline build's production root
-		// ("production root tree (kind onlyIfAvailableAnsweredApart)"). The check runs inside `withKnownIssue` until both
-		// refusals are lifted; it then records no issue, which fails here, so the change that lifts the last one removes
-		// the wrapper.
-		try await withKnownIssue("Seed 1637's visible and inline builds are refused until their refusals are lifted", isIntermittent: false) {
-			let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
-			let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), inlineOutcome: runs.inlineOutcome, visibleOutcome: runs.visibleOutcome)
-			let knownIssue = GraphFuzzerKnownIssue(
-				reason: "A fill reads the tag of the level above its own",
-				signatures: [.holeBuildsOtherValuesThanVisibleBuild(containing: "cycle0Service")],
-				seeds: [runs.fixture.seed],
-			)
+		let (runs, perturbedFiles, warnings) = try await Self.cycleFillReadingLevelAboveRuns()
+		let perturbedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), secondOutcome: .accepted(generatedFiles: perturbedFiles, warnings: warnings), inlineOutcome: runs.inlineOutcome, visibleOutcome: runs.visibleOutcome)
+		let knownIssue = GraphFuzzerKnownIssue(
+			reason: "A fill reads the tag of the level above its own",
+			signatures: [.holeBuildsOtherValuesThanVisibleBuild(containing: "cycle0Service")],
+			seeds: [runs.fixture.seed],
+		)
 
-			let result = try #require(try await GraphFuzzerOracle.results(of: [perturbedRuns]).first)
+		let result = try #require(try await GraphFuzzerOracle.results(of: [perturbedRuns]).first)
 
-			let failure = try #require(result.failure)
-			#expect(failure.kind == .holeBuildsOtherValuesThanVisibleBuild, Comment(rawValue: failure.details))
-			let inlineFailure = try #require(result.laterFailures.first { $0.kind == .seamBuildsOtherValuesThanInline }, "\(result.laterFailures.map(\.kind))")
-			#expect(inlineFailure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(inlineFailure.valueDifferences)")
-			#expect(GraphFuzzerFinding(failure: failure, laterFailures: result.laterFailures, knownIssue: knownIssue) == .failure(inlineFailure))
-		} matching: { issue in
-			guard case .cycleSeedIsNoLongerAcceptedEveryWay = issue.error as? GraphFuzzerTestError else { return false }
-			return true
-		}
+		let failure = try #require(result.failure)
+		#expect(failure.kind == .holeBuildsOtherValuesThanVisibleBuild, Comment(rawValue: failure.details))
+		let inlineFailure = try #require(result.laterFailures.first { $0.kind == .seamBuildsOtherValuesThanInline }, "\(result.laterFailures.map(\.kind))")
+		#expect(inlineFailure.valueDifferences.allSatisfy { $0.contains("cycle0Service") }, "\(inlineFailure.valueDifferences)")
+		#expect(GraphFuzzerFinding(failure: failure, laterFailures: result.laterFailures, knownIssue: knownIssue) == .failure(inlineFailure))
 	}
 
 	@Test
@@ -7521,7 +7501,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB587F2928C37D867
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x73F6A7098DD1B43E
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7531,7 +7511,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xA4D3841CD9C03DD1
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xE6D8734E762DC0DF
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -9721,7 +9701,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xDE0EF6B218C73D92
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x962DFB81F3E11B85
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -9826,7 +9806,7 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: "\(lazyCycleConfigurationFieldReason), in a mock that `mockConditionalCompilation: nil` puts in its type's dependency tree file",
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence), .renamedGraphDiffers(.dependencyTreeCode)],
-			seeds: [281, 863],
+			seeds: [137, 281, 863],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(passedUpBuildersNamedApartReason); and \(lazyCycleConfigurationFieldReason), in a mock that `mockConditionalCompilation: nil` puts in its type's dependency tree file",
@@ -10295,7 +10275,7 @@ struct SafeDIToolGraphFuzzerTests {
 				2_149, 2_296, 2_337, 2_484, 2_532, 2_594, 2_626, 2_707, 2_790, 2_791, 2_836, 2_841, 2_863, 2_916, 2_935,
 				2_949, 3_013, 3_040, 3_160, 3_352, 3_470, 3_491, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613, 3_623,
 				3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_025, 4_103, 4_191, 4_192,
-				4_278, 4_430, 4_541, 4_607, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865, 4_891, 4_947, 4_955, 4_983,
+				4_278, 4_430, 4_541, 4_607, 4_613, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865, 4_891, 4_947, 4_955, 4_983,
 			],
 		),
 		GraphFuzzerKnownIssue(

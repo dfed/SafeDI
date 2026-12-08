@@ -452,9 +452,10 @@ extension TypeFactsGraph {
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		for (edge, hole) in fillHoles {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
-			// A public mock call's fill counts every label of its run's prefix as bound. Unlike a seam call's
-			// (`fillCallerReadLabelsByEdge`), it leaves out no label it reads of the caller on another route to its place: no
-			// graph yet has a public mock call whose order that changes.
+			// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
+			// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
+			// level of the called mock takes the caller's value, as a seam call's fill leaves such a label out
+			// (`fillCallerReadLabelsByEdge`). The caller builds that declaration before the call, as the tree does.
 			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
 				let (key, placement, runs) = (run.key, run.placement, run.runs)
 				let firstPositions = firstPositionByLabelByRun[key] ?? {
@@ -468,10 +469,16 @@ extension TypeFactsGraph {
 					firstPositionByLabelByRun[key] = firstPositions
 					return firstPositions
 				}()
-				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
+				let hiddenLabels = Set(receives.hiddenFromCaller(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] })
+				let callerReadLabels = Set(receives.boundFromScopeStruct(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] }).subtracting(hiddenLabels)
+				func readsCaller(_ property: Int32) -> Bool {
+					let label = propertyFactsOfNodes.labels[Int(property)]
+					return (firstPositions[label] ?? Int.max) >= placement.count || callerReadLabels.contains(label)
+				}
+				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
 					fillCallerRequired[source].append(property)
 				}
-				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
+				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
 					fillCallerOnlyIfAvailableUnwrapped[source].append(property)
 				}
 			} else {

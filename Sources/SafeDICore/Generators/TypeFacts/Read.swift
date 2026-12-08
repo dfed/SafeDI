@@ -29,7 +29,7 @@ enum ReadChannel: UInt8, Sendable {
 	/// instance of a lazy wrapper.
 	case value
 	/// Whether a receive of a label only if available is handed a value or `nil`: the declaration may be built later, or
-	/// still be building. Today `NearestDeclarations.resolvingBinding(of:)`.
+	/// still be building. Today `Property.formsReadByOnlyIfAvailableReceive`.
 	case optional
 	/// The nearest declaration of a label as a receive only if available reads it: its form, and whether it is still
 	/// being built, all of which the optional parameter it is passed carries (rule 1). A required receive of the label

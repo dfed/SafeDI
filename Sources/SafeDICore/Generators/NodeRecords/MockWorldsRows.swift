@@ -491,6 +491,7 @@ struct MockWorldsRows: Sendable {
 				// Only a filled call's record reads its children's places and their escaping types, and no row holds one.
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
+				functionsClosedOnOutsideOf: { _ in [] },
 				// No row is a seam call's place: the table shares no hole.
 				sitePath: nil,
 				filledCalls: &filledCalls,
@@ -765,7 +766,7 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 
 	/// None: a row is at no root's level (`NodeRecordVariantFacts.rootLevelNames`). Read where a record asks whether a node
-	/// names its children apart (`NodeRecords.refusalOfNamingApart(_:in:)`), which asks the root's level only of the root.
+	/// names its children apart, which asks the root's level only of the root.
 	var rootLevelNames: MockRootNames {
 		MockRootNames()
 	}

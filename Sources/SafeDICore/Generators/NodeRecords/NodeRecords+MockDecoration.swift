@@ -110,10 +110,9 @@ extension NodeRecords {
 			}
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
-		// the records make (`NodeRecords+MockOverrideNotParentField.swift`).
-		if let refusal = refusalOfNamingApart(declaration, in: world) {
-			refusals.append(refusal)
-		}
+		// the records make (`mockNamesReadApart(in:)`). No node holds two children of one label that are not both named
+		// apart: a type declares each label once, and the mock root names apart every form of a label it promotes
+		// (`ScopeGenerator.disambiguatePropertyLabels(forProperties:besideParametersKeepingTheirLabels:reservedNames:)`).
 		return (discharges, refusals)
 	}
 
