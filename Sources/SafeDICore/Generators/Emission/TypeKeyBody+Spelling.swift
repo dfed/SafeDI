@@ -960,6 +960,7 @@ extension TypeKeyLayout {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		for (position, read) in reads.enumerated() {
+			let read = owner == 0 ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its
