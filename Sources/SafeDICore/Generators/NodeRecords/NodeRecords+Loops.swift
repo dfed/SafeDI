@@ -249,10 +249,11 @@ extension NodeRecords {
 			}
 		}
 		var levelsByMember = [DeclarationID: Set<DeclarationID>]()
+		let buildsSendableMember = component.contains { world.property(of: $0)?.propertyType.isSendable == true }
 		for member in component {
 			let callsOneFunction = callsOneFunctionAtEveryLevel(member, in: world)
 			levelsByMember[member] = Set(world.parents(of: member).map(\.parent).filter { parent in
-				!closesCycle(onMember: member, from: parent, in: world) && ((callsOneFunction && !buildsAloneOnCycle(member, at: parent, membersByLevel: membersByLevel, in: world)) || (membersByLevel[parent]?.count ?? 0) > 1)
+				!closesCycle(onMember: member, from: parent, in: world) && ((callsOneFunction && (buildsSendableMember || !buildsAloneOnCycle(member, at: parent, membersByLevel: membersByLevel, in: world))) || (membersByLevel[parent]?.count ?? 0) > 1)
 			})
 		}
 		return levelsByMember
@@ -262,7 +263,7 @@ extension NodeRecords {
 	/// its loop: the function it builds there is the one the cycle's closers call, which reads that level's overrides as
 	/// the walk does, so it takes no loop's level.
 	static func buildsAloneOnCycle(_ member: DeclarationID, at parent: DeclarationID, membersByLevel: [DeclarationID: Set<DeclarationID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
-		world.madeAgain(from: member).isEmpty && (membersByLevel[parent]?.count ?? 0) <= 1
+		parent == world.rootDeclaration && world.madeAgain(from: member).isEmpty && (membersByLevel[parent]?.count ?? 0) <= 1
 	}
 
 	/// Whether every level that builds `member`, a member of a mock's loop of builders, calls one function of it, which
