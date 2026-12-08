@@ -2002,7 +2002,9 @@ struct NodeRecords: Sendable {
 				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
 					.subtracting(Self.labelsDeclared(by: declaration, in: world))
 				if !labelsReadFromAbove.isEmpty {
-					for caller in callingVariants(of: variant).sorted() where caller != world.rootVariant && caller != variant {
+					let callers = callingVariants(of: variant)
+					GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+					for caller in callers.sorted() where caller != world.rootVariant && caller != variant {
 						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
 						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
 							parameters.append(parameter)
