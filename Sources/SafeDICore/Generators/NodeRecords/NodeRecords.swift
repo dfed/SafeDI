@@ -697,6 +697,9 @@ struct NodeRecords: Sendable {
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
+		// Which declarations are on a cycle that passes through no fill, where a world with a cycle calls a seam: a place
+		// beneath a call's fill closes on such a declaration's place above the call (`closedOnTwin`).
+		let isOnCycleWithoutFills = holdsCycle && (0..<Int32(declarationCount)).contains(where: { world.scope(of: $0).seamCall != nil }) ? Self.declarationsOnCycleWithoutFills(in: world) : []
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes for what their types declare
@@ -1220,9 +1223,14 @@ struct NodeRecords: Sendable {
 				// name: beneath a twin that is no fill, the call made again declares its fill as a place of its own, as the tree
 				// declares it, so the dispatcher that calls the fill's function finds it.
 				let calleeIsFill = world.scope(of: world.declaration(of: top.variant)).seamCall != nil
+				// Any other call beneath a seam call's fill closes on a place above the call only where the callee is on a cycle
+				// that passes through no fill, or is a seam call itself, which the fill re-enters: the tree builds the fill on the
+				// seam's own path, where only the root's one function for such a cycle's member is in reach, so it builds any
+				// other place afresh, as 2.4.5 does.
+				let closesAboveSeamCall = isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)] || world.scope(of: calleeDeclaration).seamCall != nil
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 					let declaration = world.declaration(of: stack[index].variant)
-					guard !calleeIsFill || (index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil) else { return false }
+					guard calleeIsFill ? index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
 					guard declaration == calleeDeclaration else { return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration) }
 					guard enteredSlots != nil, world.keys(of: stack[index].variant) != world.keys(of: callee) else { return true }
 					// A mock's world with a hole or a fill builds no place of a declaration again beneath its own
@@ -1321,7 +1329,7 @@ struct NodeRecords: Sendable {
 						}
 						nearestInBody = nearestFollowedDeclarations(inBodyOf: callee, at: stack.count, seenByCall: top.nearestFollowedDeclarations)
 					}
-					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived))
+					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil ? stack.count : top.innermostSeamCall))
 				}
 				continue
 			}
@@ -3346,6 +3354,8 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
+		/// The position on the walk's path of the nearest seam call at or above the place, or -1 where none is.
+		var innermostSeamCall = -1
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
