@@ -466,8 +466,9 @@ extension NodeRecords {
 			// The first call's names stand for every call's. A declaration that hides a name apart from one call mostly
 			// answers the read otherwise, which makes another variant with a record of its own; where it does not, the
 			// labels the calls see apart are kept, and a world whose variants read them is refused (`labelsReadApart(_:hiddenBy:in:)`, `mockNamesReadApart(in:)`).
-			if !calls.isEmpty, !functionNames.namesApart.isEmpty {
-				namesRead.namesApartSeenInBodies[variant] = functionNames.namesApart
+			// A wrapper `mock()` makes is a name apart its body sees too, which a call passes for a label read as a wrapper.
+			if !calls.isEmpty, !functionNames.namesApart.isEmpty || !functionNames.wrapperNames.isEmpty {
+				namesRead.namesApartSeenInBodies[variant] = functionNames.namesApart.merging(functionNames.wrapperNames) { namesApart, wrapperNames in namesApart.merging(wrapperNames) { nameApart, _ in nameApart } }
 			}
 			for callee in calls {
 				if let calleeNames = visibleNames[Int(callee)] {
