@@ -2660,13 +2660,13 @@ struct NodeRecords: Sendable {
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
 		// The places the root's body builds, made once for the root, and only where a fill's call closes a cycle on a place
 		// above it: a set made per call would grow with the fills times the root's places.
-		lazy var rootPlaces = Set(entries[Int(world.rootVariant)].compactMap { entry -> VariantID? in
-			if case let .place(placed) = entry {
-				placed
-			} else {
-				nil
+		lazy var rootPlaces: Set<VariantID> = {
+			var places = Set<VariantID>()
+			for case let .place(placed) in entries[Int(world.rootVariant)] {
+				places.insert(placed)
 			}
-		})
+			return places
+		}()
 		/// The functions of the places above a fill's call that its tree closes cycles on by name: places the root's body builds,
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
