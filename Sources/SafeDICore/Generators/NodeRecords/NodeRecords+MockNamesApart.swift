@@ -179,10 +179,8 @@ extension NodeRecords {
 	/// or the root's binding answers it. One function, which serves both calls, cannot read both, so a world where such
 	/// a variant, or a variant it calls, receives or renames that label is refused (`onlyIfAvailableAnsweredApart`).
 	///
-	/// A node that declares such a label as a dependency the mock cannot build, and sees names apart of it only of forms the
-	/// parameter `mock()` takes for it provides, binds those names again to that parameter and keeps them visible; the mocked
-	/// type's own such dependency is seen beneath the root under that parameter's name. A variant on a cycle then reads one
-	/// name apart at every call, and takes it as its cycle parameter, which each call passes the binding nearest it, as the
+	/// The mocked type's own dependency the mock cannot build is seen beneath the root under the name of the parameter
+	/// `mock()` takes for it. A variant on a cycle then reads one name apart at every call, and takes it as its cycle parameter, which each call passes the binding nearest it, as the
 	/// walk's function takes the label (`MockNamesReadApart.labelsSeenApartByCalls`).
 	///
 	/// Where the parent that hides the name apart from one call does so by forwarding the label in the one form the root
@@ -193,7 +191,7 @@ extension NodeRecords {
 	/// the other calls do. Both are done only for the labels read apart otherwise, so that no other mock's text moves.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where two calls of one variant see different names apart of a label that
 	///   the variant, or a variant beneath it, receives or renames, and no parent can bind the name again.
-	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> MockNamesReadApart {
+	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody & NodeRecordParentFacts) throws(NodeRecordRefusal) -> MockNamesReadApart {
 		let (namesRead, labelsReadApart) = try mockNamesReadApart(in: world, bindingAgainNamesForwarded: [])
 		guard !labelsReadApart.isEmpty else { return namesRead }
 		var (namesReadBindingForwardedNames, labelsStillReadApart) = try mockNamesReadApart(in: world, bindingAgainNamesForwarded: Set(labelsReadApart.values.joined()))
@@ -216,14 +214,20 @@ extension NodeRecords {
 	/// apart binds the name apart again to what it is forwarded, and each parent declaring such a label the mock cannot
 	/// build binds its parameter under the label, with the labels whose names apart some variant still reads apart
 	/// (`labelsReadApart(_:hiddenBy:in:)`).
-	private static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody, bindingAgainNamesForwarded labelsBoundAgain: Set<String>) throws(NodeRecordRefusal) -> (MockNamesReadApart, [VariantID: Set<String>]) {
+	private static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody & NodeRecordParentFacts, bindingAgainNamesForwarded labelsBoundAgain: Set<String>) throws(NodeRecordRefusal) -> (MockNamesReadApart, [VariantID: Set<String>]) {
 		var namesRead = MockNamesReadApart(
 			receivesBoundAgain: [[MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
 			namesReadByRenames: [:],
 			receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 		)
-		let namesBoundAgain = world.mockRootNames.namesBoundAgain
+		var namesBoundAgain = world.mockRootNames.namesBoundAgain
+		// A child of the root's level named apart that another parent builds too is bound under its label
+		// (`bindsUnderLabelBesideNameApart(_:in:)`), so no call made beneath the root reads it under its name apart.
+		for property in world.edges(from: world.rootDeclaration).filter({ bindsUnderLabelBesideNameApart($0, in: world) }).compactMap(world.property(of:)) {
+			let remaining = (namesBoundAgain[property.label] ?? [:]).filter { $0.key != property.typeDescription }
+			namesBoundAgain[property.label] = remaining.isEmpty ? nil : remaining
+		}
 		let wrapperBindingNames = world.mockRootNames.wrapperBindingNames
 		guard !namesBoundAgain.isEmpty || !wrapperBindingNames.isEmpty || world.rootLevelNames.namesUncoveredParameterApart else { return (namesRead, [:]) }
 		// The names apart and the wrappers' names each variant's node sees where it is built, by variant.
@@ -233,8 +237,6 @@ extension NodeRecords {
 		var labelsSeenApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var labelsHiddenByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		visibleNames[Int(world.rootVariant)] = (namesBoundAgain, wrapperBindingNames)
-		// The labels of the mocked type's own dependencies, whose override `mock()` names apart only beside another of its labels.
-		let mockedTypeLabels = Set(world.scope(of: world.declaration(of: world.rootVariant)).instantiable.dependencies.map(\.property.label))
 		// Whether each variant's node is built inside a `@Sendable` function, where a read of a lazy wrapper's instance takes
 		// the `SendableLazilyInstantiated` the mock binds of its label first, as the walk reads it.
 		var isInsideSendableFunction = [Bool](repeating: false, count: world.variantCount)
@@ -340,27 +342,7 @@ extension NodeRecords {
 				}
 				for property in uncoveredProperties {
 					guard let name = world.mockRootNames.uncoveredParameterName(of: property) ?? world.mockRootNames.uncoveredAutoclosureBinding(of: property)?.property.label, name != property.label else { continue }
-					if labelsBoundAgain.contains(property.label), mockedTypeLabels.contains(property.label) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] ?? property.label == property.label, let visibleNames = visible.namesApart[property.label], visibleNames[property.typeDescription] != name, visibleNames.keys.allSatisfy({ $0 == property.typeDescription || $0 == .optional(property.typeDescription) }) {
-						// (Where the mock's top binds a label the mocked type does not declare to another type, and names its override
-						// apart, each call passes its own name apart as the variant's cycle parameter instead: `labelsReadSeenApart`.)
-						// A label read apart otherwise, which the node declares as a dependency the mock cannot build, and which
-						// the node sees under names apart of forms the parameter `mock()` takes for it provides (its own form or
-						// its optional), binds each of those names again to that parameter, first in the node's builder function,
-						// and keeps them visible: what the node builds then sees the names every other call of it sees, each
-						// holding the node's own value, as the walk passes each call the value nearest it. A form of the label
-						// read beneath that none of those names hold is bound under the label too, as below.
-						// Only a name a receive or rename beneath reads is bound again (its own form, else its unwrapped one): a binding
-						// nothing reads would be unused.
-						let typesRead = Self.typesRead(ofLabel: property.label, beneath: variant, in: world)
-						let typesBoundAgain = Set(typesRead.compactMap { typeRead in visibleNames[typeRead] == nil ? (visibleNames[typeRead.unwrapped] == nil ? nil : typeRead.unwrapped) : typeRead })
-						namesRead.receivesBoundAgain[Int(variant)].insert(contentsOf: visibleNames.filter { typesBoundAgain.contains($0.key) }.sorted { $0.value < $1.value }.map { type, nameApart in
-							MockReceiveBoundAgain(property: Property(label: nameApart, typeDescription: type), nameApart: Property(label: name, typeDescription: property.typeDescription))
-						}, at: 0)
-						if typesRead.contains(where: { $0.unwrapped == property.typeDescription.unwrapped && visibleNames[$0] == nil && visibleNames[$0.unwrapped] == nil }) {
-							namesRead.receivesBoundAgain[Int(variant)].insert(MockReceiveBoundAgain(property: property, nameApart: Property(label: name, typeDescription: property.typeDescription)), at: 0)
-						}
-						namesApart[property.label] = visibleNames
-					} else if labelsBoundAgain.contains(property.label), visible.namesApart[property.label]?[property.typeDescription] != name {
+					if labelsBoundAgain.contains(property.label), visible.namesApart[property.label]?[property.typeDescription] != name {
 						// A label read apart otherwise, which the node declares as a dependency the mock cannot build, is bound
 						// under its label to the parameter `mock()` takes for it, or to the local the node binds of it, first in
 						// the node's builder function, so that what the node builds reads the label as every other call of it
@@ -460,8 +442,9 @@ extension NodeRecords {
 			// The first call's names stand for every call's. A declaration that hides a name apart from one call mostly
 			// answers the read otherwise, which makes another variant with a record of its own; where it does not, the
 			// labels the calls see apart are kept, and a world whose variants read them is refused (`labelsReadApart(_:hiddenBy:in:)`, `mockNamesReadApart(in:)`).
-			if !calls.isEmpty, !functionNames.namesApart.isEmpty {
-				namesRead.namesApartSeenInBodies[variant] = functionNames.namesApart
+			// A wrapper `mock()` makes is a name apart its body sees too, which a call passes for a label read as a wrapper.
+			if !calls.isEmpty, !functionNames.namesApart.isEmpty || !functionNames.wrapperNames.isEmpty {
+				namesRead.namesApartSeenInBodies[variant] = functionNames.namesApart.merging(functionNames.wrapperNames) { namesApart, wrapperNames in namesApart.merging(wrapperNames) { nameApart, _ in nameApart } }
 			}
 			for callee in calls {
 				if let calleeNames = visibleNames[Int(callee)] {

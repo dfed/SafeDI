@@ -145,7 +145,7 @@ enum FillFindingFacts {
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a plain memo of, a lazy wrapper its tree receives: the
-	/// `sendableWrapperReadBesidePlainMemo` finding's fact, which `FillFindingsFromFacts.answeredKindNames` leaves out. The
+	/// `sendableWrapperReadBesidePlainMemo` finding's fact. The
 	/// finding is of a `LazilyInstantiated` memo alone, never of a `@Sendable` one the fill binds.
 	private static func mayReadWrapperBesideMemo(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		facts.contains { fill in
