@@ -317,7 +317,8 @@ struct FillReferencesMemo: Sendable {
 	/// Each call's own answer, by its key.
 	fileprivate(set) var referencesByCall = [Key: FillReferences]()
 	/// The world's seam calls that re-enter an enclosing call's levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`),
-	/// found once, where a filled call first asks (`FilledCallRecords.reenteringCalls(in:memo:)`).
+	/// found once, where a filled call first asks or before the tasks that make filled calls' records in parallel start
+	/// (`FilledCallRecords.reenteringCalls(in:memo:)`).
 	var reenteringCalls: Set<DeclarationID>?
 
 	/// Keeps `references`, a call's own answer, the first a walk found for its key.
