@@ -67,6 +67,11 @@ extension NodeRecords {
 		/// receive's property, where the mock root binds the label itself to another value, a default-valued parameter of
 		/// `mock()`: the walk passes the wrapper's `instance` there.
 		var instanceArgumentNames: [VariantID: [Property: String]] = [:]
+		/// The receives only if available of each variant that calls another module's public mock which its construction passes
+		/// a lazy wrapper `mock()` names apart (`wrapperArgumentNames`), where the mock root's own parameter of the label holds
+		/// another type: the walk looks the root's names apart up by type, so the call is passed the wrapper's instance even
+		/// where the answers find the root's parameter and pass `nil` (`removeReceivesBoundAgain(passedNilBy:)`).
+		var wrapperArgumentsReadPastRootParameters: [VariantID: Set<Property>] = [:]
 		/// The name each variant that is a rename of such a wrapper, or of a value the root names apart, reads, as the walk
 		/// reads it by name.
 		var namesReadByRenames: [VariantID: String]
@@ -107,7 +112,7 @@ extension NodeRecords {
 				}
 				// Nor does it read the wrapper `mock()` binds apart under its label, which the construction would pass in place of
 				// `nil` (graph fuzzer base corpus, seed 265: a receive of the label as another type hides the mock root's).
-				for property in unavailableProperties {
+				for property in unavailableProperties where wrapperArgumentsReadPastRootParameters[VariantID(variant)]?.contains(property) != true {
 					wrapperArgumentNames[variant][property] = nil
 				}
 			}
@@ -425,6 +430,15 @@ extension NodeRecords {
 							// Where the label is a value of another type `mock()` binds, a default-valued parameter it keeps the
 							// label of, the receive reads the instance of the wrapper `mock()` names apart, as the walk passes it.
 							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
+						} else if dependency.source == .received(onlyIfAvailable: true), world.scope(of: declaration).publicMockCall != nil, !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
+						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceOptionallyReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label
+						{
+							// So does a call of another module's public mock's receive only if available, which is passed the wrapper by
+							// name, whose instance its record reads, as the walk passes it (public seed 4211), where a read of the label
+							// would find the value of another type and pass `nil`.
+							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = wrapper.label
+							namesRead.wrapperArgumentsReadPastRootParameters[variant, default: []].insert(dependency.property)
 						}
 						continue
 					}
@@ -692,6 +706,18 @@ extension NodeRecords {
 	/// The lazy wrapper among `names`, the names apart of one label by type, whose instance a receive of `property` by value
 	/// reads, in the order the walk looks it up (`MockLowering.lazyWrapperTypeNames(insideSendableFunction:)`), and `nil`
 	/// where none is named apart.
+	/// The lazy wrapper among `names` whose instance a receive only if available of `property` reads, in the order the walk
+	/// looks it up: one named apart by its own type, or, where the tree reads it only in its optional form, as the
+	/// non-optional wrapper its name binds (`lazyWrapperNamedApartOptionally(providingInstanceRequiredBy:among:insideSendableFunction:)`).
+	private static func lazyWrapperNamedApart(providingInstanceOptionallyReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
+		let instanceType = property.typeDescription.unwrapped
+		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
+			.lazy
+			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
+			.compactMap { wrapper in (names[wrapper] ?? names[.optional(wrapper)]).map { Property(label: $0, typeDescription: wrapper) } }
+			.first
+	}
+
 	/// The wrapper `mock()` takes apart from `dependency`’s label where the tree reads it only in its optional form, as the
 	/// non-optional wrapper its name binds: `dependency` requires the wrapper’s instance by value, which only a wrapper bound
 	/// non-optional provides, as the walk reads it (`<name>.instance`); `nil` where `dependency` reads it otherwise.
