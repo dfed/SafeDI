@@ -425,7 +425,16 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedFromSendableFunctions = isSpelledInsideSendableFunction ? namedEnclosingKeys : namedEnclosingKeys.intersection(keysReachedFromSendableFunctions)
-		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction else { throw .fillHoldsCall }
+		// A plain function an enclosing call declares is named from the `@Sendable` function the call is spelled in where that
+		// function encloses the enclosing calls too: where the enclosing call declares it in its body, or where the outermost
+		// enclosing call is itself built inside a `@Sendable` function, whose body holds every function the calls declare. No
+		// `@Sendable` function lies between them, so none captures it, as 2.4.6 names it there. The routes are read only where
+		// the call names a plain enclosing function.
+		guard keysNamedFromSendableFunctions.isSubset(of: enclosing.sendableKeys) || !callIsSendable && !isSpelledInsideSendableFunction
+			|| isSpelledInsideSendableFunction
+			&& (keysNamedFromSendableFunctions.subtracting(enclosing.sendableKeys).isSubset(of: enclosing.keysDeclaredInPlace) || EnclosingFilledCalls.calls(enclosing: call, in: world).first.map(world.isBuiltInsideSendableFunction) == true)
+			&& !Self.holdsSendableFunctionBetweenEnclosingCalls(and: call, in: world, sendableKeys: enclosing.sendableKeys)
+		else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -474,6 +483,31 @@ struct FilledCallRecords: Sendable {
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
 		)
+	}
+
+	/// Whether a `@Sendable` function may lie between the outermost seam call whose fills enclose `call`, along its first
+	/// route, and `call` itself: a node of the route built in one, a node on a cycle, which a closing call may make
+	/// `@Sendable`, a fill of the route among `sendableKeys`, which its call makes `@Sendable`, or a node that another route
+	/// reaches, whose functions that route may make `@Sendable`. A parent inside the route is a call re-entering it.
+	private static func holdsSendableFunctionBetweenEnclosingCalls(and call: DeclarationID, in world: TypeFactsGraph, sendableKeys: Set<String>) -> Bool {
+		let route = world.firstRoute(to: call)
+		guard let outermost = route.indices.dropLast().first(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return true }
+		let segment = Set(route[outermost...])
+		for (caller, child) in zip(route[outermost...], route[outermost...].dropFirst()) {
+			// A node reached from outside the route, or from its caller through two fills, is reached on another route too, which
+			// this walk does not read (graph fuzzer seed 4686: one fill node beneath a plain place and a `@Sendable` one).
+			let parents = world.parents(of: child)
+			guard parents.allSatisfy({ segment.contains($0.parent) }), parents.count(where: { $0.parent == caller }) == 1, !world.isOnCycle(child), !NodeRecords.isBuiltInSendableFunction(child, in: world) else { return true }
+			guard world.construction(of: child) == .fill else { continue }
+			let holeArguments = world.scope(of: caller).holeArguments
+			let edges = world.edges(from: caller)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) where edges[Int(world.fill(index).edge)] == child {
+				// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as
+				// `holeIndex` (`TypeFactsGraph`), so the subscript cannot trap.
+				guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)], !hole.isSendable, !sendableKeys.contains(ScopeGenerator.fillKey(of: hole)) else { return true }
+			}
+		}
+		return false
 	}
 
 	/// Whether `call` is built beneath a builder function a cycle makes `@Sendable`: a member of a cycle that a member of a
@@ -801,12 +835,12 @@ struct FilledCallRecordsMemo {
 		return nearest ?? nil
 	}
 
-	/// The labels of the inner seams' functions the fill reached as `variant` is handed and calls first with the value its
+	/// The inner seams' functions the fill reached as `variant` is handed and calls first with the value its
 	/// instantiator forwards, in the order it takes them: a fill that returns an instantiator's builder binds each struct of
 	/// its own level from the function it takes for it, at the top of the instantiator's builder function, as the tree does
 	/// (`ScopeGenerator`'s `innerScopesCalledWithForwardedValue`). Empty for any other node, and where the records of the
 	/// fill's call are not made.
-	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
+	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Property] {
 		let declaration = world.declaration(of: variant)
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
@@ -815,7 +849,7 @@ struct FilledCallRecordsMemo {
 		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
-		return fill.facts.innerScopeParameters.map(\.property.label)
+		return fill.facts.innerScopeParameters.map(\.property)
 	}
 
 	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
@@ -945,11 +979,12 @@ struct FilledCallRecordsMemo {
 		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
-	/// Whether the nearest declaration of `label` above `variant` is a field the fill enclosing it binds by value
-	/// (`FillCallerSources.fillBindsValue(ofLabel:above:)`), asked only of a declaration a fill's tree builds.
-	mutating func fillBindsValue(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return false }
-		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBindsValue(ofLabel: label, above: variant)
+	/// The declaration of the field of `label` the fill enclosing `variant` binds, where the nearest declaration of `label`
+	/// above `variant` is that field (`FillCallerSources.fillBinding(ofLabel:above:)`), asked only of a declaration a fill's
+	/// tree builds.
+	mutating func fillBinding(ofLabel label: String, above variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts) -> Property? {
+		guard isBuiltBeneathFill(world.declaration(of: variant), in: world) else { return nil }
+		return world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).fillBinding(ofLabel: label, above: variant)
 	}
 
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk

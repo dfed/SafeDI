@@ -1553,14 +1553,21 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		// the call and reads it nowhere, as 2.4.5’s mock does, so the generated code draws that one warning, checked below.
 		let modules = Self.lazyWrapperOfAnotherTypeModules
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let compilation = try #require(output.compilation)
-		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-		#expect(compilation.modules.map { module in
-			module.generatedCodeWarnings.map { $0.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? $0 }
-		} == [
-			[],
-			["initialization of immutable value 'session_Mark' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"],
-		])
+		if compileVerificationIsEnabled {
+			let compilation = try #require(output.compilation)
+			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
+			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
+			// compilers, so the comparison drops it.
+			#expect(compilation.modules.map { module in
+				module.generatedCodeWarnings.map { warning in
+					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
+					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
+				}
+			} == [
+				[],
+				["initialization of immutable value 'session_Mark' was never used; consider replacing with assignment to '_' or removing it"],
+			])
+		}
 
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)

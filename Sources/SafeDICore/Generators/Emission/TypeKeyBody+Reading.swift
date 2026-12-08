@@ -818,17 +818,18 @@ extension TypeKeyLayout {
 	}
 
 	/// What the call at `edge` passes the cycle parameter `argument` holds, which the place's record made at its first call.
-	/// A mock's place on a cycle serves every call of its variant from one function, and a call of it in the mock root's
-	/// body passes what the root binds there, as the walk does (`NodeRecords.init`, where a later caller's arguments are
-	/// checked): where the first call passed `nil` because nothing above it declared the label yet, a call in the root's body
-	/// after the root's declaration of a form the parameter reads passes that declaration.
+	/// A mock's place on a cycle serves every call of its variant from one function, and each call passes what is declared
+	/// above it, as the walk does (`NodeRecords.init`, where a later caller's arguments are checked): where the first call
+	/// passed `nil` because nothing above it declared the label yet, a later call, in the root's body or in a body built
+	/// after a declaration of a form the parameter reads (a type built beneath the root's `t1Builder` when the root's own
+	/// `t3` was built before it), passes that declaration.
 	func cycleArgumentValue(of argument: PlaceRead, atEdge edge: (parent: Int, position: Int)) -> PathValue {
-		guard argument.source == .nil, hidesDeclarationsAboveLaterOnes, edge.parent == 0,
-		      case let .statement(_, index) = lookUp(argument.label, inBody: 0, before: edge.position),
-		      let property = property(of: bodies[0].statements[index], label: argument.label),
+		guard argument.source == .nil, hidesDeclarationsAboveLaterOnes,
+		      case let .statement(declaringBody, index) = lookUp(argument.label, inBody: edge.parent, before: edge.position),
+		      let property = property(of: bodies[declaringBody].statements[index], label: argument.label),
 		      ScopeGenerator.provides(property, aFormReadBy: argument.property)
 		else { return pathValue(of: argument, inBody: edge.parent, before: edge.position) }
-		return .statement(body: 0, index: index)
+		return .statement(body: declaringBody, index: index)
 	}
 
 	/// What a view's key holds of `value`, the declaration outside it that `label` resolves to: the declaration itself, or,

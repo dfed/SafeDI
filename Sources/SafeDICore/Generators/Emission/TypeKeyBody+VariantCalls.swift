@@ -111,9 +111,6 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	/// declares, calls a function that captures what the root binds after its statement
 	/// (`keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes`).
 	case loopMemberCapturesLaterBinding
-	/// A function a place written as text declares would take a parameter, which the text's binding does not pass
-	/// (`callingFunctionsTakeNoParameters`).
-	case callingFunctionTakesParameter
 	/// No one type takes what every call of a function passes for a label (`computeParameterTypes`).
 	case parameterHasNoType
 	/// A read resolves at a place to another declaration than its view's (`checkEveryRead`).
