@@ -95,6 +95,68 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTypeBuiltTwoWays_whenItsCallIsMadeBeneathTheLabelStillBeingBuilt() async throws {
+		// `Panel` is built two ways: beneath the app's `screenBuilder`, and beneath `Step`'s `screen`, which it closes the
+		// cycle back onto. `Detail` receives `screen` only if available, and the only `screen` is `Step`'s, still being built
+		// above every `Panel`: each call of `Panel`'s function passes `nil`, as the tree passes it.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let flow: Flow"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let screen: Screen?"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_screenBuilder() -> Screen {
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panelBuilder(screen: nil)
+		            }
+		            return Screen(panelBuilder: panelBuilder)
+		        }
+		        func __safeDI_panelBuilder(screen: Screen?) -> Panel {
+		            let flow: Flow = __safeDI_flow()
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Panel(flow: flow, detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_flow() -> Flow {
+		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+		            return Flow(stepBuilder: stepBuilder)
+		        }
+		        func __safeDI_stepBuilder() -> Step {
+		            let screen: Screen = __safeDI_screenBuilder()
+		            return Step(screen: screen)
+		        }
+		        func __safeDI_detailBuilder() -> Detail {
+		            Detail(screen: nil)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        let flow: Flow = __safeDI_flow()
+		        self.init(screenBuilder: screenBuilder, flow: flow)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func flow() -> Flow {
+		            Flow(stepBuilder: Instantiator<Step> { Step(screen: screen()) })
+		        }
+		        func screen() -> Screen {
+		            Screen(panelBuilder: Instantiator<Panel> { Panel(flow: flow(), detailBuilder: Instantiator<Detail> { Detail(screen: nil) }) })
+		        }
+		        self.init(screenBuilder: Instantiator<Screen> { screen() }, flow: flow())
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().screenBuilder.instantiate().panelBuilder.instantiate().detailBuilder.instantiate().screen"),
+			DifferentialValueProbe("App().flow.stepBuilder.instantiate().screen.panelBuilder.instantiate().detailBuilder.instantiate().screen"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {

@@ -1256,6 +1256,63 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_foldsEachLinksCallersOnce_whenChainBetweenScreenBuiltAgainAndValueReaderGrows() async throws {
+		// The shape of `mock_buildsTheWalksValues_whenScreenTheCycleBuildsAgainDeclaresValueSharedPlaceReadsByValue`, with
+		// a chain of links between `Screen3` and `Screen6`: each link's tree reads `mark`, which its caller's function
+		// takes, so each link's variant asks its callers once for the labels they take.
+		var workByLinkCount = [Int]()
+		var laidOutByLinkCount = [[Bool]]()
+		for linkCount in [10, 20, 40] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture(linkCount: linkCount), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .foldingTwoWaysParameters {
+				work += counted.elementCount
+			}
+			workByLinkCount.append(work)
+			laidOutByLinkCount.append(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByLinkCount == [[true], [true], [true]])
+		// Linear in the links, eight a link: each variant's parameters are folded once and its callers asked once, however
+		// many variants beneath it read the label.
+		#expect(workByLinkCount == [189, 269, 429])
+	}
+
+	private static func screenBuiltAgainDeclaresValueFixture(linkCount: Int) -> [String: String] {
+		var fixture = screenBuiltAgainDeclaresValueFixture
+		fixture["Screen3.swift"] = """
+		@Instantiable
+		public final class Screen3: Instantiable, Sendable {
+		    public init(link0: Link0) {
+		        self.link0 = link0
+		    }
+
+		    @Instantiated let link0: Link0
+		}
+		"""
+		for index in 0..<linkCount {
+			let (label, type) = index + 1 < linkCount ? ("link\(index + 1)", "Link\(index + 1)") : ("screen6", "Screen6")
+			fixture["Link\(index).swift"] = """
+			@Instantiable
+			public final class Link\(index): Instantiable, Sendable {
+			    public init(\(label): \(type)) {
+			        self.\(label) = \(label)
+			    }
+
+			    @Instantiated let \(label): \(type)
+			}
+			"""
+		}
+		return fixture
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_onlyHandsThePlacesOn_whenTypeOnNoCycleIsBuiltBetweenAnEnteredPlaceAndACycleBeneathIt() async throws {
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.porchFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
