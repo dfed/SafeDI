@@ -337,6 +337,7 @@ struct FillFacts: Sendable {
 		// The fills a call in a fill's tree passes by name, which it re-enters: this call's and those enclosing it.
 		var keysDeclaredAbove = Set(callFills.fills.map(\.fill.key))
 		keysDeclaredAbove.formUnion(enclosing.functionNameByKey.keys)
+		var reenteringFills = [(fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, formsRead: Set<Property>?, readsInnerScopes: Bool, labelsBoundByValue: Set<String>, index: Int)]()
 		for (fill, _, _) in callFills.fills where fill.emitsCode {
 			guard let fillNode = fillNodeByKey[fill.key] else { return .refused(.fill) }
 			// A public mock's root binds a value again in the forms its tree reads, so a level can hold a label in a form the
@@ -350,9 +351,41 @@ struct FillFacts: Sendable {
 				guard let labelsReadInsideSendableFunction = labelsReadInsideSendableFunction(beneath: fillNode, among: nonSendableMemoLabels, in: world) else { return .refused(refusal(ofHandedMemoBeneath: call, in: world)) }
 				labelsBoundByValue = labelsReadInsideSendableFunction
 			}
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue))
+			let fillReadsInnerScopes = readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove)
+			if holdsCallReentering(call, beneath: fillNode, in: world) {
+				reenteringFills.append((fill, fillNode, formsRead, fillReadsInnerScopes, labelsBoundByValue, allFacts.count))
+			}
+			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: fillReadsInnerScopes, labelsBoundByValue: labelsBoundByValue, labelsHandedToReenteredFunctions: []))
+		}
+		// A call in a fill's tree that re-enters this call's root level functions hands each the fill's value of every label it
+		// takes non-optional, which a fill of the call reads required (`PublicMockLevelFunctions.Reentry`): the fill takes that
+		// value required too, whatever its own tree reads of it, as the walk's pass before found it. Each such fill's facts are
+		// made again until the labels settle, since what it takes is among what the functions take.
+		var labelsHandedToReenteredFunctions = Set<String>()
+		while !reenteringFills.isEmpty {
+			let required = Set(allFacts.flatMap { $0.callerReads.filter(\.isRequired).map(\.label) })
+			guard required != labelsHandedToReenteredFunctions else { break }
+			labelsHandedToReenteredFunctions = required
+			for reentering in reenteringFills {
+				allFacts[reentering.index] = facts(of: reentering.fill, node: reentering.node, call: call, readingForms: reentering.formsRead, in: world, readsInnerScopes: reentering.readsInnerScopes, labelsBoundByValue: reentering.labelsBoundByValue, labelsHandedToReenteredFunctions: labelsHandedToReenteredFunctions)
+			}
 		}
 		return .facts(allFacts)
+	}
+
+	/// Whether the tree beneath `node`, a fill of `call`, holds a call of another module's public mock that re-enters a root
+	/// level function `call` declares (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`).
+	private static func holdsCallReentering(_ call: DeclarationID, beneath node: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = Array(world.edges(from: node))
+		var seen = Set<DeclarationID>()
+		while let declaration = pending.popLast() {
+			guard seen.insert(declaration).inserted else { continue }
+			if world.construction(of: declaration) == .publicMockCall, FillInnerScopes.reentersEnclosingCall(declaration, ancestors: [call], in: world) {
+				return true
+			}
+			pending.append(contentsOf: world.edges(from: declaration))
+		}
+		return false
 	}
 
 	/// The caller's nearest declarations of the values `publicMockCall`, the call of another module's public mock at `call`,
@@ -882,7 +915,7 @@ struct FillFacts: Sendable {
 		})
 	}
 
-	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>) -> FillFacts {
+	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>, labelsHandedToReenteredFunctions: Set<String>) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
@@ -959,7 +992,7 @@ struct FillFacts: Sendable {
 			readsInnerScopes: readsInnerScopes,
 			fieldsCarriedBySites: [],
 		)
-		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads, labelsHandedToReenteredFunctions: [])
+		let callerReads = ScopeGeneratorUnderConstruction.callerReads(of: boundFill, child: treeReads, labelsHandedToReenteredFunctions: labelsHandedToReenteredFunctions)
 		var parametersTaken = [SeamSignature.Hole.Field]()
 		var payloadFields = [SeamSignature.Hole.Field]()
 		if let selection = ScopeGenerator.FillFieldSelection(hole: boundFill.hole, boundLabels: boundFill.boundLabels, fields: boundFill.fields, treeReads: treeReads) {
@@ -990,7 +1023,7 @@ struct FillFacts: Sendable {
 			parametersTaken: parametersTaken,
 			memberParameters: (fill.returnsWrapperBuilder ? payloadFields : []) + parametersTaken,
 			payloadFields: payloadFields,
-			callerReads: callerReads.parameterByLabel.keys.sorted().map { CallerRead(label: $0, isRequired: requiredLabels.contains($0)) },
+			callerReads: callerReads.parameterByLabel.keys.sorted().map { CallerRead(label: $0, isRequired: requiredLabels.contains($0) || labelsHandedToReenteredFunctions.contains($0)) },
 			parametersTakenOfCallerReads: callerReads.parameterByLabel.sorted { $0.key < $1.key }.map(\.value.property),
 			readLabels: readLabels.sorted(),
 			labelsReadOrDeclared: Set(boundFill.fields.map(\.property.label)).union(readLabels).sorted(),
@@ -1245,7 +1278,7 @@ struct FillCallerSources {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else {
+			guard ownDeclarations.built(number, by: binder) == nil, fillBinding(ofLabel: label, fill: caller) == nil, receivedDeclaration(number, by: binder) == nil else {
 				guard binder == world.rootDeclaration else { return nil }
 				let providing = FillFacts.mockRootBindingsApart(ofLabel: label, in: world).filter { formsRead.isSubset(of: CycleParameter.forms(providedBy: $0)) }
 				return providing.count == 1 ? providing.first : nil
@@ -1540,10 +1573,20 @@ struct FillCallerSources {
 			if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return bound
 			}
-			guard ownDeclarations.received(number, by: binder, forwardedOnly: false) == nil else { return nil }
+			guard receivedDeclaration(number, by: binder) == nil else { return nil }
 			variant = caller
 		}
 		return nil
+	}
+
+	/// What `binder` receives or forwards of the label numbered `number`, as a climb from beneath it meets it: of a call of
+	/// another module's public mock, only what it is forwarded, which its function takes. What such a call receives is a
+	/// parameter of the called mock, handed from the caller's scope, which declares nothing where the call declares its
+	/// fills: a fill of the call, and one nested in such a fill, reads the caller's nearest declaration, as the tree's does
+	/// (`Scope`'s `callersOwnLabels`), and a read of it through the parameter's form would miss a caller's
+	/// `LazilyInstantiated`.
+	private func receivedDeclaration(_ number: Int32?, by binder: DeclarationID) -> Property? {
+		ownDeclarations.received(number, by: binder, forwardedOnly: world.scope(of: binder).publicMockCall != nil)
 	}
 
 	/// The facts of the fill whose node is reached as `variant`, or `nil` where `variant` is no fill's node or its call's facts
@@ -1599,7 +1642,7 @@ struct FillCallerSources {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = ownDeclarations.received(number, by: binder, forwardedOnly: false) {
+			} else if let declared = receivedDeclaration(number, by: binder) {
 				return declaration(
 					fillParameter(ofLabel: label, fill: caller)
 						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
