@@ -432,7 +432,7 @@ extension TypeKeyLayout {
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
-				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByItsOwnDeclaration: record.property.label == fulfillingProperty.label)
+				let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 				if Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: fulfillingProperty.label), renaming: fulfillingProperty) {
 					return textBoundToNil
 				}

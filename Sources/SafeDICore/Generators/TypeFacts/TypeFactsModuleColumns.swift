@@ -29,20 +29,3 @@ struct TypeFactsModuleColumns: Sendable {
 	/// The kind, construction and declared edges' build order of each clean declaration.
 	var edges = TypeFactsModuleEdges()
 }
-
-/// A mode's module columns once the driver builds no more worlds (`TypeFactsModuleSet.Builder.frozen()`): only lets, so
-/// every world of the mode reads one instance without a lock. Each world of the module's set holds a reference to it
-/// (`TypeFactsGraph.attaching(_:)`), attached when the set freezes, never while the columns still grow, so no world
-/// copies them. It holds each clean declaration's rows once, as many elements as `TypeFactsModuleReads.elementCount`
-/// counts, and each declaration's edges once, as many as `TypeFactsModuleGraph.elementCount` counts, and lives as long as the last world of the set that holds it: the module's run.
-final class TypeFactsFrozenModuleColumns: Sendable {
-	init(_ columns: TypeFactsModuleColumns) {
-		reads = columns.reads
-		graph = columns.graph
-		edges = columns.edges
-	}
-
-	let reads: TypeFactsModuleReads
-	let graph: TypeFactsModuleGraph
-	let edges: TypeFactsModuleEdges
-}

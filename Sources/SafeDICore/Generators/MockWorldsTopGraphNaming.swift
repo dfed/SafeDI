@@ -96,6 +96,9 @@ struct MockWorldsTopGraphNaming {
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
 			declarationVisits: &treeNamesDeclarationVisits,
 			nameListReader: &nameListReader,
+			// What only the calls of other modules' public mocks pass, which the root's world built whole reads as well: a call
+			// built inside a `@Sendable` function is passed `nil` and `mock()` takes no override of it.
+			surfacedByPublicMockCalls: promoted.surfacedByPublicMockCalls,
 		)
 		// The reader holds only the reads of the root it last started.
 		sharedDeclarationsRead += nameListReader?.sharedDeclarationsVisited ?? 0

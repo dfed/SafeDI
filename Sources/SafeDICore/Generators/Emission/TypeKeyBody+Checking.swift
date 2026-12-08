@@ -175,7 +175,7 @@ extension TypeKeyLayout {
 					}
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
-					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByItsOwnDeclaration: record.property.label == fulfillingProperty.label)
+					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true)
 					// A rename only if available whose look-up finds no declaration that provides a form it reads, where the path key
 					// finds none either, is bound to `nil` (`spelledStatement(_:inClass:at:)`).
 					if record.textBoundToNil != nil,

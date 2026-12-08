@@ -79,8 +79,12 @@ extension NodeRecords {
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
 		wrapperReadApart: String? = nil,
-		fulfillingValueIsBoundByFill: Bool = false,
+		fillBinding: Property? = nil,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+		// A rename inside a fill that binds its fulfilling label reads what the fill binds: a value, or a deferred field's
+		// memo, a wrapper that is never optional, whose instance it reads whatever declaration outside the fill answers it.
+		let fulfillingValueIsBoundByFill = fillBinding.map { $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil } ?? false
+		let fulfillingWrapperIsBoundByFill = fillBinding.map { !$0.typeDescription.isOptional && $0.typeDescription.lazilyInstantiatedInstanceType != nil } ?? false
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
 		// it apart, which the root's construction reads and each receive of it beneath binds again under its label
@@ -127,7 +131,7 @@ extension NodeRecords {
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
 			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
 			// has no instance, and the records keep the walk.
-			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
+			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 			// A place whose call sees no declaration of the fulfilling label, or only one of no form the rename reads, where
 			// another call of the variant's one function sees one that gives it a value, binds `nil`

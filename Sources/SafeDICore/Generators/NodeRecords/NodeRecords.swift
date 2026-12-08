@@ -758,6 +758,7 @@ struct NodeRecords: Sendable {
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots)
+		try Self.checkPublicMockSharedChildrenOfSendableFunctions(in: world, slots: enteredSlots)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
 		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
 		var mockConfigurationPresenceStepCount = 0
@@ -1612,6 +1613,14 @@ struct NodeRecords: Sendable {
 		// binds its wrapper apart, which the variant's body reads (`MockNamesReadApart.wrapperArgumentNames`). One function built two ways, or
 		// one that captures the label, cannot be passed it per call, so that world keeps the refusal.
 		for (variant, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) {
+			// A mock world with no cycle passes each body's name of a label its calls see apart as a parameter of the variant's
+			// function (`cycleParameters(of:)`), but the variant's body reads a label whose wrapper the mock root binds apart
+			// under that wrapper's name (`MockNamesReadApart.wrapperArgumentNames`), which no parameter answers: each call would
+			// read the root's wrapper, where 2.4.5 hands a call beneath a declaration of the label that declaration (families
+			// seed 748: `M0`'s own `x0` against `mock()`'s `x0_sendableLazilyInstantiated`). That world keeps the refusal.
+			guard !world.isMockWorld || world.cycleFacts != nil || !mockNamesReadApart.wrapperArgumentNames[Int(variant)].keys.contains(where: { labels.contains($0.label) }) else {
+				throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+			}
 			// A rename in a mock world with no cycle, or a constant of a mock world, is built in its caller's body, and reads
 			// the label itself where the function of each variant above it, up to the nearest whose function takes the labels
 			// it sees apart (`cycleParameters(of:)`), reads it: that nearest function's parameter, which each of its calls
@@ -3206,12 +3215,14 @@ struct NodeRecords: Sendable {
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
 	/// generic argument is not the `@Forwarded` properties of the type it builds: an error the tree reports where it builds
 	/// the place (`ErasedInstantiatorForwardedPropertiesMismatchError`), which the records cannot, so the world keeps its
-	/// tree, in a run no test observes too, which builds no tree beside a root's records. A fill's place, which the tree
-	/// checks seeing through its hole's modules, is checked here without them: its world is refused as a fill's already.
+	/// tree, in a run no test observes too, which builds no tree beside a root's records. A production fill's place is not
+	/// checked here: the tree checked it seeing through its hole's modules, and a seam world's root throws its error before
+	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`). A mock world's
+	/// fill is checked here without them.
 	private static func checkForwardsBuiltTypesProperties(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, declaredTypeNames: DeclaredTypeNames?) throws(NodeRecordRefusal) {
 		switch world.kind(of: declaration) {
 		case .erasedInstantiator, .sendableErasedInstantiator:
-			guard let declaredTypeNames, let property = world.property(of: declaration) else { return }
+			guard let declaredTypeNames, let property = world.property(of: declaration), world.isMockWorld || world.construction(of: declaration) != .fill else { return }
 			let forwardsBuiltTypesProperties = property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
 			guard forwardsBuiltTypesProperties else { throw .erased }
 		case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
@@ -3529,10 +3540,11 @@ extension NodeRecords {
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: labelsReadAsCallersParameter[variant] == nil ? mockNamesReadApart.namesReadByRenames[variant] : nil,
 						wrapperReadApart: mockNamesReadApart.wrapperNamesReadByRenames[variant],
-						// A rename inside a fill reads the value its fill binds of a memo its tree reads inside a `@Sendable` function.
-						fulfillingValueIsBoundByFill: world.wholeWorld.map { wholeWorld in
-							NodeRecords.rename(of: declaration, in: world).map { filledCalls.fillBindsValue(ofLabel: $0.fulfillingProperty.label, above: variant, in: wholeWorld) } ?? false
-						} ?? false,
+						// A rename inside a fill reads what its fill binds of the label: the value of a memo its tree reads inside a
+						// `@Sendable` function, or the memo of a deferred field.
+						fillBinding: world.wholeWorld.flatMap { wholeWorld in
+							NodeRecords.rename(of: declaration, in: world).flatMap { filledCalls.fillBinding(ofLabel: $0.fulfillingProperty.label, above: variant, in: wholeWorld) }
+						},
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
