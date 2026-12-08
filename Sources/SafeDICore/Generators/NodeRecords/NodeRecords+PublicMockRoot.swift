@@ -71,7 +71,9 @@ extension NodeRecords {
 	/// configurations are not `Sendable`, so the walk reads each field into a local of its own before the function, which
 	/// the records do not yet hand that call. A node that reads the configuration the places its world's cycles enter are
 	/// handed with (`readsConfigurationOfEnteredPlaces(_:slots:)`) hands the child that configuration's member, as each
-	/// parent's body hands its own.
+	/// parent's body hands its own. A call of another module's public mock that fills nothing is written in each parent's
+	/// body, the `@Sendable` function's reading the override closure its extraction binds a local of
+	/// (`publicMockOverrideLocalOfNodeBuiltAgain`), so it is no such child.
 	static func checkPublicMockSharedChildrenOfSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
 		guard world.mockRootNames.publicMock != nil else { return }
 		for parent in 1..<DeclarationID(world.declarationCount) where !readsConfigurationOfEnteredPlaces(parent, slots: slots) && handsSharedConfiguredChildTheLocalItCaptures(parent, in: world) {
@@ -85,8 +87,14 @@ extension NodeRecords {
 	private static func handsSharedConfiguredChildTheLocalItCaptures(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world) else { return false }
 		return world.edges(from: parent).contains { child in
-			isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world)
+			!isPublicMockCallWrittenInEachParent(child, in: world) && isConfigured(child, in: world) && !world.hasExactlyOneParent(child) && world.parents(of: child).contains(where: { !isBuiltInSendableFunction($0.parent, in: world) }) && !isBuiltInExtractionOfEachParent(child, in: world)
 		}
+	}
+
+	/// Whether `declaration` is a call of another module's public mock that fills no place, which each parent's body
+	/// writes, reading the called mock's overrides as that body holds them (`callReadingOverrides(of:declaration:placedBy:in:)`).
+	private static func isPublicMockCallWrittenInEachParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.construction(of: declaration) == .publicMockCall && world.scope(of: declaration).holeArguments.isEmpty
 	}
 
 	/// Whether `declaration`, or a node beneath it, is a place.

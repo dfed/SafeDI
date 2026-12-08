@@ -301,7 +301,9 @@ extension NodeRecords {
 		}
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world, slots: slots) {
 			let label = world.property(of: declaration)?.label
-			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			// A call of another module's public mock whose parents hold its overrides in both forms reads them made by the
+			// `@Sendable` closure that local holds.
+			let built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides), declaration: declaration, placedBy: parent, in: world)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		// A node that builds a child, built both by a parent reading an extraction's locals and by one that reads its
