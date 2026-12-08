@@ -681,13 +681,6 @@ extension TypeKeyLayout {
 		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.names(in: [code]).contains { keptRootFunctionNames.contains($0) }
 	}
 
-	/// The text of a statement of the root's body without the indentation the root gives it, which the type key's spelling
-	/// gives it again.
-	static func unindentedText(of code: GeneratedCode, omittingRootFunctionsNamed names: Set<String>) -> String? {
-		guard case let .indented(inner, _) = code.node else { return nil }
-		return GeneratedCode.omittingRootFunctions(inner, named: names).spelled()
-	}
-
 	/// The statements of a body whose children are `codes`: each child, or each place of a child that is places one after
 	/// another, as a scope's payload bindings precede its place (`ScopeGenerator.valuesBindingPlaces`), each indented as
 	/// the child is.
