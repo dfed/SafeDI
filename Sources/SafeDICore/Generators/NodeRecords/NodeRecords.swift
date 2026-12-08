@@ -41,9 +41,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// share a label, which a mock root names apart. Also a call of another module's public mock whose overrides one
 	/// parent's configuration holds as they are and another's, `@Sendable`-typed, as a `@Sendable` closure.
 	case mockOverrideNotParentField
-	/// A mock root binds a value that is no node of its world before its tree, or names one apart: a parameter of
-	/// `mock()`, an override of a value its tree receives only if available, a builder, a wrapper around an instance.
-	case mockRootBindsOtherThanNodes
 	/// The node is built in a `@Sendable` function of its own: a `SendableInstantiator`, erased or not, or a
 	/// `SendableLazilyInstantiated`, which `sendableClaim(of:in:)` discharges: its record is `NodeRecordKind.sendable`'s.
 	case sendable

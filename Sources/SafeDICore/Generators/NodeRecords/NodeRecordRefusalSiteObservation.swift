@@ -19,18 +19,12 @@
 // SOFTWARE.
 
 /// A site of the generator at which node records refuse a mock root's world, named so that a test can tell the sites of one
-/// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kinds three of them share (`NodeRecordRefusal`) say what
+/// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kinds they share (`NodeRecordRefusal`) say what
 /// the records lack; the site says which shape lacks it.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
 	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
 	case callReadsOverridesOfBothForms = "A5"
-	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
-	case callBindsBuilderBeforeNodes = "B3"
-	/// A root that binds before its nodes another count of values than its records bind there
-	/// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`). The mocked type's receive of a builder a
-	/// call passes up, bound again under its label, both bind (`MockLowering.passedUpBuilderReceivesBoundAgain(of:signature:bodyIndent:)`).
-	case bindingsBeforeNodesDifferFromRecords = "B5"
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).
 	case sendableAutoclosureArgument = "C1a"
@@ -45,8 +39,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
-		case .callBindsBuilderBeforeNodes, .bindingsBeforeNodesDifferFromRecords:
-			.mockRootBindsOtherThanNodes
 		case .sendableAutoclosureArgument:
 			.mockDefaultValuedParameter
 		}
@@ -57,8 +49,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .callReadsOverridesOfBothForms:
 			"NodeRecords/NodeRecords+PublicMockCall.swift"
-		case .callBindsBuilderBeforeNodes, .bindingsBeforeNodesDifferFromRecords:
-			"MockLowering+LevelNames.swift"
 		case .sendableAutoclosureArgument:
 			"NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"
 		}

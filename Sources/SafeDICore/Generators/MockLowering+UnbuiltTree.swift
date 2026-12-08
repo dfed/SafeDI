@@ -616,7 +616,7 @@ extension ScopeGenerator {
 		let levelNames = names?.levelNames ?? MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		// No call binds a builder `mock()` takes: each it takes under a name apart from its label, for its calls' places or its
 		// own, is bound below, before the records' statements.
-		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true)
+		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature)
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
@@ -655,7 +655,7 @@ extension ScopeGenerator {
 		// autoclosure parameter is then read into its local, and the value of each the mocked type instantiates bound from it,
 		// as the walk binds them before the overrides. A public mock takes each override as a `T? = nil` parameter of `mock()`
 		// under its name, which declares it, as the walk reads it
-		// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): only an internal mock binds it.
+		// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:)`): only an internal mock binds it.
 		// A builder only for the places its calls fill, or for places inside their fills, is bound apart so too, as the walk
 		// binds it before the root's nodes.
 		let passedUpBuilderLabels = Set(signature.passedUpBuilders.map(\.label))
@@ -731,15 +731,7 @@ extension ScopeGenerator {
 		}
 		world.mockRootNames = names.names
 		world.publicMockCallParts = context.publicMockCallParts
-		// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
-		// call passes up, which `mock()` binds and no record reads (as 2.4.6's tree walk did), so a
-		// root with both binds other than nodes. An internal mock whose builders no call fills or passes up has no builder
-		// such a place could read: a builder of the seam's own places only is of a hole type the module fulfills nowhere,
-		// so a type holding such a place is a call, not built inline.
 		let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
-		var callsBindNothing = signature.passedUpBuilders.isEmpty || (publicMockRoot == nil && inlinePlaceBuildersByFamily.isEmpty) || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
-			world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
-		}
 		var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 		// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
 		// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
@@ -784,14 +776,12 @@ extension ScopeGenerator {
 				return nil
 			}
 			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
-			callsBindNothing = true
 		}
 		let laidOut = try nodeRecordsMockStatements(
 			of: instantiable,
 			world: world,
 			levelNames: levelNames,
-			bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
-			sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
+			bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
 			rootBindings: rootBindings,
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 			outerDeclarations: outerDeclarations,
