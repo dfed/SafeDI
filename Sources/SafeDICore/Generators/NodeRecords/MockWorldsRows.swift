@@ -788,10 +788,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.declarationCount
 	}
 
-	var loopMembersSharedApart: [Int32] {
-		graph.loopMembersSharedApart
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
@@ -813,12 +809,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
 	}
 
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.madeAgain(from: declaration)
-	}
-
-	var hasLoopOfBuilders: Bool {
-		graph.hasLoopOfBuilders
+	/// The shared graph holds no part of a loop of builders.
+	var loopsOfBuilders: TypeFactsGraph? {
+		nil
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {

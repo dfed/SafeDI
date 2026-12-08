@@ -262,7 +262,7 @@ extension NodeRecords {
 	/// takes the loop's level wherever any level builds it as a member: a member whose variants make one set again, and a
 	/// member on a cycle, whose closers call the function the cycle closes on.
 	static func callsOneFunctionAtEveryLevel(_ member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
-		!world.madeAgain(from: member).isEmpty || world.isOnCycle(member)
+		world.loopsOfBuilders?.madeAgain(from: member).isEmpty == false || world.isOnCycle(member)
 	}
 
 	/// Whether `parent`'s place of `member` closes a cycle on it: a parent of the member's own component.
@@ -862,7 +862,7 @@ extension NodeRecords {
 	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		// A world with no loop makes nothing again, so no node is a member; asking each parent's children of every node
 		// would walk the root's children once per node.
-		guard world.isMockWorld, world.hasLoopOfBuilders else { return false }
+		guard world.isMockWorld, world.loopsOfBuilders != nil else { return false }
 		guard world.madeAgainByAnyVariant(from: declaration).isEmpty else { return true }
 		GenerationWork.record(1, by: .findingMockLoopMembers)
 		return world.parents(of: declaration).contains { parent in

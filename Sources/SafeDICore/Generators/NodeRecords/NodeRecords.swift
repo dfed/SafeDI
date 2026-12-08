@@ -288,11 +288,12 @@ protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts,
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
 protocol NodeRecordLoopFacts {
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	var loopMembersSharedApart: [Int32] { get }
-	/// Whether the world has a loop of builders: where it has none, `madeAgain(from:)` and `madeAgain(of:)` answer nothing
-	/// for every node, so a loop's ask answers without walking the world (`NodeRecords.isMockLoopMember(_:in:)`).
-	var hasLoopOfBuilders: Bool { get }
+	/// The world's loops of builders, which answer what a declaration's members make again (`TypeFactsWorld.madeAgain(from:)`)
+	/// and the members two parents share apart (`TypeFactsWorld.loopMembersSharedApart`); `nil` where the world has none,
+	/// where `madeAgain(of:)` answers nothing for every node too, so a loop's ask answers without walking the world
+	/// (`NodeRecords.isMockLoopMember(_:in:)`). A row of the mock worlds' shared graph holds no part of a loop of builders
+	/// (`MockWorldsRows`), so its world answers `nil`.
+	var loopsOfBuilders: TypeFactsGraph? { get }
 	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
 	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
@@ -431,8 +432,8 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		self
 	}
 
-	var hasLoopOfBuilders: Bool {
-		madeAgain != nil
+	var loopsOfBuilders: TypeFactsGraph? {
+		madeAgain == nil ? nil : self
 	}
 
 	var rootLevelNames: MockRootNames {
@@ -639,9 +640,10 @@ struct NodeRecords: Sendable {
 	/// The walk that claims each declaration of `world` in turn, appending its kind to `kinds`, and stops at the first
 	/// refusal, or the first error a check of a declaration throws, in declaration order.
 	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
+		let loopsOfBuilders = world.loopsOfBuilders
 		for declaration in 0..<Int32(world.declarationCount) {
 			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
-			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
+			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, loopsOfBuilders: loopsOfBuilders)
 			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 		}
 	}
@@ -1170,7 +1172,7 @@ struct NodeRecords: Sendable {
 			if let property = followedProperty(of: declaration) {
 				nearest[property.label] = NearestDeclaration(depth: depth, property: nil)
 			}
-			for member in world.madeAgain(from: declaration) {
+			for member in world.loopsOfBuilders?.madeAgain(from: declaration) ?? [] {
 				if let property = followedProperty(of: member) {
 					nearest[property.label] = NearestDeclaration(depth: depth, property: property)
 				}
@@ -3069,13 +3071,14 @@ struct NodeRecords: Sendable {
 	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		let loopsOfBuilders = world.loopsOfBuilders
 		for declaration in 0..<Int32(world.declarationCount) {
 			refusals.formUnion(kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals)
 			if owesFacts(declaration, in: world) {
 				refusals.insert(.readAnsweredTwoWays)
 			}
 			do {
-				try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
+				try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, loopsOfBuilders: loopsOfBuilders)
 			} catch {
 				refusals.insert(error)
 			}
@@ -3125,8 +3128,8 @@ struct NodeRecords: Sendable {
 	/// of builders whose place two parents share apart (`loopMembersSharedApart`): each parent's body binds the member's
 	/// payloads before its own loop, which one shared place cannot follow. Every other loop of a seam's own world binds
 	/// its payloads as the tree does (`seamLoopPayloads`).
-	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
+	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, loopsOfBuilders: TypeFactsGraph?) throws(NodeRecordRefusal) {
+		guard seamTree == nil || loopsOfBuilders?.loopMembersSharedApart.contains(declaration) != true else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
