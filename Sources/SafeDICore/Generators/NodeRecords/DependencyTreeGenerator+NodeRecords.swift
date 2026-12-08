@@ -75,8 +75,7 @@ extension DependencyTreeGenerator {
 			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
 			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
 			guard drawsGraph else { return (layout, [], walk, unpassableCycleLabels, world, nil) }
-			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], walk, unpassableCycleLabels, world, nil) }
-			return (layout, [], walk, unpassableCycleLabels, world, dotGraph)
+			return (layout, [], walk, unpassableCycleLabels, world, TypeFactsDOT(graph: world).unfolded)
 		case let .failure(refusal):
 			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, world, nil)
 		}
@@ -163,7 +162,7 @@ extension DependencyTreeGenerator {
 		}
 		// A world laid out was built for its records, so its drawing reads the world they read.
 		guard drawsDOTGraph, case .success = outcome else { return (outcome, unpassableCycleLabels, nil) }
-		guard let dotGraph = builtWorld.flatMap({ TypeFactsDOT(graph: $0)?.unfolded }) else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
+		guard let dotGraph = builtWorld.map({ TypeFactsDOT(graph: $0).unfolded }) else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
 		return (outcome, unpassableCycleLabels, dotGraph)
 	}
 
@@ -296,8 +295,7 @@ extension DependencyTreeGenerator {
 			// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without
 			// seams does (`nodeRecordsLayout`).
 			guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, nil) }
-			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], passesFill, unpassableCycleLabels, world, nil, nil) }
-			return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, dotGraph)
+			return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, TypeFactsDOT(graph: world).unfolded)
 		}
 	}
 
@@ -365,32 +363,24 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands a test that observes node records the report of how the drafts of the place graph of `rootInfo`, a seam's own
-	/// root laid out from its records or its tree, differ from its stored places. A run a test observes keeps every root's
+	/// Hands a test that observes node records the report of the drafts of the place graph of `rootInfo`, a seam's own
+	/// root laid out from its records or its tree: the naming fold's work and the assembled cases. A run a test observes keeps every root's
 	/// scope (`RootScopeInfo.kept(_:)`), so every seam's own root is reported.
 	private static func reportPlacesDraft(of rootInfo: RootScopeInfo) {
 		if let observer = NodeRecordsObservation.observer, let ownSeamRoot = rootInfo.ownSeamRoot, let rootScope = rootInfo.rootScope {
-			observer(placesDraftReport(of: rootInfo.instantiable, rootScope: rootScope, places: ownSeamRoot.signature.places, parameters: ownSeamRoot.signature.parameters))
+			observer(placesDraftReport(of: rootInfo.instantiable, rootScope: rootScope, parameters: ownSeamRoot.signature.parameters))
 		}
 	}
 
-	/// The report, of its own, of how the drafts of `seam`'s place graph, read off the facts world of its own root,
-	/// `rootScope`, differ from `places`, its stored graph.
-	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, places: SeamSignature.Places, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
+	/// The report, of its own, of the drafts of `seam`'s place graph, read off the facts world of its own root, `rootScope`.
+	/// A seam's signature stores no places, so the drafts are compared with nothing.
+	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
 		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treeForcers: [])
 		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
 		report.placesDraftDifferences = GenerationWork.$observer.withValue(nil) {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
-			var differences = drafts.levelAndSiteDifferences(from: places)
-			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
-			differences += drafts.closedOnDifferences(from: places)
-			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
-			differences += drafts.levelFieldDifferences(from: places)
-			differences += assembly.differences(from: places)
-			differences += assembly.caseDifferences(of: drafts, from: places)
-			differences += assembly.placesInTreeDifferences(of: drafts, from: places)
-			return differences
+			return [drafts.namingReport()] + assembly.caseReport(of: drafts)
 		}
 		return report
 	}

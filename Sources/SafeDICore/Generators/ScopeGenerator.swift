@@ -475,11 +475,10 @@ actor ScopeGenerator: Sendable {
 
 	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
 	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
-	/// `isErased` is set, and read through `inlinePlaceBuilder` where it is set
-	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`). Where `rename` is set, the declaration is
+	/// `isErased` is set. Where `rename` is set, the declaration is
 	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
 	/// the wrapper made again of the member's function (`LoopRebinding`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil, triedFirst: String? = nil) -> String {
+	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, triedFirst: String? = nil) -> String {
 		// A type constructed by annotation spells its generic arguments only in the declaration.
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -491,13 +490,12 @@ actor ScopeGenerator: Sendable {
 				property: property,
 				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
 			)
-			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)" }
-			return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
+			return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)"
 		}
 		return "let \(rename.asSource) = \(expression)"
 	}
 
-	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:inlinePlaceBuilder:)`
+	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:triedFirst:)`
 	/// declares: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
 	/// that calls it, on one line where `onOneLine` holds.
 	///
@@ -1221,7 +1219,7 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The names a mock root with `parameters` binds at its body's top level. `generateMockRootCode` binds them, and a public
-	/// mock's finding of a site of a hole bound apart reads them (`publicMockHoleSiteBoundApartFinding`), so the two agree on
+	/// mock's finding of a site of a hole bound apart reads them (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`), so the two agree on
 	/// which sites are bound apart.
 	static func mockRootTopLevelNames(of parameters: MockRootParameters, parameterNames: MockRootParameterNames) -> MockRootTopLevelNames {
 		// Wrap the instance of each lazily instantiated dependency the mock cannot build, under a name of its
@@ -1277,7 +1275,7 @@ actor ScopeGenerator: Sendable {
 			lazilyInstantiatedBindingNameMap[receivedProperty.label, default: [:]][receivedProperty.typeDescription] = lazilyInstantiatedBindingNameByProperty[receivedProperty.asUnwrappedProperty]
 		}
 		// A call of another module's public mock that takes the wrapper only if available is passed the wrapper a required
-		// receive of the label makes the mock bind, as it reads that declaration (`NearestDeclarations.resolvingBinding(of:)`): the
+		// receive of the label makes the mock bind, as it reads that declaration (`Property.formsReadByOnlyIfAvailableReceive`): the
 		// call receives the optional form, which no parameter of this mock stands for.
 		for receivedProperty in parameters.lazilyInstantiatedReceivedProperties where !receivedProperty.typeDescription.isOptional {
 			let optionalType = TypeDescription.optional(receivedProperty.typeDescription)

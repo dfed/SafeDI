@@ -71,9 +71,10 @@ extension NodeRecords {
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
 		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
-		// A parent that takes the places is in the declaration's group, and is handed the same form.
+		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
+		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
-		let held: ValuePath = takesMockEnteredPlaces(parent, in: slots)
+		let held: ValuePath = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
 			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
 			: .rootDeclaration(form.noneEnteredName)
 		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
@@ -170,8 +171,8 @@ extension NodeRecords {
 	}
 
 	/// The local the body of `parent`'s place binds the configuration it hands `declaration`'s function to, where
-	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function and `parent`'s body takes
-	/// no places; `nil` in every other body. The closure that calls the node's function is `@Sendable`, and the overrides
+	/// `declaration`, a node that takes the places entered, is built in a `@Sendable` function and `parent`'s body hands
+	/// it none of its own places (`handsMockEnteredPlaces(from:to:in:)`); `nil` in every other body. The closure that calls the node's function is `@Sendable`, and the overrides
 	/// such a body reads are not: `mock()`'s own hold what the mock receives only if available, and a configuration built
 	/// outside every `@Sendable` function is not of the `Sendable` form. So the body binds the field to the local before
 	/// the node's place (`mockPlace(_:record:of:builtBy:in:slots:)`), as the walk reads a `@Sendable` function's overrides
@@ -179,11 +180,11 @@ extension NodeRecords {
 	/// configuration it was handed with them, which is `Sendable`, and an edge the configurations leave out hands an
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
-		guard isBuiltInSendableFunction(declaration, in: world), !takesMockEnteredPlaces(parent, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
+		guard isBuiltInSendableFunction(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
 		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
-		guard isBuiltInSendableFunction(parent, in: world), let parentLabel = world.property(of: parent)?.label, parentLabel == label else { return local }
+		guard isBuiltInSendableFunction(parent, in: world), let parentProperty = world.property(of: parent), mockBoundLabel(of: parent, property: parentProperty, in: world) == label else { return local }
 		let name = freshName(local.label, apartFrom: [local.label])
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: local.property.typeDescription), source: .binding(label: name))
 	}
@@ -273,6 +274,13 @@ extension NodeRecords {
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
 			let label = world.property(of: declaration)?.label
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
+		// A node that builds a child, built both by a parent reading an extraction's locals and by one that reads its
+		// configuration of the places, is handed by the first the local of its configuration that extraction binds whole.
+		if let slots, !takesMockEnteredPlaces(declaration, in: slots), let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local.local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them.

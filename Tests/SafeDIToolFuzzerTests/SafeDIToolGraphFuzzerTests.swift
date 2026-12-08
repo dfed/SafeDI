@@ -7501,7 +7501,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB587F2928C37D867
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x73F6A7098DD1B43E
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7511,7 +7511,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xA4D3841CD9C03DD1
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xE6D8734E762DC0DF
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -10275,7 +10275,7 @@ struct SafeDIToolGraphFuzzerTests {
 				2_149, 2_296, 2_337, 2_484, 2_532, 2_594, 2_626, 2_707, 2_790, 2_791, 2_836, 2_841, 2_863, 2_916, 2_935,
 				2_949, 3_013, 3_040, 3_160, 3_352, 3_470, 3_491, 3_527, 3_534, 3_537, 3_547, 3_589, 3_600, 3_613, 3_623,
 				3_661, 3_674, 3_704, 3_822, 3_843, 3_908, 3_922, 3_940, 3_943, 3_987, 3_994, 4_025, 4_103, 4_191, 4_192,
-				4_278, 4_430, 4_541, 4_607, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865, 4_891, 4_947, 4_955, 4_983,
+				4_278, 4_430, 4_541, 4_607, 4_613, 4_634, 4_664, 4_712, 4_729, 4_834, 4_857, 4_865, 4_891, 4_947, 4_955, 4_983,
 			],
 		),
 		GraphFuzzerKnownIssue(

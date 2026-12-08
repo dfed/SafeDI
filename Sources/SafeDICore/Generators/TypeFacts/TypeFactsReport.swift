@@ -25,7 +25,7 @@ public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, forMockGeneration: Bool) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
 		let unionFacts = graph.unionFacts()
-		unfoldedFromFacts = forMockGeneration ? nil : TypeFactsDOT(graph: graph)?.unfolded
+		unfoldedFromFacts = forMockGeneration ? nil : TypeFactsDOT(graph: graph).unfolded
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration

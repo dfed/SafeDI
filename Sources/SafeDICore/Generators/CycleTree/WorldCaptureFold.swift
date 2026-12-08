@@ -29,9 +29,9 @@
 /// answer, on through each call that hands the label on. A read of the label in a state with such a function is a
 /// capture of the declaration the scope makes that provides the read's form.
 ///
-/// What is reported is one capture per receive, wrapper and capturing function (`CaptureFold.Projection`), each with
-/// the chain of the first walk that meets it: the walk is depth first, each variant's reads before its calls, its calls
-/// in the order its type builds them.
+/// What is reported is one capture per receive, with the shortest chain the fold meets, its remedy naming every declared
+/// wrapper the receive's chains capture: the walk is breadth first, each variant's reads before its calls, its calls in
+/// the order its type builds them, so the first chain met among the shortest is the one in declaration order.
 ///
 /// Memory: the states visited, and the declarations of each declaring scope looked up, while the fold runs.
 enum WorldCaptureFold {
@@ -45,24 +45,19 @@ enum WorldCaptureFold {
 		var fillIsPassedOn = false
 	}
 
-	/// What answers a label for a state: the scope that declares it, and the functions around the read that it is outside.
-	/// A receive's read of one wrapper, which `captures(in:…)` reports once for each chain no other of its chains leads to.
-	private struct CaptureRead: Hashable {
+	/// A receive, which `captures(in:…)` reports once, whichever wrappers and `@Sendable` functions its chains capture
+	/// through: the user fixes each receive, and one report of each lists every receive that fails.
+	private struct CaptureReceive: Hashable {
 		let receivedProperty: Property
 		let declarationLocation: Dependency.DeclarationLocation?
-		let wrapperProperty: Property
-		let wrapperDeclaringType: TypeDescription?
-		let wrapperDeclarationLocation: Dependency.DeclarationLocation?
 
 		init(_ capture: ScopeGenerator.NonSendableWrapperCapture) {
 			receivedProperty = capture.receivedProperty
 			declarationLocation = capture.declarationLocation
-			wrapperProperty = capture.wrapperProperty
-			wrapperDeclaringType = capture.wrapperDeclaringType
-			wrapperDeclarationLocation = capture.wrapperDeclarationLocation
 		}
 	}
 
+	/// What answers a label for a state: the scope that declares it, and the functions around the read that it is outside.
 	private struct Context: Hashable {
 		let label: String
 		/// The declaration whose scope declares the label, or `aboveRoot` where what the root is handed answers it.
@@ -449,8 +444,11 @@ enum WorldCaptureFold {
 			}
 			return segments.reversed().flatMap(\.self)
 		}
-		var captureByProjection = [CaptureFold.Projection: ScopeGenerator.NonSendableWrapperCapture]()
-		var projections = [CaptureFold.Projection]()
+		var captureByReceive = [CaptureReceive: ScopeGenerator.NonSendableWrapperCapture]()
+		var reportedReceives = [CaptureReceive]()
+		// Each receive's declared wrappers its chains capture, in the order the fold meets them: its one report's remedy
+		// names every one, since the receive fails until each is `Sendable`.
+		var wrapperDeclarationsByReceive = [CaptureReceive: [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]]()
 
 		func segmentOfVariant(_ variant: VariantID) -> [TypeDescription] {
 			switch world.kind(of: world.declaration(of: variant)) {
@@ -473,22 +471,27 @@ enum WorldCaptureFold {
 			let isBound = rootDeclarations[label] != nil || mockBoundLabels?.contains(label) == true
 			rootItems.append(.state(State(variant: world.rootVariant, context: Context(label: label, declaring: aboveRoot, field: nil, builder: nil, outermost: nil, isPassedNilOnlyIfAvailable: !isBound), outermost: nil, stack: closings.pushing(world.rootVariant, onto: [])), parent: nil, segment: segmentOfVariant(world.rootVariant)))
 		}
-		var stack = Array(rootItems.reversed())
+		// Breadth first, so a state is first met on its shortest path and the chain a report shows is the shortest one.
+		var queue = rootItems
 		var itemsTaken = 0
-		while let item = stack.popLast() {
+		while itemsTaken < queue.count {
+			let item = queue[itemsTaken]
 			itemsTaken += 1
 			switch item {
 			case let .report(capture, stateIndex):
-				// Each report is kept once, with the shortest chain the fold meets, and the first met among the shortest, so the
-				// chain shown follows from the graph, never from which path the walk took first.
-				let projection = CaptureFold.Projection(capture)
+				// Each receive is reported once, with the shortest chain the fold meets, and the first met among the shortest:
+				// the fold goes breadth first, in declaration order, so the chain shown follows from the graph.
+				let receive = CaptureReceive(capture)
+				if let declaringType = capture.wrapperDeclaringType {
+					wrapperDeclarationsByReceive[receive, default: []].append(ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: declaringType, declarationLocation: capture.wrapperDeclarationLocation))
+				}
 				let chain = chain(toState: stateIndex) + capture.chain
-				if let reported = captureByProjection[projection] {
+				if let reported = captureByReceive[receive] {
 					guard chain.count < reported.chain.count else { continue }
 				} else {
-					projections.append(projection)
+					reportedReceives.append(receive)
 				}
-				captureByProjection[projection] = capture.withChain(chain)
+				captureByReceive[receive] = capture.withChain(chain)
 			case let .state(state, parent, segment, outerFillCaller):
 				guard visited.insert(state).inserted else { continue }
 				let stateIndex = parentByState.count
@@ -776,19 +779,16 @@ enum WorldCaptureFold {
 						}
 					}
 				}
-				stack.append(contentsOf: items.reversed())
+				queue.append(contentsOf: items)
 			}
 		}
 		GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
-		// A receive that reads one wrapper through `@Sendable` functions nested in another of its reports, whose chain leads
-		// on from that report's, is that report again: the fix of the outer capture clears it.
-		let folded = projections.compactMap { captureByProjection[$0] }
-		var chainsByRead = [CaptureRead: [[TypeDescription]]]()
-		for capture in folded {
-			chainsByRead[CaptureRead(capture), default: []].append(capture.chain)
-		}
-		let captures = folded.filter { capture in
-			!chainsByRead[CaptureRead(capture), default: []].contains { $0.count < capture.chain.count && capture.chain.starts(with: $0) }
+		let captures = reportedReceives.compactMap { receive in
+			captureByReceive[receive].map { capture in
+				var capture = capture
+				capture.otherWrapperDeclarations = (wrapperDeclarationsByReceive[receive] ?? []).filter { $0.declaringType != capture.wrapperDeclaringType || $0.declarationLocation != capture.wrapperDeclarationLocation }.uniqued()
+				return capture
+			}
 		}
 		// Where each variant's function is laid out once for every path, a receive reads, on another path, a declaration no
 		// call hands its function. Its type must match the receive's all the same, so the remedy of a capture of a declared
@@ -823,7 +823,7 @@ enum WorldCaptureFold {
 				}
 			}
 			var capture = capture
-			capture.otherWrapperDeclarations = others.uniqued()
+			capture.otherWrapperDeclarations = (capture.otherWrapperDeclarations + others).uniqued()
 			return capture
 		}
 	}
