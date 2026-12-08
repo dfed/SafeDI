@@ -801,6 +801,47 @@ struct FillFacts: Sendable {
 		return labels
 	}
 
+	/// The labels only the calls of other modules' public mocks at or beneath `node` receive, where each such call omits
+	/// the label on the tier it reaches (`PublicMockCall.omittedParameters`): every reader passes `nil`, so the tree reads
+	/// nothing of the label above it, as the walk's call passes nothing for it. A label any other scope beneath receives, or
+	/// a call's fill is handed, is read.
+	static func labelsOmittedByEveryPublicMockCall(atOrBeneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		var omitted = Set<String>()
+		var read = Set<String>()
+		var visited = Set<DeclarationID>()
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			let scope = world.scope(of: declaration)
+			var omittedByCall = Set<String>()
+			if let call = scope.publicMockCall {
+				for parameter in call.omittedParameters {
+					if case let .received(property, _) = parameter.role {
+						omittedByCall.insert(property.label)
+					}
+				}
+				omitted.formUnion(omittedByCall)
+			}
+			for dependency in scope.instantiable.dependencies {
+				switch dependency.source {
+				case .instantiated, .forwarded:
+					break
+				case .received:
+					if !omittedByCall.contains(dependency.property.label) {
+						read.insert(dependency.property.label)
+					}
+				case let .aliased(fulfillingProperty, _, _):
+					read.insert(fulfillingProperty.label)
+				}
+			}
+			for properties in scope.fillReceivedProperties.values {
+				read.formUnion(properties.map(\.label))
+			}
+			pending.append(contentsOf: world.edges(from: declaration))
+		}
+		return omitted.subtracting(read)
+	}
+
 	/// The labels a hand-written mock that builds `node` or a node of the tree beneath it in a mock root's world passes the
 	/// value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`), as the walk does: each argument without a
 	/// default no dependency of its type is passed to, which only an `#if` clause the build does not select declares, in a
@@ -849,7 +890,9 @@ struct FillFacts: Sendable {
 		let filledProperty = world.property(of: node)
 		let labelsBuiltBeneath = labelsBuiltByFills(beneath: node, in: world)
 		let labelsReadOnlyByOtherFills = world.isOnCycle(call) ? labelsReadOnlyThroughOtherFills(of: call, by: node, in: world) : []
-		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) {
+		// A label only calls beneath omit is read by nothing: each call passes `nil` for it.
+		let labelsOmittedByEveryCall = world.receives.publicMockCallRows != nil ? labelsOmittedByEveryPublicMockCall(atOrBeneath: node, in: world) : []
+		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) && !labelsOmittedByEveryCall.contains(world.text(ofLabel: world.read(readID).label)) {
 			let read = world.read(readID)
 			// A fill of a call inside the fill's tree builds its place's property as the node does, so its read of that label
 			// is no read of the caller's, even where a child of that fill receives the label only if available.
