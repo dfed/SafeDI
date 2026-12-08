@@ -116,14 +116,8 @@ extension NodeRecords {
 		}
 		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
 		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
-		// (`callReadingOverrides(of:declaration:placedBy:in:)`). A
-		// public mock reads a call's overrides into the locals of an extraction, in one form, so a call whose overrides one
-		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
-		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
-			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(.mockOverrideNotParentField)
-		}
+		// (`callReadingOverrides(of:declaration:placedBy:in:)`). In a public mock, a parent's `@Sendable` function reads
+		// that closure from the local its extraction binds (`publicMockOverrideLocalOfNodeBuiltAgain`), made the same way.
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
