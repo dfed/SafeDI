@@ -801,12 +801,12 @@ struct FilledCallRecordsMemo {
 		return nearest ?? nil
 	}
 
-	/// The labels of the inner seams' functions the fill reached as `variant` is handed and calls first with the value its
+	/// The inner seams' functions the fill reached as `variant` is handed and calls first with the value its
 	/// instantiator forwards, in the order it takes them: a fill that returns an instantiator's builder binds each struct of
 	/// its own level from the function it takes for it, at the top of the instantiator's builder function, as the tree does
 	/// (`ScopeGenerator`'s `innerScopesCalledWithForwardedValue`). Empty for any other node, and where the records of the
 	/// fill's call are not made.
-	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [String] {
+	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Property] {
 		let declaration = world.declaration(of: variant)
 		guard holdsFillCallingInnerScopesWithForwardedValue,
 		      world.construction(of: declaration) == .fill,
@@ -815,7 +815,7 @@ struct FilledCallRecordsMemo {
 		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
 		      fill.signature.callsInnerScopesWithForwardedValue
 		else { return [] }
-		return fill.facts.innerScopeParameters.map(\.property.label)
+		return fill.facts.innerScopeParameters.map(\.property)
 	}
 
 	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
