@@ -1612,6 +1612,14 @@ struct NodeRecords: Sendable {
 		// binds its wrapper apart, which the variant's body reads (`MockNamesReadApart.wrapperArgumentNames`). One function built two ways, or
 		// one that captures the label, cannot be passed it per call, so that world keeps the refusal.
 		for (variant, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) {
+			// A mock world with no cycle passes each body's name of a label its calls see apart as a parameter of the variant's
+			// function (`cycleParameters(of:)`), but the variant's body reads a label whose wrapper the mock root binds apart
+			// under that wrapper's name (`MockNamesReadApart.wrapperArgumentNames`), which no parameter answers: each call would
+			// read the root's wrapper, where 2.4.5 hands a call beneath a declaration of the label that declaration (families
+			// seed 748: `M0`'s own `x0` against `mock()`'s `x0_sendableLazilyInstantiated`). That world keeps the refusal.
+			guard !world.isMockWorld || world.cycleFacts != nil || !mockNamesReadApart.wrapperArgumentNames[Int(variant)].keys.contains(where: { labels.contains($0.label) }) else {
+				throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+			}
 			// A rename in a mock world with no cycle, or a constant of a mock world, is built in its caller's body, and reads
 			// the label itself where the function of each variant above it, up to the nearest whose function takes the labels
 			// it sees apart (`cycleParameters(of:)`), reads it: that nearest function's parameter, which each of its calls
