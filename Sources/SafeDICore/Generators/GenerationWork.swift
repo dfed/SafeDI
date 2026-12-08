@@ -97,6 +97,13 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.isMockLoopMember(_:in:)`): one element per node asked. A world with no loop of builders asks
 		/// none, so the step grows with the nodes of worlds that have a loop, never with a module's roots alone.
 		case findingMockLoopMembers
+		/// Walking a mock root's world from the root without entering a place of a member of the root's own loop of builders
+		/// (`NodeRecords.mockLoopDeclarationsReached(avoidingPlacesOf:component:in:)`): one element per declaration
+		/// reached. Only a member some level of a loop whose home is the mock root leaves out is walked, once where the
+		/// world's loop levels are found (`NodeRecords.mockLoopLevels(in:)`) and once each time a member of that loop is
+		/// asked whether its loop refuses nothing, so the step grows with the world times the members of the root's loop,
+		/// never with a module's roots alone.
+		case findingMockLoopLevelsBeneathEveryPlace
 		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
 		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
 		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.

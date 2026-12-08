@@ -378,6 +378,76 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// The declarations the walks from the mock root that avoid a place of a member of its loop reach
+	/// (`GenerationWork.Step.findingMockLoopLevelsBeneathEveryPlace`), in the loop of
+	/// `mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot` with `leafCount` leaves the
+	/// root builds beside it. The same three walks run whatever the leaves, and each reaches every leaf, so the work grows
+	/// by the number of walks for each leaf added, as linearly as the world does.
+	@Test(arguments: [1, 4, 16])
+	mutating func mock_walksWorldOncePerLeftOutMemberAsked_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot(leafCount: Int) async throws {
+		let leaves = (0..<leafCount).map { "Leaf\($0)" }
+		var fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>, \(leaves.map { "child\($0): \($0)" }.joined(separator: ", ")), stamp: Stamp = Stamp()) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			\(leaves.map { "    @Instantiated let child\($0): \($0)" }.joined(separator: "\n"))
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(rootBuilder: Instantiator<Root>?, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Received(onlyIfAvailable: true) let rootBuilder: Instantiator<Root>?
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			}
+			""",
+			"Stamp.swift": """
+			public final class Stamp {
+			    public init() {}
+			}
+			""",
+		]
+		for leaf in leaves {
+			fixture["\(leaf).swift"] = """
+			@Instantiable
+			public final class \(leaf): Instantiable {
+			    public init() {}
+			}
+			"""
+		}
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var walks = [Int]()
+		for await counted in stream where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
+			walks.append(counted.elementCount)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// Each walk reaches the root and its leaves, never `A`, the only place of `aBuilder`, nor `B` beneath it: once where
+		// the world's loop levels are found, and once for each of `A` and `B` asked whether its loop refuses nothing.
+		#expect(walks == Array(repeating: leafCount + 1, count: 3))
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as

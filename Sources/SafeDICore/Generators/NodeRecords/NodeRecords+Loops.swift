@@ -582,7 +582,8 @@ extension NodeRecords {
 	/// member `member` is a place of, one of `component` under its label. A level of the loop it does not reach is built
 	/// beneath a place of the member on every path, so every member made again beneath it finds that place entered above,
 	/// as the walk's closes on the function that place's level declares; one it reaches makes the member again with no
-	/// place of it above, as the walk makes it beneath the level's own edge. One walk per member, linear in the world.
+	/// place of it above, as the walk makes it beneath the level's own edge. One walk per member each time it is asked, linear in the world
+	/// (`GenerationWork.Step.findingMockLoopLevelsBeneathEveryPlace`).
 	private static func mockLoopDeclarationsReached(avoidingPlacesOf member: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Set<DeclarationID> {
 		let label = world.property(of: member)?.label
 		var reached: Set<DeclarationID> = [world.rootDeclaration]
@@ -593,6 +594,7 @@ extension NodeRecords {
 				unvisited.append(child)
 			}
 		}
+		GenerationWork.record(reached.count, by: .findingMockLoopLevelsBeneathEveryPlace)
 		return reached
 	}
 
