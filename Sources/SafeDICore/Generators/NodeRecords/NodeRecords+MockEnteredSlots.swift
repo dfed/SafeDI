@@ -248,6 +248,11 @@ struct MockEnteredSlots: Sendable {
 		}
 		takesEnteredPlacesByDeclaration = takes
 		let takesEnteredPlaces = takesEnteredPlacesByDeclaration
+		// An actor built with its initializer is sent the value a function that takes the places builds, so those places are
+		// of the `Sendable` form (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
+		placesBuildValueSentToActor = declarations.contains { declaration in
+			takes[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
+		}
 		// A function inside a `@Sendable` one, a `Sendable` wrapper's node or a node beneath it, is called there, so a
 		// function that takes the places inside one is handed `Sendable` places: so is every function its group hands them
 		// to. A function beneath the wrapper's node that takes them, though the node and its children take none, is called
@@ -310,6 +315,11 @@ struct MockEnteredSlots: Sendable {
 	/// captures `mock()`'s own, so `mock()` declares them in their `Sendable` form
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	let handsPlacesToSendableFunction: Bool
+	/// Whether an actor the mock builds with its initializer is sent a value that a function that takes the entered
+	/// places builds: the actor's initializer takes its argument across the actor's isolation, so `mock()` declares the
+	/// places in their `Sendable` form, and a node built for the actor's argument reads its configuration of them, as
+	/// beneath a `@Sendable` function (`NodeRecords.readsConfigurationOfEnteredPlaces(_:slots:)`).
+	let placesBuildValueSentToActor: Bool
 	/// By declaration: whether its function is handed the `Sendable` twin of the places
 	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`). Empty where `mock()` declares one form of the places: every
 	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being

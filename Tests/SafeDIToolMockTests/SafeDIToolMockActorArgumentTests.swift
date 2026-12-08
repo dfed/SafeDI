@@ -1654,6 +1654,328 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsOverridesOfEnteredPlaces_whenActorsArgumentIsBuiltOnCycle() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Store: Instantiable {
+				    public init(layer0: Layer0) {
+				        self.layer0 = layer0
+				    }
+
+				    @Instantiated let layer0: Layer0
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Layer0: Instantiable {
+				    public init(layer1: Layer1, count: Int = 0) {
+				        self.layer1 = layer1
+				        self.count = count
+				    }
+
+				    @Instantiated let layer1: Layer1
+				    let count: Int
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Layer1: Instantiable {
+				    public init(layer0Builder: Instantiator<Layer0>) {
+				        self.layer0Builder = layer0Builder
+				    }
+
+				    @Instantiated let layer0Builder: Instantiator<Layer0>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			/// Configuration for how `Layer1` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Layer1_MockConfiguration: Sendable {
+			    public init(
+			        _ safeDIBuilder: (@Sendable (Instantiator<Layer0>) -> Layer1)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// Overrides how `Layer1` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Instantiator<Layer0>) -> Layer1)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage: Sendable {
+			        init(
+			            safeDIBuilder: (@Sendable (Instantiator<Layer0>) -> Layer1)?
+			        ) {
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let safeDIBuilder: (@Sendable (Instantiator<Layer0>) -> Layer1)?
+			    }
+			}
+
+			extension Layer1 {
+			    static func __safeDI_init(layer0Builder: Instantiator<Layer0>, safeDIBuilder: (@Sendable (Instantiator<Layer0>) -> Layer1)?) -> Layer1 {
+			        if let safeDIBuilder { safeDIBuilder(layer0Builder) } else { Layer1(layer0Builder: layer0Builder) }
+			    }
+			}
+
+			/// Configuration for how `Layer0` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Layer0_MockConfiguration: Sendable {
+			    public init(
+			        layer1: __safeDI_Layer1_MockConfiguration = .init(),
+			        count: @autoclosure @escaping @Sendable () -> Int? = nil,
+			        _ safeDIBuilder: (@Sendable (Layer1, Int) -> Layer0)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            layer1: layer1,
+			            count: count,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var layer1: __safeDI_Layer1_MockConfiguration { __safeDI_storage.layer1 }
+			    /// `nil` keeps the default of `Layer0`’s `count`.
+			    public var count: @Sendable () -> Int? { __safeDI_storage.count }
+			    /// Overrides how `Layer0` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Layer1, Int) -> Layer0)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage: Sendable {
+			        init(
+			            layer1: __safeDI_Layer1_MockConfiguration,
+			            count: @escaping @Sendable () -> Int?,
+			            safeDIBuilder: (@Sendable (Layer1, Int) -> Layer0)?
+			        ) {
+			            self.layer1 = layer1
+			            self.count = count
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let layer1: __safeDI_Layer1_MockConfiguration
+			        let count: @Sendable () -> Int?
+			        let safeDIBuilder: (@Sendable (Layer1, Int) -> Layer0)?
+			    }
+			}
+
+			extension Layer0 {
+			    static func __safeDI_init(layer1: Layer1, count: Int?, safeDIBuilder: (@Sendable (Layer1, Int) -> Layer0)?) -> Layer0 {
+			        let count = count ?? (0)
+			        return if let safeDIBuilder { safeDIBuilder(layer1, count) } else { Layer0(layer1: layer1, count: count) }
+			    }
+			}
+
+			/// Configuration for how `Store` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Store_MockConfiguration {
+			    public init(
+			        layer0: __safeDI_Layer0_MockConfiguration = .init(),
+			        _ safeDIBuilder: ((sending Layer0) -> Store)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            layer0: layer0,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var layer0: __safeDI_Layer0_MockConfiguration { __safeDI_storage.layer0 }
+			    /// Overrides how `Store` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((sending Layer0) -> Store)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            layer0: __safeDI_Layer0_MockConfiguration,
+			            safeDIBuilder: ((sending Layer0) -> Store)?
+			        ) {
+			            self.layer0 = layer0
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let layer0: __safeDI_Layer0_MockConfiguration
+			        let safeDIBuilder: ((sending Layer0) -> Store)?
+			    }
+			}
+
+			extension Store {
+			    static func __safeDI_init(layer0: sending Layer0, safeDIBuilder: ((sending Layer0) -> Store)?) -> Store {
+			        if let safeDIBuilder { safeDIBuilder(layer0) } else { Store(layer0: layer0) }
+			    }
+			}
+			#endif
+
+			""",
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            store: __safeDI_Store_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store
+			            )
+			        }
+
+			        public var store: __safeDI_Store_MockConfiguration { __safeDI_storage.store }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                store: __safeDI_Store_MockConfiguration
+			            ) {
+			                self.store = store
+			            }
+
+			            let store: __safeDI_Store_MockConfiguration
+			        }
+			    }
+
+			    public static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
+			        }
+			        nonisolated final class __safeDI_Place: Sendable {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: any Sendable
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let isLeftOut: Bool
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                self.isLeftOut = isLeftOut
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
+			            var top: __safeDI_Place?
+			            var isLeftOut = false
+			            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+			            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+			                return found.configuration
+			            }
+			            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+			                }
+			                let configuration = handed()
+			                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			            }
+			            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+			                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_layer0(__safeDI_entered: __safeDI_Entered<__safeDI_Layer0_MockConfiguration>) -> Layer0 {
+			            let layer1: Layer1 = __safeDI_layer1(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.layer1))
+			            return Layer0.__safeDI_init(layer1: layer1, count: __safeDI_entered.configuration.count(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_layer1(__safeDI_entered: __safeDI_Entered<__safeDI_Layer1_MockConfiguration>) -> Layer1 {
+			            let layer0Builder = Instantiator<Layer0> { __safeDI_layer0Builder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, __safeDI_Layer0_MockConfiguration(), nearestOfType: true)) }
+			            return Layer1.__safeDI_init(layer0Builder: layer0Builder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_layer0Builder(__safeDI_entered: __safeDI_Entered<__safeDI_Layer0_MockConfiguration>) -> Layer0 {
+			            let layer1: Layer1 = __safeDI_layer1(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? __safeDI_Layer1_MockConfiguration() : __safeDI_entered.configuration.layer1))
+			            return Layer0.__safeDI_init(layer1: layer1, count: __safeDI_entered.configuration.count(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_store(safeDIOverrides: __safeDI_Store_MockConfiguration) -> Store {
+			            let layer0: Layer0 = __safeDI_layer0(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.layer0))
+			            return Store.__safeDI_init(layer0: layer0, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        return Screen(store: store)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_mock_51799E6AA5E7B634 {}
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
 	mutating func mock_compilesPublicMocks_whenActorsArgumentHasDefaultValuedParameterAndPublicMockCallsActor() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
