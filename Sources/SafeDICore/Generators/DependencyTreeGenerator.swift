@@ -755,12 +755,9 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// The validated scopes, frozen. Made only in this file, once `dependencyTrees(unreadTypeComment:)` has validated them,
-	/// and handed to each construction that validation must come first for: the trees of the roots of a module without
-	/// seams, the inline worlds of foreign seams with holes (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`),
-	/// this module's own seams' signature trees (`SignatureConstruction.ownSeams`), and, through a `SeamWorld`, the trees of
-	/// the roots and seams a module with seams generates. It is a convention the compiler enforces by access, not a proof
-	/// that the walks ran correctly. Another module's seams' signature trees and its public mocks' plans take none: they
-	/// read the declarations alone.
+	/// and handed to each construction that validation must come first for and that reads them: the trees of the roots of
+	/// a module without seams, and the inline worlds of foreign seams with holes (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`).
+	/// It is a convention the compiler enforces by access, not a proof that the walks ran correctly.
 	struct ValidatedWorld {
 		fileprivate init(frozenScopeMap: FrozenScopeMap) {
 			self.frozenScopeMap = frozenScopeMap
@@ -768,14 +765,13 @@ public actor DependencyTreeGenerator {
 
 		/// The validated scopes' table.
 		let frozenScopeMap: FrozenScopeMap
-
-		/// That this world's walks have passed, as a value a task can hold.
-		var passed: ValidationPassed {
-			ValidationPassed()
-		}
 	}
 
-	/// That the validated world's walks have passed: made only from a `ValidatedWorld`.
+	/// That the validated scopes' walks have passed, as a value a task can hold: made only in this file, once
+	/// `dependencyTrees(unreadTypeComment:)` has validated them, and handed to each construction that validation must come
+	/// first for and that reads no validated table: this module's own seams' signature trees (`SignatureConstruction.ownSeams`),
+	/// and, through a `SeamWorld`, the trees of the roots and seams a module with seams generates. Another module's seams'
+	/// signature trees and its public mocks' plans take none: they read the declarations alone.
 	struct ValidationPassed: Sendable {
 		fileprivate init() {}
 	}
@@ -912,9 +908,16 @@ public actor DependencyTreeGenerator {
 			let typeDescriptionToScopeMap = try createTypeDescriptionToScopeMapping()
 			// Frozen once, before validation, which changes no scope: the frozen map is not yet a validated world, which
 			// only the validation below makes of it, so the facts that validation will read from it are made over graphs
-			// it rejects too.
-			let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
-			GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
+			// it rejects too. Frozen only where a tree reads it: a module without seams builds its roots' trees from it, and
+			// one with seams reads it only for the inline worlds of foreign seams with holes, since its own trees read the
+			// seam world (`seamWorldRootScopeGenerators`).
+			let frozenScopeMap: FrozenScopeMap?
+			if seams.isEmpty || !foreignSeamTypesWithHoles(among: foreignSeamRoots).isEmpty {
+				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+				GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
+			} else {
+				frozenScopeMap = nil
+			}
 			var receivedPropertiesCache = ReceivedPropertiesCache()
 			do {
 				try validatePropertiesAreFulfillable(
@@ -937,9 +940,12 @@ public actor DependencyTreeGenerator {
 				let foreignSeamHoles = foreignSeamRoots.compactMapValues { $0?.signature.holes }
 				throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
 			}
-			// Every tree built from the validated scopes reads them frozen, once.
-			let validatedWorld = ValidatedWorld(frozenScopeMap: frozenScopeMap)
-			inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
+			// Every tree built from the validated scopes reads them frozen, once. Without the frozen map, no foreign seam
+			// has holes, so no inline world holds a label to report.
+			let validatedWorld = frozenScopeMap.map(ValidatedWorld.init(frozenScopeMap:))
+			if let validatedWorld {
+				inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
+			}
 			validatedScopes = Set(typeDescriptionToScopeMap.values)
 			// A module whose declarations hold no seam generates from the validated scopes.
 			// One that holds a seam generates from a second map, in which every reach of a seam is a call to
@@ -947,7 +953,8 @@ public actor DependencyTreeGenerator {
 			// checked where it is generated, so the validated scopes decide nothing about access in a module
 			// that holds a seam: a root's tree constructs the seam with its generated initializer, and the
 			// seam's tree compiles in the module that declares the seam.
-			if seams.isEmpty {
+			// A module without seams always has the frozen map, so the branch below is the one of every module with seams.
+			if seams.isEmpty, let validatedWorld {
 				// Creating a generator starts generating its code, so every construction must be known to compile first.
 				let rootScopesToGenerate = try rootScopesThisModuleGenerates(
 					from: rootInstantiables.sorted().compactMap { typeDescription in
@@ -965,7 +972,7 @@ public actor DependencyTreeGenerator {
 					typeFacts: &typeFacts,
 				)
 			} else {
-				let seamWorldRoots = try await seamWorldRootScopeGenerators(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, readersOfEveryTree: readersOfEveryTree, plansCyclesPerType: plansCyclesPerType, drawsTrees: drawsTrees, typeFacts: &typeFacts)
+				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, readersOfEveryTree: readersOfEveryTree, plansCyclesPerType: plansCyclesPerType, drawsTrees: drawsTrees, typeFacts: &typeFacts)
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
