@@ -26,4 +26,7 @@ values: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: touched-values.sh 07:44-07:52Z
 speed: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: no hot path touched. It adds one switch per declaration per world, beside the claim walk that already visits each, and drops nothing.
 
 removes: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: none: one refusal case and its guard; no tree declaration is deleted.
-work: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: one Bool per declaration per world, linear; no new walk over paths.
+mt200f16: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: pending (container-built head; the change only drops a check and adds one switch per declaration).
+H1200: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: pending (as for mt200f16).
+work: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: nothing new per seam or per mock (one Bool per declaration per world, beside the claim walk; no new walk over paths).
+next: 09231f09a5fdd7077ea8684e06acc8bdcdf0a9ee: nothing started on this; back to the lead's list for iggd67.
