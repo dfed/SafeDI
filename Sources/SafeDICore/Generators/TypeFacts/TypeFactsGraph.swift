@@ -328,6 +328,8 @@ struct TypeFactsGraph: Sendable {
 		let edgeFlags: [TypeFactsEdgeFlags]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
+		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
+		let holdsFillCopies: Bool
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
 		let twins: [Int32]
@@ -510,6 +512,7 @@ struct TypeFactsGraph: Sendable {
 			self.rootLoopMembersReadOutsideTheirLoop = rootLoopMembersReadOutsideTheirLoop
 
 			self.graph = graph
+			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
@@ -800,6 +803,12 @@ struct TypeFactsGraph: Sendable {
 	/// frontier.
 	var frontierBuildsMockChildWithOverride: [Bool?] {
 		storage.fields.frontierBuildsMockChildWithOverride
+	}
+
+	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`): only such a
+	/// world closes a cycle from a fill's tree through a call of another module's public mock, which the fill re-enters.
+	var holdsFillCopies: Bool {
+		storage.fields.holdsFillCopies
 	}
 
 	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
@@ -4194,7 +4203,8 @@ struct TypeFactsWalk {
 	/// but one through such a call: a cycle that crosses from a fill's tree to a body outside the fills closes where the
 	/// call is built again, re-entering its functions, as 2.4.5 closes it.
 	private func isCopiedBeneathFill(_ node: Int) -> Bool {
-		guard graph.nodes[node].scope.publicMockCall == nil else { return false }
+		let start = graph.nodes[node]
+		guard start.scope.publicMockCall == nil, !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
 		var state = [Int: Bool]()
 		var stack = [(node: node, targets: graph.targets(from: node), next: 0)]
@@ -4220,8 +4230,7 @@ struct TypeFactsWalk {
 				stack.append((target, graph.targets(from: target), 0))
 			}
 		}
-		let declaration = graph.nodes[node]
-		return !declaration.key.isFill && declaration.scope.seamCall == nil
+		return true
 	}
 
 	private init(building roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {

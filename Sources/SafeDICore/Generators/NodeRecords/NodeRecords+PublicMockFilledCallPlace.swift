@@ -128,7 +128,7 @@ extension NodeRecords {
 		// A call reached through no fill too reads its own override where its fills build it again by no call of their own, as
 		// 2.4.5 writes it: inside them, it is re-entered, reading none (`makesReenteredCallOnly`).
 		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
-			&& (!FillInnerScopes.isReachedThroughNoFill(declaration, in: world) || FillInnerScopes.isBeneath(declaration, anyOf: Set(records.fills.map(\.facts.declaration)), in: world))
+			&& (!world.holdsFillCopies || !FillInnerScopes.isReachedThroughNoFill(declaration, in: world) || FillInnerScopes.isBeneath(declaration, anyOf: Set(records.fills.map(\.facts.declaration)), in: world))
 		let fillVariants = world.wholeWorld.map { Self.fillVariantsByCaseKey(of: declaration, variant: variant, in: $0) } ?? [:]
 		let handsEnclosingFunctionsOnly = isInsideFillTree
 			&& records.levelFunctions.functionNames.isEmpty
@@ -285,7 +285,7 @@ extension NodeRecords {
 		reenteredRecord.callFields = CallFields(leadingStatement: nil, closureArguments: [])
 		// The call built again reads no override, as a call inside a fill's tree reads none (`fillsAPlace`), where the call
 		// itself, reached outside the fills too, reads its own.
-		if let last = reenteredRecord.arguments.last, last.argumentLabel == ReservedName.mockOverridesParameterName {
+		if world.holdsFillCopies, let last = reenteredRecord.arguments.last, last.argumentLabel == ReservedName.mockOverridesParameterName {
 			reenteredRecord.argumentValues[reenteredRecord.arguments.count - 1] = nil
 			reenteredRecord.arguments.removeLast()
 		}
