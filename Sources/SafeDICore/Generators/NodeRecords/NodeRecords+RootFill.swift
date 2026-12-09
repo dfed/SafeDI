@@ -54,6 +54,9 @@ struct FillFacts: Sendable {
 	/// The labels the fill's tree reads that a field it declares holds in none of the forms it reads, which hides the
 	/// caller's declaration of the label from the tree, as the fill's generator declares every field it binds.
 	var labelsHiddenByFieldsOfOtherForms: Set<String> = []
+	/// The labels a hand-written mock in the fill's tree passes the value of its own name (`labelsPassedTheirOwnName(beneath:in:)`),
+	/// which no declaration above the fill need answer: the walk passes the bare name, in a build that compiles no generated mock.
+	var labelsPassedTheirOwnName: Set<String> = []
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -817,7 +820,7 @@ struct FillFacts: Sendable {
 				let edges = world.edges(from: declaration)
 				let readThroughEdgeBack = edges.contains { $0 == call ? otherFillsRead : backTargets.contains($0) && readsLabel($0) }
 				let readThroughEdgeForward = edges.contains { !backTargets.contains($0) && readsLabel($0) }
-				if !readThroughEdgeBack, !readThroughEdgeForward {
+				if receivesItself(declaration, label: world.text(ofLabel: label), in: world) || (!readThroughEdgeBack && !readThroughEdgeForward) {
 					reaching.insert(declaration)
 				}
 			}
@@ -832,6 +835,30 @@ struct FillFacts: Sendable {
 			}
 		}
 		return labels
+	}
+
+	/// Whether the type `declaration` builds receives `label` itself, required or only if available, directly or through an
+	/// alias of a property it does not declare: a read of its own, whatever its edges also lead to a reader of the label.
+	private static func receivesItself(_ declaration: DeclarationID, label: String, in world: TypeFactsGraph) -> Bool {
+		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		let declaredLabels = Set(dependencies.compactMap { dependency -> String? in
+			switch dependency.source {
+			case .instantiated, .forwarded:
+				dependency.property.label
+			case .received, .aliased:
+				nil
+			}
+		})
+		return dependencies.contains { dependency in
+			switch dependency.source {
+			case .received:
+				dependency.property.label == label
+			case let .aliased(fulfillingProperty, _, _):
+				fulfillingProperty.label == label && !declaredLabels.contains(label)
+			case .instantiated, .forwarded:
+				false
+			}
+		}
 	}
 
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
@@ -975,7 +1002,8 @@ struct FillFacts: Sendable {
 				break
 			}
 		}
-		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
+		let labelsPassedTheirOwnName = labelsPassedTheirOwnName(beneath: node, in: world)
+		readLabels.formUnion(labelsPassedTheirOwnName)
 		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
 		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
 		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
@@ -1059,6 +1087,7 @@ struct FillFacts: Sendable {
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
 		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
+		facts.labelsPassedTheirOwnName = labelsPassedTheirOwnName
 		let labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
@@ -1217,6 +1246,23 @@ struct FillCallerSources {
 	func of(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [ArgumentSource] {
 		zip(declarations(facts: facts, call: call, variant: variant), facts.parametersTakenOfCallerReads).map { declared, parameter in
 			declared.map { Self.argument(reading: parameter, declaredAs: $0) } ?? .nil
+		}
+	}
+
+	/// The sources of `facts`' caller reads where a call inside `reenteringFill` re-enters `call`, reached as `variant`
+	/// above the fill: a label the fill binds is read of the fill's field, as the walk hands the re-entered level function
+	/// the fill's own value, and every other of the caller's declaration (`of(facts:call:variant:)`).
+	func of(facts: FillFacts, call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID) -> [ArgumentSource] {
+		zip(declarations(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill), facts.parametersTakenOfCallerReads).map { declared, parameter in
+			declared.map { Self.argument(reading: parameter, declaredAs: $0) } ?? .nil
+		}
+	}
+
+	/// The declarations that answer `facts`' caller reads where a call inside `reenteringFill` re-enters `call`
+	/// (`of(facts:call:variant:reenteredFrom:)`).
+	func declarations(facts: FillFacts, call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID) -> [Property?] {
+		zip(facts.callerReads, declarations(facts: facts, call: call, variant: variant)).map { callerRead, declared in
+			fillBinding(ofLabel: callerRead.label, fill: reenteringFill) ?? declared
 		}
 	}
 
@@ -1512,6 +1558,9 @@ struct FillCallerSources {
 		// is declared inside.
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
+			if let bound = fillBinding(ofLabel: label, fill: caller) {
+				return bound
+			}
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			callee = caller
 		}
@@ -1750,8 +1799,9 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			// Each route the call is reached on is spelled from its own records.
-			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
+			// passes by name, which is never spelled.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration && !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
 				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
 				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
 				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))

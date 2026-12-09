@@ -413,13 +413,16 @@ enum FillFindingsFromFacts {
 		// A deferred parameter's field a fill binds as a `LazilyInstantiated` memo, whose label its tree reads inside a
 		// `@Sendable` function, it binds by value instead (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`, which
 		// the tree finds on the pass before), so the routes that hand it a plain memo are judged as the tree judges them
-		// (`sendableWrapperReadBesidePlainMemo`). Only a fill whose tree reads a `SendableLazilyInstantiated` of the caller's
-		// can be judged otherwise for it, so no other fill is walked, or declined.
+		// (`sendableWrapperReadBesidePlainMemo`), and a read of the plain memo's own wrapper finds no memo, as the tree finds
+		// none (`declarationHiddenByField`). Only a fill whose tree reads a `SendableLazilyInstantiated` of the caller's, or the
+		// `LazilyInstantiated` of a plain memo it binds, can be judged otherwise for it, so no other fill is walked, or declined.
 		var deferredLabelsBoundByValueByKey = [String: Set<String>]()
-		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil && judgedFill.reads.reads.contains(where: \.readsSendableLazilyInstantiated) {
+		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil && judgedFill.reads.reads.contains(where: \.readsLazilyInstantiatedWrapper) {
 			let (_, boundFields) = ScopeGeneratorUnderConstruction.boundFill(judgedFill.fill, readsDeferredFieldsFromStruct: judgedFill.fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
-			guard !nonSendableMemoLabels.isEmpty else { continue }
+			guard !nonSendableMemoLabels.isEmpty,
+			      judgedFill.reads.receivesSendableLazilyInstantiatedOrLazilyInstantiated(labeledAmong: nonSendableMemoLabels)
+			else { continue }
 			guard let node = fillNodeByKey[judgedFill.fill.key] else { return .declined(.fillWithoutNode) }
 			guard let labelsRead = labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
 			deferredLabelsBoundByValueByKey[judgedFill.fill.key] = labelsRead
@@ -906,12 +909,22 @@ enum FillFindingsFromFacts {
 }
 
 extension DependencyTreeGenerator.FillTreeReads.Read {
-	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
-	fileprivate var readsSendableLazilyInstantiated: Bool {
+	/// Whether the read is a receive of a `LazilyInstantiated` or a `SendableLazilyInstantiated`.
+	fileprivate var readsLazilyInstantiatedWrapper: Bool {
 		if case let .receive(receive) = self {
-			receive.property.propertyType == .sendableLazilyInstantiated
+			receive.property.propertyType == .lazilyInstantiated || receive.property.propertyType == .sendableLazilyInstantiated
 		} else {
 			false
 		}
+	}
+}
+
+extension DependencyTreeGenerator.FillTreeReads {
+	/// Whether the tree receives a `SendableLazilyInstantiated`, or the `LazilyInstantiated` of a label among `labels`.
+	fileprivate func receivesSendableLazilyInstantiatedOrLazilyInstantiated(labeledAmong labels: Set<String>) -> Bool {
+		for case let .receive(receive) in reads where receive.property.propertyType == .sendableLazilyInstantiated || (receive.property.propertyType == .lazilyInstantiated && labels.contains(receive.property.label)) {
+			return true
+		}
+		return false
 	}
 }
