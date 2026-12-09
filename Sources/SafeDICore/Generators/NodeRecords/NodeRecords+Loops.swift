@@ -1434,61 +1434,113 @@ extension NodeRecords {
 	/// place, or a read the engine spells as text, counts as a read where its text names `name`, so that an argument is
 	/// dropped only where no statement can read it.
 	static func functionReads(passedArgumentNamed name: String, of record: BuiltPlaceRecord) -> Bool {
-		func pathReads(_ path: ValuePath) -> Bool {
-			path.passedArgumentNames.contains(name) || path.reads.contains { placeReadNames($0) }
+		ValueNameReads(name: name, entersFunctions: false).construction(of: record) || ValueNameReads(name: name, entersFunctions: false).anyReads(in: record.children)
+	}
+
+	/// Whether a statement of `codes`, or a function one of them declares, reads the local `name`, as `functionReads` reads.
+	static func codeReads(localNamed name: String, in codes: [GeneratedCode]) -> Bool {
+		ValueNameReads(name: name, entersFunctions: true).anyReads(in: codes)
+	}
+
+	/// The reads of one name in a body's records and text (`functionReads(passedArgumentNamed:of:)`), entering the bodies of
+	/// the functions the body declares where `entersFunctions`, which capture the body's locals.
+	private struct ValueNameReads {
+		let name: String
+		let entersFunctions: Bool
+
+		func path(_ path: ValuePath) -> Bool {
+			path.passedArgumentNames.contains(name) || path.reads.contains(where: read) || readsRootDeclaration(path)
 		}
-		func placeReadNames(_ read: PlaceRead) -> Bool {
-			switch read.source {
-			case let .spelledArgument(text):
-				text.contains(name)
-			case .binding, .lazyInstance, .nil, .forwardedSpread, .wrapper, .optionalWrapper:
-				read.label == name
-			}
-		}
-		func constructionReads(_ built: BuiltPlaceRecord) -> Bool {
-			built.arguments.contains(where: placeReadNames)
-				|| built.argumentValues.values.contains(where: pathReads)
-				|| built.alternatives.contains { pathReads($0.closure) || $0.requiresAbsent.contains(where: pathReads) }
-				|| built.constructionValue.map { pathReads($0.value) } == true
-		}
-		guard !constructionReads(record) else { return true }
-		var pending = record.children
-		while let code = pending.popLast() {
-			switch code.node {
-			case let .text(text):
-				guard !text.contains(name) else { return true }
-			case let .sequence(codes),
-			     let .lines(codes):
-				pending.append(contentsOf: codes)
-			case let .indented(inner, _),
-			     let .rootFunction(_, inner),
-			     let .sendableFunction(inner),
-			     let .omittingRootFunctions(inner, _):
-				pending.append(inner)
-			case let .place(plan):
-				switch plan.record {
-				case let .built(built):
-					guard !built.passedArguments.contains(where: { pathReads($0.value) }),
-					      !built.callCycleArguments.contains(where: placeReadNames)
-					else { return true }
-					// A constant built in line writes its construction and its children in this body.
-					if !built.hasFunction {
-						guard !constructionReads(built) else { return true }
-						pending.append(contentsOf: built.children)
-					}
-				case let .closer(closer):
-					guard !closer.passedArguments.contains(where: { pathReads($0.value) }),
-					      !closer.cycleArguments.contains(where: placeReadNames)
-					else { return true }
-				case let .alias(alias):
-					guard !alias.text.contains(name),
-					      !(alias.reads ?? []).contains(where: placeReadNames),
-					      !(alias.function?.bindingArguments ?? []).contains(where: { pathReads($0.value) })
-					else { return true }
+
+		/// Whether `path` reads the root's declaration `name`, which a function the root declares captures.
+		func readsRootDeclaration(_ path: ValuePath) -> Bool {
+			switch path {
+			case let .rootDeclaration(declared):
+				declared == name
+			case .read,
+			     .passedArgument,
+			     .emptyInitialization,
+			     .implicitMemberCall:
+				false
+			case let .memberRead(_, base):
+				readsRootDeclaration(base.value)
+			case let .call(_, value, _, _):
+				readsRootDeclaration(value)
+			case let .spliced(segments):
+				segments.contains { segment in
+					guard case let .value(value) = segment else { return false }
+					return readsRootDeclaration(value)
 				}
 			}
 		}
-		return false
+
+		func read(_ read: PlaceRead) -> Bool {
+			switch read.source {
+			case let .spelledArgument(text):
+				text.contains(name)
+			case .binding,
+			     .lazyInstance,
+			     .nil,
+			     .forwardedSpread,
+			     .wrapper,
+			     .optionalWrapper:
+				read.label == name
+			}
+		}
+
+		func construction(of built: BuiltPlaceRecord) -> Bool {
+			built.arguments.contains(where: read)
+				|| built.argumentValues.values.contains(where: path)
+				|| built.alternatives.contains { path($0.closure) || $0.requiresAbsent.contains(where: path) }
+				|| built.constructionValue.map { path($0.value) } == true
+		}
+
+		func anyReads(in codes: [GeneratedCode]) -> Bool {
+			var pending = codes
+			while let code = pending.popLast() {
+				switch code.node {
+				case let .text(text):
+					guard !text.contains(name) else { return true }
+				case let .sequence(codes),
+				     let .lines(codes):
+					pending.append(contentsOf: codes)
+				case let .indented(inner, _),
+				     let .rootFunction(_, inner),
+				     let .sendableFunction(inner),
+				     let .omittingRootFunctions(inner, _):
+					pending.append(inner)
+				case let .place(plan):
+					switch plan.record {
+					case let .built(built):
+						pending.append(plan.code)
+						guard !built.passedArguments.contains(where: { path($0.value) }),
+						      !built.callCycleArguments.contains(where: read),
+						      built.wrapperValueTriedFirst != name
+						else { return true }
+						// A constant built in line writes its construction and its children in this body, and a function the body
+						// declares captures what its body reads.
+						// A function that takes a parameter of the name reads that parameter, not the body's local.
+						if !built.hasFunction || entersFunctions && !built.passedArguments.contains(where: { $0.parameterName == name }) && !built.cycleParameters.contains(where: { $0.label == name }) {
+							guard !construction(of: built) else { return true }
+							pending.append(contentsOf: built.children)
+						}
+					case let .closer(closer):
+						pending.append(plan.code)
+						guard !closer.passedArguments.contains(where: { path($0.value) }),
+						      !closer.cycleArguments.contains(where: read),
+						      closer.wrapperValueTriedFirst != name
+						else { return true }
+					case let .alias(alias):
+						guard !alias.text.contains(name),
+						      !(alias.reads ?? []).contains(where: read),
+						      !(alias.function?.bindingArguments ?? []).contains(where: { path($0.value) })
+						else { return true }
+					}
+				}
+			}
+			return false
+		}
 	}
+
 
 }
