@@ -143,6 +143,13 @@ enum GraphFuzzerCallingMockShape: String, CaseIterable, Comparable {
 	/// and where it declares none, both take the place's optional builder, which the twin's probe hands `{ nil }` and the
 	/// mock defaults to it, so both hold `nil`.
 	case placeInstantiatedOnlyIfAvailable
+	/// As `callersOwnValue`, with the fill also building the called type again through an `Instantiator`, so the call
+	/// inside it re-enters the enclosing call, and instantiating `wheel: Wheel`, a type of the caller's module whose
+	/// cycles of instantiators the fill's tree enters at `Wheel` only, and which hold no cycle without it
+	/// (`GraphFuzzerCallingMockDraw.OneEntryCycles`): two or three spokes that each build `Wheel` again, or two routes to
+	/// `Rim`, which builds `Wheel` again. Production fills the place, and so must the calling mock, whose world folds what
+	/// the call inside the fill hides per entry of those cycles.
+	case fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		allCases.firstIndex(of: lhs) ?? 0 < allCases.firstIndex(of: rhs) ?? 0
@@ -153,7 +160,7 @@ enum GraphFuzzerCallingMockShape: String, CaseIterable, Comparable {
 		switch self {
 		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillConstructsTypeCallerModuleCannotReach:
 			true
-		case .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			false
 		}
 	}
@@ -164,7 +171,7 @@ enum GraphFuzzerCallingMockShape: String, CaseIterable, Comparable {
 		switch self {
 		case .fillReceivesCallersLazyValueBelowCalledRoot:
 			true
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			false
 		}
 	}
@@ -176,7 +183,7 @@ enum GraphFuzzerCallingMockShape: String, CaseIterable, Comparable {
 		switch self {
 		case .noVisibleImplementation, .placeInstantiatedOnlyIfAvailable, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			true
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper:
 			false
 		}
 	}
@@ -185,7 +192,7 @@ enum GraphFuzzerCallingMockShape: String, CaseIterable, Comparable {
 		switch self {
 		case .noVisibleImplementation:
 			true
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			false
 		}
 	}
@@ -256,8 +263,9 @@ struct GraphFuzzerCallingMockCell: Hashable, Comparable, CustomStringConvertible
 	/// reach, for every caller and place; the called type that receives only if available a value nothing in the calling
 	/// tree provides, for every caller and place; the called type that holds its place lazily, for every caller, with a
 	/// plain place; the called type that holds a place of a second hole type, for every caller and place; the caller that
-	/// forwards the value its fill reads, for every caller and place; and the called type that instantiates its place only
-	/// if available, for every caller, with a plain place.
+	/// forwards the value its fill reads, for every caller and place; the called type that instantiates its place only
+	/// if available, for every caller, with a plain place; and the fill that builds the called type again beside cycles
+	/// entered at one type, for every caller and place.
 	static let blocks: [[Self]] = [
 		cells(of: firstShapes, callers: [.internal, .public]),
 		cells(of: firstShapes, callers: [.listed]),
@@ -278,6 +286,7 @@ struct GraphFuzzerCallingMockCell: Hashable, Comparable, CustomStringConvertible
 		cells(of: [.calledTypeHoldsSecondHoleType], callers: Caller.allCases),
 		cells(of: [.callerForwardsValueFillReads], callers: Caller.allCases),
 		cells(of: [.placeInstantiatedOnlyIfAvailable], callers: Caller.allCases, places: [.plain]),
+		cells(of: [.fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry], callers: Caller.allCases),
 	]
 
 	/// Every cell, block by block.
@@ -344,7 +353,7 @@ struct GraphFuzzerCallingMockDraw {
 			FillHoles(random: &random, drawsSpellingNoHoleCanHave: false)
 		case .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive:
 			FillHoles(random: &random, drawsSpellingNoHoleCanHave: true)
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			nil
 		}
 		// Drawn after the fill's holes, and only for the shapes drawn where the mock condition is inactive, and for the fill
@@ -355,14 +364,14 @@ struct GraphFuzzerCallingMockDraw {
 			random.element(of: [.debugWithoutMockCondition, .release])
 		case .fillConstructsTypeCallerModuleCannotReach:
 			random.element(of: [false, true]) ? .compilesGeneratedMocks : random.element(of: [.debugWithoutMockCondition, .release])
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper:
 			.compilesGeneratedMocks
 		}
 		// Drawn after everything else, and only for its shape.
 		callerLazyValue = switch cell.shape {
 		case .fillReceivesCallersLazyValueBelowCalledRoot:
 			CallerLazyValue(random: &random)
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			nil
 		}
 		// Drawn after everything else, and only for its shape. A `LazilyInstantiated` is drawn only for a deferred place:
@@ -372,7 +381,7 @@ struct GraphFuzzerCallingMockDraw {
 		enclosingBuilder = switch cell.shape {
 		case .fillHoldsBuilderOfEnclosingCalledType:
 			random.element(of: cell.place == .deferred ? EnclosingBuilder.allCases : [.instantiator, .sendableInstantiator])
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .fillInstantiatesTypeNoDeclarationCanFulfill, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			nil
 		}
 		// Drawn after the builder, and only for its shape, so no graph that draws no builder changes. Beside a
@@ -409,6 +418,7 @@ struct GraphFuzzerCallingMockDraw {
 		optionalPlace = cell.shape == .placeInstantiatedOnlyIfAvailable ? OptionalPlace(graphIndexInCell: GraphFuzzerCallingMockCell.graphIndexInCell(ofSeed: seed)) : nil
 		secondHole = cell.shape == .calledTypeHoldsSecondHoleType ? SecondHole(random: &random) : nil
 		forwardedValue = cell.shape == .callerForwardsValueFillReads ? ForwardedValue(random: &random) : nil
+		oneEntryCycles = cell.shape == .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry ? OneEntryCycles(graphIndexInCell: GraphFuzzerCallingMockCell.graphIndexInCell(ofSeed: seed)) : nil
 		// Drawn after everything else, and only for its shape, so no other graph changes, and no graph's files.
 		filledHoleBuilderPass = cell.shape == .callersOwnValue ? random.element(of: FilledHoleBuilderPass.allCases) : nil
 		// Drawn after everything else, and only where the second place's fill calls the called type again and the fill that
@@ -459,6 +469,31 @@ struct GraphFuzzerCallingMockDraw {
 	}
 
 	let optionalPlace: OptionalPlace?
+
+	/// For the shape whose fill builds the called type again beside cycles entered at one type, those cycles.
+	struct OneEntryCycles {
+		enum Kind: String, CaseIterable {
+			/// `Wheel` holds builders of two spokes, each of which builds `Wheel` again.
+			case twoSpokes
+			/// `Wheel` holds builders of three spokes, each of which builds `Wheel` again.
+			case threeSpokes
+			/// `Wheel` builds `Rim` through `Spoke1` and through a builder of its own, and `Rim` builds `Wheel` again.
+			case joinBeforeEntry
+		}
+
+		/// Each follows the graph's index in its cell, so each value of each holds ten or more of the block's sixty graphs:
+		/// too few for values drawn at random to keep ten each.
+		init(graphIndexInCell: Int) {
+			kind = Kind.allCases[graphIndexInCell % Kind.allCases.count]
+			wheelReadsValue = (graphIndexInCell / Kind.allCases.count).isMultiple(of: 2)
+		}
+
+		let kind: Kind
+		/// Whether `Wheel` also receives the caller's value.
+		let wheelReadsValue: Bool
+	}
+
+	let oneEntryCycles: OneEntryCycles?
 
 	/// For the shape whose called type holds a place of a second hole type, what fills it and where it is.
 	struct SecondHole {
@@ -960,7 +995,7 @@ struct GraphFuzzerCallingMockDraw {
 			cell.callerIsPublic ? [names.token.lowercasedFirst] : []
 		case .callerForwardsValueFillReads:
 			[names.value.lowercasedFirst]
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .noVisibleImplementation, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .noVisibleImplementation, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			[]
 		}
 	}
@@ -986,7 +1021,7 @@ struct GraphFuzzerCallingMockDraw {
 			secondHole?.fill != .invisible
 		case .placeInstantiatedOnlyIfAvailable:
 			optionalPlace?.implementationIsVisible != false
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .calledTypeHoldsPlaceLazily, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .calledTypeHoldsPlaceLazily, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
 			true
 		}
 	}
@@ -1033,7 +1068,7 @@ struct GraphFuzzerCallingMockDraw {
 			nil
 		case .calledTypeReceivesValueOnlyIfAvailableNothingProvides:
 			[names.token.lowercasedFirst]
-		case .callersOwnValue, .calledTypeHoldsPlaceLazily, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .calledTypeHoldsPlaceLazily, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			[]
 		case .fillHoldsBuilderOfEnclosingCalledType:
 			reenteringFillInstantiatesWhatNothingFulfills ? [beaconBuilderLabel] : []
@@ -1080,7 +1115,7 @@ struct GraphFuzzerCallingMockDraw {
 			true
 		case .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive:
 			fillHoles?.fulfillerIsSeam == false
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			false
 		}
 	}
@@ -1119,7 +1154,7 @@ struct GraphFuzzerCallingMockDraw {
 			expectedBuilders.map(\.label)
 		case .fillHoldsBuilderOfEnclosingCalledType:
 			reenteringFillInstantiatesWhatNothingFulfills ? [beaconBuilderLabel] : []
-		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .calledTypeHoldsPlaceLazily, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .calledTypeHoldsPlaceLazily, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			[]
 		}
 	}
@@ -1141,7 +1176,7 @@ struct GraphFuzzerCallingMockDraw {
 		let caller = "\(names.callerModuleName).\(names.caller)"
 		let token = names.token.lowercasedFirst
 		let calls: (mock: String, twin: String)? = switch cell.shape {
-		case .callersOwnValue, .calledTypeHoldsPlaceLazily, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace:
+		case .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .calledTypeHoldsPlaceLazily, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace:
 			("\(caller).mock()", "\(caller)()")
 		case .calledTypeHoldsSecondHoleType:
 			// Where no type of the caller's module fills the second place, `mock()` and the twin take its builder, handed a stub.
@@ -1539,7 +1574,7 @@ struct GraphFuzzerCallingMockDraw {
 		case .fillConstructsTypeCallerModuleCannotReach:
 			// The type's declaration, in the outer module's file, where production reports an error at all.
 			return unreachableConstruction.flatMap { $0.access.twinReportsError ? ("\(names.outerModuleName)/\(names.outerModuleName)Types.swift", $0.typeDeclarationLine) : nil }
-		case .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillReceivesValueOnlyInnerMockRequires, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			return nil
 		}
 	}
@@ -1549,7 +1584,7 @@ struct GraphFuzzerCallingMockDraw {
 	/// The draw's files, in dependency order, with each file's content by module and file name.
 	func files(_ form: Form) -> [File] {
 		switch cell.shape {
-		case .outerSeamValue, .loopThroughInnerSeamBuilder, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .outerSeamValue, .loopThroughInnerSeamBuilder, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .fillReceivesValueBuildingTheCall, .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesValueOnlyInnerMockRequires, .fillHoldsBuilderOfEnclosingCalledType, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			[
 				File(module: names.innerModuleName, dependencies: [], content: innerModuleContent(form)),
 				File(module: names.outerModuleName, dependencies: [names.innerModuleName], content: outerModuleContent),
@@ -2041,7 +2076,7 @@ struct GraphFuzzerCallingMockDraw {
 			    @Instantiated public let \(label): \(type)
 			}
 			"""
-		case .outerSeamValue, .callersOwnValue, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .appOnlyScreenInLoop, .seamBuiltAgain, .fillReceivesValueBuildingTheCall, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
+		case .outerSeamValue, .callersOwnValue, .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, .placeInstantiatedOnlyIfAvailable, .calledTypeHoldsPlaceLazily, .calledTypeHoldsSecondHoleType, .callerForwardsValueFillReads, .calledTypeReceivesValueOnlyIfAvailableNothingProvides, .noVisibleImplementation, .implementationReceivesWhatNothingProvides, .appOnlyScreenInLoop, .seamBuiltAgain, .fillReceivesValueBuildingTheCall, .calledTypesReceivedValueInSendablePlace, .fillReceivesCallersLazyValueBelowCalledRoot, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive:
 			let value = names.value.lowercasedFirst
 			let inner = names.inner.lowercasedFirst
 			return """
@@ -2097,6 +2132,41 @@ struct GraphFuzzerCallingMockDraw {
 		"""
 		// An initializer with no properties leaves a blank line, which changes nothing the tool reads.
 		.replacingOccurrences(of: "\n\n}", with: "\n}")
+	}
+
+	/// `Wheel` and the types of its cycles, which the shape whose fill builds the called type again beside cycles entered at
+	/// one type declares in the caller's module.
+	private func oneEntryCyclesDeclarations(_ cycles: OneEntryCycles) -> [String] {
+		/// A class of the caller's module instantiating `instantiated`, and receiving `received` where given.
+		func declaration(_ name: String, instantiated: [(label: String, type: String)], received: (label: String, type: String)? = nil) -> String {
+			var parameters = instantiated.map { "\($0.label): \($0.type)" }
+			var assignments = instantiated.map { "self.\($0.label) = \($0.label)" }
+			var properties = instantiated.map { "    @Instantiated let \($0.label): \($0.type)" }
+			if let received {
+				parameters.append("\(received.label): \(received.type)")
+				assignments.append("self.\(received.label) = \(received.label)")
+				properties.append("    @Received let \(received.label): \(received.type)")
+			}
+			return ([
+				"@Instantiable",
+				"\(callerAccess)final class \(name): Instantiable {",
+				"    \(callerAccess)init(\(parameters.joined(separator: ", "))) { \(assignments.joined(separator: "; ")) }",
+			] + properties + ["}"]).joined(separator: "\n")
+		}
+		let wheel = (label: "wheel", type: "Wheel")
+		let value = cycles.wheelReadsValue ? (label: names.value.lowercasedFirst, type: names.value) : nil
+		switch cycles.kind {
+		case .twoSpokes, .threeSpokes:
+			let spokes = cycles.kind == .twoSpokes ? ["Spoke1", "Spoke2"] : ["Spoke1", "Spoke2", "Spoke3"]
+			return [declaration("Wheel", instantiated: spokes.map { (label: "\($0.lowercasedFirst)Builder", type: "Instantiator<\($0)>") }, received: value)]
+				+ spokes.map { declaration($0, instantiated: [wheel]) }
+		case .joinBeforeEntry:
+			return [
+				declaration("Wheel", instantiated: [(label: "spoke1Builder", type: "Instantiator<Spoke1>"), (label: "rimBuilder", type: "Instantiator<Rim>")], received: value),
+				declaration("Spoke1", instantiated: [(label: "rim", type: "Rim")]),
+				declaration("Rim", instantiated: [wheel]),
+			]
+		}
 	}
 
 	/// The fill's declaration of the shape whose fill's hand-written mock takes a value only an inactive clause declares: as
@@ -2247,6 +2317,13 @@ struct GraphFuzzerCallingMockDraw {
 		case .loopThroughInnerSeamBuilder:
 			declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.sibling.lowercasedFirst, names.sibling), isPublic: callerIsPublic))
 			declarations.append(callerDeclaration(form, properties: [(names.outer.lowercasedFirst, names.outer)]))
+		case .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry:
+			if let oneEntryCycles {
+				declarations += oneEntryCyclesDeclarations(oneEntryCycles)
+				let instantiated = [(label: "\(names.inner.lowercasedFirst)Builder", type: "Instantiator<\(names.inner)>"), (label: "wheel", type: "Wheel")]
+				declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.value.lowercasedFirst, names.value), instantiated: instantiated, isPublic: callerIsPublic))
+			}
+			declarations.append(callerDeclaration(form, properties: [(names.value.lowercasedFirst, names.value), (names.inner.lowercasedFirst, names.inner)]))
 		case .callersOwnValue, .calledTypeReceivesValueOnlyIfAvailableNothingProvides:
 			declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.value.lowercasedFirst, names.value), isPublic: callerIsPublic))
 			declarations.append(callerDeclaration(form, properties: [(names.value.lowercasedFirst, names.value), (names.inner.lowercasedFirst, names.inner)]))
