@@ -796,8 +796,7 @@ struct FilledCallRecordsMemo {
 		} else {
 			let enclosing: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let enclosingCall = nearestEnclosingCall(of: variant, in: world) {
 				// The enclosing call's records are made beneath its own enclosing calls, whose refusal they hold first.
-				switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
-				case let .success(enclosingRecords):
+				records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world).flatMap { enclosingRecords in
 					self.enclosing(of: enclosingCall, in: world).map { aroundEnclosingCall in
 						aroundEnclosingCall.enclosing(
 							fillNameByKey: enclosingRecords.fillNameByKey,
@@ -806,8 +805,6 @@ struct FilledCallRecordsMemo {
 							sendableKeys: enclosingRecords.sendableKeys,
 						)
 					}
-				case let .failure(refusal):
-					.failure(refusal)
 				}
 			} else {
 				.success(EnclosingFilledCalls())
@@ -852,26 +849,20 @@ struct FilledCallRecordsMemo {
 	/// fill's call are not made.
 	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Property] {
 		let declaration = world.declaration(of: variant)
-		guard holdsFillCallingInnerScopesWithForwardedValue,
+		guard !fillsCallingInnerScopesWithForwardedValueByCall.isEmpty,
 		      world.construction(of: declaration) == .fill,
 		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
-		      let fills = fills(ofCallReachedAs: call),
-		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
-		      fill.signature.callsInnerScopesWithForwardedValue
+		      let fill = fillsCallingInnerScopesWithForwardedValueByCall[call]?.first(where: { $0.facts.declaration == declaration })
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property)
 	}
 
-	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
-	/// mock's, whose records were made; `nil` where none were.
-	private func fills(ofCallReachedAs variant: VariantID) -> [FilledCallRecords.Fill]? {
-		if case let .success(records) = recordsByVariant[variant] {
-			records.fills
-		} else if case let .success(records) = publicMockRecordsByVariant[variant] {
-			records.fills
-		} else {
-			nil
-		}
+	/// Keeps those of `fills`, the fills of a filled call reached as `variant` whose records were made, that call their inner
+	/// seams' functions with the value their instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`).
+	private mutating func keepFillsCallingInnerScopesWithForwardedValue(_ fills: [FilledCallRecords.Fill], reachedAs variant: VariantID) {
+		let fills = fills.filter(\.signature.callsInnerScopesWithForwardedValue)
+		guard !fills.isEmpty else { return }
+		fillsCallingInnerScopesWithForwardedValueByCall[variant] = fills
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -980,8 +971,8 @@ struct FilledCallRecordsMemo {
 		} else {
 			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
-			if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
-				holdsFillCallingInnerScopesWithForwardedValue = true
+			if case let .success(records) = records {
+				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
 			}
 			return records
 		}
@@ -1183,16 +1174,16 @@ struct FilledCallRecordsMemo {
 	private var nearestEnclosingCallByVariant = [VariantID: VariantID?]()
 	/// What each variant's enclosing calls declare, made once per variant (`enclosing(of:in:)`).
 	private var enclosingByVariant = [VariantID: Result<EnclosingFilledCalls, NodeRecordRefusal>]()
-	/// Whether the records of any filled call hold a fill that calls its inner seams' functions with the value its
-	/// instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`): only then are the variants' callers found,
-	/// which a world whose fills forward nothing never needs.
-	private var holdsFillCallingInnerScopesWithForwardedValue = false
+	/// The fills of each filled call, by the variant it is reached as, whose records were made and that call their inner
+	/// seams' functions with the value their instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`): only
+	/// where any does are the variants' callers found, which a world whose fills forward nothing never needs.
+	private var fillsCallingInnerScopesWithForwardedValueByCall = [VariantID: [FilledCallRecords.Fill]]()
 
 	/// Keeps `records`, the records of a filled call reached as `variant`.
 	private mutating func store(_ records: Result<FilledCallRecords, NodeRecordRefusal>, of variant: VariantID) {
 		recordsByVariant[variant] = records
-		if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
-			holdsFillCallingInnerScopesWithForwardedValue = true
+		if case let .success(records) = records {
+			keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
 		}
 	}
 
