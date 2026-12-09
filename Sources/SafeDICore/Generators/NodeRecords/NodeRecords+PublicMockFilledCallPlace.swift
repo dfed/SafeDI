@@ -44,7 +44,9 @@ extension NodeRecords {
 		let ancestorsOfCall = ancestors(of: declaration, in: world)
 		var enclosingCalls = [DeclarationID]()
 		for fill in world.edges(from: declaration) where world.construction(of: fill) == .fill {
-			for inner in world.edges(from: fill) where world.construction(of: inner) == .publicMockCall && world.isOnCycle(inner) {
+			// An inner call whose fills are re-entered on every route is on no cycle once they are left out
+			// (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`), and re-enters this call's levels all the same.
+			for inner in world.edges(from: fill) where world.construction(of: inner) == .publicMockCall && (world.isOnCycle(inner) || (0..<world.edges(from: inner).count).contains { world.isReenteredFill(from: inner, edgeIndex: $0) }) {
 				let innerType = world.scope(of: inner).instantiable.concreteInstantiable
 				guard innerType != calledType else { continue }
 				// The call of the inner call's type whose fills it re-enters on its first route, or the inner call itself where no

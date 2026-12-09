@@ -8868,9 +8868,6 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Transitional: owned by the change that hands every seam builder structs, which empties these seeds.
 	private static let remedyBuilderKindFlipReason = "A transitional builder-kind flip: a seam takes builder structs only while its builders reach no place that forwards a value and hold no scope of another seam, so the remedy of places that forward other values, whose places forward the same values, flips a builder between a struct and a closure over a scope enum, keeping its label, until every seam takes builder structs"
 
-	/// Why the edit that adds a place of a new builder of an existing filling type fails in seeds 465 and 866: the tool refuses
-	/// the edited graph, where the drawn graph generates.
-	static let addedHoleOfReenteringFillRefusedReason = "Node records cannot yet lay out a mock whose call of another module's public mock fills two holes of the called type with one fill type whose tree builds the called type again: the twin call's fills are then cycle members its body closes on rather than places, so the re-entered call's fills have no place to be declared (`publicMockFilledCallRecord`'s `reenteredOutsideTheirCalls`), and a cycle member is built two ways (`cycleMemberBuiltTwoWays`); the tool refuses the edited graph, where the drawn graph with one hole generates (seed 465: `S465_T9` calls `S465_T6.mock` and `S465_T6Twin.mock`, each of whose holes `holeBuilder` and the added `holeBuilderOther` `S465_HoleFill` fills, and `S465_HoleFill` builds `t6Builder: Instantiator<S465_T6>`)"
 	private static let addedSupplyReason = "A builder takes `<fillingType>_<ReturnedType>Builder` only once a second returned type of its filling type appears, so adding a place of a new builder of an existing filling type renames the existing builder"
 
 	private static let forwardingOtherValuesReason = "Places of one builder that forward other values are merged into one builder rather than rejected, so the builder cannot take only what each place forwards"
@@ -9815,11 +9812,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "\(passedUpBuildersNamedApartReason); and \(lazyCycleConfigurationFieldReason), in a mock that `mockConditionalCompilation: nil` puts in its type's dependency tree file",
 			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`"), .renamedGraphDiffers(.mockConfigurationFieldPresence), .renamedGraphDiffers(.dependencyTreeCode)],
 			seeds: [658],
-		),
-		GraphFuzzerKnownIssue(
-			reason: addedHoleOfReenteringFillRefusedReason,
-			signatures: [.builderSurface(.addedBuilderChangesExistingBuilder)],
-			seeds: [465, 866],
 		),
 	]
 
