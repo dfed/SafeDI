@@ -128,12 +128,39 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		)
 	}
 
-	private static func mockOfS3046T1(in outcome: GraphFuzzerToolOutcome) -> String? {
-		switch outcome {
-		case let .accepted(generatedFiles, _):
-			generatedFiles.sorted { $0.key < $1.key }.first { $0.key.hasSuffix("+SafeDIMock.swift") && $0.value.contains("extension S3046_T1 {") }?.value
-		case .rejected:
-			nil
+	/// Seed 3046's graph is rejected, and each remedy its error states makes a graph whose `S3046_T3`, received only if
+	/// available `t5`, is built from `S3046_T0`'s mock both where the mock's override of `t5` is seen and beneath the
+	/// `S3046_T5` being built, where the walk passes `nil`. `S3046_T0`, built again there, and `S3046_T3`, which it builds,
+	/// each take `t5` as a parameter, which the hidden call passes `nil` and the other the mock's `t5`: the laid-out mocks
+	/// build the walk's values.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_buildsWalksValues_whenFunctionReadsLabelHiddenAtOneCallOfFunctionAboveItInRemediedGraph() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 3_046, storingEveryParameter: true)
+		guard case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
+			Issue.record("Seed 3046's graph is accepted, so no remedy is applied")
+			return
+		}
+		let remedies = GraphFuzzerRemedies.remedies(of: fixture, diagnostics: diagnostics)
+		#expect(remedies.map(\.kind) == [.removeReceive, .receiveOptionallyIfAvailable])
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		for remedy in remedies {
+			let files = Self.files(of: remedy.fixture)
+			let walk = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			let (laidOut, refusals) = try await Self.withShipSet {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+			#expect(refusals["S3046_T0", default: []].isEmpty, "\(remedy.kind): \(refusals)")
+			let generatedFiles = laidOut.generatedFiles ?? [:]
+			try await expectDifferentialValuesAgree(
+				feature: DifferentialValuePath(fixture: remedy.fixture, generatedFiles: generatedFiles),
+				knownRight: DifferentialValuePath(fixture: remedy.fixture, generatedFiles: walk.generatedFiles ?? [:]),
+				probes: remedy.fixture.differentialValueProbes(generatedFiles: generatedFiles),
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 

@@ -436,7 +436,8 @@ struct TypeKeyLayout {
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
-	var declaredFunctionsByBody = [Int: [String: DeclaredFunction]]()
+	/// A function a place written as text declares is `nil`: no closer's function resolves to it, or past it.
+	var declaredFunctionsByBody = [Int: [String: DeclaredFunction?]]()
 	/// The closing statements that call each body's function: their body and their index in it.
 	var closersByTarget = [Int: [(body: Int, index: Int)]]()
 	/// What each closing statement passes each label it passes, by its body and index (`recordCloser(_:at:closing:)`).

@@ -27,8 +27,7 @@ import Testing
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
 /// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
 /// promotes the mock's root and reads the plan from the root's world, as the declaring module's run reads the plan of a
-/// public mock it leaves with no tree. The root's tree is built only where its world cannot name it, each such plan
-/// counted as a tree fallback (`TreeFallback.publicMockPlanTree`). Each test runs under both integrations that compute
+/// public mock it leaves with no tree. Each test runs under both integrations that compute
 /// plans: module info whose stored plans are dropped, and the SwiftPM plugin's target graph, which stores none.
 struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	// MARK: Initialization
@@ -73,7 +72,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -157,7 +155,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -252,7 +249,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		// `Client`'s plan is read from its world by every generator over another module's declarations that computes it:
 		// one in `Services`' run and two in `App`'s, beside `Service`'s in `App`'s.
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
@@ -346,7 +342,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -450,7 +445,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -548,7 +542,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -690,7 +683,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -775,7 +767,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -898,7 +889,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1014,7 +1004,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1128,7 +1117,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1232,7 +1220,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1339,7 +1326,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1489,7 +1475,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -1600,7 +1585,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -1684,7 +1668,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -1759,7 +1742,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -1833,81 +1815,67 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		// apart from its label: the callers have no plan of the mock, which differs from `Mid`'s own, so `Mid` reports the
 		// declaration its callers cannot see, and no plan keeps a tree. Only the SwiftPM plugin's target graph places a
 		// directory's declarations in no module, so the test runs under that integration alone.
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if case .publicMockPlanTree = fallback {
-				fallbackContinuation.yield("\(root): \(fallback.description)")
-			}
+		await assertThrowsMultiModuleError(inModule: "Mid", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Screen.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Screen`: its signature depends on `Gizmo`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Gizmo` in a file of this module, or of a module it depends on.
+			"""
 		}) {
-			await assertThrowsMultiModuleError(inModule: "Mid", diagnostics: { fixtures in
-				"""
-				\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Screen.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Screen`: its signature depends on `Gizmo`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Gizmo` in a file of this module, or of a module it depends on.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: [
-						ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
-							"""
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
+						"""
+						import SafeDI
+
+						@Instantiable
+						public final class Gizmo: Instantiable {
+						    public init() {}
+						}
+						""",
+					], isCheckoutPackage: true),
+					ModuleFixture(
+						name: "Mid",
+						packageName: "mid",
+						swiftFileContentByFilePath: [
+							"Screen.swift": """
+							import SafeDI
+							import Vendor
+
+							@Instantiable(generateMock: .public)
+							public final class Screen: Instantiable {
+							    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Received public let settingsBuilder: Instantiator<Settings>
+							    @Instantiated public let gizmo: Gizmo
+							}
+							""",
+							"Settings.swift": """
 							import SafeDI
 
 							@Instantiable
-							public final class Gizmo: Instantiable {
+							public final class Settings: Instantiable {
+							    public init(gizmo: Widget) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Received public let gizmo: Widget
+							}
+
+							@Instantiable
+							public final class Widget: Instantiable {
 							    public init() {}
 							}
 							""",
-						], isCheckoutPackage: true),
-						ModuleFixture(
-							name: "Mid",
-							packageName: "mid",
-							swiftFileContentByFilePath: [
-								"Screen.swift": """
-								import SafeDI
-								import Vendor
-
-								@Instantiable(generateMock: .public)
-								public final class Screen: Instantiable {
-								    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo) {
-								        fatalError("SafeDI doesn't inspect the initializer body")
-								    }
-
-								    @Received public let settingsBuilder: Instantiator<Settings>
-								    @Instantiated public let gizmo: Gizmo
-								}
-								""",
-								"Settings.swift": """
-								import SafeDI
-
-								@Instantiable
-								public final class Settings: Instantiable {
-								    public init(gizmo: Widget) {
-								        fatalError("SafeDI doesn't inspect the initializer body")
-								    }
-
-								    @Received public let gizmo: Widget
-								}
-
-								@Instantiable
-								public final class Widget: Instantiable {
-								    public init() {}
-								}
-								""",
-								"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
-							],
-							dependencies: ["Vendor"],
-						),
-					],
-					integration: .swiftPackagePlugin,
-					filesToDelete: &filesToDelete,
-				)
-			}
+							"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
+						],
+						dependencies: ["Vendor"],
+					),
+				],
+				integration: .swiftPackagePlugin,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
-		var fallbacks = [String]()
-		for await fallback in fallbackStream {
-			fallbacks.append(fallback)
-		}
-
-		#expect(fallbacks == [])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -1969,16 +1937,15 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallHoldsLoopOfBuilders() async {
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallHoldsLoopOfBuilders() async throws {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `LoopA` and `LoopB`, each through a builder of
 		// the other: the fills piece reads the fill's tree, whose walk meets each member once, and neither piece declines.
-		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		try await generateComputingPlans(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
 		    init(loopABuilder: Instantiator<LoopA>, loopBBuilder: Instantiator<LoopB>) {
 		        self.loopABuilder = loopABuilder
 		        self.loopBBuilder = loopBBuilder
@@ -2005,16 +1972,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    @Received let loopABuilder: Instantiator<LoopA>
 		}
 		"""))
-
-		#expect(fallbacks == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async {
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async throws {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget`: the fills piece reads the fill's tree,
 		// which holds no call and no cycle, and the calls piece reads the call, so neither declines.
-		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		try await generateComputingPlans(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
 		    init(gadget: Gadget) {
 		        self.gadget = gadget
 		    }
@@ -2026,17 +1991,15 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    public init() {}
 		}
 		"""))
-
-		#expect(fallbacks == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_namesPlanFromWorld_whenFillOfPublicMocksCallHoldsCallBesideOwnSite() async {
+	mutating func publicMockPlan_namesPlanFromWorld_whenFillOfPublicMocksCallHoldsCallBesideOwnSite() async throws {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget` through `Gadget`'s public mock, and
 		// holds a site of its own, `widget`: the call inside the fill is read as any other call, and the fill's own places as
 		// own sites, so `Service`'s plan is named from its world.
-		let fallbacks = await planFallbacks(of: [
+		try await generateComputingPlans(of: [
 			Self.module(named: "Gadgets", declaringPublicMock: "Gadget"),
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -2074,35 +2037,19 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Gadgets", "Clients"]),
 			Self.app(dependencies: ["Gadgets", "Clients", "Services"]),
 		])
-
-		#expect(fallbacks == [])
 	}
 
 	// MARK: Private
 
-	/// Each plan of `modules`' public mocks computed from its mock root's tree (`TreeFallback.publicMockPlanTree`), as
-	/// `<mocked type>: <fallback>`, under module info. Such a plan ends the run with an error
-	/// (`DependencyTreeGeneratorError.notLaidOut`), which this reads past, so a fallback is read wherever it is reached.
-	private mutating func planFallbacks(of modules: [ModuleFixture]) async -> [String] {
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if case .publicMockPlanTree = fallback {
-				fallbackContinuation.yield("\(root): \(fallback.description)")
-			}
-		}) {
-			_ = try? await executeSafeDIToolMultiModuleTest(
-				modules: modules,
-				integration: .moduleInfo,
-				discardsStoredSeamSignatures: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		fallbackContinuation.finish()
-		var fallbacks = [String]()
-		for await fallback in fallbackStream {
-			fallbacks.append(fallback)
-		}
-		return fallbacks
+	/// Runs `generate` over `modules` under module info with its stored plans dropped, so that each module computes the plan
+	/// of each public mock its mocks call; a plan its world does not give ends the run with an error.
+	private mutating func generateComputingPlans(of modules: [ModuleFixture]) async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(
+			modules: modules,
+			integration: .moduleInfo,
+			discardsStoredSeamSignatures: true,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// `Clients`, `Services`, whose `Service` calls `Client`'s public mock and fills its place with `LiveApi`, whose body is
@@ -2220,8 +2167,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	private struct PlanReads {
 		/// `App`'s generated files, by name.
 		let appFiles: [String: String]
-		/// Each plan computed from its mock root's tree (`TreeFallback.publicMockPlanTree`), as `<mocked type>: <fallback>`.
-		let fallbacks: [String]
 		/// The run of each module whose generator over another module's declarations named a plan's mock root from its world
 		/// (`GenerationWork.Step.namingMockRoots`), sorted.
 		let plansNamedFromWorld: [String]
@@ -2243,40 +2188,28 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	/// Runs `generate` over `modules` under `integration`, where every module computes the plan of each public mock its mocks
 	/// call: module info's stored plans are dropped, and the SwiftPM plugin's flow stores none.
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
 		let (storeStream, storeContinuation) = AsyncStream.makeStream(of: Int.self)
 		var output: MultiModuleTestOutput?
-		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if case .publicMockPlanTree = fallback {
-				fallbackContinuation.yield("\(root): \(fallback.description)")
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+			if work.step == .namingMockRoots, let run = GenerationLayerObservation.runOfOtherModulesGenerator {
+				for _ in 0..<work.elementCount {
+					namingContinuation.yield(run.moduleName ?? "")
+				}
+			} else if work.step == .makingRecordFactsStoreOfARun {
+				storeContinuation.yield(work.elementCount)
 			}
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-				if work.step == .namingMockRoots, let run = GenerationLayerObservation.runOfOtherModulesGenerator {
-					for _ in 0..<work.elementCount {
-						namingContinuation.yield(run.moduleName ?? "")
-					}
-				} else if work.step == .makingRecordFactsStoreOfARun {
-					storeContinuation.yield(work.elementCount)
-				}
-			}) {
-				output = try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: integration,
-					// Module info carries the plans each module's run computed, which a module above reads rather than computes.
-					discardsStoredSeamSignatures: integration == .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
+			output = try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: integration,
+				// Module info carries the plans each module's run computed, which a module above reads rather than computes.
+				discardsStoredSeamSignatures: integration == .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
 		namingContinuation.finish()
 		storeContinuation.finish()
-		var fallbacks = [String]()
-		for await fallback in fallbackStream {
-			fallbacks.append(fallback)
-		}
 		var plansNamedFromWorld = [String]()
 		for await run in namingStream {
 			plansNamedFromWorld.append(run)
@@ -2285,6 +2218,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		for await storeCount in storeStream {
 			recordFactsStoresMade += storeCount
 		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
 	}
 }

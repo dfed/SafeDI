@@ -210,7 +210,7 @@ extension NodeRecords {
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
-			return readingInlinePlaceBuilder(record, of: declaration, in: world)
+			return readingInlinePlaceBuilder(record, of: declaration, variant: variant, in: world)
 		}
 		for (position, argument) in fieldArguments {
 			record.argumentValues[position] = mockConfigurationFieldValue(
@@ -273,7 +273,7 @@ extension NodeRecords {
 						record.argumentValues[position] = .spliced([.value(.passedArgument(argument.parameterName)), .text("()")])
 					}
 				}
-				return readingInlinePlaceBuilder(record, of: declaration, in: world)
+				return readingInlinePlaceBuilder(record, of: declaration, variant: variant, in: world)
 			}
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
@@ -288,7 +288,7 @@ extension NodeRecords {
 				use: .calledWithConstructionArguments,
 				resultWrapper: isConfigured && record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
-			return readingInlinePlaceBuilder(record, of: declaration, in: world)
+			return readingInlinePlaceBuilder(record, of: declaration, variant: variant, in: world)
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), !readsConfigurationOfEnteredPlaces(declaration, inExtractionStartedBy: start, in: world, slots: enteredSlots), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),

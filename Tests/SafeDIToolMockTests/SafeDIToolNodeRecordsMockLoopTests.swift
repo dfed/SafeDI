@@ -592,6 +592,112 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of builders whose home is the mock root `Root`, where `Screen` enters `Flow`, a level of another type, left
+	/// out: `Screen` receives `peerBuilder` only if available and leaves `flowBuilder` out of its configuration. Each member
+	/// `Flow` makes hands the level `nil` rather than a value made of the fields of `Flow`'s configuration, which would make
+	/// that configuration and the defaults of each configuration in it before the members, where 2.4.5 makes none: the
+	/// stamp each probe's value takes is made as many defaults after `mock()` begins as 2.4.5's (value kit, both modes).
+	@Test
+	mutating func mock_makesNoConfigurationOfLevelBeforeItsMembers_whenLevelOfAnotherTypeIsEnteredLeftOutBeneathMockRootHome() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			        serial = DefaultCount.value
+			    }
+			    public let serial: Int
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+			"Flow.swift": """
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+			""",
+			"Peer.swift": """
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".screenBuilder.instantiate().flowBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().screenBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate().screenBuilder.instantiate().flowBuilder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.map { path in
+				DifferentialValueProbe(name: "defaults made by the stamp of \(path)", expression: "{ let before = DefaultCount.value; return Root.mock()\(path).stamp.serial - before }()")
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// Making `Flow`'s configuration in each member's call beneath it would make three defaults more before the stamp of
+		// each member `Flow` makes: 8 and 9.
+		#expect(description == """
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate()
+		Int 4
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate()
+		Int 5
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().screenBuilder.instantiate()
+		Int 2
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate().screenBuilder.instantiate().flowBuilder.instantiate()
+		Int 6
+
+		""")
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as
@@ -1953,13 +2059,80 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
-	/// under the same label that nothing fulfills: whether a builder function around `One` declares `engine` depends on the
-	/// path the tree takes to `One`, which the world bounds from below and above, and the two bounds differ. The world
-	/// refuses to name the root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), so the root keeps its tree, which the
-	/// generator no longer builds.
+	/// `A` and `S` are on a cycle passing no `Sendable` wrapper, in a component that also holds `S`'s cycle through `B`'s
+	/// `SendableInstantiator`, and `A` instantiates `token` only if available, which nothing fulfills. The mock root builds
+	/// both `A` and `S` outside every `@Sendable` function, and the world cannot tell whether every path builds `A` inside one,
+	/// which decides whether `A` binds `token` to `nil` or `mock()` takes an override of it: the world refuses to name the
+	/// root (`MockTreeNamesFromWorld.Refusal.sendableCycle`), and the root keeps its tree, which the generator no longer builds.
 	@Test
-	mutating func mock_refusesRootItsWorldDoesNotName_whenLabelDeclaredOnCycleReachesCreatorOnlyThroughDeclarationOnItsPath() async throws {
+	mutating func mock_refusesRootItsWorldDoesNotName_whenRootBuildsTwoTypesOfMixedSendableCycleAndOneBindsUnavailableDependency() async throws {
+		let fixture = [
+			"Token.swift": """
+			public final class Token {}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>, sBuilder: Instantiator<S>) {
+			        self.aBuilder = aBuilder
+			        self.sBuilder = sBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let sBuilder: Instantiator<S>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(sBuilder: Instantiator<S>, token: Token?) {
+			        self.sBuilder = sBuilder
+			        self.token = token
+			    }
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Instantiated(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"S.swift": """
+			@Instantiable
+			public final class S: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(sBuilder: Instantiator<S>) {
+			        self.sBuilder = sBuilder
+			    }
+			    @Instantiated let sBuilder: Instantiator<S>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+	}
+
+	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
+	/// under the same label that nothing fulfills. The world's bounds of whether a path from the root through `Two` reaches
+	/// `One` repeating no declaration differ, and the component is small, so the world searches it: every path from `Two`
+	/// to `One` repeats `Three` or `One`, as 2.4.5's tree closes them, so no builder function around `One` declares
+	/// `engine`, and `mock()` takes it flat, as 2.4.5's does.
+	@Test
+	mutating func mock_takesFlatParameterNoDeclarationOfItsLabelHides_whenLabelDeclaredOnCycleReachesCreatorOnlyThroughDeclarationOnItsPath() async throws {
 		let fixture = [
 			"One.swift": """
 			public final class Engine {}
@@ -2017,6 +2190,476 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			    @Instantiated let two: Instantiator<Two>
 			    @Instantiated let three: Instantiator<Three>
 			    @Instantiated let engine: Toolbox
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            one: One.SafeDIMockConfiguration = .init(),
+		            three: Three.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                one: one,
+		                three: three
+		            )
+		        }
+
+		        var one: One.SafeDIMockConfiguration { __safeDI_storage.one }
+		        var three: Three.SafeDIMockConfiguration { __safeDI_storage.three }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                one: One.SafeDIMockConfiguration,
+		                three: Three.SafeDIMockConfiguration
+		            ) {
+		                self.one = one
+		                self.three = three
+		            }
+
+		            let one: One.SafeDIMockConfiguration
+		            let three: Three.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        engine: Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_one(__safeDI_entered: __safeDI_Entered<One.SafeDIMockConfiguration>) -> One {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.two)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, engine) } else { One(two: two, engine: engine) }
+		        }
+		        func __safeDI_two(__safeDI_entered: __safeDI_Entered<Two.SafeDIMockConfiguration>) -> Two {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.three)) }
+		            let engine = if let safeDIBuilder = __safeDI_entered.configuration.engine { safeDIBuilder() } else { Toolbox() }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, three, engine) } else { Two(two: two, three: three, engine: engine) }
+		        }
+		        func __safeDI_three(__safeDI_entered: __safeDI_Entered<Three.SafeDIMockConfiguration>) -> Three {
+		            let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, One.SafeDIMockConfiguration())) }
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(one, two) } else { Three(one: one, two: two) }
+		        }
+		        let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.one)) }
+		        let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.three)) }
+		        return Root(one: one, three: three)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// As above, with `Three` also building a chain of nine types that builds `Three` again: the component holding `Two`
+	/// has more declarations than the world searches exactly, but each link of the chain has one edge in and one out, so
+	/// the search steps over the chain, and `mock()` takes `engine` flat, as 2.4.5's does.
+	@Test
+	mutating func mock_takesFlatParameterNoDeclarationOfItsLabelHides_whenChainOfTypesMakesComponentHoldingDeclarationOfLabelLarge() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+			        self.one = one
+			        self.three = three
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"One.swift": """
+			public final class Engine {}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(two: Instantiator<Two>, engine: Engine) {
+			        self.two = two
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Two.swift": """
+			@Instantiable
+			public final class Two: Instantiable {
+			    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+			        self.two = two
+			        self.three = three
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let engine: Toolbox
+			}
+			""",
+			"Three.swift": """
+			@Instantiable
+			public final class Three: Instantiable {
+			    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
+			        self.one = one
+			        self.two = two
+			        self.p1 = p1
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let p1: Instantiator<P1>
+			}
+			""",
+			"Toolbox.swift": """
+			@Instantiable
+			public final class Toolbox: Instantiable {
+			    public init() {}
+			}
+			""",
+			"P1.swift": """
+			@Instantiable
+			public final class P1: Instantiable {
+			    public init(p2: Instantiator<P2>) {
+			        self.p2 = p2
+			    }
+			    @Instantiated let p2: Instantiator<P2>
+			}
+			""",
+			"P2.swift": """
+			@Instantiable
+			public final class P2: Instantiable {
+			    public init(p3: Instantiator<P3>) {
+			        self.p3 = p3
+			    }
+			    @Instantiated let p3: Instantiator<P3>
+			}
+			""",
+			"P3.swift": """
+			@Instantiable
+			public final class P3: Instantiable {
+			    public init(p4: Instantiator<P4>) {
+			        self.p4 = p4
+			    }
+			    @Instantiated let p4: Instantiator<P4>
+			}
+			""",
+			"P4.swift": """
+			@Instantiable
+			public final class P4: Instantiable {
+			    public init(p5: Instantiator<P5>) {
+			        self.p5 = p5
+			    }
+			    @Instantiated let p5: Instantiator<P5>
+			}
+			""",
+			"P5.swift": """
+			@Instantiable
+			public final class P5: Instantiable {
+			    public init(p6: Instantiator<P6>) {
+			        self.p6 = p6
+			    }
+			    @Instantiated let p6: Instantiator<P6>
+			}
+			""",
+			"P6.swift": """
+			@Instantiable
+			public final class P6: Instantiable {
+			    public init(p7: Instantiator<P7>) {
+			        self.p7 = p7
+			    }
+			    @Instantiated let p7: Instantiator<P7>
+			}
+			""",
+			"P7.swift": """
+			@Instantiable
+			public final class P7: Instantiable {
+			    public init(p8: Instantiator<P8>) {
+			        self.p8 = p8
+			    }
+			    @Instantiated let p8: Instantiator<P8>
+			}
+			""",
+			"P8.swift": """
+			@Instantiable
+			public final class P8: Instantiable {
+			    public init(p9: Instantiator<P9>) {
+			        self.p9 = p9
+			    }
+			    @Instantiated let p9: Instantiator<P9>
+			}
+			""",
+			"P9.swift": """
+			@Instantiable
+			public final class P9: Instantiable {
+			    public init(three: Instantiator<Three>) {
+			        self.three = three
+			    }
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            one: One.SafeDIMockConfiguration = .init(),
+		            three: Three.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                one: one,
+		                three: three
+		            )
+		        }
+
+		        var one: One.SafeDIMockConfiguration { __safeDI_storage.one }
+		        var three: Three.SafeDIMockConfiguration { __safeDI_storage.three }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                one: One.SafeDIMockConfiguration,
+		                three: Three.SafeDIMockConfiguration
+		            ) {
+		                self.one = one
+		                self.three = three
+		            }
+
+		            let one: One.SafeDIMockConfiguration
+		            let three: Three.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        engine: Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_one(__safeDI_entered: __safeDI_Entered<One.SafeDIMockConfiguration>) -> One {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.two)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, engine) } else { One(two: two, engine: engine) }
+		        }
+		        func __safeDI_two(__safeDI_entered: __safeDI_Entered<Two.SafeDIMockConfiguration>) -> Two {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.three)) }
+		            let engine = if let safeDIBuilder = __safeDI_entered.configuration.engine { safeDIBuilder() } else { Toolbox() }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, three, engine) } else { Two(two: two, three: three, engine: engine) }
+		        }
+		        func __safeDI_three(__safeDI_entered: __safeDI_Entered<Three.SafeDIMockConfiguration>) -> Three {
+		            let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, One.SafeDIMockConfiguration())) }
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            let p1 = Instantiator<P1> { __safeDI_p1(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.p1)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(one, two, p1) } else { Three(one: one, two: two, p1: p1) }
+		        }
+		        func __safeDI_p1(__safeDI_entered: __safeDI_Entered<P1.SafeDIMockConfiguration>) -> P1 {
+		            let p2 = Instantiator<P2> { __safeDI_p2(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.p2)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p2) } else { P1(p2: p2) }
+		        }
+		        func __safeDI_p2(__safeDI_entered: __safeDI_Entered<P2.SafeDIMockConfiguration>) -> P2 {
+		            let p3 = Instantiator<P3> { __safeDI_p3(__safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.p3)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p3) } else { P2(p3: p3) }
+		        }
+		        func __safeDI_p3(__safeDI_entered: __safeDI_Entered<P3.SafeDIMockConfiguration>) -> P3 {
+		            let p4 = Instantiator<P4> { __safeDI_p4(__safeDI_entered: __safeDI_entered.entering(6, __safeDI_entered.configuration.p4)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p4) } else { P3(p4: p4) }
+		        }
+		        func __safeDI_p4(__safeDI_entered: __safeDI_Entered<P4.SafeDIMockConfiguration>) -> P4 {
+		            let p5 = Instantiator<P5> { __safeDI_p5(__safeDI_entered: __safeDI_entered.entering(7, __safeDI_entered.configuration.p5)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p5) } else { P4(p5: p5) }
+		        }
+		        func __safeDI_p5(__safeDI_entered: __safeDI_Entered<P5.SafeDIMockConfiguration>) -> P5 {
+		            let p6 = Instantiator<P6> { __safeDI_p6(__safeDI_entered: __safeDI_entered.entering(8, __safeDI_entered.configuration.p6)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p6) } else { P5(p6: p6) }
+		        }
+		        func __safeDI_p6(__safeDI_entered: __safeDI_Entered<P6.SafeDIMockConfiguration>) -> P6 {
+		            let p7 = Instantiator<P7> { __safeDI_p7(__safeDI_entered: __safeDI_entered.entering(9, __safeDI_entered.configuration.p7)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p7) } else { P6(p7: p7) }
+		        }
+		        func __safeDI_p7(__safeDI_entered: __safeDI_Entered<P7.SafeDIMockConfiguration>) -> P7 {
+		            let p8 = Instantiator<P8> { __safeDI_p8(__safeDI_entered: __safeDI_entered.entering(10, __safeDI_entered.configuration.p8)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p8) } else { P7(p8: p8) }
+		        }
+		        func __safeDI_p8(__safeDI_entered: __safeDI_Entered<P8.SafeDIMockConfiguration>) -> P8 {
+		            let p9 = Instantiator<P9> { __safeDI_p9(__safeDI_entered: __safeDI_entered.entering(11, __safeDI_entered.configuration.p9)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p9) } else { P8(p9: p9) }
+		        }
+		        func __safeDI_p9(__safeDI_entered: __safeDI_Entered<P9.SafeDIMockConfiguration>) -> P9 {
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(three) } else { P9(three: three) }
+		        }
+		        let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.one)) }
+		        let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.three)) }
+		        return Root(one: one, three: three)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// As above, with each type of the chain also building `Three`: no declaration of the component holding `Two` is a link
+	/// of a chain, and it holds more declarations than the world searches exactly
+	/// (`MockTreeNamesFromWorld.exactSearchComponentLimit`), so the world refuses to name the root
+	/// (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), and the root keeps its tree, which the generator no longer builds.
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+			        self.one = one
+			        self.three = three
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"One.swift": """
+			public final class Engine {}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(two: Instantiator<Two>, engine: Engine) {
+			        self.two = two
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Two.swift": """
+			@Instantiable
+			public final class Two: Instantiable {
+			    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+			        self.two = two
+			        self.three = three
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let engine: Toolbox
+			}
+			""",
+			"Three.swift": """
+			@Instantiable
+			public final class Three: Instantiable {
+			    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
+			        self.one = one
+			        self.two = two
+			        self.p1 = p1
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let p1: Instantiator<P1>
+			}
+			""",
+			"Toolbox.swift": """
+			@Instantiable
+			public final class Toolbox: Instantiable {
+			    public init() {}
+			}
+			""",
+			"P1.swift": """
+			@Instantiable
+			public final class P1: Instantiable {
+			    public init(p2: Instantiator<P2>, three: Instantiator<Three>) {
+			        self.p2 = p2
+			        self.three = three
+			    }
+			    @Instantiated let p2: Instantiator<P2>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P2.swift": """
+			@Instantiable
+			public final class P2: Instantiable {
+			    public init(p3: Instantiator<P3>, three: Instantiator<Three>) {
+			        self.p3 = p3
+			        self.three = three
+			    }
+			    @Instantiated let p3: Instantiator<P3>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P3.swift": """
+			@Instantiable
+			public final class P3: Instantiable {
+			    public init(p4: Instantiator<P4>, three: Instantiator<Three>) {
+			        self.p4 = p4
+			        self.three = three
+			    }
+			    @Instantiated let p4: Instantiator<P4>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P4.swift": """
+			@Instantiable
+			public final class P4: Instantiable {
+			    public init(p5: Instantiator<P5>, three: Instantiator<Three>) {
+			        self.p5 = p5
+			        self.three = three
+			    }
+			    @Instantiated let p5: Instantiator<P5>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P5.swift": """
+			@Instantiable
+			public final class P5: Instantiable {
+			    public init(p6: Instantiator<P6>, three: Instantiator<Three>) {
+			        self.p6 = p6
+			        self.three = three
+			    }
+			    @Instantiated let p6: Instantiator<P6>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P6.swift": """
+			@Instantiable
+			public final class P6: Instantiable {
+			    public init(p7: Instantiator<P7>, three: Instantiator<Three>) {
+			        self.p7 = p7
+			        self.three = three
+			    }
+			    @Instantiated let p7: Instantiator<P7>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P7.swift": """
+			@Instantiable
+			public final class P7: Instantiable {
+			    public init(p8: Instantiator<P8>, three: Instantiator<Three>) {
+			        self.p8 = p8
+			        self.three = three
+			    }
+			    @Instantiated let p8: Instantiator<P8>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P8.swift": """
+			@Instantiable
+			public final class P8: Instantiable {
+			    public init(p9: Instantiator<P9>, three: Instantiator<Three>) {
+			        self.p9 = p9
+			        self.three = three
+			    }
+			    @Instantiated let p9: Instantiator<P9>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"P9.swift": """
+			@Instantiable
+			public final class P9: Instantiable {
+			    public init(three: Instantiator<Three>) {
+			        self.three = three
+			    }
+			    @Instantiated let three: Instantiator<Three>
 			}
 			""",
 		]
@@ -2581,6 +3224,94 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 		}
 		#expect(messages == ["SafeDI cannot yet generate code for `T7`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
+	/// The loop `T3` → `T0` → `T4` → `T3` has its home at the root, whose configuration holds `t3Builder`. `T2`, a level of
+	/// another type, builds `T4` under `t4Builder` while `T0` builds it under `anyT4Builder`, so `T2` leaves out the member
+	/// the root's configuration holds, beside members whose functions take no entered places. Laid out, the loop's
+	/// functions would take the root's loop configuration their callers do not pass, which does not compile: the root is
+	/// refused rather than laid out.
+	@Test
+	mutating func mock_refusesLoop_whenLevelOfAnotherTypeLeavesOutMemberTheRootsConfigurationHolds() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(anyT4Builder: Instantiator<T4>) {
+			        self.anyT4Builder = anyT4Builder
+			    }
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+			        self.t3Builder = t3Builder
+			        self.t4Builder = t4Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, t5Builder: Instantiator<T5>) {
+			        self.t0Builder = t0Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Received let t5Builder: Instantiator<T5>
+			}
+			""",
+			"T4.swift": """
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: Instantiator<T5>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let t5Builder: Instantiator<T5>
+			}
+			""",
+			"T5.swift": """
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t3Builder: Instantiator<T3>?) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Received(onlyIfAvailable: true) let t3Builder: Instantiator<T3>?
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
 	}
 
 	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.

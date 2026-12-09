@@ -120,11 +120,12 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 	}
 
 	/// `Root`'s body names the function every wrapper of `screenBuilder` hands apart from `__safeDI_screenBuilder_received`, its
-	/// own child's. A call inside a fill of its seam's call refers to the fill by name too, which the tree's names avoid and
-	/// the records do not collect, so in a world that holds a fill a name moved past what the seam binds keeps the tree.
+	/// own child's. A call inside a fill of its seam's call refers to the fill by name too, which the records avoid as the
+	/// tree's names do, from the records of the world's filled calls (`FilledCallRecordsMemo.fillAndDispatcherFunctionNames`),
+	/// so the records lay the root out.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTree_whenWorldHoldingFillNamesLoopMembersReceivedFunctionApart() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenWorldHoldingFillNamesLoopMembersReceivedFunctionApart() async throws {
 		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Gadget {}",
@@ -142,17 +143,18 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let hostBuilder: Instantiator<Host>", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Other>"]),
 			],
 		))
-		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [["builderLoopTakesCycleParameters"]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	/// `Step`'s body names the function every wrapper of `screenBuilder` hands apart from `__safeDI_screenBuilder_received`, the
 	/// function its own child's. The call there that closes the cycle on `Screen`'s function is wrapped through a `_received`
-	/// function of `Step`'s body, whose name a world that holds a fill does not move past what the seam binds, so the root
-	/// keeps the tree, as for a place of the member.
+	/// function of `Step`'s body, whose name a world that holds a fill moves past what the fills' functions take too, so the
+	/// records lay the root out, as for a place of the member.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTree_whenWorldHoldingFillNamesCloserOfLoopMemberReceivedFunctionApart() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenWorldHoldingFillNamesCloserOfLoopMemberReceivedFunctionApart() async throws {
 		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Gadget {}",
@@ -170,7 +172,8 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let hostBuilder: Instantiator<Host>", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
 			],
 		))
-		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [["builderLoopTakesCycleParameters"]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 

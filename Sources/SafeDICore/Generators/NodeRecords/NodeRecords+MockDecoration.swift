@@ -102,14 +102,8 @@ extension NodeRecords {
 		// `Sendable` form, is read into before it (`isBuiltInSendableFunction(_:in:)`), as the walk writes it.
 		// So is one of an internal mock whose configuration takes the `Sendable` form, as beneath an actor
 		// (`readsSendableFormOfItsConfiguration(_:in:)`): the autoclosure captures the configuration its function is handed.
-		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
-			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world))
-			}
-			if !sites.isEmpty {
-				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
-				refusals.append(.mockDefaultValuedParameter)
-			}
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesSendableAutoclosureNoRecordMakes(construction, given: instantiable.dependencies), !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world)) {
+			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
 		// the records make (`mockNamesReadApart(in:)`). No node holds two children of one label that are not both named
