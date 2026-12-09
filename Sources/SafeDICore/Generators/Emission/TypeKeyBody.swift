@@ -87,17 +87,18 @@ enum TypeKeyBody {
 		layout.functionsDeclaredOutside = functionsDeclaredOutside
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.variants = variants
-		let given = layout
+		// The layout as given is kept only where a body whose reads resolve otherwise is laid out again: a copy shares the
+		// layout's storage, so each table the layout then fills would be copied first.
+		let given = nestsLoopMembersWhereReadsResolveOtherwise && laysOutEveryLoop ? layout : nil
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-		switch result {
-		case let .success(statements):
+		switch (result, given) {
+		case let (.success(statements), _):
 			return statements
-		case .failure(.readResolvesOtherwise) where nestsLoopMembersWhereReadsResolveOtherwise && laysOutEveryLoop:
-			var nested = given
+		case (.failure(.readResolvesOtherwise), var nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
 			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
 			return statements
-		case .failure:
+		case (.failure, _):
 			return nil
 		}
 	}
@@ -577,5 +578,19 @@ extension TypeKeyLayout.Body {
 			cycleParameters: cycleParameters,
 			cycleParameterLabels: Set(cycleParameters.map(\.label)),
 		)
+	}
+}
+
+extension Array {
+	/// `count` copies of `value`, as `Array(repeating:count:)` makes them. In Swift 6.2 that initializer allocates its
+	/// buffer in a standard library function that is not specialized for the element type, which looks the buffer's type
+	/// up at every call: on the small tables a layout makes for each body, the look-up costs more than the table. Growing
+	/// the array allocates through code specialized for the element type.
+	init(repeatedly value: Element, count: Int) {
+		self.init()
+		reserveCapacity(count)
+		for _ in 0..<count {
+			append(value)
+		}
 	}
 }

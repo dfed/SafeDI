@@ -413,10 +413,10 @@ actor ScopeGenerator: Sendable {
 	/// the order Tarjan's algorithm finishes them, visiting nodes and arrows in index order. The search keeps its own stack,
 	/// since a scope can have as many children receiving one another in turn as the module has types.
 	nonisolated static func stronglyConnectedComponents(of arrows: [Set<Int>]) -> [Int] {
-		var indexByNode = [Int?](repeating: nil, count: arrows.count)
-		var lowLinkByNode = [Int](repeating: 0, count: arrows.count)
-		var isOnStack = [Bool](repeating: false, count: arrows.count)
-		var componentByNode = [Int](repeating: 0, count: arrows.count)
+		var indexByNode = [Int?](repeatedly: nil, count: arrows.count)
+		var lowLinkByNode = [Int](repeatedly: 0, count: arrows.count)
+		var isOnStack = [Bool](repeatedly: false, count: arrows.count)
+		var componentByNode = [Int](repeatedly: 0, count: arrows.count)
 		var stack = [Int]()
 		var nextIndex = 0
 		var componentCount = 0
