@@ -1867,7 +1867,9 @@ struct NodeRecords: Sendable {
 		// the wrapper `mock()` makes of its `x0`). No call hands the value per route, so the world is refused.
 		if world.isMockWorld, let rootNamesApart = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant] {
 			var labelsReadByRootName = [VariantID: Set<String>]()
-			for (callee, labels) in mockNamesReadApart.labelsReadSeenApart {
+			// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) reads what that body sees, so its read follows
+			// the caller's function.
+			for (callee, labels) in mockNamesReadApart.labelsReadSeenApart where !isBuiltInCallersBody(callee) {
 				let readByRootName = labels.filter { label in rootNamesApart[label]?.values.contains { $0 != label } ?? false }
 				if !readByRootName.isEmpty {
 					labelsReadByRootName[callee] = readByRootName
