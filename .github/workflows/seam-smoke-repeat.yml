@@ -9,6 +9,24 @@ on:
         description: 'CI run whose test build is started'
         type: string
         default: '48222485291'
+      ref:
+        type: string
+        default: ''
+      runners:
+        type: string
+        default: '[1]'
+      extra:
+        description: 'More arguments of swift test'
+        type: string
+        default: ''
+      scribble:
+        description: '1 sets MallocScribble and stops at the first crash'
+        type: string
+        default: ''
+      tool_runs:
+        description: 'Rounds of SafeDITool generate in place of the tests'
+        type: string
+        default: '0'
       starts:
         type: string
         default: '20'
@@ -28,13 +46,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [1, 2, 3]
+        runner: ${{ fromJSON(inputs.runners) }}
     env:
       SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
       STARTS: ${{ inputs.starts }}
       SECONDS_A_START: ${{ inputs.seconds }}
+      EXTRA: ${{ inputs.extra }}
+      SCRIBBLE: ${{ inputs.scribble }}
+      TOOL_RUNS: ${{ inputs.tool_runs }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - name: Select Xcode Version
         run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
       - name: Record Xcode's Compiler and SDK
@@ -57,6 +80,7 @@ jobs:
         with:
           command: xcrun swift package resolve
       - name: Download SafeDITool
+        if: ${{ inputs.ref == '' }}
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-tool
@@ -64,6 +88,7 @@ jobs:
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Put SafeDITool Beside the Test Build
+        if: ${{ inputs.ref == '' }}
         run: |
           products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
           cp -f "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
@@ -78,18 +103,55 @@ jobs:
           key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-none
           restore-keys: |
             compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-
+      - name: Run SafeDITool Again and Again
+        if: ${{ inputs.tool_runs != '0' }}
+        run: |
+          cat > tool-runs.py <<'PY'
+          import importlib.util,os,sys,subprocess,collections,time
+          tool,runs=os.path.abspath(sys.argv[1]),int(sys.argv[2])
+          s=importlib.util.spec_from_file_location('gtc','Scripts/generate-time-check.py'); g=importlib.util.module_from_spec(s); sys.modules['gtc']=g; s.loader.exec_module(g)
+          T=[]
+          for shape in ('H1200-seam','M80x80-calling-mocks','S12-mocks','C1500-mock-chain'):
+              if shape not in g.SHAPES: print('no shape',shape); continue
+              mods=g.SHAPES[shape](); D=os.path.abspath('tool-runs/'+shape); os.makedirs(D,exist_ok=True); deps={m[0]:list(m[1]) for m in mods}
+              def clo(m,seen):
+                  for d in deps[m]:
+                      if d not in seen: seen.append(d); clo(d,seen)
+                  return seen
+              for m in mods:
+                  n,src=m[0],m[2]; w=lambda e,t: open(f'{D}/{n}.{e}','w').write(t)
+                  w('swift',src); w('csv',f'{D}/{n}.swift'); w('d',','.join(f'{D}/{x}.safedi' for x in deps[n])); w('t',','.join(f'{D}/{x}.safedi' for x in clo(n,[])))
+                  a=[tool,'generate',f'{D}/{n}.csv','--combined-output',f'{D}/{n}.out.swift','--module-info-output',f'{D}/{n}.safedi','--module-name',n,'--package-name','Bench','--active-compilation-conditions','DEBUG']
+                  if deps[n]: a+=['--dependent-module-info-file-path',f'{D}/{n}.d','--transitive-module-info-file-path',f'{D}/{n}.t']
+                  T.append((shape+' '+n,a))
+          C=collections.defaultdict(collections.Counter)
+          for k in range(runs):
+              for t,a in T:
+                  r=subprocess.run(a,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE); C[t][r.returncode]+=1
+                  if r.returncode: print(t,k,r.returncode,r.stderr.decode(errors='replace')[-300:],flush=True)
+              if k%50==0: print('round',k,dict(C),flush=True)
+          print('TOOL TOTAL',sum(sum(c.values()) for c in C.values()),'by signal',sum(v for c in C.values() for x,v in c.items() if x<0),'other',sum(v for c in C.values() for x,v in c.items() if x>0))
+          PY
+          sw_vers
+          export LLVM_PROFILE_FILE=/dev/null
+          python3 tool-runs.py "$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)/SafeDITool" "$TOOL_RUNS"
+          mkdir -p crash-reports
+          sleep 60
+          find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'SafeDITool*.ips' -exec cp {} crash-reports/ \;
       - name: Start the Tests Again and Again
         id: starts
+        if: ${{ inputs.tool_runs == '0' }}
         env:
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
         run: |
           set +e
           set -f
+          if [ -n "$SCRIBBLE" ]; then export MallocScribble=1 MallocPreScribble=1; fi
           reports="$HOME/Library/Logs/DiagnosticReports"
           mkdir -p crash-reports logs .compile-check-cache
           signalled=0
           for start in $(seq 1 "$STARTS"); do
-            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --skip '^SafeDIToolFuzzerTests\.(?!SafeDIToolGraphFuzzerTests(/seamSmokeSeeds|$))' --skip '\.(SafeDIToolTypeFactsParameterTests|SafeDIToolPublicMockDeepHoleTests)(/|$)' > "logs/start-$start.txt" 2>&1 &
+            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --skip '^SafeDIToolFuzzerTests\.(?!SafeDIToolGraphFuzzerTests(/seamSmokeSeeds|$))' $EXTRA > "logs/start-$start.txt" 2>&1 &
             tests=$!
             waited=0
             while kill -0 "$tests" 2>/dev/null && [ "$waited" -lt "$SECONDS_A_START" ]; do
@@ -117,6 +179,7 @@ jobs:
             fi
             echo "start $start: $outcome after $waited s, signals so far $signalled; $(grep -c 'started\.' "logs/start-$start.txt") tests started; $(grep -c 'Suite SafeDIToolTypeFactsParameterTests started\|Suite SafeDIToolPublicMockDeepHoleTests started' "logs/start-$start.txt") small-stack suites; $(grep 'unexpected signal' "logs/start-$start.txt")"
             sleep 3
+            if [ -n "$SCRIBBLE" ] && [ "$signalled" -gt 0 ]; then break; fi
           done
           echo "signalled=$signalled" >> "$GITHUB_OUTPUT"
           echo "Starts a signal ended: $signalled of $STARTS" >> "$GITHUB_STEP_SUMMARY"
