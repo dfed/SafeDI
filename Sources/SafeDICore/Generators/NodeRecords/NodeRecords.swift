@@ -1783,13 +1783,20 @@ struct NodeRecords: Sendable {
 		// up whose function hands on what it reads, and the function reads the mock root's binding at every call, where the
 		// walk passes `nil` at the hidden one (corpus seed 3046's remedied graphs: `T3`, built from the `T0` built again beneath
 		// the `T5` being built, would read `mock()`'s `t5`), so that world keeps the refusal.
-		for variant in 0..<VariantID(world.variantCount) where !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
+		// The callers of each variant, gathered once in a pass over the calls, so the check is linear in the world's calls.
+		var callersOfVariant = [[VariantID]](repeating: [], count: onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty ? 0 : world.variantCount)
+		for caller in 0..<VariantID(callersOfVariant.count) {
+			for callee in Set(world.calls(of: caller)) {
+				callersOfVariant[Int(callee)].append(caller)
+			}
+		}
+		for variant in 0..<VariantID(callersOfVariant.count) {
 			let reads = world.reads(of: world.declaration(of: variant))
 			let outcomes = world.outcomes(of: variant)
 			for (offset, read) in reads.enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) && outcomes[outcomes.startIndex + offset] != .parameter && world.callAnswers(of: variant, at: offset).contains(.nilValue) && world.callAnswers(of: variant, at: offset) != .nilValue {
 				let label = world.text(ofLabel: world.read(read).label)
 				let names = [label] + mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { $0.key.label == label ? $0.value : nil }
-				let someCallPassesNil = (0..<VariantID(world.variantCount)).contains { caller in
+				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
 					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label]).contains(label)
 				}
 				guard someCallPassesNil || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
