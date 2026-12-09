@@ -2003,9 +2003,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// As above, but `Root` builds `T9` itself too, so a path reaches `T9` through no place of `t7Builder`: the value of the
 	/// root's type `T9`'s level hands takes an empty configuration for `t7Builder`, and `T7` made again beneath the root's
 	/// `T8` from it would take that one, where the walk makes it from the root's and keeps
-	/// `t7Builder.t9Builder.t8Builder`'s override on every lap: the records lay the root out, and its values equal the walk's.
+	/// `t7Builder.t9Builder.t8Builder`'s override on every lap: the root is refused rather than laid out with that override lost.
 	@Test
-	mutating func mock_buildsTheWalksValues_whenLevelOfAnotherTypeLeavesOutMemberAndAPathReachesLevelThroughNoPlaceOfIt() async throws {
+	mutating func mock_refusesLoop_whenLevelOfAnotherTypeLeavesOutMemberAndAPathReachesLevelThroughNoPlaceOfIt() async throws {
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -2083,27 +2083,19 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe(name: "t7Builder.t9Builder.t8Builder's override called by .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()", expression: "{ var calls = 0; let root = Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { calls += 1; return T8(t7Builder: $0) })))); _ = root.t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate(); return calls }()"),
-				DifferentialValueProbe(name: "t7Builder.t9Builder.t8Builder's override called by .t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()", expression: "{ var calls = 0; let root = Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { calls += 1; return T8(t7Builder: $0) })))); _ = root.t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate(); return calls }()"),
-				DifferentialValueProbe(name: "t7Builder.t9Builder.t8Builder's override called by .t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()", expression: "{ var calls = 0; let root = Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { calls += 1; return T8(t7Builder: $0) })))); _ = root.t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate(); return calls }()"),
-				DifferentialValueProbe(name: "t7Builder.t9Builder.t8Builder's override called by .t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()", expression: "{ var calls = 0; let root = Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { calls += 1; return T8(t7Builder: $0) })))); _ = root.t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate(); return calls }()"),
-				DifferentialValueProbe(name: "t7Builder.t9Builder.t8Builder's override called by .t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()", expression: "{ var calls = 0; let root = Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { calls += 1; return T8(t7Builder: $0) })))); _ = root.t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate(); return calls }()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
 	/// The mock root `T7` is home to two loops of plain builders, `T7`, `T8` and `T9`, and `A` and `B`, and every member
