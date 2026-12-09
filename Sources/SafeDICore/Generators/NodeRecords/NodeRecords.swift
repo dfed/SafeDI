@@ -129,8 +129,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
 	/// A member of a loop of builders whose function takes cycle parameters, wrapped through a `__safeDI_<label>_received`
-	/// function its loop's parent declares, where one body reaches the member twice, where that function's name is one
-	/// the body keeps apart for another, or where the member's place is no construction these records build.
+	/// function its loop's parent declares, where one body reaches the member twice, or where the member's place is no
+	/// construction these records build.
 	case builderLoopTakesCycleParameters
 	/// Making a node's arguments threw, which a valid initializer never does (`NodeRecords.builtByInitializerRecord`).
 	/// Never a reason to keep the tree: `NodeRecords.refusingWhatRecordsThrow(_:)` throws it on.
@@ -2233,14 +2233,14 @@ struct NodeRecords: Sendable {
 			}
 			return names
 		}
-		// A fill's function that a call inside the fill refers to by name is avoided too, which these records do not collect:
-		// in a world that holds a fill, a name the allocator moves at all keeps the tree.
-		let holdsFill = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill }
-		func claimName(_ base: String, inBodyOf body: VariantID) -> String? {
-			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: namesAvoided(inBodyOf: body))
+		// A fill's or dispatcher's function, which a call inside a fill refers to by name, is avoided too: every one the
+		// records of the world's filled calls declare, made before these names by the claim walk
+		// (`FilledCallRecordsMemo.fillAndDispatcherFunctionNames`), asked in turn rather than copied into each body's names.
+		let fillAndDispatcherFunctionNames = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill } ? filledCalls.fillAndDispatcherFunctionNames : []
+		func claimName(_ base: String, inBodyOf body: VariantID) -> String {
+			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: NamesConsultedInTurn([namesAvoided(inBodyOf: body), fillAndDispatcherFunctionNames]))
 			let name = names.claim(base)
 			namesByBody[body] = names
-			guard !holdsFill || name == base else { return nil }
 			return name
 		}
 		for parent in [world.rootVariant] + postOrder {
@@ -2261,9 +2261,7 @@ struct NodeRecords: Sendable {
 					      receivedFunctionNames[parent]?[closingDeclaration] == nil,
 					      let property = world.property(of: closingDeclaration)
 					else { continue }
-					guard let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent) else {
-						throw NodeRecordRefusal.builderLoopTakesCycleParameters
-					}
+					let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 					receivedFunctionNames[parent, default: [:]][closingDeclaration] = name
 					closersWrappedThroughReceivedFunctions.append((parent: parent, declaration: closingDeclaration, callee: callee))
 					continue
@@ -2279,11 +2277,8 @@ struct NodeRecords: Sendable {
 				// A member reached twice in one body keeps its tree. A world built two ways wraps its members below
 				// (`variantsWrappedThroughReceivedFunctions`).
 				guard !isBuiltTwoWays else { continue }
-				guard receivedFunctionNames[parent]?[declaration] == nil,
-				      let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
-				else {
-					throw NodeRecordRefusal.builderLoopTakesCycleParameters
-				}
+				guard receivedFunctionNames[parent]?[declaration] == nil else { throw NodeRecordRefusal.builderLoopTakesCycleParameters }
+				let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
 		}
@@ -2444,9 +2439,9 @@ struct NodeRecords: Sendable {
 			for declaration in members {
 				guard let call = callsByDeclaration[declaration],
 				      let property = world.property(of: declaration),
-				      receivedFunctionNames[parent]?[declaration] == nil,
-				      let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
+				      receivedFunctionNames[parent]?[declaration] == nil
 				else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 				if let placed = call.placed {
 					parentByVariant[placed] = parent

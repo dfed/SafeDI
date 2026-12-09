@@ -543,10 +543,9 @@ struct SeamLoopPayloads {
 extension NodeRecords {
 	/// The payloads of the loops of builders of `world`, a seam's own, whose bodies are `bodies`' variants, as the seam's
 	/// tree binds them (`SeamLoopPayloads`). A box is named after its first member's builder function (`functionName`), as
-	/// `claimingName` names it, or the world is refused where it returns
-	/// `nil`.
-	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
-	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
+	/// `claimingName` names it.
+	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a boxed loop
+	///   whose first member is a call that closes a cycle, a member
 	///   two bodies unbox from boxes of two names, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
 		in world: some NodeRecordSources & NodeRecordCycleFacts & NodeRecordEdgeFacts,
@@ -555,7 +554,7 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 		functionName: (VariantID) -> String,
-		claimingName: (_ body: VariantID, _ name: String) -> String?,
+		claimingName: (_ body: VariantID, _ name: String) -> String,
 	) throws(NodeRecordRefusal) -> SeamLoopPayloads {
 		var payloads = SeamLoopPayloads()
 		// The box name and bindings each member is unboxed from.
@@ -605,7 +604,8 @@ extension NodeRecords {
 					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances) ?? [] }
 					continue
 				}
-				guard let firstMember = first.member, let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
+				guard let firstMember = first.member else { throw .builderLoopBoxed }
+				let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember)))
 				let type = LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
 					payloads.loopLevelsTypes[type.name] = type.declaration
