@@ -200,8 +200,8 @@ struct MockWorldsSharing: Sendable {
 		}
 
 		/// `root`, the root of `instantiable` made before its names, whose world takes no rows, named for the oracle of its
-		/// lowering with no names, counted in `GenerationWork.Step.namingMockRootsLeftOutOfRows`, which generation never
-		/// records: it names no such root.
+		/// lowering with no names, or for generation where that lowering found no home of its own to call, counted in
+		/// `GenerationWork.Step.namingMockRootsLeftOutOfRows`.
 		func named(ofRootLeftOutOfRows instantiable: Instantiable, root: UnbuiltMockRoot) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
 			GenerationWork.record(1, by: .namingMockRootsLeftOutOfRows)
 			return worldByMockedType[instantiable.concreteInstantiable].flatMap { named(root, of: instantiable, topGraph: shared.standInWorld(ofWorld: $0).topGraph) }
