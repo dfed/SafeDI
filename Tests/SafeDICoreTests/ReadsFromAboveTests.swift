@@ -75,7 +75,7 @@ struct ReadsFromAboveTests {
 	@Test
 	func bitRows_tellsObserverOfIdItsSpaceLacks_whenGivenOne() async {
 		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
-		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		BitColumnSpaceObservation.$observer.withValueInItsOwnFrame(TaskLocalFunction { continuation.yield($0) }) {
 			_ = BitRows(rowCount: 2, space: BitColumnSpace(ids: [3, 9])) { row, insert in
 				[[9, 4], [3]][row].forEach(insert)
 			}
@@ -98,7 +98,7 @@ struct ReadsFromAboveTests {
 		}
 		let hidden = BitRows(rowCount: 2, columnCount: 2) { _, _ in }
 		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
-		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		BitColumnSpaceObservation.$observer.withValueInItsOwnFrame(TaskLocalFunction { continuation.yield($0) }) {
 			_ = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
 			_ = ReadsFromAbove(graph: graph, own: own, hidden: BitRows(rowCount: 2, columnsOf: own) { _, _ in })
 		}
@@ -120,7 +120,7 @@ struct ReadsFromAboveTests {
 		let hidden = BitRows(rowCount: 2, columnsOf: own) { _, _ in }
 		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readSpace: BitColumnSpace(ids: [0, 1, 5])) { _, _ in [] }
 		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
-		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		BitColumnSpaceObservation.$observer.withValueInItsOwnFrame(TaskLocalFunction { continuation.yield($0) }) {
 			_ = ReadsFromAbove(graph: graph, own: own, hidden: hidden, madeAgain: madeAgain)
 		}
 		continuation.finish()

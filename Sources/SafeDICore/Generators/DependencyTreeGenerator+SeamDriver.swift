@@ -1968,9 +1968,9 @@ extension DependencyTreeGenerator {
 			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
 		}
 		// A world only a test observes counts no work of the run's, and folds its own sendability.
-		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamDrawnFillsObservation.observer != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
+		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamDrawnFillsObservation.observer != nil ? GenerationWork.$observer.withValueInItsOwnFrame(nil) { rootWorld(fillSendability: nil) } : nil
 		if let observer = SeamDrawnFillsObservation.observer, let graph {
-			observer(seam.concreteInstantiable.asSource, GenerationWork.$observer.withValue(nil) { SeamDrawnFillsObservation.drawnFillKeys(of: graph) })
+			observer(seam.concreteInstantiable.asSource, GenerationWork.$observer.withValueInItsOwnFrame(nil) { SeamDrawnFillsObservation.drawnFillKeys(of: graph) })
 		}
 		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
 		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
@@ -2236,7 +2236,7 @@ extension DependencyTreeGenerator {
 		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
 		let factsView = ownSitesFacts
 		let assembledPlaces = factsView.map { factsView in
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
 			}
 		}

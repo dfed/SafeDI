@@ -30,7 +30,7 @@ public enum SeamRootAnswersObservation {
 	/// and answered with them, where a test observes it.
 	static func compare(_ world: TypeFactsGraph, builtFrom walk: TypeFactsWalk, rootDeclarations: [Property], ofSeam seamType: TypeDescription) {
 		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
-		let differences = GenerationWork.$observer.withValue(nil) {
+		let differences = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			var inputs = TypeFactsGraph.SeedInputs.empty
 			let unanswered = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)
