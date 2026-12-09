@@ -461,7 +461,7 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		let seeds = GraphFuzzerCallingMockCell.all.compactMap { cell in
 			draws.first { $0.cell == cell && $0.valueProbes != nil }?.seed
 		}
-		#expect(seeds == [8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 284, 285, 288, 289, 292, 293, 450, 451, 452, 453, 530, 531, 610, 611, 612, 613, 614, 615, 670, 671, 672, 673, 674, 675, 730, 737, 738, 733, 734, 735, 790, 791, 792, 793, 794, 795, 1_030, 1_031, 1_032, 1_033, 1_034, 1_035, 1_090, 1_091, 1_092, 1_120, 1_121, 1_122, 1_123, 1_124, 1_125, 1_180, 1_181, 1_182, 1_183, 1_184, 1_185, 1_240, 1_241, 1_242, 1_270, 1_271, 1_272, 1_273, 1_274, 1_275])
+		#expect(seeds == [8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 284, 285, 288, 289, 292, 293, 450, 451, 452, 453, 530, 531, 610, 611, 612, 613, 614, 615, 670, 671, 672, 673, 674, 675, 730, 737, 738, 733, 734, 735, 790, 791, 792, 793, 794, 795, 1_030, 1_031, 1_032, 1_033, 1_034, 1_035, 1_090, 1_091, 1_092, 1_120, 1_121, 1_122, 1_123, 1_124, 1_125, 1_180, 1_181, 1_182, 1_183, 1_184, 1_185, 1_240, 1_241, 1_242, 1_270, 1_271, 1_272, 1_273, 1_274, 1_275, 1_330, 1_331, 1_332, 1_333, 1_334, 1_335])
 		for seed in seeds {
 			var filesToDelete = [URL]()
 			defer {
@@ -2527,9 +2527,63 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		}
 	}
 
+	/// Seed 1330 draws the first graph of `fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry/internal/plain`, the first
+	/// of its block: an internal calling mock whose fill instantiates `Wheel`, which reads the caller's value and builds two
+	/// spokes that each build `Wheel` again, and the called type's builder, so the fill re-enters the called mock. Its twin
+	/// fills the place, and so does the mock, whose values the probe compares with the twin's. It fails on the 2.4.7 tag,
+	/// whose fill findings decline the root (`fillClosesCycleAndBuildsSeamAgain`): two cycles entered at one state were
+	/// not folded.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func callingMock_buildsTwinsValues_whenDrawnFillReentersThroughOneEntryOfItsCycles() async throws {
+		let draw = GraphFuzzerCallingMockDraw(seed: 1_330)
+
+		let result = try await GraphFuzzerCallingMockCheck.run(draw.graph, seed: 1_330)
+
+		#expect(draw.cell == GraphFuzzerCallingMockCell(shape: .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, caller: .internal, place: .plain))
+		#expect(draw.oneEntryCycles?.kind == .twoSpokes)
+		#expect(draw.oneEntryCycles?.wheelReadsValue == true)
+		#expect(result.twinHasIntendedOutcome, "\(result.drawingDefect ?? "")")
+		#expect(result.passUps.isEmpty)
+		#expect(result.comparedValues)
+		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
+	}
+
+	/// The graphs of the shape whose fill re-enters the called type through one entry of its cycles draw two spokes, three
+	/// spokes, or a join that two paths reach before the entry, `Wheel` reading the caller's value or not, and each caller
+	/// and place, in the pinned number of graphs, each at least ten.
+	@Test
+	func fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntryDraw_drawsEachVariation_inPinnedNumberOfGraphs() {
+		let draws = (UInt64(0)..<UInt64(Self.callingMockCorpusSeedCount)).map { GraphFuzzerCallingMockDraw(seed: $0) }.filter { $0.cell.shape == .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry }
+		var counts = [String: Int]()
+		for draw in draws {
+			guard let oneEntryCycles = draw.oneEntryCycles else { continue }
+			counts["\(oneEntryCycles.kind)", default: 0] += 1
+			counts[oneEntryCycles.wheelReadsValue ? "wheelReads" : "wheelReadsNothing", default: 0] += 1
+			counts[draw.cell.caller.rawValue, default: 0] += 1
+			counts[draw.cell.place.rawValue, default: 0] += 1
+		}
+		print("calling-mock fills re-entering through one entry \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
+
+		#expect(counts == [
+			"twoSpokes": 24,
+			"threeSpokes": 18,
+			"joinBeforeEntry": 18,
+			"wheelReads": 36,
+			"wheelReadsNothing": 24,
+			"internal": 20,
+			"public": 20,
+			"listed": 20,
+			"plain": 30,
+			"deferred": 30,
+		])
+		#expect(counts.values.allSatisfy { $0 >= 10 })
+		#expect(GraphFuzzerCallingMockDraw(seed: 0).oneEntryCycles == nil)
+	}
+
 	@Test
 	func drawnCells_coverEveryCell_whenCorpusDrawsTenGraphsPerCell() {
-		#expect(GraphFuzzerCallingMockCell.all.count == 133)
+		#expect(GraphFuzzerCallingMockCell.all.count == 139)
 		#expect(GraphFuzzerCallingMockCell.drawnCells == GraphFuzzerCallingMockCell.all)
 		#expect(Self.callingMockCorpusSeedCount == GraphFuzzerCallingMockCell.drawnCells.count * 10)
 		#expect(GraphFuzzerCallingMockCell.firstSeeds.map(GraphFuzzerCallingMockCell.cell(ofSeed:)) == GraphFuzzerCallingMockCell.all)
@@ -2927,8 +2981,9 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 	}()
 
 	/// The variation `draw` draws of the shapes whose called type holds its place lazily, a place of a second hole type, or
-	/// a place instantiated only if available, whose caller forwards the value its fill reads, and whose fill builds a type
-	/// the caller builds too, keyed by shape rather than by cell, since the cell's leaf
+	/// a place instantiated only if available, whose caller forwards the value its fill reads, whose fill builds a type the
+	/// caller builds too, and whose fill re-enters the called type through one entry of its cycles, keyed by shape rather
+	/// than by cell, since the cell's leaf
 	/// position already varies the caller; `nil` for a draw of another shape.
 	static func shapeVariation(of draw: GraphFuzzerCallingMockDraw) -> String? {
 		if let lazyPlace = draw.lazyPlace {
@@ -2941,6 +2996,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 			"\(draw.cell.shape) \(optionalPlace.implementationIsVisible)"
 		} else if let sharedBuild = draw.sharedBuild {
 			"\(draw.cell.shape) \(draw.cell.place) \(sharedBuild.dialReadsValue) \(sharedBuild.fillBuildsDialTwice)"
+		} else if let oneEntryCycles = draw.oneEntryCycles {
+			"\(draw.cell.shape) \(draw.cell.place) \(oneEntryCycles.kind) \(oneEntryCycles.wheelReadsValue)"
 		} else {
 			nil
 		}

@@ -1722,13 +1722,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainHoldsTwoCyclesOfInstantiators() async {
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsTwoCyclesOfInstantiatorsThroughOneEntry() async throws {
 		// The fill of `Screen`'s `service` builds `Screen` again through `screenBuilder` and holds two cycles of instantiators
-		// through `A`. The fold of what the calls inside the fill hide keeps one simple cycle only
-		// (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`), so each root is refused; 2.4.5 generates
-		// this graph, which a later release restores.
-		let messages = await errorMessagesGenerating(
-			feed: """
+		// through `A`, which the fill's tree enters at `A` only, and which hold no cycle without `A`. Every path from `A`
+		// closes on the step back to it, so the fold of what the calls inside the fill hide answers the roots, which are
+		// left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
 			public protocol Service {}
 
 			@Instantiable(generateMock: .public)
@@ -1741,7 +1743,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-			app: """
+			appDeclares: """
 			@Instantiable(generateMock: true)
 			public final class Root0: Instantiable {
 			    public init(screen: Screen) {
@@ -1803,10 +1805,266 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsThreeCyclesOfInstantiatorsThroughOneEntry() async throws {
+		// Three cycles of instantiators through `A`, entered at `A` only: each path from `A` closes on the step back to it.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						    }
+
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						}
+
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						        self.dBuilder = dBuilder
+						    }
+
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						    @Instantiated let dBuilder: Instantiator<D>
+						}
+
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			@Instantiable
+						public final class D: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesThroughOneEntryThatJoinBeforeIt() async throws {
+		// `A` builds `C` through `B` and directly, and `C` builds `A` again: the cycles share `C` and are entered at `A` only,
+		// and `B` and `C` hold no cycle without `A`, so each path from `A` meets `C` once and closes on the step back to `A`.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						    }
+
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						}
+
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						    }
+
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						}
+
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(c: C) {
+						        self.c = c
+						    }
+
+						    @Instantiated let c: C
+						}
+
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async {
+		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
+		// fold of what the calls inside the fill hide does not model (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`):
+		// each root is refused.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A, bBuilder: Instantiator<B>) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						        self.bBuilder = bBuilder
+						    }
+
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						    @Instantiated let bBuilder: Instantiator<B>
+						}
+
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						    }
+
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						}
+
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
+
+						    @Instantiated let a: A
+						}
+
+			""",
+		)
 	}
 
 	@Test
