@@ -697,7 +697,7 @@ func generateUnderTestObservers(
 		// for (`NodeRecordsObservation`, `NodeRecordsOracleObservation`), as a build does: the checks around it see no
 		// report of it, and no root it takes from records is counted as one a comparison should have met.
 		try await generatesAsRunNoTestObserves
-			? NodeRecordsObservation.$observer.withValueInItsOwnFrame(nil) {
+			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
 						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }

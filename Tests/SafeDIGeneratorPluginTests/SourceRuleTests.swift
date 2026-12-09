@@ -237,7 +237,7 @@ struct SourceRuleTests {
 		let source = """
 		struct NodeRecords {
 			init(world: World) throws {
-				self = try Inlining.$isOn.withValue(true) {
+				self = try Inlining.$isOn.withValueInItsOwnFrame(true) {
 					try NodeRecords(world: world, frontierRows: nil)
 				}
 			}

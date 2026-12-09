@@ -18865,7 +18865,7 @@ enum GraphFuzzerOracle {
 			// its seed (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value; it must
 			// still give the first run's outcome. A hand mutation that appends a root's interned type ID to its generated code fails seed 0
 			// (reversed) and seed 1 (permuted) of the base corpus with "two runs of the tool differ".
-			secondOutcome: MockRootOrder.$promotesInReverse.withValueInItsOwnFrame(true) {
+			secondOutcome: MockRootOrder.$promotesInReverse.withValue(true) {
 				try await ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
 					try await toolOutcome(of: fixture)
 				}
