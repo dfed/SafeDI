@@ -3802,65 +3802,102 @@ struct TypeFactsGraph: Sendable {
 		var walkedByState = [State: Walked]()
 		var cannotAnswer = false
 		var visitedStates = 0
-		/// The closings that leave the body of `state`, by the bit of the identity each closes on, with whether a `@Sendable`
-		/// function lies beneath that identity's body on the way.
-		func walk(_ state: State) -> [Int: Bool] {
-			if let walked = walkedByState[state] {
-				return walked.closingsLeaving
+		/// A body being walked: its state, whether this pass walks its calls with its function `@Sendable`, the next call to
+		/// walk, and what its calls gave so far. The closings that leave a body are keyed by the bit of the identity each
+		/// closes on, with whether a `@Sendable` function lies beneath that identity's body on the way.
+		struct Frame {
+			let state: State
+			let ownComponent: Int
+			let ownBit: Int
+			let node: Int
+			let callees: [Int]
+			var functionIsSendable: Bool
+			var isMadeSendable = false
+			var nextCall = 0
+			var closesOnItselfPassingSendableFunction = false
+			var closingsLeaving = [Int: Bool]()
+			var built = [State]()
+
+			/// Takes in `closings`, those of a call of this body.
+			mutating func takeClosings(_ closings: [Int: Bool]) {
+				for (closedOnBit, passesSendableFunction) in closings {
+					if closedOnBit == ownBit {
+						closesOnItselfPassingSendableFunction = closesOnItselfPassingSendableFunction || passesSendableFunction
+					} else {
+						closingsLeaving[closedOnBit] = closingsLeaving[closedOnBit] == true || passesSendableFunction || functionIsSendable
+					}
+				}
 			}
+		}
+		/// The frame of `state`'s body, or `nil` where its component is too large to walk.
+		func frame(of state: State) -> Frame? {
 			visitedStates += 1
-			let variant = state.variant
-			let ownComponent = component(of: variant)
+			let ownComponent = component(of: state.variant)
 			guard componentSizes[ownComponent] <= everyPathComponentLimit else {
 				cannotAnswer = true
 				walkedByState[state] = Walked(closingsLeaving: [:], isMadeSendable: false, built: [])
-				return [:]
+				return nil
 			}
-			let ownBit = bit(of: variant)
-			let node = Int(variants.node(of: variant))
-			/// The body's calls, with its function `@Sendable` or not: whether a closing on the body passes a `@Sendable`
-			/// function beneath it, and the closings that leave it.
-			func calls(functionIsSendable: Bool) -> (closesOnItselfPassingSendableFunction: Bool, closingsLeaving: [Int: Bool], built: [State]) {
-				var closesOnItselfPassingSendableFunction = false
-				var closingsLeaving = [Int: Bool]()
-				var built = [State]()
-				for (offset, callee) in variants.callees(of: variant).enumerated() {
-					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: node) + offset], callerFamily: .plain) == .sendable
-					let callee = Int(callee)
-					let isSameComponent = component(of: callee) == ownComponent
-					let calleeBit = bit(of: callee)
-					let closings: [Int: Bool]
-					if isSameComponent, calleeBit == ownBit || state.identitiesAbove & 1 << calleeBit != 0 {
-						closings = [calleeBit: opens]
-					} else {
-						let calleeState = State(
-							variant: callee,
-							identitiesAbove: isSameComponent ? state.identitiesAbove | 1 << ownBit : 0,
-							isInsideSendableFunction: state.isInsideSendableFunction || functionIsSendable,
-							functionIsSendable: opens,
-						)
-						built.append(calleeState)
-						closings = walk(calleeState)
-					}
-					for (closedOnBit, passesSendableFunction) in closings {
-						if closedOnBit == ownBit {
-							closesOnItselfPassingSendableFunction = closesOnItselfPassingSendableFunction || passesSendableFunction
-						} else {
-							closingsLeaving[closedOnBit] = closingsLeaving[closedOnBit] == true || passesSendableFunction || functionIsSendable
-						}
-					}
-				}
-				return (closesOnItselfPassingSendableFunction, closingsLeaving, built)
-			}
-			var (isMadeSendable, closingsLeaving, built) = calls(functionIsSendable: state.functionIsSendable)
-			if isMadeSendable, !state.functionIsSendable {
-				(_, closingsLeaving, built) = calls(functionIsSendable: true)
-			}
-			walkedByState[state] = Walked(closingsLeaving: closingsLeaving, isMadeSendable: isMadeSendable, built: built)
-			return closingsLeaving
+			return Frame(state: state, ownComponent: ownComponent, ownBit: bit(of: state.variant), node: Int(variants.node(of: state.variant)), callees: variants.callees(of: state.variant).map { Int($0) }, functionIsSendable: state.functionIsSendable)
 		}
+		// The walk keeps its own stack of bodies, so a path as long as the graph is deep holds no frame of the program's
+		// stack per body. A body's subtree never meets its own state again: within a component each call adds the caller's
+		// identity above or closes, and no call leads back to a component the path left.
 		let root = State(variant: 0, identitiesAbove: 0, isInsideSendableFunction: false, functionIsSendable: false)
-		_ = walk(root)
+		var stack = [Frame]()
+		if let rootFrame = frame(of: root) {
+			stack.append(rootFrame)
+		}
+		while var top = stack.popLast() {
+			if top.nextCall < top.callees.count {
+				let offset = top.nextCall
+				top.nextCall += 1
+				let callee = top.callees[offset]
+				let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: top.node) + offset], callerFamily: .plain) == .sendable
+				let isSameComponent = component(of: callee) == top.ownComponent
+				let calleeBit = bit(of: callee)
+				if isSameComponent, calleeBit == top.ownBit || top.state.identitiesAbove & 1 << calleeBit != 0 {
+					top.takeClosings([calleeBit: opens])
+					stack.append(top)
+					continue
+				}
+				let calleeState = State(
+					variant: callee,
+					identitiesAbove: isSameComponent ? top.state.identitiesAbove | 1 << top.ownBit : 0,
+					isInsideSendableFunction: top.state.isInsideSendableFunction || top.functionIsSendable,
+					functionIsSendable: opens,
+				)
+				top.built.append(calleeState)
+				if let walked = walkedByState[calleeState] {
+					top.takeClosings(walked.closingsLeaving)
+					stack.append(top)
+				} else if let calleeFrame = frame(of: calleeState) {
+					// The caller takes the callee's closings once the callee's walk ends, below.
+					stack.append(top)
+					stack.append(calleeFrame)
+				} else {
+					stack.append(top)
+				}
+				continue
+			}
+			// A body whose subtree closes on it through a `@Sendable` function beneath it has its function made `@Sendable`, so
+			// its calls are walked once more with that function, which is how the tree builds them.
+			if top.closesOnItselfPassingSendableFunction, !top.functionIsSendable {
+				top.isMadeSendable = true
+				top.functionIsSendable = true
+				top.nextCall = 0
+				top.closesOnItselfPassingSendableFunction = false
+				top.closingsLeaving = [:]
+				top.built = []
+				stack.append(top)
+				continue
+			}
+			walkedByState[top.state] = Walked(closingsLeaving: top.closingsLeaving, isMadeSendable: top.isMadeSendable, built: top.built)
+			if var caller = stack.popLast() {
+				caller.takeClosings(top.closingsLeaving)
+				stack.append(caller)
+			}
+		}
 		GenerationWork.record(visitedStates, by: .foldingClosingMarksOnEveryPath)
 		guard !cannotAnswer else { return [] }
 		// The places the tree builds: the states the walk reaches through the calls of each body as its function finally
