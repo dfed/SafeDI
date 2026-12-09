@@ -2660,7 +2660,7 @@ struct NodeRecords: Sendable {
 					// A place several bodies share records what is available at its first call only, which this body's call
 					// need not be: another body's call keeps its arguments.
 					let (builtDeclaration, call): (DeclarationID, CallIntoCycle?) = switch entry {
-					case let .place(placed): (world.declaration(of: placed), walkParent[Int(placed)] == variant ? .firstCall(of: placed) : nil)
+					case let .place(placed): (world.declaration(of: placed), followedLabels.isEmpty || walkParent[Int(placed)] == variant ? .firstCall(of: placed) : nil)
 					case let .closer(closingOn: _, building: declaration): (declaration, .closer(inBodyOf: variant, entry: entryIndex))
 					}
 					// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
