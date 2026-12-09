@@ -7592,6 +7592,53 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenTreeReadsSendableWrapperInsideSendableInstantiatorBesideCycleOfInstantiators() async {
+		// As `…whenTreeReadsSendableWrapperInsideSendableInstantiator`, with `ThingImpl` building `CycleA`, on a cycle of
+		// instantiators. The per-type facts do not walk a fill that binds a seam's plain memo beneath a cycle yet
+		// (`FillFindingsFromFacts.Decline.fillBindingPlainMemoHoldsCycleOrFill`), so the root is refused; a later release
+		// judges the fill.
+		let thingImpl = """
+		@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
+		public final class ThingImpl: Instantiable, ThingService {
+			public init(chainToken: ChainToken, readerHolder: SendableInstantiator<WrapperReader>, cycleA: CycleA) {
+				self.chainToken = chainToken
+				self.readerHolder = readerHolder
+				self.cycleA = cycleA
+			}
+			@Received let chainToken: ChainToken
+			@Instantiated let readerHolder: SendableInstantiator<WrapperReader>
+			@Instantiated let cycleA: CycleA
+		}
+
+		@Instantiable
+		public final class WrapperReader: Instantiable, Sendable {
+			public init(chainToken: SendableLazilyInstantiated<ChainToken>) { self.chainToken = chainToken }
+			@Received let chainToken: SendableLazilyInstantiated<ChainToken>
+		}
+
+		@Instantiable
+		public final class CycleA: Instantiable {
+			public init(bBuilder: Instantiator<CycleB>) { self.bBuilder = bBuilder }
+			@Instantiated let bBuilder: Instantiator<CycleB>
+		}
+
+		@Instantiable
+		public final class CycleB: Instantiable {
+			public init(a: CycleA) { self.a = a }
+			@Instantiated let a: CycleA
+		}
+		"""
+		await assertThrowsMultiModuleError(inModule: "Top", diagnostics: { fixtures in
+			"""
+			\(fixtures["Top"]!["ThingImpl.swift"]):36:1: error: SafeDI cannot yet generate code for `TopRoot`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.chainTokenModules(thingImpl: thingImpl, topChainToken: Self.rootSendableChainToken), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsSendableWrapperReadBesidePlainMemo_whenTreeReadsValueInsideSendableInstantiator() async {
 		// `ChainLeaf`, which reads the value, is built in a `SendableInstantiator` beside `WrapperReader`, so again the fill binds
 		// the memo's value. `ChainLeaf` is the instance's reader, and the type `Seam`'s tree reads the value in, noted once.
