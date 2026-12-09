@@ -137,13 +137,10 @@ public enum NodeRecordsObservation {
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
 		compare("calledRootFunctionNames", tree.calledRootFunctionNames, nodeRecords.calledRootFunctionNames)
+		// Only the rows' oracle compares renames (`MockWorldsRows.differences(between:and:resolvedTo:)`), and no row holds a
+		// call: a mock world calls no seam in place (`NodeRecords.seamCallClaim(of:in:)`), and the shared graph holds no fill
+		// nor call of another module's public mock (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`).
 		compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
-		if let treeCall = tree.call, let nodeRecordsCall = nodeRecords.call {
-			differences += fieldDifferences(between: treeCall.record, and: nodeRecordsCall.record).map { "call: \($0)" }
-			compare("call: argumentValues", treeCall.record.argumentValues, nodeRecordsCall.record.argumentValues)
-			compare("call: statements before the leading statement", treeCall.statementsBeforeLeadingStatement.count, nodeRecordsCall.statementsBeforeLeadingStatement.count)
-			compare("call: statements after the leading statement", treeCall.statementsAfterLeadingStatement.count, nodeRecordsCall.statementsAfterLeadingStatement.count)
-		}
 		return differences
 	}
 
