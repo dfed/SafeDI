@@ -765,9 +765,6 @@ struct NodeRecords: Sendable {
 			}
 		}
 		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots, levels: mockLoopLevels) {
-				throw NodeRecordRefusal.builderLoop
-			}
 			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
 				throw NodeRecordRefusal.builderLoop
 			}
@@ -3019,6 +3016,9 @@ struct NodeRecords: Sendable {
 					let firstParentsLevelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.parents(of: world.declaration(of: callee)).first?.parent ?? world.rootDeclaration, in: world, levels: mockLoopLevels)
 					if let levelValue {
 						record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
+					}
+					if let placeLevelValue = Self.mockLoopPlaceLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels) {
+						record = Self.mockLoopRecord(record, handingPlaceLevelValue: placeLevelValue.value, replacingOnlyHandedOverrides: placeLevelValue.replacesOnlyHandedOverrides, of: world.declaration(of: callee), levels: mockLoopLevels)
 					}
 					// A `@Sendable` member a level of another type than its home builds is handed the struct made of that level's
 					// overrides, as a call there that closes a cycle on a member is.

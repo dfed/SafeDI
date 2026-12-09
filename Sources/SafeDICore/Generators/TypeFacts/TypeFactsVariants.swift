@@ -275,9 +275,22 @@ struct TypeFactsVariants: Sendable {
 						}
 					}
 				}
+				// A member that makes a set again is told apart from another variant of its node beneath its own place, so the
+				// nodes of its cycle beneath it, down to the member's node met again, are too: a call there that closes the cycle
+				// closes on the nearest place of the member's node, which differs between the two (`NodeRecords`' walk closes on
+				// the place on the path), so one body cannot serve both.
+				var beneathMember: (marker: Int32, node: Int32)?
+				if madeAgain != nil {
+					if columns.sets[caller] != 0 {
+						beneathMember = (-2 - Int32(caller), Int32(node))
+					} else if columns.loopContexts[caller] <= -2 {
+						beneathMember = (columns.loopContexts[caller], columns.nodes[Int(-2 - columns.loopContexts[caller])])
+					}
+				}
 				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
 					let edge = graph.edgeOffset(of: node) + edgeIndex
-					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+					let marker: Int32 = if let beneathMember, target != beneathMember.node, graph.componentByNode[Int(target)] == graph.componentByNode[Int(beneathMember.node)], graph.isOnCycle(Int(target)) { beneathMember.marker } else { -1 }
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, beneathMember: marker, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 				}
 				if let madeAgain {
 					columns.madeAgainOffsets.append(Int32(columns.callees.count))
@@ -357,6 +370,7 @@ struct TypeFactsVariants: Sendable {
 			family calleeFamily: () -> VariantFamily,
 			set: Int32,
 			loopContext: Int32,
+			beneathMember: Int32 = -1,
 			binding: (_ read: Int32) -> VariantBinding?,
 			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -367,7 +381,7 @@ struct TypeFactsVariants: Sendable {
 			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, offeredClass: offeredClass)
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
-			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? -1 : loopContext, madeAgain: madeAgain, bucket: bucket)
+			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? beneathMember : loopContext, madeAgain: madeAgain, bucket: bucket)
 			columns.callees.append(callee)
 		}
 
