@@ -299,7 +299,7 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   SS-seams-over-one-shared-tree
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
-                               seam writes the whole tree. It compares 50 seams with 100.
+                               seam writes the whole tree. It compares 20 seams with 40.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -1821,14 +1821,13 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
-    # SS: 50 seams against 100, each writing the whole tree of 200 types, so its every measure grows with the seams and
-    # its limits are a doubling's, as CH's are. Each seam's world builds the facts, records and text of the same types
-    # again; the code it writes grows the same way, so the work per byte written stays flat. On a four-core Linux
-    # machine, a release build of the 2.4.8 line: 0.821 s and 1.641 s (2.00), 44.3 MB and 49.6 MB (1.12), 24,013 and
-    # 30,364 bytes of `.safedi` (1.26), 1,083,677 and 2,167,127 bytes of code (2.00), 6.98 G and 13.56 G instructions
-    # (1.94). Facts and records shared per declaration across the seams of a module would make the time grow slower
-    # than the code.
-    "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (50, 100), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
+    # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
+    # builds the facts, records and text of the same types again. On a four-core Linux machine, a release build of the
+    # 2.4.8 line: 0.456 s and 0.785 s (1.72), 41.1 MB and 43.1 MB (1.05), 20,204 and 22,744 bytes of `.safedi` (1.13),
+    # 433,607 and 866,987 bytes of code, 3.02 G and 5.66 G instructions (1.88). Facts and records shared per declaration
+    # across the seams of a module would make the instructions grow slower than the code.
+    "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (20, 40), {}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
