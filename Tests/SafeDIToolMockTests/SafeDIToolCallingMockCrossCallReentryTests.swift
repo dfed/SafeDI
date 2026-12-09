@@ -3098,6 +3098,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, token: token) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(token: token))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -3200,6 +3201,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, token: token) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(token: token))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()

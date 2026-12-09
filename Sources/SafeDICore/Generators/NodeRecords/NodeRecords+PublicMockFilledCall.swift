@@ -78,18 +78,46 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
 	/// - Parameter publicMockCalls: What the calls of other modules' public mocks made before found that this call's records
 	///   read, its enclosing calls' records among them, to which it adds its own (`PublicMockFilledCallsMemo`).
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
+	/// - Parameter reenteringFill: The fill, of another call, inside which a call re-enters `call`'s root level functions,
+	///   whose fields answer the reads of labels it binds (`FillCallerSources.of(facts:call:variant:reenteredFrom:)`), or
+	///   `nil` for the call itself.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources, publicMockCalls: inout PublicMockFilledCallsMemo, reenteredFrom reenteringFill: VariantID? = nil) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
 		var readsAboveRoot = false
 		var callerReadDeclarationsByLabel = [String: Property]()
 		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles, memo: &publicMockCalls)
 		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, enclosing: enclosing, fillReferences: &publicMockCalls.fillReferences) { facts in
-			readsAboveRoot = readsAboveRoot || callerSources.readsAboveRoot(facts: facts, call: call, variant: variant)
-			for case let declared? in callerSources.declarations(facts: facts, call: call, variant: variant) where callerReadDeclarationsByLabel[declared.label] == nil {
+			// A caller's value a fill reads that the caller builds after the call, or that no declaration above the call
+			// answers (`FillCallerSources.readsAnsweredAboveRoot`), is unavailable to the fill: a label its tree receives
+			// only if available in every form is passed `nil`, as the walk passes it, as a seam's filled call does
+			// (`FilledCallRecords`), and any other is left to the walk. Where a call inside another call's fill re-enters
+			// this one, a label that fill binds is read of the fill's field, which answers it.
+			let callersDeclarations = callerSources.declarations(facts: facts, call: call, variant: variant)
+			let declarations = if let reenteringFill {
+				callerSources.declarations(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
+			} else {
+				callersDeclarations
+			}
+			let answeredAboveRoot = zip(callerSources.readsAnsweredAboveRoot(facts: facts, call: call, variant: variant), zip(declarations, callersDeclarations)).map { isAnsweredAboveRoot, declared in
+				isAnsweredAboveRoot && declared.0 == declared.1
+			}
+			for (read, isAnsweredAboveRoot) in zip(facts.callerReads, answeredAboveRoot) where isAnsweredAboveRoot {
+				let forms = FilledCallRecords.receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world)
+				readsAboveRoot = readsAboveRoot || forms.isEmpty || !forms.allSatisfy(\.isOnlyIfAvailable)
+			}
+			for case let (declared?, false) in zip(declarations, answeredAboveRoot) where callerReadDeclarationsByLabel[declared.label] == nil {
 				callerReadDeclarationsByLabel[declared.label] = declared
 			}
-			return callerSources.of(facts: facts, call: call, variant: variant)
+			let sources = if let reenteringFill {
+				callerSources.of(facts: facts, call: call, variant: variant, reenteredFrom: reenteringFill)
+			} else {
+				callerSources.of(facts: facts, call: call, variant: variant)
+			}
+			return zip(sources, answeredAboveRoot).map { source, isAnsweredAboveRoot in
+				isAnsweredAboveRoot ? .nil : source
+			}
 		}
-		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
+		// A value the mock binds at its root, which no declaration of its world holds, read in a form other than only if
+		// available, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}

@@ -22,9 +22,6 @@
 /// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kind each reports (`NodeRecordRefusal`) says what the
 /// records lack; the site says which shape lacks it.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
-	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
-	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
-	case callReadsOverridesOfBothForms = "A5"
 	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
 	case callBindsBuilderBeforeNodes = "B3"
 	/// A root that binds before its nodes another count of values than its records bind there
