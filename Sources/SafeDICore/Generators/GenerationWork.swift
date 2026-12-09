@@ -243,6 +243,9 @@ public struct GenerationWork: Sendable {
 		/// a declaration on a cycle hides an uncovered dependency where the hidden-dependency search's bounds differ: each state
 		/// the search visits and each node its walk to the creator visits.
 		case searchingMockTreeNamesHiddenOnCycle
+		/// Walking every path of a world whose fold of closing calls dropped a closing, for each variant's closing mark on
+		/// every path the tree builds it (`TypeFactsGraph.closingCallSendableMarksOnEveryPath`): each state the walk visits.
+		case foldingClosingMarksOnEveryPath
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs

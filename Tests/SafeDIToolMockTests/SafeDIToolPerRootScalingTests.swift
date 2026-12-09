@@ -309,6 +309,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingMockTreeNamesInDeclarationOrder: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesHidden: Unit(of: .world, asserting: .noInteraction),
 		.searchingMockTreeNamesHiddenOnCycle: Unit(of: .world, asserting: .noInteraction),
+		.foldingClosingMarksOnEveryPath: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
 		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
