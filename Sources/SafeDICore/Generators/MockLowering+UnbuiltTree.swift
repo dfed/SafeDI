@@ -491,7 +491,7 @@ extension MockLowering {
 	static func rootAutoclosureBindings(of instantiable: Instantiable, signature: RootSignature) -> [(line: String, declaration: Property)] {
 		let bindings = signature.uncoveredAutoclosureBindings
 		// The mocked type's own places of a seam's own mock are bound from their builders there too, as the walk binds them
-		// (`RootSignature.sendableAutoclosureBindings`).
+		// (`ScopeGenerator.SendableAutoclosureParameter.binding`).
 		let placeBuilderBindings = signature.builderDeclarationsAndPlaceBindings.placeBuilderBindings
 		let rootPlaces = Set(signature.passedUpBuilders.flatMap { $0.places.map(\.property) })
 		return signature.autoclosureLocals + mockedTypeUncoveredProperties(of: instantiable, signature: signature).compactMap { property in
