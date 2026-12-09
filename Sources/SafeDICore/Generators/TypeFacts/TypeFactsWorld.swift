@@ -580,7 +580,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer {
 		guard answer >= 0 else {
 			let form: TypeFactsAnswer.Form = switch answer {
-			case TypeFactsGraph.optionalParameterKey:
+			case TypeFactsGraph.optionalParameterKey, TypeFactsGraph.optionalParameterKeyFillingCall:
 				.optionalParameter
 			case TypeFactsGraph.optionalLazilyInstantiatedParameterKey:
 				.optionalLazilyInstantiatedParameter
