@@ -102,8 +102,13 @@ extension NodeRecords {
 struct MockEnteredSlots: Sendable {
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts & NodeRecordLoopFacts) {
 		let declarations = 0..<Int32(world.declarationCount)
+		var walkStepCount = 0
+		// A fill's tree is built as production builds it, with no override (`public-mocks.md`), so a declaration that every
+		// path from the root reaches through a fill reads no configuration: it holds no slot and takes no places, and a
+		// closer inside the fill hands the function it closes on the places the call's function was entered with.
+		let isReachedOutsideFills = Self.isReachedOutsideFillsByDeclaration(in: world, walkStepCount: &walkStepCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
-		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in world.property(of: declaration).map { (declaration, $0) } }
+		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in isReachedOutsideFills[Int(declaration)] ? world.property(of: declaration).map { (declaration, $0) } : nil }
 		func configurationBuilt(by declaration: DeclarationID) -> MockEnteredConfiguration {
 			MockEnteredConfiguration(type: world.scope(of: declaration).instantiable.concreteInstantiable, isBuiltWithHandWrittenMock: world.construction(of: declaration) == .handWrittenMock)
 		}
@@ -111,7 +116,6 @@ struct MockEnteredSlots: Sendable {
 		// module, nor its name, changes a mock's text.
 		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
 		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))
-		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
 		while let declaration = pendingUp.popLast() {
@@ -220,7 +224,7 @@ struct MockEnteredSlots: Sendable {
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
-			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
+			declaration != world.rootDeclaration && isReachedOutsideFills[Int(declaration)] && (world.isOnCycle(declaration)
 				|| slotIndexByDeclaration[Int(declaration)] >= 0
 				|| nearestEntered[Int(declaration)] != nil
 				|| isBeneathAnEntry[Int(declaration)] && isAboveASlot[Int(declaration)]
@@ -521,6 +525,22 @@ struct MockEnteredSlots: Sendable {
 	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
 	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
 	/// no place of its type to read one from, and the walk builds it with no override.
+	/// Whether some path from the root reaches each declaration through no fill, the declaration itself no fill, each
+	/// following an edge once, counted in `walkStepCount`.
+	static func isReachedOutsideFillsByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, walkStepCount: inout Int) -> [Bool] {
+		var isReachedOutsideFills = [Bool](repeating: false, count: world.declarationCount)
+		isReachedOutsideFills[Int(world.rootDeclaration)] = true
+		var pending = [world.rootDeclaration]
+		while let declaration = pending.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !isReachedOutsideFills[Int(child)] && world.construction(of: child) != .fill {
+				isReachedOutsideFills[Int(child)] = true
+				pending.append(child)
+			}
+		}
+		return isReachedOutsideFills
+	}
+
 	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, walkStepCount: inout Int) -> [Bool] {
 		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
 		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true

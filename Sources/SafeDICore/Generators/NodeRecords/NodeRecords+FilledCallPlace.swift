@@ -319,18 +319,18 @@ extension FilledCallRecords.Fill {
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	/// - Parameter functionsDeclaredOutside: The functions of places above the call that the fill's tree closes a cycle on,
 	///   declared where the fill can call them (`TypeKeyLayout.functionsDeclaredOutside`).
-	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> GeneratedCode {
+	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, passedArgumentsDeclaredOutside: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> GeneratedCode {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, rootPassedArgumentNames: passedArgumentsDeclaredOutside, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
 	}
 
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
 	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
 	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
-	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, passedArgumentsDeclaredOutside: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, rootPassedArgumentNames: passedArgumentsDeclaredOutside, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
 	}
 
@@ -351,9 +351,9 @@ extension FilledCallRecords.Fill {
 
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`'s lines, for a fill a dispatcher's case holds, whose
 	/// body it takes as lines (`TypeKeyBody.lines(ofBodyHolding:outerDeclarations:namesInScope:)`, a bridge).
-	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> [String] {
+	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, passedArgumentsDeclaredOutside: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> [String] {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, rootPassedArgumentNames: passedArgumentsDeclaredOutside, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		let indent = ScopeGenerator.standardIndent
 		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent)
 		lines += body.map { indent + $0 }

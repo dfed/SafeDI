@@ -28,11 +28,12 @@ extension TypeKeyBody {
 	///   (`TypeKeyLayout.reenteredCalls`).
 	/// - Parameter variants: The variants of the per-type plan of the world's cycles that a loop of builders in the body
 	///   calls by index (`TypeKeyLayout.variants`).
-	static func statements(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> [GeneratedCode]? {
+	static func statements(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> [GeneratedCode]? {
 		guard let statements = statements(
 			ofRootBody: [.indented(place, by: rootStatementIndentation)],
 			outerDeclarations: outerDeclarations,
 			namesInScope: namesInScope,
+			rootPassedArgumentNames: rootPassedArgumentNames,
 			// As a production root laid out from node records is (`DependencyTreeGenerator+NodeRecords.swift`).
 			laysOutEveryLoop: true,
 			declaresLoopMembersAsThePathKeyDoes: true,
@@ -59,13 +60,14 @@ extension TypeKeyBody {
 	/// `statements(ofBodyHolding:outerDeclarations:namesInScope:)`, where the root declares at its top every root function
 	/// `place` holds, as the path key declares a nested call's: the body leaves each out, and each is returned, as the code
 	/// that holds it, for the caller to hand the root (`RootFunctionHoisting.outermostRootFunctions(in:)`).
-	static func statementsAndRootFunctions(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> (statements: [GeneratedCode], rootFunctions: [GeneratedCode])? {
+	static func statementsAndRootFunctions(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> (statements: [GeneratedCode], rootFunctions: [GeneratedCode])? {
 		let body: [GeneratedCode] = [.indented(place, by: rootStatementIndentation)]
 		let rootFunctionNames = Set(RootFunctionHoisting.names(in: body))
 		guard let statements = statements(
 			ofRootBody: body,
 			outerDeclarations: outerDeclarations,
 			namesInScope: namesInScope,
+			rootPassedArgumentNames: rootPassedArgumentNames,
 			laysOutEveryLoop: true,
 			declaresLoopMembersAsThePathKeyDoes: true,
 			nestsFunctionsWhereNoLoopIs: true,
@@ -85,8 +87,8 @@ extension TypeKeyBody {
 
 	/// The lines of `statements(ofBodyHolding:outerDeclarations:namesInScope:)`. A bridge, until a dispatcher's case holds
 	/// an inlined body as code (`ScopeGenerator.FillDispatcher.InlinedFill`), which takes the body's lines.
-	static func lines(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> [String]? {
-		statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants).map { statements in
+	static func lines(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String> = [], functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> [String]? {
+		statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants).map { statements in
 			GeneratedCodeText.lines(of: GeneratedCode.lines(statements).spelled())
 		}
 	}

@@ -110,6 +110,39 @@ extension ValuePath {
 		}
 	}
 
+	/// The path spelled where it reads no declaration and names no function a statement declares, as a body laid out on its
+	/// own spells it, which no statement before it changes: a passed argument by its parameter's name, which the body reads
+	/// of the function declared around it. `nil` where it reads a declaration or names such a function.
+	var spelledReadingNothing: String? {
+		switch self {
+		case let .rootDeclaration(name),
+		     let .passedArgument(name):
+			return name
+		case let .emptyInitialization(type):
+			return "\(type.asSource)()"
+		case let .memberRead(name, base):
+			return base.value.spelledReadingNothing.map { "\($0).\(name)" }
+		case .read,
+		     .call,
+		     .implicitMemberCall:
+			return nil
+		case let .spliced(segments):
+			var spelled = ""
+			for segment in segments {
+				switch segment {
+				case let .text(text):
+					spelled += text
+				case let .value(value):
+					guard let value = value.spelledReadingNothing else { return nil }
+					spelled += value
+				case .declaredFunction:
+					return nil
+				}
+			}
+			return spelled
+		}
+	}
+
 	/// The functions the path names that a statement before it declares (`ValueSegment.declaredFunction`), in the order
 	/// it is spelled.
 	var declaredFunctionNames: [String] {

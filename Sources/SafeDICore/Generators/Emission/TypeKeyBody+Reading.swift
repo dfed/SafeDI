@@ -222,8 +222,14 @@ extension TypeKeyLayout {
 							// place (`functionsDeclaredOutside`), handing its cycle parameters what the closer reads where it is, as the
 							// place's own call hands them its declarations. The reads are the statement's, so two closers alike in text
 							// that read other declarations stay apart.
-							guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
-							let arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
+							// A passed argument the closer hands is read of the function declared around the body (the places a mock's
+							// cycle entered above it), so it is spelled as it reads nothing the body declares.
+							guard !closer.rebindsLoopMember, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
+							var arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
+							for argument in closer.passedArguments {
+								guard let value = argument.value.spelledReadingNothing else { return false }
+								arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+							}
 							statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
 						}
 					}
