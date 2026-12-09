@@ -18,6 +18,6 @@ values: 76f893b1b95c1a94123b360590332614a3ec6efc: laid-out-compile CLEAN: 422 la
 speed: 76f893b1b95c1a94123b360590332614a3ec6efc: one more pass of the parameter-typing loop only where a class took its type from a variant parameter or text read; no new walk.
 work: 76f893b1b95c1a94123b360590332614a3ec6efc: nothing new per seam or per mock root.
 removes: 76f893b1b95c1a94123b360590332614a3ec6efc: frees back draw 132 (notLaidOut, untyped hand-on cycle parameter).
-mt200f16: 76f893b1b95c1a94123b360590332614a3ec6efc: no change expected (typing loop only, no new walk).
-H1200: 76f893b1b95c1a94123b360590332614a3ec6efc: no change expected (typing loop only, no new walk).
+mt200f16: 76f893b1b95c1a94123b360590332614a3ec6efc: pending (rows-246.sh after the release build, typing loop only, no new walk).
+H1200: 76f893b1b95c1a94123b360590332614a3ec6efc: pending (rows-246.sh after the release build, typing loop only, no new walk).
 next: 76f893b1b95c1a94123b360590332614a3ec6efc: cycles waits on lead or place tree for the next row.
