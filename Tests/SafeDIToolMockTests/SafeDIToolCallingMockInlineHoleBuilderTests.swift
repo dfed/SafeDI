@@ -261,6 +261,20 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		])
 	}
 
+	/// `G`'s place, a plain `ErasedInstantiator`, is built inside `X`'s `@Sendable` function on one route and outside on the
+	/// other, so it reads the plain builder `mock()` takes on one route only, as 2.4.5 writes it: the records name one builder
+	/// per declaration, not per body, so the root is refused until they do.
+	@Test
+	mutating func mock_refusesRoot_whenInlinePlaceOfPlainFamilyIsBuiltInsideAndOutsideSendableFunction() async throws {
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.builtInsideAndOutsideSendableFunctionModules(), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			Issue.record("Did not throw error!")
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(error.moduleName == "App")
+			#expect("\(error.underlyingError)".components(separatedBy: ": error: ").last == "SafeDI cannot yet generate code for `Root`: mock built after records refused (inlinePlaceBuilderUnanswered). Please file an issue with this graph.")
+		}
+	}
+
 	@Test(arguments: Self.inlineBuildingRootAttributes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPlaceOfPublicMockBuiltInlineInsideFillWithBuilder_whenBuilderIsPassed(rootAttribute: String) async throws {
@@ -674,6 +688,77 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				}
 
 				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, x: X, xBuilder: SendableInstantiator<X>) {
+				        self.f = f
+				        self.x = x
+				        self.xBuilder = xBuilder
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let x: X
+				    @Instantiated public let xBuilder: SendableInstantiator<X>
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `Root`, in module `App`, instantiates `F` and `X` of module `Feat`, and `X` again through a `SendableInstantiator`.
+	/// `X` instantiates `G`, and `F` and `G` each hold an erased instantiator of `any Api` that only `App`'s `Live` fulfills.
+	/// `F`'s initializer is internal, so `Root`'s mock calls `F`'s mock and fills `api`, taking the plain builder of its hole
+	/// type; `G`'s is public, so the mock builds `G` inline, inside `xBuilder`'s `@Sendable` function and outside it.
+	private static func builtInsideAndOutsideSendableFunctionModules() -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class F: Instantiable {
+				    init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class G: Instantiable {
+				    public init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable
+				public final class X: Instantiable {
+				    public init(g: G) {
+				        self.g = g
+				    }
+
+				    @Instantiated public let g: G
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				@Instantiable
+				public final class Live: Api, Instantiable {
+				    public init(id: Int) {
+				        self.id = id
+				    }
+
+				    @Forwarded public let id: Int
+				}
+
+				@Instantiable(generateMock: true)
 				public final class Root: Instantiable {
 				    public init(f: F, x: X, xBuilder: SendableInstantiator<X>) {
 				        self.f = f
