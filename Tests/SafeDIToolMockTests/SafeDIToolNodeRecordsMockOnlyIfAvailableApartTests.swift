@@ -489,6 +489,88 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Root` builds `Pinner`, whose required `token: Badge` pins the `token: Token?` that `Reader` receives only if
+	/// available beneath it, and `Holder`, which builds `Token`, which builds `Reader` while `Token` is still being built
+	/// around the call; `Spinner`’s builder makes the world hold a cycle. Each call hands `Reader`’s read `nil`, which no
+	/// per-call parameter of `Reader`’s one function answers (`answersPerCall`), so generation refuses the root.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenScopeBeingBuiltHidesLabelPinnedAtOtherCallInWorldWithCycle() async throws {
+		let files = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(pinner: Pinner, holder: Holder) {
+			        self.pinner = pinner
+			        self.holder = holder
+			    }
+			    @Instantiated let pinner: Pinner
+			    @Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+			    @Instantiated let token: Token
+			}
+
+			@Instantiable
+			public final class Pinner: Instantiable {
+			    public init(token: Badge, readerBuilder: Instantiator<Reader>) {
+			        self.token = token
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Received let token: Badge
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, spinner: Spinner) {
+			        self.readerBuilder = readerBuilder
+			        self.spinner = spinner
+			    }
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			    @Instantiated let spinner: Spinner
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+
+			@Instantiable
+			public final class Spinner: Instantiable {
+			    public init(spinnerBuilder: Instantiator<Spinner>) {
+			        self.spinnerBuilder = spinnerBuilder
+			    }
+			    @Instantiated let spinnerBuilder: Instantiator<Spinner>
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
