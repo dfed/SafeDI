@@ -270,9 +270,11 @@ extension TypeKeyLayout {
 	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
+		// The closure reads the bodies alone: one that reads `self` copies the layout.
+		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
 		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
-		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
+		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
 		var parameters = representative.forwardedProperties
@@ -797,7 +799,11 @@ extension TypeKeyLayout {
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
+		// A loop, not `filter`: the closure `filter` takes captures the layout, which is copied for each call.
+		var passedNil = Set<String>()
+		for label in labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? [] where everyMemberPassesNil(label, inClass: owner, at: index) {
+			passedNil.insert(label)
+		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label

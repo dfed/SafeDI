@@ -165,6 +165,13 @@ struct GeneratedCode: Sendable {
 		return code
 	}
 
+	/// The pieces of this level where it is a sequence (`Node.sequence`), else `nil`: read from its storage, with no
+	/// `node` built, since a place's `node` copies its record.
+	var sequencePieces: [GeneratedCode]? {
+		guard case let .children(children) = storage, case .sequence = children.kind else { return nil }
+		return children.codes
+	}
+
 	/// What this level of the plan is.
 	var node: Node {
 		switch storage {
