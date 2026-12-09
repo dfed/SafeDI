@@ -13238,6 +13238,72 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenFillOfPublicMockCallBuildsTypeTheRootBuildsToo() async {
+		// `Router` calls `Feed`'s public mock `Panel`, whose `Hub` takes `any Navigator`, which `App` fills with
+		// `LiveNavigator`; the fill builds `Dial`, which `Root` builds too and which builds a child, so the fill's tree holds a
+		// node a body outside it builds, which the records of a filled call do not make yet: generation refuses the root
+		// rather than write the fill's tree another way than the walk.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class Meter: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable
+			final class Dial: Instantiable {
+			    init(meter: Meter) { self.meter = meter }
+			    @Instantiated let meter: Meter
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(dial: Dial) { self.dial = dial }
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+			    @Instantiated let router: Router
+			    @Instantiated let dial: Dial
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+	}
+
 	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.
 	/// The message of each error generating `Root`’s modules reports, after its location, where `generate` refuses them.
 	private mutating func errorMessagesOfMockOfRoot(feed: String, app: String) async -> [String] {
