@@ -120,11 +120,12 @@ struct SafeDIToolNodeRecordsFillReentryCycleTests: ~Copyable {
 		"""])
 	}
 
+	/// The root holds `helperBuilder` above its call of `F`, whose fill builds `helperBuilder` again beneath its own place:
+	/// the records lay the root out, the fill's tree taking no places entered and its `Helper` calling `F` again, and the
+	/// mock builds the walk's values, `helperBuilder`'s override included.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenRootBuildsInstantiatorAboveCallWhoseFillBuildsItAgain() async {
-		// The root holds `helperBuilder` above its call of `F`, whose fill builds `helperBuilder` again beneath its own place:
-		// node records cannot lay that out yet, so the mock is refused with a message naming the mock root.
+	mutating func mock_buildsTheWalksValues_whenRootBuildsInstantiatorAboveCallWhoseFillBuildsItAgain() async throws {
 		var modules = Self.modules
 		modules[1] = ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": Self.appTypes(rootDeclaration: """
 		@Instantiable(generateMock: true)
@@ -136,15 +137,33 @@ struct SafeDIToolNodeRecordsFillReentryCycleTests: ~Copyable {
 		    @Instantiated let helperBuilder: Instantiator<Helper>
 		}
 		""")], dependencies: ["Feat"])
-		var messages = [String]()
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (cycleVariantsPartitionApart). Please file an issue with this graph."])
+		guard compileVerificationIsEnabled else { return }
+		let compilation = try #require(output.compilation)
+		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
+		guard compilation.failure == nil else { return }
+		let walkOutput = try await generatingMocksByTheWalk {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		let override = "safeDIOverrides: .init(helperBuilder: .init({ App.Helper(f: $0) }))"
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("App.Root.mock()"),
+				DifferentialValueProbe("App.Root.mock().helperBuilder.instantiate()"),
+				DifferentialValueProbe("(App.Root.mock().helperBuilder.instantiate().f.api as! App.Live).helperBuilder.instantiate()"),
+				DifferentialValueProbe("((App.Root.mock().helperBuilder.instantiate().f.api as! App.Live).helperBuilder.instantiate().f.api as! App.Live).helperBuilder.instantiate()"),
+				DifferentialValueProbe("App.Root.mock(\(override)).helperBuilder.instantiate()"),
+				DifferentialValueProbe("((App.Root.mock(\(override)).helperBuilder.instantiate().f.api as! App.Live).helperBuilder.instantiate().f.api as! App.Live).helperBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		))
+		for difference in comparison.differences {
+			Issue.record("The laid-out mock builds other values than the walk for \(difference)\n\(comparison.report)")
+		}
 	}
 
 	// MARK: Private
