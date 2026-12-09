@@ -60,9 +60,12 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		let declaresFunction: Bool
 		/// The labels the fill's tree reads from outside the fill.
 		let readLabels: Set<String>
-		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it. No fill of a
-		/// root's call that node records lay out does (`FillFacts.readsInnerScopes`), so only the tree's own decisions set it.
+		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it
+		/// (`FillCallerSources.holdsPlace(beneath:)`): such a fill is declared where its call is, never once by the root.
 		var holdsPlace = false
+		/// Whether the fill's tree holds a call that may name a function a call around it declares in its body, out of reach
+		/// of the root's top: such a fill is declared, or held by a dispatcher, where its call is, never once by the root.
+		var holdsCallNamingInPlaceFunctions = false
 		/// Whether the fill's tree receives a label it is handed in a form no field it is handed gives (a deferred parameter's
 		/// wrapper beside its value), which reads the caller's declaration (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
 		/// The labels alone (`readLabels`) do not show it. No fill of a root's call that node records lay out does: they
@@ -74,13 +77,17 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	/// The decisions of a call whose fills are `fills`, whose dispatchers are `dispatchers` (each with what it takes,
 	/// `DispatcherRecord.parameters`; its `isSendable` is not read), whose root dispatcher hands its targets
 	/// `callerArguments` and `callerMemoArguments` of the caller's scope (`FilledCallFields`), and of whose fills and
-	/// dispatchers the calls inside its fills refer to `references`.
+	/// dispatchers the calls inside its fills refer to `references`. `enclosingKeysDeclaredInPlace` are the keys of the
+	/// functions the calls enclosing it declare in their bodies (`EnclosingFilledCalls.keysDeclaredInPlace`), out of reach of
+	/// a function the root declares at its top.
 	static func of(
 		fills: [Fill],
 		dispatchers: [DispatcherRecord],
 		callerArguments: [Property: ArgumentSource],
 		callerMemoArguments: [Property: ArgumentSource],
 		references: FillReferences = FillReferences(),
+		enclosingKeysDeclaredInPlace: Set<String> = [],
+		labelsHiddenByReenteringCalls: Set<String> = [],
 	) -> FillEmissionDecisions {
 		let sendableKeys = sendableKeys(fills: fills, dispatchers: dispatchers, references: references)
 		var parametersByKey = [String: [SeamSignature.Hole.Field]]()
@@ -94,7 +101,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		// A fill held in place that reads a value neither its case nor its parameters hand it reads the caller's
 		// declaration, which the dispatcher holding it captures.
 		let inlinedFillKeysCapturingNothing = Set(inlinedFills.filter { fill in
-			fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
+			!fill.holdsCallNamingInPlaceFunctions && fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
 		}.map(\.key))
 		let inlinedFillKeys = Set(inlinedFills.map(\.key))
 		// A fill no case holds in place whose tree reads nothing but what its case and parameters hand it, in the forms they
@@ -103,6 +110,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		let rootFunctionFillKeys = Set(fills.filter { fill in
 			!inlinedFillKeys.contains(fill.key)
 				&& !fill.holdsPlace
+				&& !fill.holdsCallNamingInPlaceFunctions
 				&& !fill.readsCallersFormOfHandedLabel
 				&& fill.innerScopeParameters.isEmpty
 				&& fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
@@ -116,13 +124,14 @@ struct FillEmissionDecisions: Sendable, Equatable {
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 				callerArguments: callerArguments,
 				callerMemoArguments: callerMemoArguments,
+				labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
 			)
 		}.map(\.key))
 		return FillEmissionDecisions(
 			sendableKeys: sendableKeys,
 			inlinedFillKeys: inlinedFillKeys,
 			rootFunctionFillKeys: rootFunctionFillKeys,
-			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, capturingKeys: capturingKeys),
+			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, ownKeys: Set(fills.map(\.key) + dispatchers.map(\.key)), enclosingKeysDeclaredInPlace: enclosingKeysDeclaredInPlace, capturingKeys: capturingKeys),
 			capturingDispatcherKeys: capturingKeys,
 		)
 	}
@@ -209,6 +218,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		fillsTakingPayloadFields: Set<String>,
 		callerArguments _: [Property: ArgumentSource],
 		callerMemoArguments: [Property: ArgumentSource],
+		labelsHiddenByReenteringCalls: Set<String>,
 	) -> Bool {
 		let dispatcher = record.dispatcher
 		// A level that takes the values of outer types hands its own parameters, under their names.
@@ -226,8 +236,10 @@ struct FillEmissionDecisions: Sendable, Equatable {
 				let label = parameter.property.label
 				if carriedNames.contains(label) {
 					continue
-				} else if readsOwnPayload, dispatcherCase.carriedLabels.contains(label), dispatcherCase.handsOn(parameter), dispatcherCase.values?.contains(where: { $0.property.label == label }) == true {
-					// The case's own payload hands it. No call re-enters a root's call, so no label is hidden from it.
+				} else if readsOwnPayload, (dispatcherCase.carriedLabels.contains(label) && dispatcherCase.handsOn(parameter)) || (parameter.bindsMemo && labelsHiddenByReenteringCalls.contains(label)), dispatcherCase.values?.contains(where: { $0.property.label == label }) == true {
+					// The case's own payload hands it: a carried label, or the memo of a label a call inside a fill of the call
+					// hides beneath another declaration, which the fill binds from the case's values
+					// (`FillFacts.deferredLabelsHiddenByReenteringCalls`, `FillDispatcherDeclaration`).
 					continue
 				} else if let ownParameter = ScopeGenerator.FillDispatcher.parameter(handing: parameter, among: record.parameters) {
 					guard !handsCallersDeclaration(of: ownParameter) else { return true }
@@ -244,8 +256,11 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	/// The dispatchers that capture nothing of the call, so the root may declare them once for every call: each that takes
 	/// no `passUp`, carries no level's struct, and hands no target the caller's declaration, and whose every case leads to a
 	/// fill held in place that reads nothing of the caller, to a fill the root declares once for every call
-	/// (`rootFunctionFillKeys`), or to such a dispatcher. Found as a fixed point, since a dispatcher's cases lead to others.
-	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
+	/// (`rootFunctionFillKeys`), to such a dispatcher, or to a function an enclosing call declares once at the root's top
+	/// (a key not in `ownKeys` nor in `enclosingKeysDeclaredInPlace`): one that leads to a function an enclosing call
+	/// declares in its body is declared where the call is, in reach of that function.
+	/// Found as a fixed point, since a dispatcher's cases lead to others.
+	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, ownKeys: Set<String>, enclosingKeysDeclaredInPlace: Set<String>, capturingKeys: Set<String>) -> Set<String> {
 		var keys = Set(dispatchers.filter { !$0.dispatcher.takesPassUp && $0.dispatcher.carriedInnerScopes.isEmpty && !capturingKeys.contains($0.key) }.map(\.key))
 		var changed = true
 		while changed {
@@ -253,7 +268,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			for dispatcher in dispatchers where keys.contains(dispatcher.key) {
 				let capturesNothing = dispatcher.dispatcher.cases.allSatisfy { dispatcherCase in
 					guard let target = dispatcherCase.target else { return false }
-					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key))
+					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key) && !enclosingKeysDeclaredInPlace.contains(target.key))
 				}
 				if !capturesNothing {
 					keys.remove(dispatcher.key)
@@ -262,27 +277,5 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			}
 		}
 		return keys
-	}
-}
-
-/// A seam call's decisions as the tree made them, beside the decisions made from the same call's fills and dispatchers
-/// (`FillEmissionDecisions`), each described as text.
-public struct FillEmissionDecisionsObservation: Sendable {
-	public let tree: String
-	public let fromRecords: String
-
-	/// Called with each call a root's decisions are made for, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillEmissionDecisionsObservation) -> Void>?
-}
-
-extension FillEmissionDecisions: CustomStringConvertible {
-	var description: String {
-		[
-			("sendable", sendableKeys),
-			("inlined", inlinedFillKeys),
-			("root function fills", rootFunctionFillKeys),
-			("root functions", rootFunctionDispatcherKeys),
-			("capturing", capturingDispatcherKeys),
-		].map { "\($0): \($1.sorted().joined(separator: ", "))" }.joined(separator: "\n")
 	}
 }

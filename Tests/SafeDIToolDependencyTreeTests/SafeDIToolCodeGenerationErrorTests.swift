@@ -4255,38 +4255,34 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_bBuilder() -> B {
-			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			            func __safeDI_innerABuilder() -> A {
-			                func __safeDI_innerBBuilder() -> B {
-			                    let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                    return B(innerABuilder: innerABuilder)
-			                }
-			                let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
+			        func __safeDI_bBuilder(qBuilder: Instantiator<Q>) -> B {
+			            let innerABuilder = Instantiator<A> {
+			                __safeDI_innerABuilder(qBuilder: qBuilder)
 			            }
-			            let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
 			            return B(innerABuilder: innerABuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        func __safeDI_qBuilder() -> Q {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return Q(bBuilder: bBuilder)
-			        }
-			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			        func __safeDI_aBuilder() -> A {
-			            func __safeDI_innerBBuilder() -> B {
-			                func __safeDI_innerABuilder() -> A {
-			                    let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                    return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
-			                }
-			                let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                return B(innerABuilder: innerABuilder)
+			        func __safeDI_innerABuilder(qBuilder: Instantiator<Q>) -> A {
+			            let innerBBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(qBuilder: qBuilder)
 			            }
-			            let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
 			            return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder_received() -> B {
+			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
+			            return __safeDI_bBuilder(qBuilder: qBuilder)
+			        }
+			        func __safeDI_qBuilder() -> Q {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
+			            return Q(bBuilder: bBuilder)
+			        }
+			        func __safeDI_qBuilder_received() -> Q {
+			            __safeDI_qBuilder()
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
+			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_innerABuilder(qBuilder: qBuilder)
+			        }
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, qBuilder: qBuilder)
 			    }
 			}
@@ -4545,6 +4541,110 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 
 					public final class AnyChild: Sendable {
 					    public init(_ child: Child) {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_onCodeWithIncorrectErasedInstantiatorFirstGeneric_throwsError_whenModuleDeclaresSeam() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Root.swift"]):7:5: error: The first generic argument of `childBuilder: ErasedInstantiator<Int, AnyChild>` on `Root` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<String, AnyChild>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Child: Instantiable {
+					    public init(name: String) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Forwarded let name: String
+					}
+
+					public final class AnyChild {
+					    public init(_ child: Child) {}
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Home: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_reportsRootsOwnErasedInstantiatorFirst_whenRootAndTypeItBuildsEachDeclareIncorrectFirstGeneric() async {
+		// `Root` and `S0`, which `Root` builds, each declare an erased builder whose first generic argument is wrong. The root's
+		// own body is laid out first, so its `yBuilder` is the error reported, whatever the types are named; 2.4.5 reported
+		// `S0`'s `xBuilder`. The person fixes both either way.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Root.swift"]):5:5: error: The first generic argument of `yBuilder: ErasedInstantiator<Int, AnyX>` on `Root` must be the @Forwarded properties of `Y`, which it builds. Declare it as `ErasedInstantiator<String, AnyX>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(s0Builder: Instantiator<S0>, yBuilder: ErasedInstantiator<Int, AnyX>) { self.s0Builder = s0Builder; self.yBuilder = yBuilder }
+					    @Instantiated let s0Builder: Instantiator<S0>
+					    @Instantiated(fulfilledByType: "Y", erasedToConcreteExistential: true) let yBuilder: ErasedInstantiator<Int, AnyX>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class S0: Instantiable {
+					    public init(s0Builder: Instantiator<S0>, xBuilder: ErasedInstantiator<Int, AnyX>) { self.s0Builder = s0Builder; self.xBuilder = xBuilder }
+					    @Instantiated let s0Builder: Instantiator<S0>
+					    @Instantiated(fulfilledByType: "X", erasedToConcreteExistential: true) let xBuilder: ErasedInstantiator<Int, AnyX>
+					}
+					""",
+					"""
+					public protocol XProtocol {}
+					public final class AnyX: XProtocol { public init(_ x: some XProtocol) {} }
+
+					@Instantiable
+					public final class X: XProtocol, Instantiable {
+					    public init(name: String) { self.name = name }
+					    @Forwarded let name: String
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Y: XProtocol, Instantiable {
+					    public init(name: String) { self.name = name }
+					    @Forwarded let name: String
 					}
 					""",
 				],

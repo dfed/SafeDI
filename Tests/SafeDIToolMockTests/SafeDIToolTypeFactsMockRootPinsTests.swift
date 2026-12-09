@@ -87,9 +87,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -126,9 +123,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -190,12 +184,75 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			""",
 		])
 
-		let leafPlaces = report.places.indices.filter { report.places[$0].declaration == "Leaf as leaf: Leaf" }
-		#expect(leafPlaces.map { report.places[$0].receivesPassedNil }.sorted { $0.count < $1.count } == [[], ["token: Token?"]], "\(report.world)")
-		let leafNode = try #require(leafPlaces.first.flatMap { report.places[$0].node })
+		let leafNode = try #require(report.nodes.firstIndex { $0.declaration == "Leaf as leaf: Leaf" })
 		#expect(report.variantNodes.filter { $0 == leafNode }.count == 1, "\(report.world)")
-		#expect(leafPlaces.map { report.places[$0].pinsPassNil }.sorted { $0.count < $1.count } == [[], ["token: Token?"]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func outcomes_takePinnedReadAsParameter_whenOnlyOneCallerOfSharedVariantIsBeneathMockedTypesRequiredReceive() async throws {
+		// `Source` is built twice: promoted above `Root`, where its `Leaf` reads the mock's `token: Token?`, and beneath
+		// `Root`'s `Holder`, where `Root`'s required `token: Instantiator<Token>` pins it to `nil`. One variant, as the pin
+		// keys none: the root's call of `Holder` is pinned, so `Holder`'s read is `nil`, and `Source`'s two calls pass `nil`
+		// and the mock's value, which one parameter carries.
+		let report = try await mockReport(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(token: Instantiator<Token>, source: Source, holder: Holder) {
+			        self.token = token
+			        self.source = source
+			        self.holder = holder
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Received let source: Source
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(source: Source) {
+			        self.source = source
+			    }
+
+			    @Instantiated let source: Source
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		#expect(pinsByDeclaration(in: report, of: ["Holder as holder: Holder", "Source as source: Source", "Leaf as leaf: Leaf"]) == [
+			"Holder as holder: Holder": [#"["parameter", "none answered nil", "none answered nil", "keysVariant"]"#],
+			"Source as source: Source": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+		], "\(report.world)")
 	}
 
 	@Test
@@ -255,9 +312,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(report.places.filter { $0.declaration == "Leaf as leaf: Leaf" }.map(\.receivesPassedNil) == [[]], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -274,6 +328,87 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockRootPins_layOutFromNodeRecords_whenRequiredReceiveBelowMockRootPinsReadOfFunctionAnotherCallAnswers() async throws {
+		// `Holder`, built beneath `Root`, requires `token: Instantiator<Token>`, which pins `Leaf`'s `token: Token?` beneath
+		// it to `nil`; `Source`, promoted above `Root`, builds `Leaf` reading the mock's `token`. The pin is at `Holder`'s
+		// call of `Source`, below the root, so that call passes `nil` and the root's passes the override.
+		let fixture = Self.pinBelowRootFixture
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            source: Source.SafeDIMockConfiguration = .init(),
+		            token_Token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                holder: holder,
+		                source: source
+		            )
+		            self.token_Token = token_Token
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var source: Source.SafeDIMockConfiguration { __safeDI_storage.source }
+		        let token_Token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                holder: Holder.SafeDIMockConfiguration,
+		                source: Source.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.holder = holder
+		                self.source = source
+		            }
+
+		            let token: (() -> Token)?
+		            let holder: Holder.SafeDIMockConfiguration
+		            let source: Source.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let token_Token: Token? = safeDIOverrides.token_Token
+		        func __safeDI_token() -> Token {
+		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        }
+		        let token = Instantiator<Token>(__safeDI_token)
+		        func __safeDI_source(token_Token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Source(leaf: leaf) }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token_Token: Token? = nil
+		            let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, source) } else { Holder(token: token, source: source) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		        return Root(source: source, holder: holder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
 	@Test(arguments: [false, true])
@@ -312,9 +447,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		"""
 		let report = try await mockReport(of: [root, leaf, token], skipCompileVerification: true)
-
-		#expect(passedNilByPlace(in: report) == ["Leaf as leaf: Leaf": labels.map { "\($0): Token?" }.sorted()], "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -344,11 +476,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 
 		let readerNodes = report.nodes.indices.filter { report.nodes[$0].description.hasPrefix("Reader") }
 		let readerVariantCounts = readerNodes.map { report.variantCountsByNode[$0] }
-		let readerPlaces = report.places.count { $0.declaration == "Reader as reader: Reader" }
-		#expect(readerPlaces == 1 << layerCount, "\(layerCount) layers")
-		#expect(readerVariantCounts == [1], "\(layerCount) layers: reader variants \(readerVariantCounts), all variants \(report.variantNodes.count), places \(report.places.count)")
+		#expect(readerVariantCounts == [1], "\(layerCount) layers: reader variants \(readerVariantCounts), all variants \(report.variantNodes.count)")
 		#expect(report.formDebts.isEmpty, "\(report.world)")
-		expectPlacesPassNilAsTheirPathsPin(in: report)
 	}
 
 	@Test
@@ -358,7 +487,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		// and the instance of a lazy wrapper under `Second`, which one optional parameter cannot be, so its variants split
 		// on the wrapper kind. Of the module's worlds, the root's holds that debt, and none holds a debt of type.
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -401,10 +530,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
@@ -413,6 +540,59 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		return (output, reports.sorted { $0.root < $1.root })
 	}
+
+	private static let pinBelowRootFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(source: Source, holder: Holder) {
+		        self.source = source
+		        self.holder = holder
+		    }
+
+		    @Received let source: Source
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"Holder.swift": """
+		@Instantiable
+		public final class Holder: Instantiable {
+		    public init(token: Instantiator<Token>, source: Source) {
+		        self.token = token
+		        self.source = source
+		    }
+
+		    @Received let token: Instantiator<Token>
+		    @Instantiated let source: Source
+		}
+		""",
+		"Source.swift": """
+		@Instantiable
+		public final class Source: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+		""",
+		"Leaf.swift": """
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init(token: Token?) {
+		        self.token = token
+		    }
+
+		    @Received(onlyIfAvailable: true) let token: Token?
+		}
+		""",
+		"Token.swift": """
+		@Instantiable
+		public final class Token: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	private static let secondLapRingFixture: [String: String] = [
 		"Root.swift": """
@@ -467,11 +647,76 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		""",
 	]
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callAnswer_handsNil_whenCallSeesLabelOnlyHiddenByChildBeingBuilt() async throws {
+		// `Second`'s `Holder` builds `Badge`, whose `holder` read sees only the `Holder` being built, so its call hands `nil`;
+		// `First`'s `Holder`, built through a builder, hands `Badge` the mock's `holder`.
+		let report = try await mockReport(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(first: First, second: Second) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: First
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>) {
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(badgeBuilder: Instantiator<Badge>) {
+			        self.badgeBuilder = badgeBuilder
+			    }
+
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
+			}
+			""",
+		])
+		#expect(pinsByDeclaration(in: report, of: ["Holder as holder: Holder", "Badge as badgeBuilder: Instantiator<Badge>"]) == [
+			"Holder as holder: Holder": [#"["none answered nil", "none answered nil", "keysVariant", "parameter"]"#],
+			"Badge as badgeBuilder: Instantiator<Badge>": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+		], "\(report.world)")
+	}
+
 	/// The report of the last mock tree of `Root`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func mockReport(of types: [String], skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
@@ -482,19 +727,18 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		return try #require(reports.last)
 	}
 
-	/// The receives the pins along each place's path pass `nil`, by the place's declaration, where they pin any.
-	private func passedNilByPlace(in report: TypeFactsReport) -> [String: [String]] {
-		var passedNil = [String: [String]]()
-		for place in report.places where !place.closesCycle && !place.pinsPassNil.isEmpty {
-			passedNil[place.declaration] = place.pinsPassNil
+	/// The outcomes of each variant of each of `declarations`' nodes, with what the pins make of each read, as the world's
+	/// projection spells them.
+	private func pinsByDeclaration(in report: TypeFactsReport, of declarations: [String]) -> [String: [String]] {
+		var pins = [String: [String]]()
+		for declaration in declarations {
+			guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else { continue }
+			pins[declaration] = report.variantNodes.indices.filter { report.variantNodes[$0] == node }.map { variant in
+				let line = report.world.split(separator: "\n").first { $0.hasPrefix("v\(variant) ") } ?? ""
+				let outcomes = line.range(of: " outcomes ").map { line[$0.upperBound...] } ?? ""
+				return String(outcomes.prefix { $0 != "]" }) + "]"
+			}
 		}
-		return passedNil
-	}
-
-	/// Check 40, as every tree runs it: each place passes `nil` to exactly what the pins along its path pin.
-	private func expectPlacesPassNilAsTheirPathsPin(in report: TypeFactsReport) {
-		let result = TypeFactsChecks.findings(of: report)
-		#expect(result.comparedByCheck[40, default: 0] > 0, "\(report.world)")
-		#expect(result.findingsByCheck[40] == nil, "\(result.findingsByCheck[40] ?? []): \(report.world)")
+		return pins
 	}
 }

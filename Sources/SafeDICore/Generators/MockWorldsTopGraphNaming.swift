@@ -42,7 +42,7 @@ struct MockWorldsTopGraphNaming {
 	init?(graphs: MockWorldsGraph?, candidacies: MockWorldsCandidacies?, scansForErasedInstantiators: Bool) {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
 		self.candidacies = candidacies
-		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall, callParts: graphs.callParts)
+		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, fillTreeNamesByCall: graphs.fillTreeNamesByCall, callParts: graphs.callParts)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index
@@ -96,6 +96,9 @@ struct MockWorldsTopGraphNaming {
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
 			declarationVisits: &treeNamesDeclarationVisits,
 			nameListReader: &nameListReader,
+			// What only the calls of other modules' public mocks pass, which the root's world built whole reads as well: a call
+			// built inside a `@Sendable` function is passed `nil` and `mock()` takes no override of it.
+			surfacedByPublicMockCalls: promoted.surfacedByPublicMockCalls,
 		)
 		// The reader holds only the reads of the root it last started.
 		sharedDeclarationsRead += nameListReader?.sharedDeclarationsVisited ?? 0

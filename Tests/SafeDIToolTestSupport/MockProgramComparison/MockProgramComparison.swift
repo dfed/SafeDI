@@ -59,6 +59,60 @@ public enum MockProgramComparison {
 		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces).verdict
 	}
 
+	/// Compares one root's shipped mock in two releases, overrides included, as `compare` does: each side is the root's
+	/// mock file, the files of the homes it calls, and every production file of its build, whose initializers run inlined
+	/// where the mock constructs a type with an initializer's labels (a seam's, as its caller calls it). A verdict's
+	/// "records" is `first` and its "walk" `second`.
+	public static func compareReleases(
+		first: (root: String, homes: [String], production: [String]),
+		second: (root: String, homes: [String], production: [String]),
+	) -> Verdict {
+		let firstProduction: [String]
+		let secondProduction: [String]
+		do {
+			firstProduction = try first.production.map { try MockProgramText.productionAsHomes($0).text }
+			secondProduction = try second.production.map { try MockProgramText.productionAsHomes($0).text }
+		} catch {
+			return .harnessFault("production: \(error)")
+		}
+		return compare(records: (first.root, first.homes + firstProduction), walk: (second.root, second.homes + secondProduction))
+	}
+
+	/// Compares two releases' production programs: `first` and `second` are every production file of a build (every
+	/// module's, so that a seam's initializer runs inlined where its caller calls it). Each user-callable initializer, one
+	/// whose labels name no `__safeDI_` parameter, runs on symbols for its arguments, with every initializer the files
+	/// declare inlined and every type only generated code names (a seam's carrier) read as the values it holds; the two
+	/// runs must make the same instances in the same order and hand on builders that do so again, as `compare` asks of
+	/// two mocks. A verdict's "records" is `first` and its "walk" `second`. One verdict per initializer, in key order.
+	public static func compareProduction(first: [String], second: [String]) -> [(root: String, verdict: Verdict)] {
+		let firstRead = Result { try first.map(MockProgramText.productionAsHomes) }
+		let secondRead = Result { try second.map(MockProgramText.productionAsHomes) }
+		let firstFiles: [(text: String, roots: [MockProgramText.ProductionRoot])]
+		let secondFiles: [(text: String, roots: [MockProgramText.ProductionRoot])]
+		switch (firstRead, secondRead) {
+		case let (.success(firstValue), .success(secondValue)):
+			firstFiles = firstValue
+			secondFiles = secondValue
+		case let (.failure(error), _):
+			return [("every root", .harnessFault("first: \(error)"))]
+		case let (_, .failure(error)):
+			return [("every root", .harnessFault("second: \(error)"))]
+		}
+		let firstRoots = Dictionary(firstFiles.flatMap(\.roots).map { ($0.key, $0) }, uniquingKeysWith: { earlier, _ in earlier })
+		let secondRoots = Dictionary(secondFiles.flatMap(\.roots).map { ($0.key, $0) }, uniquingKeysWith: { earlier, _ in earlier })
+		return Set(firstRoots.keys).union(secondRoots.keys).sorted().map { key in
+			switch (firstRoots[key], secondRoots[key]) {
+			case let (firstRoot?, secondRoot?):
+				guard firstRoot == secondRoot else { return (key, .different("the parameters of \(key) differ in type")) }
+				return (key, compare(records: (firstRoot.callingText, firstFiles.map(\.text)), walk: (secondRoot.callingText, secondFiles.map(\.text))))
+			case (_?, nil):
+				return (key, .different("only the first declares \(key)"))
+			case (nil, _?), (nil, nil):
+				return (key, .different("only the second declares \(key)"))
+			}
+		}
+	}
+
 	/// Marks a line of the notes a comparison gathers as the line of a root-file function the records' run called.
 	private static let calledLinePrefix = "\u{0}called "
 

@@ -34,8 +34,6 @@ struct SeamAssembledPlaces {
 	let drafts: SeamPlacesDrafts
 	/// Each own case's index by its sites' owner declaration, hole edge and family.
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
-	/// Each passed-up case's index by its call's level, its family and the called case it refers to.
-	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
@@ -92,96 +90,6 @@ struct SeamAssembledPlaces {
 		}
 		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
 	}
-
-	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
-	/// `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call or its case was not assembled.
-	func passedUpCaseIndex(presentedByCallAt callRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool, calledCase: SeamSignature.Places.CalledCase) -> Int? {
-		guard let callLevel = ownerLevel(ofRoute: callRoute) else { return nil }
-		return passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: callLevel, isSendable: isBuiltInSendableFunction, calledCase: calledCase)]
-	}
-
-	/// The own case of the place `siteRoute` reaches, built in the family `isBuiltInSendableFunction` names, or `nil` where
-	/// the drafts place no such site or its case was not assembled.
-	func ownCaseIndex(ofSiteReachedBy siteRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool) -> Int? {
-		guard let ownerLevel = ownerLevel(ofRoute: siteRoute) else { return nil }
-		return ownCaseByKey[SeamPlacesCaseAssembly.OwnKey(declaration: drafts.world.declaration(of: ownerLevel.variant), edge: ownerLevel.edge, isSendable: isBuiltInSendableFunction)]
-	}
-
-	/// The level of the scope `route` reaches the last step from, a route down the seam's tree from its root: the variant
-	/// the route's scopes reach from the seam's root, each step an edge its body builds or a fill its call passes, and the
-	/// last step's edge there. `nil` for a route that leaves the drafts' edges, or that names a fill by a key two fills of
-	/// one call share.
-	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
-		var variant = drafts.world.rootVariant(0)
-		var owner: SeamPlacesLevelID?
-		for step in route {
-			guard let (level, callee) = level(of: step, from: variant) else { return nil }
-			owner = level
-			variant = callee
-		}
-		return owner
-	}
-
-	/// The level of the edge `step` takes from the scope at `variant`, and the variant the edge's scope is at: one O(1) step
-	/// of a cursor down the seam's tree. `nil` for a step that leaves the drafts' edges, or that names a fill by a key two
-	/// fills of one call share.
-	func level(of step: SeamPlacesRouteStep, from variant: VariantID) -> (level: SeamPlacesLevelID, callee: VariantID)? {
-		let declaration = drafts.world.declaration(of: variant)
-		let targets = drafts.world.edges(from: declaration)
-		let matching = targets.indices.filter { edge in
-			let target = drafts.world.graph.nodes[Int(targets[edge])]
-			switch step {
-			case let .property(property):
-				return !target.key.isFill && target.property == property
-			case let .fill(key):
-				return target.key.isFill && fillKeyByEdge[Int32(drafts.world.graph.edgeOffset(of: Int(declaration)) + edge - targets.startIndex)] == key
-			}
-		}
-		guard matching.count == 1, let edge = matching.first else { return nil }
-		let edgeIndex = edge - targets.startIndex
-		let callees = drafts.world.calls(of: variant)
-		return (SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)), callees[callees.startIndex + edgeIndex])
-	}
-
-	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
-	/// the declarations the calls on their paths copy in, and what re-enters them.
-	struct CasePresentation {
-		var calledCopyDeclarations = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
-		var reenteringCallDeclarations = UnionOfDistinct<SeamSignature.Hole.ReenteringCallDeclaration>()
-		var reenteringPlaceFields = UnionOfDistinct<SeamSignature.Hole.ReenteringPlaceField>()
-
-		/// Adds one place's presentation.
-		mutating func add(
-			calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
-			reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration],
-			reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField],
-		) {
-			self.calledCopyDeclarations.add(calledCopyDeclarations)
-			self.reenteringCallDeclarations.add(reenteringCallDeclarations)
-			self.reenteringPlaceFields.add(reenteringPlaceFields)
-		}
-	}
-
-	/// The graph with each case's presentation, by case index, in place of the empty lists the facts give.
-	func places(presentedWith presentationByCase: [Int: CasePresentation]) -> SeamSignature.Places {
-		let cases = places.cases.enumerated().map { index, placeCase in
-			let presentation = presentationByCase[index] ?? CasePresentation()
-			return SeamSignature.Places.Case(
-				ownerLevel: placeCase.ownerLevel,
-				isBuiltInSendableFunction: placeCase.isBuiltInSendableFunction,
-				siteOpensSendableFunction: placeCase.siteOpensSendableFunction,
-				passedUp: placeCase.passedUp,
-				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
-				isPassedOnSendable: placeCase.isPassedOnSendable,
-				calledCopyDeclarations: presentation.calledCopyDeclarations.elements,
-				reenteringCallDeclarations: presentation.reenteringCallDeclarations.elements,
-				reenteringPlaceFields: presentation.reenteringPlaceFields.elements,
-				namingRoute: placeCase.namingRoute,
-				narrowestAccess: placeCase.narrowestAccess,
-			)
-		}
-		return SeamSignature.Places(levels: places.levels, cases: cases, declarationLists: places.declarationLists)
-	}
 }
 
 extension SeamPlacesDrafts {
@@ -195,17 +103,27 @@ extension SeamPlacesDrafts {
 			let list: Int
 			let declaration: Int
 		}
-		var placesByListed = [ListedDeclaration: [Int]]()
+		var placesByListed = [ListedDeclaration: UnionOfDistinct<Int>]()
+		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
+		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
+		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()
 		for (level, draft) in zip(assembly.levels, assembly.draftedLevels) where level.key.builtType != nil {
 			let declaration = world.declaration(of: draft.variant)
-			let targets = world.edges(from: declaration)
+			let edges: SeamPlacesEdgesByProperty
+			if let indexed = edgesByDeclaration[declaration] {
+				edges = indexed
+			} else {
+				edges = SeamPlacesEdgesByProperty(targets: world.edges(from: declaration), in: world)
+				edgesByDeclaration[declaration] = edges
+			}
 			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
+			// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
+			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
 			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
-				guard let edge = targets.firstIndex(where: { !world.graph.nodes[Int($0)].key.isFill && world.graph.nodes[Int($0)].property == listed.field.property }) else { continue }
-				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge - targets.startIndex))
+				guard let edge = edges.firstEdge(building: listed.field.property, orItsUnwrappedForm: bindsAtPublicMockRoot) else { continue }
+				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge))
 				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
-				let key = ListedDeclaration(list: level.declarationList, declaration: index)
-				placesByListed[key] = ((placesByListed[key] ?? []) + found).uniqued()
+				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
 			}
 		}
 		let lists = assembly.declarationLists.enumerated().map { listIndex, list in
@@ -213,7 +131,7 @@ extension SeamPlacesDrafts {
 				guard let buildability = declaration.buildability else { return declaration }
 				return declaration.withBuildability(SeamSignature.Places.Buildability(
 					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
-					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)] ?? [],
+					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)]?.elements ?? [],
 				))
 			}
 		}
@@ -222,7 +140,6 @@ extension SeamPlacesDrafts {
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
-			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
@@ -231,57 +148,37 @@ extension SeamPlacesDrafts {
 	}
 }
 
+/// A declaration's edges that build a property, the first of each by the property and by its unwrapped form, as offsets into
+/// the declaration's edges. A fill builds no property of its own and is left out.
+struct SeamPlacesEdgesByProperty {
+	private var edgeByProperty = [Property: Int]()
+	private var edgeByUnwrappedProperty = [Property: Int]()
+
+	init(targets: ArraySlice<Int32>, in world: TypeFactsGraph) {
+		for (offset, target) in targets.enumerated() {
+			let node = world.graph.nodes[Int(target)]
+			guard !node.key.isFill, let property = node.property else { continue }
+			if edgeByProperty[property] == nil {
+				edgeByProperty[property] = offset
+			}
+			if edgeByUnwrappedProperty[property.asUnwrappedProperty] == nil {
+				edgeByUnwrappedProperty[property.asUnwrappedProperty] = offset
+			}
+		}
+	}
+
+	/// The first edge that builds `property`, or, with `orItsUnwrappedForm`, the first whose property unwrapped is `property`.
+	func firstEdge(building property: Property, orItsUnwrappedForm: Bool) -> Int? {
+		guard orItsUnwrappedForm, let unwrapped = edgeByUnwrappedProperty[property] else {
+			return edgeByProperty[property]
+		}
+		return min(edgeByProperty[property] ?? unwrapped, unwrapped)
+	}
+}
+
 /// A step of a route down a seam's tree, from a scope to one it builds: the property of an edge its body builds, or the key
 /// of a fill its call passes (`ScopeGenerator.fillKey(of:)`).
 enum SeamPlacesRouteStep: Hashable {
 	case property(Property)
 	case fill(key: String)
-
-	/// The step from `parent` to `generator`, its child in the seam's tree: the fill's key for a fill, nothing for the root
-	/// of a fill's tree, which the fill's edge builds, and the child's property otherwise.
-	static func step(to generator: ScopeGenerator, from parent: ScopeGenerator) -> SeamPlacesRouteStep? {
-		if let fillKey = generator.fillKey {
-			.fill(key: fillKey)
-		} else if parent.fillKey != nil {
-			nil
-		} else {
-			generator.property.map { .property($0) }
-		}
-	}
-}
-
-extension SeamSignature.Places {
-	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
-	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
-	/// follow from where the cycles beneath it close, which can differ between those routes, while the graph holds one level,
-	/// and so one list of parameters, for all of them. Its readers fall back from it to the per-place walks only where the
-	/// one cycle fold finds a variant whose function takes different parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`). One read of each level
-	/// `levelsReachedAlongSeveralRoutes` finds reached.
-	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
-		let isReachedAlongSeveralRoutes = levelsReachedAlongSeveralRoutes
-		return levels.indices.contains { index in
-			isReachedAlongSeveralRoutes[index] && declarationLists[levels[index].declarationList].contains(where: \.isCycleParameter)
-		}
-	}
-
-	/// Per level, whether it is reached along more than one route: it has two parents or more, or a level above it has. One
-	/// pass down from each level with several parents.
-	var levelsReachedAlongSeveralRoutes: [Bool] {
-		var children = [[Int]](repeating: [], count: levels.count)
-		for (index, level) in levels.enumerated() {
-			for parent in level.parents {
-				children[parent].append(index)
-			}
-		}
-		var isReachedAlongSeveralRoutes = levels.map { $0.parents.count > 1 }
-		var levelsToVisit = levels.indices.filter { isReachedAlongSeveralRoutes[$0] }
-		while let level = levelsToVisit.popLast() {
-			for child in children[level] where !isReachedAlongSeveralRoutes[child] {
-				isReachedAlongSeveralRoutes[child] = true
-				levelsToVisit.append(child)
-			}
-		}
-		return isReachedAlongSeveralRoutes
-	}
 }

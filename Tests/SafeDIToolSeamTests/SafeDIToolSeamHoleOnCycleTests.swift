@@ -187,35 +187,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentedCycleReentryDeclarations_namesDeclarationCycleHandsTypeBuiltAgain_whenSeamCallIsInsideCycle() async throws {
-		// The re-entries of the cycle around `Shell`'s call of `Hub` are a question of `Shell`'s graph, which names `P`'s `l`,
-		// handed to the `W` built again, whose call builds `Hub`.
-		let modules = Self.modules(
-			feature: Self.shellCallingHubInsideCycle(throughSecondCycle: false),
-			app: [Self.liveApi([]), seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"])],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation, observation.seamType.asSource == "Shell" {
-				continuation.yield(observation)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var observationOfShell: SeamSignature.Places.Observation?
-		for await observation in stream {
-			observationOfShell = observation
-		}
-		let shell = try #require(observationOfShell)
-		let caseIndex = try #require(shell.places.cases.indices.first { shell.places.cases[$0].passedUp != nil })
-		let query = SeamSignature.Places.Query(of: shell.places, calledPlaces: shell.calledPlaces(of:))
-		let declarations = query.presentedCycleReentryDeclarations(ofLabel: "l", reading: .callersOwn, at: caseIndex)
-		#expect(declarations.map { "\($0.declaringType.asSource) declares \($0.property.asSource); \($0.reenteringType.asSource) closes on \($0.closedOnProperty.asSource); builder of \($0.calledSeamType?.asSource ?? "no seam")" } == ["P declares l: L; P closes on wBuilder: Instantiator<W>; builder of Hub"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenSecondSeamPassesOnPlacePassedUpFromInsideCycle() async {
 		// `Outer`, a seam too, calls `Shell` and passes the place on: the copy keeps what `Shell`'s cycle declares again.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -332,6 +303,84 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 				""",
 			)],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamIsCalledInBuilderNestedInFunctionThatTakesItsReceivedValueByValue(throughPanel: Bool) async throws {
+		// `Home`'s own tree takes `tag` as a `LazilyInstantiated`. `Outer` and `Inner` build each other and `Redeclarer`,
+		// between them, declares `tag` again, so `Outer`'s function takes `tag` by value. `Outer` builds `Screen` through an
+		// instantiator, and `Screen`, itself or through `Panel`'s instantiator, calls `Hub`, which receives `tag`: the builders
+		// between take what `Outer`'s function was passed, the value, never the wrapper above it.
+		let hubOwner = throughPanel ? "Panel" : "Screen"
+		let hubOfOuter = throughPanel ? "outer.screenBuilder.instantiate().panelBuilder.instantiate().hub" : "outer.screenBuilder.instantiate().hub"
+		let hubOfOuterAgain = hubOfOuter.replacingOccurrences(of: "outer.", with: "outerAgain.")
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Received public let tag: Tag", "@Instantiated public let api: any Api"]),
+			],
+			fulfiller: Self.liveApi(["@Received public let tag: Tag"]),
+			root: ([
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated public let redeclarerBuilder: Instantiator<Redeclarer>", "@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Redeclarer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let tag: Tag"]),
+				seamFixtureType(named: "Screen", declarations: [throughPanel ? "@Instantiated public let panelBuilder: Instantiator<Panel>" : "@Instantiated public let hub: Hub"]),
+			] + (throughPanel ? [seamFixtureType(named: "Panel", declarations: ["@Instantiated public let hub: Hub"])] : []) + [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let home: Home"]),
+			]).joined(separator: "\n\n"),
+			probe: DifferentialValueProbe(
+				name: "which tag the api of each \(hubOwner)'s Hub holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let outer = root.home.outerBuilder.instantiate()
+				    let redeclarer = outer.innerBuilder.instantiate().redeclarerBuilder.instantiate()
+				    let outerAgain = redeclarer.innerBuilder.instantiate().outerBuilder.instantiate()
+				    func tag(of hub: Hub) -> Tag { (hub.api as! LiveApi).tag }
+				    return ["\\(tag(of: \(hubOfOuter)) === root.tag)", "\\(tag(of: \(hubOfOuterAgain)) === redeclarer.tag)", "\\(tag(of: \(hubOfOuterAgain)) === root.tag)"]
+				}()
+				""",
+			),
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamIsCalledInBuilderNestedInCycleFunctionThatTakesNoParameterOfItsReceivedLabel() async throws {
+		// `Home`'s own tree takes `tag` as a `LazilyInstantiated`. `Outer` and `Inner` build each other, and nothing between
+		// them declares `tag` again, so `Outer`'s function takes no parameter of it. `Outer` builds `Screen` through an
+		// instantiator, and `Screen` calls `Hub`, which receives `tag`: the fill reads the wrapper above the cycle, whose
+		// instance it reads as it would beside the cycle.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Received public let tag: Tag", "@Instantiated public let api: any Api"]),
+			],
+			fulfiller: Self.liveApi(["@Received public let tag: Tag"]),
+			root: [
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated public let outerBuilder: Instantiator<Outer>"]),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated public let hub: Hub"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let home: Home"]),
+			].joined(separator: "\n\n"),
+			probe: DifferentialValueProbe(
+				name: "which tag the api of each Screen's Hub holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let outer = root.home.outerBuilder.instantiate()
+				    let outerAgain = outer.innerBuilder.instantiate().outerBuilder.instantiate()
+				    func tag(of hub: Hub) -> Tag { (hub.api as! LiveApi).tag }
+				    return ["\\(tag(of: outer.screenBuilder.instantiate().hub) === root.tag)", "\\(tag(of: outerAgain.screenBuilder.instantiate().hub) === root.tag)"]
+				}()
+				""",
+			),
 		)
 	}
 
@@ -653,36 +702,31 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
 			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: Mark?) -> T {
+			        @inline(never) func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
 			            let reader = MarkReader(mark: mark)
-			            @inline(never) func __safeDI_cBuilder() -> C {
-			                let mark = Mark()
-			                let tBuilder = Instantiator<T> {
-			                    __safeDI_tBuilder(mark: mark)
-			                }
-			                return C(mark: mark, tBuilder: tBuilder)
+			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			            let cBuilder = Instantiator<C> {
+			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark.instance)
-			        }
-			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        @inline(never) func __safeDI_cBuilder() -> C {
+			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-			            @inline(never) func __safeDI_tBuilder() -> T {
-			                let reader = MarkReader(mark: mark)
-			                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-			                return T(reader: reader, cBuilder: cBuilder, api: api)
+			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let tBuilder = Instantiator<T> {
+			                __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			            }
-			            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        let tBuilder = Instantiator<T> {
+			            __safeDI_tBuilder(mark: mark.instance, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			        }
+			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+			        let cBuilder = Instantiator<C> {
+			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			        }
 			        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 			    }
 			}
@@ -790,53 +834,39 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let mark = LazilyInstantiated<Mark>(__safeDI_mark_)
 			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: Mark) -> T {
-			            let reader = MarkReader(mark: mark)
-			            @inline(never) func __safeDI_cBuilder() -> C {
-			                let mark = Mark()
-			                let tBuilder = Instantiator<T> {
-			                    __safeDI_tBuilder(mark: mark)
-			                }
-			                return C(mark: mark, tBuilder: tBuilder)
+			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
+			            let reader = MarkReader(mark: mark.instance)
+			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			            let cBuilder = Instantiator<C> {
+			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
+			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark.instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark.instance)
-			        }
-			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        @inline(never) func __safeDI_cBuilder() -> C {
+			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-			            @inline(never) func __safeDI_tBuilder() -> T {
-			                let reader = MarkReader(mark: mark)
-			                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-			                return T(reader: reader, cBuilder: cBuilder, api: api)
+			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let tBuilder = Instantiator<T> {
+			                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			            }
-			            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        let tBuilder = Instantiator<T> {
+			            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			        }
+			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+			        let cBuilder = Instantiator<C> {
+			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			        }
 			        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(mark, tBuilder, cBuilder)
 			        @inline(never) func __safeDI_t() -> T {
 			            let reader = MarkReader(mark: mark.instance)
 			            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(mark.instance, reader)
-			            @inline(never) func __safeDI_cBuilder() -> C {
-			                let mark = Mark()
-			                let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-			                @inline(never) func __safeDI_tBuilder() -> T {
-			                    let reader = MarkReader(mark: mark)
-			                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                    let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-			                    return T(reader: reader, cBuilder: cBuilder, api: api)
-			                }
-			                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-			                return C(mark: mark, tBuilder: tBuilder)
+			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+			            let cBuilder = Instantiator<C> {
+			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			            let api: any Api = __safeDI_apiBuilder_t.api(mark.instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
@@ -951,53 +981,39 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			        }
 			        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: Mark) -> T {
-			            let reader = MarkReader(mark: mark)
-			            @inline(never) func __safeDI_cBuilder() -> C {
-			                let mark = Mark()
-			                let tBuilder = Instantiator<T> {
-			                    __safeDI_tBuilder(mark: mark)
-			                }
-			                return C(mark: mark, tBuilder: tBuilder)
+			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
+			            let reader = MarkReader(mark: mark.instance)
+			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			            let cBuilder = Instantiator<C> {
+			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
+			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark.instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark.instance)
-			        }
-			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        @inline(never) func __safeDI_cBuilder() -> C {
+			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-			            @inline(never) func __safeDI_tBuilder() -> T {
-			                let reader = MarkReader(mark: mark)
-			                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-			                return T(reader: reader, cBuilder: cBuilder, api: api)
+			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let tBuilder = Instantiator<T> {
+			                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			            }
-			            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        let tBuilder = Instantiator<T> {
+			            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			        }
+			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
+			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+			        let cBuilder = Instantiator<C> {
+			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			        }
 			        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(mark, tBuilder, cBuilder)
 			        @inline(never) func __safeDI_t() -> T {
 			            let reader = MarkReader(mark: mark.instance)
 			            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(mark.instance, reader)
-			            @inline(never) func __safeDI_cBuilder() -> C {
-			                let mark = Mark()
-			                let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(mark)
-			                @inline(never) func __safeDI_tBuilder() -> T {
-			                    let reader = MarkReader(mark: mark)
-			                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                    let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
-			                    return T(reader: reader, cBuilder: cBuilder, api: api)
-			                }
-			                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-			                return C(mark: mark, tBuilder: tBuilder)
+			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
+			            let cBuilder = Instantiator<C> {
+			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			            let api: any Api = __safeDI_apiBuilder_t.api(mark.instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
@@ -1442,14 +1458,128 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [(false, false), (true, false), (false, true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamBuildsBothMembersOfBuilderLoopWithHoleBeneathOne(throughMiddleMember: Bool, seamBindsWideLevel: Bool) async throws {
+		// `Shell` builds a builder of each of `T` and `C`, which build each other, and `T` holds the hole. The `T` that `C`
+		// builds takes its payload from `C`'s where `Shell` built `C`, and is `T`'s own again where `T` built `C`, so `C`'s
+		// one function takes a closure that makes it, which each call makes from what it holds. Where `T` builds `C` through
+		// `D`, `D` holds neither payload and takes the closure from `T`. Where `Shell` binds more values before the loop than a
+		// carrier hands positionally and builds a `T` after it, each member's payload is made from a struct of the values
+		// before it, which the next run consumes, so no function of the loop takes that struct.
+		let tBuildsC = throughMiddleMember ? "@Instantiated public let dBuilder: Instantiator<D>" : "@Instantiated public let cBuilder: Instantiator<C>"
+		let cOfT = throughMiddleMember ? "t.dBuilder.instantiate().cBuilder.instantiate()" : "t.cBuilder.instantiate()"
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Pad", declarations: []),
+				seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "Shell", isSeam: true, declarations: (seamBindsWideLevel ? ["@Instantiated public let mark: Mark"] + (1...8).map { "@Instantiated public let pad\($0): Pad" } : []) + ["@Instantiated public let tBuilder: Instantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"] + (seamBindsWideLevel ? ["@Instantiated public let tValue: T"] : [])),
+				seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: Reader", tBuildsC, "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "D", declarations: ["@Instantiated public let cBuilder: Instantiator<C>"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: Instantiator<T>"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"]),
+			probe: DifferentialValueProbe(
+				name: "which mark the api of each T holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let t = root.shell.tBuilder.instantiate()
+				    let c = \(cOfT)
+				    let tAgain = c.tBuilder.instantiate()
+				    let cFromShell = root.shell.cBuilder.instantiate()
+				    let tFromC = cFromShell.tBuilder.instantiate()
+				    func mark(of t: T) -> Mark? { (t.api as! LiveApi).mark }
+				    return ["\\(mark(of: t) == nil)", "\\(mark(of: tAgain) === c.mark)", "\\(mark(of: tFromC) === cFromShell.mark)", "\\(tFromC.reader.mark === cFromShell.mark)"]
+				}()
+				""",
+			),
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenTwoTypesBuildLoopMembersWhoseHolesTheyNameApart() async throws {
+		// The seam builds `A` and `B`, which each build `M` and `N`; `M` and `N` build `A` again through a builder, and each
+		// builds `L` and `K`, whose holes sit beneath them and which build `M` again. `M`'s one function is called from `A`'s
+		// body and from `B`'s, which name `M`'s payload apart (beside `N`'s, under `A`), and reads it under one name, which
+		// every call passes.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Leaf", declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let next0: M", "@Instantiated public let next1: N"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let next0: M", "@Instantiated public let next1: N"]),
+				seamFixtureType(named: "M", isFinalClass: true, declarations: ["@Instantiated public let next0: L", "@Instantiated public let next1: K", "@Instantiated public let parentFlowBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "N", declarations: ["@Instantiated public let next0: L", "@Instantiated public let next1: K", "@Instantiated public let parentFlowBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "L", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let parentFlowBuilder: Instantiator<M>"]),
+				seamFixtureType(named: "K", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let parentFlowBuilder: Instantiator<M>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let next0: A", "@Instantiated public let next1: B"]),
+			],
+			fulfiller: Self.liveApi([]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			probe: DifferentialValueProbe(
+				name: "every leaf the loops build has an api, and each build of a screen is new",
+				expression: """
+				{ () -> [String] in
+				    let home = Root().home
+				    let aAgain = home.next0.next0.parentFlowBuilder.instantiate()
+				    let mAgain = home.next1.next1.next0.parentFlowBuilder.instantiate()
+				    let ms = [home.next0.next0, home.next1.next0, aAgain.next0, mAgain, mAgain.next1.parentFlowBuilder.instantiate()]
+				    let leaves = ms.flatMap { [$0.next0.leaf, $0.next1.leaf] } + [home.next0.next1.next0.leaf, home.next1.next1.next1.leaf]
+				    return leaves.map { "\\($0.api is LiveApi)" } + ms.indices.flatMap { i in ms.indices.map { j in "\\(ms[i] === ms[j])" } }
+				}()
+				""",
+			),
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenLoopMemberTakingValueOnlyIfAvailableCallsMemberBeneathDeclarationOfItsWrapper() async throws {
+		// The seam declares `tag` lazily and builds `A`, whose builder of `B` closes a loop: `B` builds `C`, which declares
+		// `tag` lazily again and builds `B` again, and `B`'s reader and hole read `tag` only if available. `A`'s function takes
+		// `tag` as the optional instance, so `B`'s function, called from `A`'s and beneath `C`'s wrapper, takes the optional
+		// instance too, which `C`'s call reads of its wrapper.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api", "@Instantiated public let cBuilder: SendableInstantiator<C>", "@Instantiated public let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let tag: Tag?"]),
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			probe: DifferentialValueProbe(
+				name: "each reader and api reads the tag nearest its build",
+				expression: """
+				{ () -> [String] in
+				    let home = Root().home
+				    let b = home.aBuilder.instantiate().bBuilder.instantiate()
+				    let c = b.cBuilder.instantiate()
+				    let bAgain = c.bBuilder.instantiate()
+				    let tags: [Tag?] = [b.reader.tag, (b.api as! LiveApi).tag, bAgain.reader.tag, (bAgain.api as! LiveApi).tag, bAgain.aBuilder.instantiate().bBuilder.instantiate().reader.tag]
+				    let known: [Tag] = [home.tag.instance, c.tag.instance]
+				    return tags.map { tag in tag.map { tag in "\\(known.firstIndex { $0 === tag } ?? -1)" } ?? "nil" }
+				}()
+				""",
+			),
+		)
+	}
+
 	// MARK: Laps around a ring
 
 	// Each test builds a ring a seam's place is on, walks several laps through every call that closes it, and pins which
 	// declaration each read gets, beside the inline build's. Every lap reads the declaration nearest on its run-time route,
 	// which the fold over (function, binding) that answers a place's re-entries assumes: a label a ring declares again is a
-	// parameter of each member's function that reads it (`ScopeGenerator.cycleParameterSearch`, over the labels
-	// `CycleClosingRedeclaredLabels` collects between a closed-on scope and its closing call), never a capture, and each
-	// closing call passes the labels its own scope binds.
+	// parameter of each member's function that reads it, never a capture, and each closing call passes the labels its own
+	// scope binds.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsNearestMarkOnEveryLap_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
@@ -1748,37 +1878,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			""",
 		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_assemblesOneCasePerRingMemberReadingEveryLapsDeclarations_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
-		// The walk files each lap of `api` around the ring as a case of its own, 12 in all; the facts give one per member
-		// (owner declaration, hole edge, family), and every declaration a lap reads, that member's case reads too.
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") {
-				continuation.yield(line)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(feature: Self.ringOfThreeMarkingMembers, app: [Self.liveApi(Self.ringMembers.map { "@Received public let mark\($0): Mark\($0)" }), Self.root([])]),
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		// With the places from facts (`SAFEDI_PLACES_FROM_FACTS`), the stored graph is the assembled one, which has no laps.
-		let storesAssembledPlaces = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
-		#expect(lines == [storesAssembledPlaces
-				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
-				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
 	}
 
 	@Test

@@ -97,14 +97,13 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 		#expect(naming.work <= 8 * (naming.calls + naming.routeSteps), "\(naming.work) work for \(naming.calls) calls and \(naming.routeSteps) route steps")
 	}
 
-	/// The naming fold's line of `Hub`'s drafts report (`SeamPlacesDrafts.levelAndSiteDifferences(from:)`).
+	/// The naming fold's line of `Hub`'s drafts report (`SeamPlacesDrafts.namingReport()`).
 	private mutating func namingOfHub(feature: [String]) async throws -> (work: Int, cases: Int, routeSteps: Int, calls: Int) {
 		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		// The lattice's routes grow exponentially with its side, so the per-site walk is not compared (`SeamPlaceTreeRoutes`).
-		_ = try await SeamPlaceTreeRoutes.$areCompared.withValue(false) { try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
 			guard report.root == "Hub" else { return }
 			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: naming: ") {
 				continuation.yield(line)
@@ -119,7 +118,7 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 				compileVerification: .skipped,
 				filesToDelete: &filesToDelete,
 			)
-		} }
+		}
 		continuation.finish()
 		var lines = [String]()
 		for await line in stream {

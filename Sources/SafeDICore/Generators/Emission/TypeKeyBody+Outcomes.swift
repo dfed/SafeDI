@@ -21,8 +21,11 @@
 extension TypeKeyLayout {
 	// MARK: Outcomes
 
-	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body.
-	func typeLookUp(_ label: String, inClass owner: Int, before index: Int) -> TypeDeclaration {
+	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body. Where
+	/// `readByStatementsOwnInitializer` holds, the read is the statement's own initializer's, which its own declaration of
+	/// the label does not hide: a rename under the label it fulfills, `let value: any Valuable = value`, reads the
+	/// declaration above it, as the path key's look-up climbs past the statement (`lookUp(_:inBody:before:)`).
+	func typeLookUp(_ label: String, inClass owner: Int, before index: Int, readByStatementsOwnInitializer: Bool = false) -> TypeDeclaration {
 		if let position = lastPosition(of: label, inClass: owner, before: index) {
 			.statement(owner: owner, index: position)
 		} else if owner == 0 {
@@ -31,9 +34,10 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
-			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
-			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= (readByStatementsOwnInitializer ? index + 1 : index) {
+			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
+			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
+			// none. A
 			// function no call provides the label reads none either, though a body its calls are made in hides a
 			// declaration where the function is declared. Production keeps the look-up below
 			// (`hidesDeclarationsAboveLaterOnes`).
@@ -104,14 +108,6 @@ extension TypeKeyLayout {
 		return membersByClass[owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) }
 	}
 
-	/// Whether no function a place written as text declares reads a label its calls pass: the text's binding hands its
-	/// wrapper the function by name, with only what the wrapper forwards.
-	func callingFunctionsTakeNoParameters() -> Bool {
-		membersByClass.indices.allSatisfy { owner in
-			!isCallingFunctionClass(owner) || !outcomes[owner].values.contains(.passed)
-		}
-	}
-
 	/// What each class's function does with each label it reads. A cycle parameter is read from the caller, or, where a
 	/// variant captures it, is the root's statement, so the variants' classes are settled first. Every other class's
 	/// outcomes depend only on those of the functions declaring it (`computePlacement`), so one pass after them, outer
@@ -157,22 +153,28 @@ extension TypeKeyLayout {
 		}
 		for owner in membersByClass.indices.dropFirst().sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) where !membersByClass[owner].contains(where: { variantBodies.contains($0) }) {
 			for label in reads[membersByClass[owner][0]] {
-				var declarations = [TypeDeclaration]()
+				var values = [PathValue]()
 				for member in membersByClass[owner] {
 					// A view's places can resolve a label to other declarations outside it, alike in kind and type, each of
 					// which its call passes.
 					// A place that declares only its function makes no call of it: only its closers pass it anything.
 					for edge in bodies[member].edges where bodies[member].record?.declaresOnlyItsFunction != true {
-						declarations.append(typeDeclaration(for: resolution(of: label, atPlace: member, edge: edge)))
+						values.append(resolution(of: label, atPlace: member, edge: edge))
 					}
 					for closer in closersByTarget[member] ?? [] {
-						declarations.append(typeDeclaration(for: closerValue(of: label, closing: closer, onPlace: member)))
+						values.append(closerValue(of: label, closing: closer, onPlace: member))
 					}
 				}
+				let declarations = values.map(typeDeclaration(for:))
+				// A label a member's function takes as a cycle parameter, whose calls pass declarations that differ on the path
+				// but are one to the type key (an outer and an inner place of one class each declaring it), is passed: a capture
+				// would read one of them at every call.
+				let callsPassApartCycleParameter = values.contains(where: { $0 != values[0] }) && membersByClass[owner].contains(where: { bodies[$0].cycleParameterLabels.contains(label) })
 				let outcome: ReadOutcome = if declarations.allSatisfy({ $0 == .none }) {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
+				          !callsPassApartCycleParameter,
 				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
@@ -288,22 +290,58 @@ extension TypeKeyLayout {
 	/// takes.
 	mutating func computeParameterTypes() -> Bool {
 		parameterTypes = Array(repeating: [:], count: membersByClass.count)
-		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
-		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
-		// where nothing requires it, whatever reads it.
+		// The labels a rename or a text place in each class reads, which the class takes as their declarations type them:
+		// a rename reads the type the path key binds it from, and a text place's code, copied as written, reads each value
+		// in the type it reads in the path key's code (`checkEveryRead`). A cycle parameter is typed as the path key types
+		// it, optional where nothing requires it, whatever reads it; one a text place or a rename reads takes the type the
+		// path key's function takes it in, as a lazy cycle's function takes the instance its calls read of their wrapper, and
+		// so does one whose calls pass only `nil` or what the function was itself passed for it.
 		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
 		// time it is made.
 		let bodies = bodies
 		let requiredReads = requiredReads
-		let labelsReadByRenames = membersByClass.map { members in
-			Set(members.flatMap { member in
-				bodies[member].statements.compactMap { statement -> String? in
-					guard case let .alias(record) = statement, let label = record.fulfillingProperty?.label,
-					      !bodies[member].cycleParameterLabels.contains(label)
-					else { return nil }
-					return label
+		// A rename's label is the class's own. A text place's read resolves to the parameter of its own class or of the class
+		// that declares the function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
+		var labelsTypedAsDeclared = Array(repeating: Set<String>(), count: membersByClass.count)
+		var cycleParameterTypesReadAsText = Array(repeating: [String: TypeDescription](), count: membersByClass.count)
+		for owner in membersByClass.indices.dropFirst() {
+			for member in membersByClass[owner] {
+				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
+					if let label = record.fulfillingProperty?.label {
+						if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
+							// A rename binds its fulfilling cycle parameter as the path key's function takes it.
+							cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
+						} else if !bodies[member].cycleParameterLabels.contains(label) {
+							labelsTypedAsDeclared[owner].insert(label)
+						}
+					}
+					for read in record.listedReads where read.source != .nil {
+						if case let .read(declaringClass, _) = typeLookUp(read.label, inClass: owner, before: index) {
+							// The members of a class take one shape of cycle parameters (`structuralKey`), and `checkEveryRead`
+							// checks the type each member's text reads.
+							if let cycleParameter = bodies[membersByClass[declaringClass][0]].cycleParameters.first(where: { $0.label == read.label }) {
+								cycleParameterTypesReadAsText[declaringClass][read.label] = cycleParameter.typeDescription
+							} else if !bodies[member].cycleParameterLabels.contains(read.label) {
+								labelsTypedAsDeclared[declaringClass].insert(read.label)
+								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
+								// encloses one, which the text reads in the type the path key's function takes it in too.
+								var passingClasses = [declaringClass]
+								var visitedClasses: Set = [declaringClass]
+								while let passingClass = passingClasses.popLast() {
+									for site in callSitesByClass[passingClass] {
+										guard case let .read(callerClass, _) = typeLookUp(read.label, inClass: site.owner, before: site.index), visitedClasses.insert(callerClass).inserted else { continue }
+										if let cycleParameter = bodies[membersByClass[callerClass][0]].cycleParameters.first(where: { $0.label == read.label }) {
+											cycleParameterTypesReadAsText[callerClass][read.label] = cycleParameter.typeDescription
+										} else {
+											passingClasses.append(callerClass)
+										}
+									}
+								}
+							}
+						}
+					}
 				}
-			})
+			}
 		}
 		for _ in 0..<16 {
 			var changed = false
@@ -311,26 +349,41 @@ extension TypeKeyLayout {
 				for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 					// A variant's parameter takes the type of the declaration its body's answer names, which every call passes,
 					// since bodies are told apart by their answers.
+					// A type set here can complete a class that passes this parameter on and was typed before it in this pass,
+					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
+						changed = changed || parameterTypes[owner][label]?.asSource != parameter.typeDescription.asSource
 						parameterTypes[owner][label] = parameter.typeDescription
+					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
+						// Each call passes the value or its wrapper's instance (`spelledArgument(_:passing:to:)`).
+						changed = changed || parameterTypes[owner][label]?.asSource != cycleParameterType.asSource
+						parameterTypes[owner][label] = cycleParameterType
 					} else {
 						var types = [TypeDescription?]()
 						var isComplete = true
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
-							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
-							if case .read = declaration, type(of: declaration, label: label) == nil {
+							// A call that passes `nil` for the label (`labelsPassedNilByCall`) holds no value of it, whatever its
+							// nearest declaration is: that declaration provides no form the function reads.
+							if everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
+								types.append(nil)
+								continue
+							}
+							let name = nameRead(label, byCallInClass: site.owner, at: site.index)
+							let declaration = typeLookUp(name, inClass: site.owner, before: site.index)
+							if case .read = declaration, type(of: declaration, label: name) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
 								// left out until it is known, so it never makes this parameter optional.
 								isComplete = false
 							} else {
-								types.append(type(of: declaration, label: label))
+								types.append(type(of: declaration, label: name))
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
 						var combined = Self.parameterType(combining: types)
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
-						// but for one a rename in the function reads, which takes the type its calls' declarations share.
-						if !labelsReadByRenames[owner].contains(label), let value = combined, !value.isOptional, value.lazilyInstantiatedInstanceType == nil,
+						// but for one a rename or a text place in the function reads, which takes the type its calls'
+						// declarations share.
+						if !labelsTypedAsDeclared[owner].contains(label), let value = combined, !value.isOptional, value.lazilyInstantiatedInstanceType == nil,
 						   !membersByClass[owner].contains(where: { requiredReads[$0].contains(label) })
 						{
 							combined = .optional(value)
@@ -342,7 +395,27 @@ extension TypeKeyLayout {
 					}
 				}
 			}
-			guard changed else { break }
+			guard !changed else { continue }
+			// A cycle parameter that its calls pass only `nil` or what the function was itself passed for it has no type its
+			// calls give: it takes the type the path key's function takes it in, and the types that waited on it follow. A
+			// label no call provides, each passing `nil` or finding no declaration, as where the nearest declaration above
+			// the cycle is of another type, is none the function takes: it reads `nil`, as the path key's call passes it.
+			var typesCycleParameter = false
+			for owner in membersByClass.indices.dropFirst() {
+				for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed && parameterTypes[owner][label] == nil {
+					if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
+						parameterTypes[owner][label] = cycleParameter.typeDescription
+						typesCycleParameter = true
+					} else if callSitesByClass[owner].allSatisfy({ site in
+						everyMemberPassesNil(label, inClass: site.owner, at: site.index)
+							|| typeLookUp(nameRead(label, byCallInClass: site.owner, at: site.index), inClass: site.owner, before: site.index) == .none
+					}) {
+						outcomes[owner][label] = ReadOutcome.none
+						typesCycleParameter = true
+					}
+				}
+			}
+			guard typesCycleParameter else { break }
 		}
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
@@ -376,6 +449,23 @@ extension TypeKeyLayout {
 			      let instanceType = wrapper.lazilyInstantiatedInstanceType
 			else { return nil }
 			let instances = values.filter { $0.unwrapped.lazilyInstantiatedInstanceType == nil }
+			if instanceType.isOptional, !instances.isEmpty, !wrappers.contains(where: \.isOptional),
+			   instances.allSatisfy({ $0.unwrapped == instanceType.unwrapped })
+			{
+				// A wrapper of an optional instance beside that instance's values, as a seam's deferred optional parameter
+				// beside a declaration of the label by value: the function takes the optional instance, which a call
+				// holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`).
+				return instanceType
+			}
+			if !instanceType.isOptional, !wrappers.contains(where: \.isOptional), instances.contains(where: \.isOptional),
+			   instances.allSatisfy({ $0.unwrapped == instanceType })
+			{
+				// A wrapper beside its instance read only if available, as a cycle member's function that takes the instance
+				// optionally calls a member beneath a declaration of the wrapper: the function takes the optional instance,
+				// which a call holding the wrapper passes as its `instance` (`spelledArgument(_:passing:to:)`), as the path
+				// key types it.
+				return .optional(instanceType)
+			}
 			guard instances.allSatisfy({ !$0.isOptional && $0 == instanceType }) else { return nil }
 			if passesNone || wrappers.contains(where: \.isOptional) {
 				guard instances.isEmpty else { return nil }
@@ -394,5 +484,13 @@ extension TypeKeyLayout {
 				return first
 			}
 		}
+	}
+
+	/// Whether the call at `index` of `owner`'s body passes `nil` for `label` at every member of the class
+	/// (`labelsPassedNilByCall`). Where only some members' calls pass it, the class's own function takes the label, and its
+	/// members whose calls pass `nil` are handed `nil` for it themselves, so the call passes what the function was handed.
+	func everyMemberPassesNil(_ label: String, inClass owner: Int, at index: Int) -> Bool {
+		let members = owner == 0 ? [0] : membersByClass[owner]
+		return members.allSatisfy { labelsPassedNilByCall[[$0, index]]?.contains(label) == true }
 	}
 }

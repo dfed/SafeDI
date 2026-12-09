@@ -50,6 +50,110 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenRootChildNamedApartBuiltInSendableFunctionHandsItsChildrenItsOwnOverrides() async throws {
+		// `T0`'s mock builds its own `t0Builder` (a `T4` instantiator) and, for `T1`'s receive, a `T0` instantiator under
+		// the same label, named apart. That `T0`'s `@Sendable` function hands its `t0Builder` the overrides it reads under
+		// its own name apart, which the local it binds holds, never the plain label's.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(generateMock: true)
+			public final class T0: Instantiable, @unchecked Sendable {
+			    public init(t0Builder: SendableInstantiator<T4>, t3Builder: SendableInstantiator<T1>) {
+			        self.t0Builder = t0Builder
+			        self.t3Builder = t3Builder
+			    }
+
+			    @Instantiated let t0Builder: SendableInstantiator<T4>
+			    @Received let t3Builder: SendableInstantiator<T1>
+			}
+
+			@Instantiable
+			public final class T1: Instantiable, @unchecked Sendable {
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT3>, t0Builder: SendableInstantiator<T0>) {
+			        self.anyT1Builder = anyT1Builder
+			        self.t0Builder = t0Builder
+			    }
+
+			    @Forwarded let anyT1Builder: ErasedInstantiator<(), AnyT3>
+			    @Received let t0Builder: SendableInstantiator<T0>
+			}
+
+			@Instantiable
+			public final class T4: Instantiable, @unchecked Sendable {
+			    public init(t4Builder: SendableInstantiator<T4>) {
+			        self.t4Builder = t4Builder
+			    }
+
+			    @Instantiated let t4Builder: SendableInstantiator<T4>
+			}
+
+			public final class AnyT3: Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		let t1 = "T0.mock().t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() })"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let t0 = \(t1).t0Builder.instantiate(); return t0.t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate().t0Builder.instantiate().t4Builder.instantiate() !== t0.t0Builder.instantiate() }()"),
+			DifferentialValueProbe("{ let t4 = \(t1).t0Builder.instantiate().t0Builder.instantiate(); return t4.t4Builder.instantiate().t4Builder.instantiate() !== t4 }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenCycleCloserPassesValueMockTakesUnderNameApart() async throws {
+		// `Screen`'s mock binds its override of `token`, which `Editor` receives only if available, and takes the `Token`
+		// `Panel` instantiates, which it cannot build, as a parameter named apart. The cycle `Panel` closes on `Editor`'s
+		// function passes it `Panel`'s token under that name, as the walk does.
+		let fixtureFiles = [
+			"Types.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(editorBuilder: Instantiator<Editor>) {
+			        self.editorBuilder = editorBuilder
+			    }
+
+			    @Instantiated let editorBuilder: Instantiator<Editor>
+			}
+
+			@Instantiable
+			public final class Editor: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, token: Token?) {
+			        self.panelBuilder = panelBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, token: Token) {
+			        self.screenBuilder = screenBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let token: Token
+			}
+
+			public final class Token {
+			    public init() {}
+			}
+			""",
+		]
+		let panel = "Screen.mock(token_Token: Token()).editorBuilder.instantiate().panelBuilder.instantiate()"
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let panel = \(panel); return panel.screenBuilder.instantiate().editorBuilder.instantiate().token === panel.token }()"),
+			DifferentialValueProbe("Screen.mock(token_Token: Token()).editorBuilder.instantiate().token == nil"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfFiveTypesBuildsTheNextThree() async throws {
 		// Five types, each builds the next three through `Instantiator`s: the lap-two difference.
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
@@ -2002,11 +2106,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 		// `mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators` holds its values to the walk's.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in factsContinuation.yield(report) }) {
-					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()
@@ -5017,127 +5119,121 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compilesAndBuildsWalksValues_whenActorNamedApartSitsOnLazyCycle() async throws {
-		// D1: `Node`, an actor, is on the cycle through `Loop` and is named apart from `Peer`’s `node: Other`. Neither path compiles today (2.4.1 fails the same way): the cycle kind’s cell.
-		try await withKnownIssue("D1: the function that closes the lazy cycle captures the actor’s builder, which reads overrides that are not Sendable") {
-			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
-				"Types.swift": #"""
-				@Instantiable(generateMock: true)
-				public final class Host: Instantiable {
-				    public init(node: Node, peer: Peer) { self.node = node; self.peer = peer }
-				    @Instantiated let node: Node
-				    @Received let peer: Peer
-				}
-				@Instantiable
-				public actor Node: Instantiable {
-				    public init(loopBuilder: Instantiator<Loop>) { self.loopBuilder = loopBuilder }
-				    @Instantiated let loopBuilder: Instantiator<Loop>
-				}
-				@Instantiable
-				public final class Loop: Instantiable {
-				    public init(node: Node) { self.node = node }
-				    @Instantiated let node: Node
-				}
-				@Instantiable
-				public final class Peer: Instantiable {
-				    public init(node: Other) { self.node = node }
-				    @Received let node: Other
-				}
-				@Instantiable
-				public final class Other: Instantiable { public init() {} }
-				"""#,
-				"Walks.swift": #"""
-				/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
-				public final class Recorder: @unchecked Sendable {
-				    public init() {}
-				    public private(set) var log = [String]()
-				    public func record(_ entry: String) { log.append(entry) }
-				}
+		// D1: `Node`, an actor, is on the cycle through `Loop` and is named apart from `Peer`’s `node: Other`: the cycle kind’s cell. 2.4.1 fails to compile it; the mock laid out from its records compiles and builds the walks’ values.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+			"Types.swift": #"""
+			@Instantiable(generateMock: true)
+			public final class Host: Instantiable {
+			    public init(node: Node, peer: Peer) { self.node = node; self.peer = peer }
+			    @Instantiated let node: Node
+			    @Received let peer: Peer
+			}
+			@Instantiable
+			public actor Node: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>) { self.loopBuilder = loopBuilder }
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			}
+			@Instantiable
+			public final class Loop: Instantiable {
+			    public init(node: Node) { self.node = node }
+			    @Instantiated let node: Node
+			}
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(node: Other) { self.node = node }
+			    @Received let node: Other
+			}
+			@Instantiable
+			public final class Other: Instantiable { public init() {} }
+			"""#,
+			"Walks.swift": #"""
+			/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
+			public final class Recorder: @unchecked Sendable {
+			    public init() {}
+			    public private(set) var log = [String]()
+			    public func record(_ entry: String) { log.append(entry) }
+			}
 
-				struct WalkGenerator {
-				    var state: UInt64
-				    mutating func next(_ bound: Int) -> Int {
-				        state = state &* 6364136223846793005 &+ 1442695040888963407
-				        return Int((state >> 33) % UInt64(bound))
-				    }
-				}
+			struct WalkGenerator {
+			    var state: UInt64
+			    mutating func next(_ bound: Int) -> Int {
+			        state = state &* 6364136223846793005 &+ 1442695040888963407
+			        return Int((state >> 33) % UInt64(bound))
+			    }
+			}
 
-				func walk(_ value: Host, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    guard depth > 0 else { return }
-				    switch generator.next(1) {
-				    default: recorder.record("-> peer"); walk(value.peer, depth - 1, &generator, recorder)
-				    }
-				}
+			func walk(_ value: Host, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    guard depth > 0 else { return }
+			    switch generator.next(1) {
+			    default: recorder.record("-> peer"); walk(value.peer, depth - 1, &generator, recorder)
+			    }
+			}
 
-				func walk(_ value: Loop, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    _ = (value, depth, generator, recorder)
-				}
+			func walk(_ value: Loop, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    _ = (value, depth, generator, recorder)
+			}
 
-				func walk(_ value: Other, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    _ = (value, depth, generator, recorder)
-				}
+			func walk(_ value: Other, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    _ = (value, depth, generator, recorder)
+			}
 
-				func walk(_ value: Peer, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    guard depth > 0 else { return }
-				    switch generator.next(1) {
-				    default: recorder.record("-> node"); walk(value.node, depth - 1, &generator, recorder)
-				    }
-				}
+			func walk(_ value: Peer, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    guard depth > 0 else { return }
+			    switch generator.next(1) {
+			    default: recorder.record("-> node"); walk(value.node, depth - 1, &generator, recorder)
+			    }
+			}
 
-				#if DEBUG
-				func overridesAtEveryPlace(_ recorder: Recorder) -> Host.SafeDIOverrides {
-				    .init(node_Node: .init(loopBuilder: .init({ a0 in recorder.record("node_Node.loopBuilder"); return Loop(node: a0) }), { a0 in recorder.record("node_Node"); return Node(loopBuilder: a0) }), node_Other: { recorder.record("node_Other"); return Other() }, peer: { a0 in recorder.record("peer"); return Peer(node: a0) })
-				}
+			#if DEBUG
+			func overridesAtEveryPlace(_ recorder: Recorder) -> Host.SafeDIOverrides {
+			    .init(node_Node: .init(loopBuilder: .init({ a0 in recorder.record("node_Node.loopBuilder"); return Loop(node: a0) }), { a0 in recorder.record("node_Node"); return Node(loopBuilder: a0) }), node_Other: { recorder.record("node_Other"); return Other() }, peer: { a0 in recorder.record("peer"); return Peer(node: a0) })
+			}
 
-				/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
-				func walks(seeds: Range<Int>, depth: Int) -> [String] {
-				    let recorder = Recorder()
-				    for seed in seeds {
-				        recorder.record("walk \(seed)")
-				        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
-				        walk(Host.mock(safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
-				    }
-				    return recorder.log
-				}
+			/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
+			func walks(seeds: Range<Int>, depth: Int) -> [String] {
+			    let recorder = Recorder()
+			    for seed in seeds {
+			        recorder.record("walk \(seed)")
+			        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
+			        walk(Host.mock(safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
+			    }
+			    return recorder.log
+			}
 
-				/// How many overrides the walks of `seeds` read, and a digest of every entry they recorded, in order.
-				func walkDigest(seeds: Range<Int>, depth: Int) -> [UInt64] {
-				    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
-				    var reads: UInt64 = 0
-				    for entry in walks(seeds: seeds, depth: depth) {
-				        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
-				        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
-				        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
-				    }
-				    return [reads, digest]
-				}
-				#endif
-				"""#,
-			], probes: [
-				DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 6)"),
-				DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
-				DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
-				DifferentialValueProbe("{ let host = Host.mock(); return host.peer.node === host.peer.node }()"),
-			], filesToDelete: &filesToDelete)
-		} when: {
-			// Both paths fail only where generated code is compiled: with `SAFEDI_SKIP_COMPILE_CHECK` set, as
-			// `Scripts/changed-line-coverage.sh` sets it, nothing compiles, so nothing is recorded.
-			compileVerificationIsEnabled
-		}
+			/// How many overrides the walks of `seeds` read, and a digest of every entry they recorded, in order.
+			func walkDigest(seeds: Range<Int>, depth: Int) -> [UInt64] {
+			    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
+			    var reads: UInt64 = 0
+			    for entry in walks(seeds: seeds, depth: depth) {
+			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
+			        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
+			        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
+			    }
+			    return [reads, digest]
+			}
+			#endif
+			"""#,
+		], probes: [
+			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 6)"),
+			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
+			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
+			DifferentialValueProbe("{ let host = Host.mock(); return host.peer.node === host.peer.node }()"),
+		], filesToDelete: &filesToDelete)
 	}
 
 	@Test

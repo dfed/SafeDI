@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 11 with a function the walk names apart by the type it builds, 13, 16 with a
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 48's annotation of a child bound first from mock()'s value, 5 bound at another point of mock(), 11 with a function the walk names apart by the type it builds, 13, 16 with a
 loop at two levels, with a member's call written on three lines, with a member only another member calls, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line and with a loop of the level's functions, which the walk declares together, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place and with one that reads a builder `mock()` takes, 68 with a function whose block binds the label it takes, typed or built as the parameter's type, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, 70 with a name handed to an optional parameter as the walk hands it, 73 with a deferred read in a function handed a Sendable `__safeDI_Entered`, 8 where a flat parameter of the binding’s name and stated type comes first, 42 in a mock (a parameter or a block’s `let` handed on by its label), 20 where mock() declares its places after the functions that enter them, 71 with an override read from a configuration made afresh, 77 with a shared row handed to an erased instantiator, 11 into caller (a function entry 11 names like another moved into its one caller), and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
@@ -309,6 +309,16 @@ CASES = [
     ('16-two-loops', 'the walk declares both loops’ members before the first loop’s first member',
      moved('            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)\n            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)\n',
            after='                return if let safeDIBuilder = safeDIOverrides.holder.dBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }\n            }\n'), 'walk'),
+    ('48-annotation', 'the annotated binding also builds another value',
+     once('else { Session.mock() }\n        let title', 'else { Session() }\n        let title')),
+    ('48-annotation', 'the annotated binding reads another label first',
+     once('let session: Session = if let session { session }', 'let session: Session = if let mainSession { mainSession }')),
+    ('48-annotation', 'a binding not bound first from mock()’s value states its type',
+     once('let title = Session.title', 'let title: String = Session.title')),
+    ('48-annotation', 'the annotation goes on a binding whose value differs only in its optionality',
+     once('let session: Session = if let session { session }', 'let session: Session? = if let session { session }')),
+    ('48-annotation', 'the walk states another type than the records state',
+     once('let session = if let session', 'let session: any SessionProtocol = if let session'), 'walk'),
     ('4-stated', 'a binding whose type the walk states leaves it out',
      once('let otherBuilder: Instantiator<A> = Instantiator<A> {', 'let otherBuilder = Instantiator<A> {')),
     ('16-unbound', 'a member’s function no longer takes the loop configuration that its body still reads (C1 11-30)',

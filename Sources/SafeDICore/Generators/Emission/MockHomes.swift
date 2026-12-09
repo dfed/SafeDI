@@ -78,12 +78,18 @@ struct MockHomes: Sendable {
 			let prelaidClass = prelaid.classes[skeleton.passClass]
 			let key = RowTextKey(row: row, isSendable: false, parameters: prelaidClass.parameters)
 			guard !prelaidClass.isSendableOfItself, prelaid.texts[key] != nil else { continue }
+			// The pass's text takes a label as a parameter where its calls pass the function other declarations of it, as a
+			// call from a function placed beside the one that declares it does, though the row's own reads, of one world's
+			// variant, capture it. The text's parameter is what its body reads, so the home takes the label once, as that
+			// parameter, and each call hands it what the world's call of the function hands it.
+			let passedReadLabels = Set(prelaidClass.passedReadLabels)
+			let capturedParameters = home.capturedParameters.filter { !passedReadLabels.contains($0.label) }
 			candidates[row] = Home(
 				row: row,
 				type: home.type,
 				mockAttributes: home.mockAttributes,
-				capturedLabels: home.capturedParameters.map(\.label),
-				capturedTypes: home.capturedParameters.map(\.typeDescription),
+				capturedLabels: capturedParameters.map(\.label),
+				capturedTypes: capturedParameters.map(\.typeDescription),
 				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
 				key: key,
 			)
@@ -176,7 +182,7 @@ struct MockHomes: Sendable {
 		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
 		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
 		guard signature.unavailableDependencyOverrideNames.isEmpty else { return .failure(.unavailableDependencyOverride) }
-		guard signature.sendableAutoclosureBindings.isEmpty else { return .failure(.sendableAutoclosure) }
+		guard !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure) else { return .failure(.sendableAutoclosure) }
 		// The values `mock()` binds from its signature, by label and type: each is one of the home's captures.
 		var nameByCapture = [String: [TypeDescription: String]]()
 		for parameter in signature.flatReceivedParameters + signature.uncoveredParameters {
@@ -585,10 +591,12 @@ struct MockHomes: Sendable {
 	}
 
 	/// The declarations of the homes this module writes, grouped by the mocked type whose extension, in that type's own
-	/// file, declares them (its host), each host's by homed type in type order. Which homes are written is a fact of the
-	/// module's rows, never of which `mock()` calls them: every home of a type in `selfHostedTypes`, which this run mocks,
-	/// sits in its type's own extension, and every home such a home or a caller reaches through home calls is written too,
-	/// so a mock that calls a home, or stops calling it, changes no other mock's file. `callers` are the mocked types
+	/// file, declares them (its host), each host's by homed type in type order. The homes written are those `callers`
+	/// reach through home calls, and no other: a home nothing calls can take a configuration of its type that no mock of
+	/// the module reads, which is then never generated (a mocked type whose own `mock()` takes its default-valued
+	/// argument, built in the module only inside fills). Each home of a type in `selfHostedTypes`, which this run mocks,
+	/// sits in its type's own extension, whichever caller reaches it, so a caller that stops calling a home another
+	/// caller still reaches moves it to no other file. `callers` are the mocked types
 	/// whose `mock()`s call homes, each with the rows of the homes it calls, in source order (file path, then position),
 	/// so renaming a type moves no home.
 	///
@@ -617,8 +625,14 @@ struct MockHomes: Sendable {
 				}
 			}
 		}
+		var reached = Set<Int32>()
+		var pendingReached = callers.flatMap(\.calledRows)
+		while let row = pendingReached.popLast() {
+			guard reached.insert(row).inserted else { continue }
+			pendingReached += declarationByRow[row]?.calledRows ?? []
+		}
 		for type in selfHostedTypes {
-			guard let home = homeByType[type] else { continue }
+			guard let home = homeByType[type], reached.contains(home.row) else { continue }
 			host(home.row, by: type)
 		}
 		hostingCalls()
@@ -749,7 +763,7 @@ public enum MockHomeClaimsObservation {
 	static func recorded(_ claims: () -> MockHomeClaims?) -> MockHomeClaims? {
 		guard recordsClaims else { return nil }
 		guard observer == nil else { return claims() }
-		return GenerationWork.$observer.withValue(nil) { claims() }
+		return GenerationWork.$observer.withValueInItsOwnFrame(nil) { claims() }
 	}
 }
 

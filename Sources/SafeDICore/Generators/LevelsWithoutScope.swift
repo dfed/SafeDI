@@ -73,6 +73,25 @@ extension ScopeGenerator {
 			return declarations
 		}
 
+		/// What a seam call that fills no place `key`'s builder reaches hands that builder, where its places are built only if
+		/// available: the levels built from a builder that returns `nil`, by functions a closure it calls declares, with the
+		/// names of those functions. The call is written one level into its builder function's body, so the closure's lines
+		/// are indented one level more. The tree's call (`Scope`'s `builderCallArguments(fillNames:)`) and node records'
+		/// (`FilledCallRecords`) both spell it here.
+		static func passingNil(toLevelOf key: SeamSignature.ScopeEnum.Key, scopeEnums: [SeamSignature.ScopeEnum]) -> (value: String, functionNames: [String]) {
+			let closureIndent = ScopeGenerator.standardIndent
+			let bodyIndent = closureIndent + ScopeGenerator.standardIndent
+			var levelsWithoutScope = LevelsWithoutScope(scopeEnums: scopeEnums)
+			let functions = levelsWithoutScope.functions(reachedFrom: [key], indent: bodyIndent)
+			let value = """
+			{
+			\(functions.map(\.declaration).joined(separator: "\n"))
+			\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: key, handing: ReservedName.nilBuilderSource))
+			\(closureIndent)}()
+			"""
+			return (value, functions.map(\.name))
+		}
+
 		/// The call of the function that builds the level of `key` from `builder`.
 		func call(ofLevel key: SeamSignature.ScopeEnum.Key, handing builder: String) -> String {
 			Self.call(ofLevel: key, in: enumsByKey, handing: builder)

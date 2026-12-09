@@ -30,7 +30,6 @@ extension TypeFactsGraph {
 	static func labelFolds(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		frontiers: [FrontierRows?],
-		labelCount: Int,
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
 		nodeProperties: [Int32],
@@ -49,12 +48,13 @@ extension TypeFactsGraph {
 		// Only a declaration of a receive's label answers a read of it, a binding or a child built at its edge, so a receive
 		// of a label nothing in the world declares is asked about nowhere: folding it, it climbed to the root and every row
 		// on its way held it, which grew with the world's declarations times its receives.
-		var labelIsDeclared = [Bool](repeating: false, count: labelCount)
+		// By the module's label ID: as many entries as the world declares labels.
+		var labelIsDeclared = Set<Int32>()
 		for binding in bindings {
-			labelIsDeclared[Int(binding.label)] = true
+			labelIsDeclared.insert(binding.label)
 		}
 		for property in nodeProperties where property >= 0 {
-			labelIsDeclared[Int(propertyFacts.labels[Int(property)])] = true
+			labelIsDeclared.insert(propertyFacts.labels[Int(property)])
 		}
 		// The fold's columns are the receives it folds alone, numbered densely, each label's in one range, so a binding hides
 		// its label's range a word at a time: hiding every property of the label made each binding insert every property
@@ -66,7 +66,7 @@ extension TypeFactsGraph {
 		for receives in ownOnlyIfAvailable {
 			for property in receives where !isFolded.contains(property) {
 				let label = propertyFacts.labels[Int(property)]
-				guard labelIsDeclared[Int(label)] else { continue }
+				guard labelIsDeclared.contains(label) else { continue }
 				isFolded.insert(property)
 				if receivesByFoldedLabel[label] == nil {
 					foldedLabels.append(label)
@@ -129,9 +129,10 @@ extension TypeFactsGraph {
 		}
 		// The forms of each label each node's subtree reads only if available from above it, the reads its variants'
 		// parameters serve, folded as the reads are.
-		var formsByLabel = [[Int32]](repeating: [], count: labelCount)
+		// By the module's label ID: as many entries as the world reads labels only if available.
+		var formsByLabel = [Int32: [Int32]]()
 		for (id, form) in formInterner.values.enumerated() {
-			formsByLabel[Int(form.label)].append(Int32(id))
+			formsByLabel[form.label, default: []].append(Int32(id))
 		}
 		let formsReadFromAbove = ReadsFromAbove(
 			graph: graph,
@@ -140,7 +141,7 @@ extension TypeFactsGraph {
 			},
 			hidden: BitRows(rowCount: nodes.count, columnCount: formInterner.values.count) { index, insert in
 				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
-					formsByLabel[Int(binding.label)].forEach(insert)
+					formsByLabel[binding.label]?.forEach(insert)
 				}
 			},
 		)

@@ -77,6 +77,12 @@ enum SourceRule: String, CaseIterable {
 	/// tests, built in debug, passed. A task-local function is held in a `TaskLocalFunction`, a struct, which every build
 	/// binds.
 	case taskLocalFunction
+	/// A synchronous scope of a task-local value (`withValue` called with no `await`) in an `async` function, a closure
+	/// it holds included. A file-by-file release build of SafeDI's tests with Swift 6.2 on Linux aborted in such a scope
+	/// inlined into an async function ("freed pointer was not the last allocation"): the scope's task-local push was
+	/// freed out of order with the async frame's allocations. The scope goes in a synchronous function that is never
+	/// inlined (`GenerationWork.unobserved(_:)`, `MockWorldsSharedGraph.standingInForTests(_:)`).
+	case syncTaskLocalScopeInAsync
 	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
 	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
 	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
@@ -153,7 +159,7 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .uncheckedConcurrency, .taskGroupTupleElement:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
-		case .taskLocalFunction:
+		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .engineFeatureName:
 			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
@@ -226,7 +232,7 @@ enum SourceRuleCheck {
 				violations.append((
 					line: line,
 					rule: .typeFactsRootedInitializer,
-					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 				))
 			}
 		}
@@ -263,28 +269,22 @@ enum SourceRuleCheck {
 	/// The files that still build facts, records or a world from a root, by path. Each count only falls: a lane that
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
-		"Sources/SafeDICore/Generators/CycleTree/VariantBodies.swift": PendingRootedSites(count: 6, growsWith: "cycle holders and their copies, each frozen as a root", lane: "cycles"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 8, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 8, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 7, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 5, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts; a seam-world root its records refuse builds its world once more, to report its erased-instantiator and fill findings before the refusal", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
-		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
-		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 10, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/MockTreeNamesFromWorld.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "lane 7"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 15, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 8, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/TypeFacts/SeamTierOmissionsFromPlaces.swift": PendingRootedSites(count: 1, growsWith: "seams of the module whose place graph a test observes", lane: "C3, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
-		"Sources/SafeDICore/Models/ConstructionScope.swift": PendingRootedSites(count: 1, growsWith: "nothing: the declaration of `scopesOfWorld` itself", lane: "node records integrator, with the refusal bit"),
 	]
 
 	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.
@@ -455,6 +455,13 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
 			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
+		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
+		   memberAccess.declName.baseName.text == "withValue",
+		   !Self.isAwaited(node),
+		   !Self.enclosingFunctionIsSynchronousAndNeverInlined(node)
+		{
+			record(.syncTaskLocalScopeInAsync, at: memberAccess.declName.baseName, "a synchronous `withValue` the compiler can inline into an async function corrupts the task’s memory in Swift 6.2 (“freed pointer was not the last allocation”, or a bad job later): call `withValueInItsOwnFrame`, or set it in a synchronous function marked `@inline(never)`")
+		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
 		   let elementType = node.arguments.first(where: { $0.label?.text == "of" })?.expression,
@@ -463,6 +470,50 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			record(.taskGroupTupleElement, at: elementType, "a task group whose element is a tuple miscompiles in release builds of Swift 6.3 and 6.4: return a struct")
 		}
 		return .visitChildren
+	}
+
+	/// Whether `call` is awaited: an `await` holds it within its statement, or begins the unfolded sequence that holds it
+	/// (`try await isOn ? scope.withValue(…) { … } : nil`, which the parser leaves unfolded).
+	private static func isAwaited(_ call: FunctionCallExprSyntax) -> Bool {
+		var node = call.parent
+		while let current = node, !current.is(CodeBlockItemSyntax.self), !current.is(ClosureExprSyntax.self) {
+			guard !current.is(AwaitExprSyntax.self), !beginsWithAwait(current.as(SequenceExprSyntax.self)) else { return true }
+			node = current.parent
+		}
+		return false
+	}
+
+	/// Whether `sequence`'s first element is awaited, under its `try` or not.
+	private static func beginsWithAwait(_ sequence: SequenceExprSyntax?) -> Bool {
+		guard let first = sequence?.elements.first else { return false }
+		return first.is(AwaitExprSyntax.self) || first.as(TryExprSyntax.self)?.expression.is(AwaitExprSyntax.self) == true
+	}
+
+	/// Whether the function whose body holds `call`, through any closures, is synchronous and marked `@inline(never)`: the
+	/// only place a synchronous scope of a task-local value keeps a frame of its own, since any other synchronous function
+	/// can be inlined into an async caller.
+	private static func enclosingFunctionIsSynchronousAndNeverInlined(_ call: FunctionCallExprSyntax) -> Bool {
+		var node = call.parent
+		while let current = node {
+			if let function = current.as(FunctionDeclSyntax.self) {
+				return function.signature.effectSpecifiers?.asyncSpecifier == nil && isNeverInlined(function.attributes)
+			} else if let initializer = current.as(InitializerDeclSyntax.self) {
+				return initializer.signature.effectSpecifiers?.asyncSpecifier == nil && isNeverInlined(initializer.attributes)
+			} else if current.is(AccessorDeclSyntax.self) {
+				return false
+			} else {
+				node = current.parent
+			}
+		}
+		return false
+	}
+
+	/// Whether `attributes` hold `@inline(never)`.
+	private static func isNeverInlined(_ attributes: AttributeListSyntax) -> Bool {
+		attributes.contains { element in
+			guard let attribute = element.as(AttributeSyntax.self), attribute.attributeName.trimmedDescription == "inline" else { return false }
+			return attribute.arguments?.trimmedDescription == "never"
+		}
 	}
 
 	/// Whether `memberAccess` is called on a string's UTF-8 view (`code.utf8.split(separator: UInt8(ascii: "\n"))`), which

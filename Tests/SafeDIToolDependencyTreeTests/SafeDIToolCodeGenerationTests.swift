@@ -10592,7 +10592,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            let b: B = __safeDI_b(c: c)
 		            return D(b: b)
 		        }
-		        func __safeDI_b(c: C) -> B {
+		        func __safeDI_b(c: C?) -> B {
 		            let cRenamed: CRenamed? = c // Declared as B.cRenamed
 		            return B(cRenamed: cRenamed)
 		        }
@@ -10602,11 +10602,9 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            return A(c: c, d: d)
 		        }
 		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		        func __safeDI_bBuilder() -> B {
-		            let cRenamed: CRenamed? = nil // Declared as B.cRenamed
-		            return B(cRenamed: cRenamed)
+		        let bBuilder = Instantiator<B> {
+		            __safeDI_b(c: nil)
 		        }
-		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 		    }
 		}
@@ -14366,18 +14364,18 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_b(x: X?) -> B {
+		            let c: C = __safeDI_c(x: x)
+		            return B(c: c)
+		        }
+		        func __safeDI_c(x: X?) -> C {
+		            let y: X? = x // Declared as C.y
+		            let d = D(y: y)
+		            return C(y: y, d: d)
+		        }
 		        func __safeDI_p() -> P {
 		            let x = X()
-		            func __safeDI_b() -> B {
-		                func __safeDI_c() -> C {
-		                    let y: X? = x // Declared as C.y
-		                    let d = D(y: y)
-		                    return C(y: y, d: d)
-		                }
-		                let c: C = __safeDI_c()
-		                return B(c: c)
-		            }
-		            let b: B = __safeDI_b()
+		            let b: B = __safeDI_b(x: x)
 		            let y: X = x // Declared as P.y
 		            return P(b: b, x: x, y: y)
 		        }
@@ -14696,17 +14694,17 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_b(x: X?) -> B {
+		            let c: C = __safeDI_c(x: x)
+		            return B(c: c)
+		        }
+		        func __safeDI_c(x: X?) -> C {
+		            let y: X? = x // Declared as C.y
+		            let d = D(y: y)
+		            return C(y: y, d: d)
+		        }
 		        func __safeDI_sBuilder(x: X) -> S {
-		            func __safeDI_b() -> B {
-		                func __safeDI_c() -> C {
-		                    let y: X? = x // Declared as C.y
-		                    let d = D(y: y)
-		                    return C(y: y, d: d)
-		                }
-		                let c: C = __safeDI_c()
-		                return B(c: c)
-		            }
-		            let b: B = __safeDI_b()
+		            let b: B = __safeDI_b(x: x)
 		            let y = X(b: b)
 		            return S(x: x, b: b, y: y)
 		        }

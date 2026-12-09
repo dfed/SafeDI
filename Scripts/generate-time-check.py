@@ -43,6 +43,11 @@ few bytes more of a small file are not what the check is for. Storing seam signa
 E24-fill's `Feature.safedi` 400 times the size it had been, and no check saw it. A module listed with an accepted size
 (`ACCEPTED_MODULE_INFO_BYTES`) passes while HEAD_TOOL's file is at most that many bytes, whatever the ratio.
 
+A shape with a code ceiling (`CODE_CEILINGS`) reports, and fails nothing on, HEAD_TOOL writing more characters of
+generated code, over all its modules, than the ceiling, whatever BASE_TOOL writes: a ratio against a release that writes
+a copy of a mock for each path through its cycles cannot tell a change that removes those copies from one that keeps
+them, so the figure is read beside each change that lays such a shape's roots out.
+
 DIRECTORY, which must not exist, receives the shapes' sources and each run's output; keep it out of the system
 temporary directory. Each shape is generated as Bazel and Tuist generate: `generate --combined-output
 --module-info-output` once per module, in dependency order, each module reading the `.safedi` files of the modules
@@ -76,6 +81,13 @@ The shapes (every name invented; `--shapes` picks among them, default all):
   H1200-seam           twelve hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`, which
                        only `DefaultApi` in module `App` fulfills, so each seam has a hole and the root in `App`,
                        which instantiates every seam, fills twelve hundred of them.
+  SC400-seam-calls-with-fills
+                       four hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`; in module
+                       `Mid`, `DefaultApi`, which fulfills `Api` and receives `Token`, and four hundred seams, seam i
+                       instantiating `Token` and seam i of `Feature`, so each seam of `Mid` calls a seam of another
+                       module from its own tree and fills its hole with a value that reads what the calling seam
+                       declares; and a root in module `App` that instantiates every seam of `Mid`. No other shape
+                       has a seam whose own tree calls a seam with a fill.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -355,6 +367,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
                                and fill them all. Its larger graph is twice its smaller one, so its limits are that
                                doubling's.
+  AF-feature-module-mocks      `shape_feature_module_mocks`: module `Core` and an app's feature module of screens with
+                               generated mocks, 60 and 120 of them in four layers, each opening two or three of the
+                               next. Half the mocks spell `@MainActor`, and every view model holds a
+                               `SendableInstantiator` of one of five shared workers: the two reasons an app's mocks
+                               write their shared functions again. Each screen's tree receives 24 services, so its
+                               mocks' overrides are as wide as an app's. Its larger graph is twice its smaller one, so
+                               its limits are that doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -421,6 +440,15 @@ SIZE_NOISE_FLOOR_BYTES = 4096
 # for the one change that grows a file on purpose: once that change is on main, main's own tool is the base and
 # writes files of that size, so the entry is removed. None is needed now.
 ACCEPTED_MODULE_INFO_BYTES = {}
+# Characters of generated code, over every module, that HEAD_TOOL is reported writing more than, for a shape: advisory,
+# failing nothing. A ceiling is what the shape writes today and only falls: a change that writes less lowers it to its
+# new figure, and none raises it.
+CODE_CEILINGS = {
+    # S12-mocks: the 2.4.5 release writes a copy of a mock for each path through its cycles of `Instantiator`s,
+    # 26,541,019 characters for 13 mocks of 13 types. Node records lay out all 13 roots, with one function per type:
+    # 246,444 characters.
+    "S12-mocks": 246_444,
+}
 
 
 # MARK: Shapes
@@ -554,6 +582,128 @@ def shape_h(count):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_seam_calls_with_fills(count):
+    """Three modules: `count` seams in `Mid` that each call a seam of `Feature` whose hole `any Api` `Mid` fills, the fill
+    reading a value the calling seam declares, and a root in `App` that builds every seam of `Mid`."""
+    feature = "import SafeDI\n\npublic protocol Api {}\n\n" + declaration("@Instantiable", "Token", [])
+    for seam in range(count):
+        feature += declaration("@Instantiable", f"Leaf{seam}", [])
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{seam}", [("@Instantiated", "leaf", f"Leaf{seam}"), ("@Instantiated", "api", "any Api")])
+    middle = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [("@Received", "token", "Token")], conformances="Api, Instantiable")
+    for seam in range(count):
+        middle += declaration("@Instantiable(generateDependencyTree: true)", f"MidSeam{seam}", [("@Instantiated", "token", "Token"), ("@Instantiated", "feature", f"FeatureSeam{seam}")])
+    app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"midSeam{seam}", f"MidSeam{seam}") for seam in range(count)])
+    return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
+
+
+def shape_package_seam_fill_chain(seams, ports=16):
+    """Two modules of one package. `Feature`: `seams` `package` seams, `Seam<i>` instantiating `analytics` and
+    `Profile<i>`, which instantiates `ports` places `any Port<i>x<j>` and receives `analytics`. `App`: `Impl<i>x<j>`,
+    which fulfills `Port<i>x<j>` and receives `analytics`, a `package` field of the seam it fills; `Impl<i>x0` also
+    instantiates `Seam<i+1>`; and a root that instantiates `Seam0`. So each seam call is beneath a fill of the call
+    above it, and each call's fills read a field below `public` from another module."""
+    access = {"access": "package ", "initializer_access": "package "}
+    feature = "import SafeDI\n\n" + declaration("@Instantiable", "Analytics", [], **access)
+    for seam in range(seams):
+        feature += "".join(f"public protocol Port{seam}x{port} {{}}\n" for port in range(ports)) + "\n"
+        feature += declaration("@Instantiable", f"Profile{seam}", [("@Instantiated", f"port{port}", f"any Port{seam}x{port}") for port in range(ports)] + [("@Received", "analytics", "Analytics")], **access)
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"Seam{seam}", [("@Instantiated", "analytics", "Analytics"), ("@Instantiated", "profile", f"Profile{seam}")], **access)
+    app = ""
+    for seam in range(seams):
+        for port in range(ports):
+            properties = [("@Received", "analytics", "Analytics")]
+            if port == 0 and seam + 1 < seams:
+                properties.append(("@Instantiated", "inner", f"Seam{seam + 1}"))
+            app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Port{seam}x{port}).self])", f"Impl{seam}x{port}", properties, conformances=f"Port{seam}x{port}, Instantiable", **access)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "seam0", "Seam0")], **access)
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_stacked_features(screens, features, seed=7):
+    """`Core`, then `features` feature modules `F0`... and `App`, as #1146's `moduletree.py` writes them (mt200f16 is
+    200 screens in 16 features). `Core`: the services `Network`, `Database`, `Clock`, `Formatter`, and the protocols
+    `Api`, `Store` and `AnalyticsClient`, which only `App` fulfills. Feature k: `screens / features` internal screens
+    (the remainder to the first features) in 3 to 5 layers, each screen forwarding `id` (after the first layer),
+    receiving `network` and the feature's state, instantiating its view model and opening two or three screens of the
+    next layer; each view model instantiates a repository (holding `api: any Api` in the last layer, beside a lazy
+    `Formatter`), and the view models of layer 1 and of the middle layer instantiate `any AnalyticsClient` and
+    `any Store`. The public seam `Feature{k}Entry` opens every first-layer screen and the entries of features k - 1 and
+    k - 3, a seam calling other modules' seams whose holes it passes up. `App`: the three fulfilling types and a root
+    that instantiates the services and opens every entry."""
+    draw = random.Random(seed)
+
+    def declare(attribute, name, properties, access="", conformance="Instantiable", defaults=(), initializer_access=None):
+        prefix = f"{access} " if access else ""
+        initializer_prefix = prefix if initializer_access is None else (f"{initializer_access} " if initializer_access else "")
+        parameters = ", ".join([f"{label}: {type_}" for _, label, type_ in properties] + [f"{label}: {type_} = {value}" for label, type_, value in defaults])
+        body = "".join(f"        self.{label} = {label}\n" for _, label, _ in properties) + "".join(f"        _ = {label}\n" for label, _, _ in defaults)
+        stored = "".join(f"    {macro} let {label}: {type_}\n" for macro, label, type_ in properties)
+        return f"{attribute}\n{prefix}final class {name}: {conformance} {{\n    {initializer_prefix}init({parameters}) {{\n{body}    }}\n{chr(10) if properties else ''}{stored}}}\n\n"
+
+    core = "import SafeDI\n\n" + "".join(declare("@Instantiable", service, [], access="public") for service in ["Network", "Database", "Clock", "Formatter"])
+    core += "public protocol Api: AnyObject {\n    func load(_ id: Int) -> String\n}\n\n"
+    core += "public protocol Store: AnyObject {\n    func save(_ value: String)\n}\n\n"
+    core += "public protocol AnalyticsClient: AnyObject {\n    func track(_ event: String)\n}\n\n"
+    modules = [("Core", [], core)]
+    per = [screens // features + (1 if k < screens % features else 0) for k in range(features)]
+    for k in range(features):
+        count = per[k]
+        layers = 3 if count <= 6 else 4 if count <= 12 else 5
+        sizes = [count // layers] * layers
+        for index in range(count % layers):
+            sizes[layers - 1 - index] += 1
+        sizes = [max(1, size) for size in sizes]
+        while sum(sizes) > count:
+            sizes[sizes.index(max(sizes))] -= 1
+        names = [[f"Screen{k}_{layer}_{position}" for position in range(size)] for layer, size in enumerate(sizes)]
+        middle = layers // 2
+        opened = {}
+        for layer in range(layers - 1):
+            following = list(range(len(names[layer + 1])))
+            for position in range(len(names[layer])):
+                opened[(layer, position)] = sorted(draw.sample(following, min(len(following), draw.choice([2, 3]))))
+            reached = {child for position in range(len(names[layer])) for child in opened[(layer, position)]}
+            for child in following:
+                if child not in reached:
+                    position = draw.randrange(len(names[layer]))
+                    opened[(layer, position)] = sorted(set(opened[(layer, position)]) | {child})
+        beneath = [j for j in sorted({k - 1, k - 3}) if 0 <= j < k]
+        source = "import SafeDI\nimport Core\n" + "".join(f"import F{j}\n" for j in beneath) + "\n"
+        source += declare("@Instantiable", f"Feature{k}State", [("@Received", "clock", "Clock")])
+        entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Instantiated", "clock", "Clock"), ("@Instantiated", "state", f"Feature{k}State")]
+        entry += [("@Instantiated", f"screen0_{position}Builder", f"Instantiator<{names[0][position]}>") for position in range(len(names[0]))]
+        entry += [("@Instantiated", f"feature{j}Builder", f"Instantiator<Feature{j}Entry>") for j in beneath]
+        source += declare("@Instantiable(generateDependencyTree: true)", f"Feature{k}Entry", entry, access="public", initializer_access="")
+        for layer in range(layers):
+            for position, name in enumerate(names[layer]):
+                suffix = f"{k}_{layer}_{position}"
+                forwards = layer > 0
+                view_model = [("@Received", "id", "Int")] if forwards else []
+                view_model += [("@Received", "state", f"Feature{k}State"), ("@Instantiated", "repository", f"Repository{suffix}")]
+                if layer == 1:
+                    view_model.append(("@Instantiated", "analytics", "any AnalyticsClient"))
+                if layer == middle:
+                    view_model.append(("@Instantiated", "store", "any Store"))
+                source += declare("@Instantiable", f"ViewModel{suffix}", view_model, defaults=[("pageSize", "Int", "20")] if position % 2 == 0 else [])
+                repository = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Instantiated", "formatter", "LazilyInstantiated<Formatter>")]
+                if layer == layers - 1:
+                    repository.append(("@Instantiated", "api", "any Api"))
+                source += declare("@Instantiable", f"Repository{suffix}", repository)
+                properties = [("@Forwarded", "id", "Int")] if forwards else []
+                properties += [("@Received", "network", "Network"), ("@Received", "state", f"Feature{k}State"), ("@Instantiated", "viewModel", f"ViewModel{suffix}")]
+                properties += [("@Instantiated", f"screen{layer + 1}_{child}Builder", f"Instantiator<{names[layer + 1][child]}>") for child in opened.get((layer, position), [])]
+                source += declare("@Instantiable", name, properties)
+        modules.append((f"F{k}", ["Core"] + [f"F{j}" for j in beneath], source))
+    app = "import SafeDI\nimport Core\n" + "".join(f"import F{j}\n" for j in range(features)) + "\n"
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [("@Received", "network", "Network")], conformance="Instantiable, Api").replace("\n}\n\n", "\n\n    func load(_ id: Int) -> String { \"\\(id)\" }\n}\n\n", 1)
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any Store).self])", "LiveStore", [("@Received", "database", "Database")], conformance="Instantiable, Store").replace("\n}\n\n", "\n\n    func save(_ value: String) {}\n}\n\n", 1)
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any AnalyticsClient).self])", "LiveAnalytics", [("@Received", "network", "Network"), ("@Received", "clock", "Clock")], conformance="Instantiable, AnalyticsClient").replace("\n}\n\n", "\n\n    func track(_ event: String) {}\n}\n\n", 1)
+    root = [("@Instantiated", "network", "Network"), ("@Instantiated", "database", "Database")] + [("@Instantiated", f"feature{k}Builder", f"Instantiator<Feature{k}Entry>") for k in range(features)]
+    app += declare("@Instantiable(isRoot: true)", "AppRoot", root)
+    modules.append(("App", ["Core"] + [f"F{k}" for k in range(features)], app))
+    return modules
+
+
 def shape_m(hole_types, mocks):
     """`mocks` mocks in `App` that each call the public mock of `F` in `Feat` and fill its `hole_types` hole types."""
     base = "import SafeDI\n\n" + "".join(f"public protocol Api{hole}: Sendable {{ func value() -> Int }}\n" for hole in range(hole_types))
@@ -592,6 +742,57 @@ def shape_s(count, seed, mocks):
     root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), builder(0)]
     source += declaration("@Instantiable(isRoot: true, generateMock: true)" if mocks else "@Instantiable(isRoot: true)", "Root", root)
     source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
+def shape_s_layers(layers, count=8, seed=5):
+    """One module: `shape_s`'s graph of `count` screens `layers` times, each layer drawn with the same `seed`, and each
+    screen of a layer but the last also holding a builder of its twin in the next layer, beneath a root with a
+    generated mock. The types grow with the layers, and the paths through the cycles multiply with them."""
+    attribute = "@Instantiable(generateMock: true)"
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        generator = random.Random(seed)
+        for screen in range(count):
+            targets = generator.sample([other for other in range(count) if other != screen], 3)
+            properties = [("@Forwarded", "id", "String"), ("@Received", "service", "Service")]
+            role = generator.choice(["declares", "receives", "receivesIfAvailable", "none"])
+            if role == "declares":
+                properties.append(("@Instantiated", "context", "Context"))
+            elif role == "receives":
+                properties.append(("@Received", "context", "Context"))
+            elif role == "receivesIfAvailable":
+                properties.append(("@Received(onlyIfAvailable: true)", "context", "Context?"))
+            builders = [("@Instantiated", f"screen{layer}x{target}Builder", f"Instantiator<Screen{layer}x{target}>") for target in sorted(targets)]
+            if layer + 1 < layers:
+                builders.append(("@Instantiated", f"screen{layer + 1}x{screen}Builder", f"Instantiator<Screen{layer + 1}x{screen}>"))
+            source += declaration(attribute, f"Screen{layer}x{screen}", properties + builders)
+    root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), ("@Instantiated", "screen0x0Builder", "Instantiator<Screen0x0>")]
+    source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
+def shape_back_layers(layers, width=2):
+    """One module: `layers` layers of `width` types, each building every type of the next layer and holding a builder of
+    the first type of the layer above it, a link back as an app's navigation makes one; the first type of the first
+    layer is the root. The last layer builds two roots of a small graph whose types build one another through builders
+    and receive what the roots build. The types grow with the layers, and the paths back up through them multiply."""
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        last = layer + 1 == layers
+        properties = [("@Instantiated", f"root{index}", f"Base{index}") for index in range(2)] if last else [("@Instantiated", f"next{index}", f"Layer{layer + 1}x{index}") for index in range(width)]
+        if layer > 0:
+            properties.append(("@Instantiated", "upBuilder", f"Instantiator<Layer{layer - 1}x0>"))
+        for index in range(width):
+            source += declaration("@Instantiable(isRoot: true)" if layer == 0 and index == 0 else "@Instantiable", f"Layer{layer}x{index}", properties)
+    base = [("@Instantiated", "t2Builder", "Instantiator<BaseT2>"), ("@Instantiated", "t1Builder", "Instantiator<BaseT1>"), ("@Instantiated", "t1", "BaseT1"), ("@Instantiated", "service", "BaseService")]
+    source += declaration("@Instantiable", "Base0", base) + declaration("@Instantiable", "Base1", base)
+    source += "#if DEBUG\n@Instantiable(mockOnly: true, customMockName: \"preview\")\nextension BaseService {\n\tpublic static func preview() -> BaseService {\n\t\tBaseService()\n\t}\n}\n#endif\n\n"
+    source += declaration("@Instantiable(generateMock: true)", "BaseService", [])
+    source += declaration("@Instantiable", "BaseT0", [("@Received", "t2Builder", "Instantiator<BaseT2>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT1", [("@Instantiated", "t0Builder", "Instantiator<BaseT0>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT2", [("@Instantiated", "t2Builder", "Instantiator<BaseT2>")])
     return [("App", [], source)]
 
 
@@ -675,6 +876,28 @@ def shape_public_mock_layers(layers, hole, width=4):
         app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])", "LiveTracker", [("@Received", "service", "Service")], conformances="Instantiable, Tracker")
     app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "home", "Screen0x0")])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_nested_cycles(depth, receives_tag=False, mocks=None):
+    """One module: a root that builds `X0` and `Tag` through `Instantiator`s above `depth` nested cycles. Level l's cycle
+    is `Xl` and `Yl`, each building the other through an `Instantiator`; `Xl` also builds `X(l+1)` and `X(l-1)`, and `Yl`
+    builds `Y(l+1)` through a `SendableInstantiator`, so each level's cycle is entered at two types from the level above.
+    Where `receives_tag` is true, the deepest `X` receives the root's `Tag` builder, which a `@Sendable` function above
+    it cannot capture: the graph is refused. `mocks` "root" gives the root a mock, and "every" gives every type one."""
+    properties = {}
+    for level in range(depth):
+        inner = {"X": ("@Instantiated", f"x{level + 1}Builder", f"Instantiator<X{level + 1}>"), "Y": ("@Instantiated", f"y{level + 1}Builder", f"SendableInstantiator<Y{level + 1}>")} if level + 1 < depth else {}
+        partner = {"X": ("@Instantiated", f"y{level}Builder", f"Instantiator<Y{level}>"), "Y": ("@Instantiated", f"x{level}Builder", f"Instantiator<X{level}>")}
+        outer = ("@Instantiated", f"x{level - 1}Builder", f"Instantiator<X{level - 1}>") if level > 0 else None
+        for name in "XY":
+            declared = [partner[name]] + ([inner[name]] if name in inner else []) + ([outer] if name == "X" and outer else [])
+            declared += [("@Received", "tagBuilder", "Instantiator<Tag>")] if receives_tag and name == "X" and level + 1 == depth else []
+            properties[f"{name}{level}"] = declared
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true, generateMock: true)" if mocks else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "x0Builder", "Instantiator<X0>"), ("@Instantiated", "tagBuilder", "Instantiator<Tag>")])
+    source += declaration("@Instantiable", "Tag", [])
+    for name, declared in properties.items():
+        source += declaration("@Instantiable(generateMock: true)" if mocks == "every" else "@Instantiable", name, declared)
+    return [("App", [], source)]
 
 
 def shape_public_mock_seam_chain(depth, fan=3):
@@ -1327,14 +1550,14 @@ def shape_roots_over_tree(roots, types=1000, fan=3):
     return [("App", [], source)]
 
 
-def shape_ring(screens):
+def shape_ring(screens, mock=False):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
-    last one's of the first."""
+    last one's of the first. The root has a generated mock where `mock` is true, and is the module's root otherwise."""
     source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
     for screen in range(screens):
         source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
-    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
     return [("App", [], source)]
 
 
@@ -1386,6 +1609,41 @@ def shape_many_roots(roots, types):
         source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
     return [("App", [], source)]
 
+def shape_feature_module_mocks(screens, layers=4, workers=5, dependencies=24, seed=5):
+    """An app's feature module, shaped by the two reasons its mocks' shared functions are lost: module `Core`, three
+    `Sendable` services and the value `User`, and module `Feature`, `workers` `Sendable` workers and `screens` screens
+    with generated mocks in `layers` layers, each opening two or three screens of the next layer (drawn by `seed`)
+    through an `Instantiator`. Each screen instantiates a view model, which receives `network` and `user` and
+    instantiates a repository, which receives `database` and instantiates an image cache. The view model also receives
+    the first half of `dependencies` services of `Core` and the repository the second half, which every mock's
+    overrides then take: at 24, a mock's overrides are about as wide as an app's (some thirty fields).
+
+    Every other screen's mock spells `mockAttributes: "@MainActor"`, so the module's mocks spell two sets of
+    attributes and a function shared by mocks of both is written in every mock instead. Each view model also holds a
+    `SendableInstantiator` of one of the workers, which every fifth view model shares: a shared function built in a
+    `@Sendable` function of its own, which the mocks share no row of, so every mock that reaches one is built whole."""
+    generator = random.Random(seed)
+    core = "import SafeDI\n\npublic struct User: Sendable {}\n\n"
+    for service in ("Network", "Database", "ImageCache") + tuple(f"Service{service}" for service in range(dependencies)):
+        core += declaration("@Instantiable", service, [], conformances="Instantiable, Sendable")
+    view_model_services = [("@Received", f"service{service}", f"Service{service}") for service in range(dependencies // 2)]
+    repository_services = [("@Received", f"service{service}", f"Service{service}") for service in range(dependencies // 2, dependencies)]
+    per_layer = max(1, screens // layers)
+    layer_of = [min(screen // per_layer, layers - 1) for screen in range(screens)]
+    source = "import Core\nimport SafeDI\n\n"
+    for worker in range(workers):
+        source += declaration("@Instantiable", f"Worker{worker}", [("@Received", "database", "Database")], conformances="Instantiable, Sendable")
+    for screen in range(screens):
+        next_layer_screens = [other for other in range(screens) if layer_of[other] == layer_of[screen] + 1]
+        opened = sorted(generator.sample(next_layer_screens, min(len(next_layer_screens), generator.choice([2, 3])))) if next_layer_screens else []
+        source += declaration("@Instantiable", f"ViewModel{screen}", [("@Received", "network", "Network"), ("@Received", "user", "User"), ("@Instantiated", "repository", f"Repository{screen}"),
+                                                                      ("@Instantiated", "workerBuilder", f"SendableInstantiator<Worker{screen % workers}>")] + view_model_services)
+        source += declaration("@Instantiable", f"Repository{screen}", [("@Received", "database", "Database"), ("@Instantiated", "imageCache", "ImageCache")] + repository_services)
+        attribute = '@Instantiable(mockAttributes: "@MainActor", generateMock: true)' if screen % 2 == 0 else "@Instantiable(generateMock: true)"
+        source += declaration(attribute, f"Screen{screen}", [("@Instantiated", "viewModel", f"ViewModel{screen}")] + [builder(child) for child in opened])
+    return [("Core", [], core), ("Feature", ["Core"], source)]
+
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1397,6 +1655,7 @@ SHAPES = {
     "E24-lazy": lambda: shape_e(24, seam=True, variant="lazy"),
     "I800-seam": lambda: shape_i(800),
     "H1200-seam": lambda: shape_h(1200),
+    "SC400-seam-calls-with-fills": lambda: shape_seam_calls_with_fills(400),
     "M80x80-calling-mocks": lambda: shape_m(80, 80),
     "R10x10-referenced-modules": lambda: shape_r(10, 10, 20),
     "S12-mocks": lambda: shape_s(12, seed=5, mocks=True),
@@ -1544,6 +1803,8 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
+    "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
     # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to
@@ -1559,6 +1820,13 @@ GROWTH_ROWS = {
     # chain with the root's mock writes 3.40 times the code at twice the features, since each feature's builder function
     # is nested in the one before it: the mock root's tree, listed debt.
     "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # PMH: one public mock, F in Feat, with 80 and 160 hole types, that one mock in App calls. F's own code grows with the
+    # square of its holes, since each hole's builder lists the others (listed debt, a public mock's holes, 2.4.8). A tool
+    # that searched a declaration's edges for each listed declaration of each of the seam's levels
+    # (`SeamPlacesDrafts.assembledPlaces`) grew with their cube: on the 2.4.7 line dfb01c98c, 1,733 M and 5,361 M instructions (3.09) where the code grows
+    # 3.17 and the `.safedi` 2.09; indexing each declaration's edges once, 1,629 M and 4,536 M (2.79). Its time is held to
+    # 3.0, which the cube fails, its code to 3.3 and its `.safedi` to 2.3.
+    "PMH-public-mock-holes": (lambda holes: shape_m(holes, 1), (80, 160), {"time": 3.0, "code": 3.3, "size": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
@@ -1609,7 +1877,59 @@ GROWTH_ROWS = {
     # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
     # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
     # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    # SL: S12-mocks' kind of graph, screens holding builders of three others at random, some declaring and some
+    # receiving `Context`, as one layer of eight screens and as two layers linked twin to twin (11 and 19 types). The
+    # paths through its cycles multiply with the layers, so a mock written once for each path grows by a factor per
+    # layer: the 2.4.5 release wrote 2.96 MB and 561 MB of code. Laid out from node records on the 2.4.7 line,
+    # 133,543 and 361,217 bytes (2.70; the mocks' names and configurations grow with the screens above each), 1,806
+    # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
+    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here. Its time is held to
+    # 3.0, as its code is (the maintainer's yes, 2026-12-05): generate's instructions follow the code it writes, 2.68 to
+    # 2.76 times from one layer to two on the 2.4.7 line. The aim is to bring both back toward 2.0 once a mock's names
+    # and configuration stop growing with the screens above it.
+    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"time": 3.0, "code": 3.0, "size": 2.3}),
+    # BK: the graph fuzzer's back-cycle draw 247 as a row, 4 and 8 layers of two types, each building the next layer and
+    # holding a builder of the first type of the layer above, over a small graph of builders and receives (19 and 27
+    # types). The 2.4.5 release took 0.051 s and 0.056 s (1.10), and its counted work is flat in the layers. A build of
+    # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
+    # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
+    "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
+    # PF: seams of one package that each fill sixteen places of the seam beneath a fill of the call above, the fills
+    # reading the seam's `package` field (`shape_package_seam_fill_chain`), 20 and 40 seams, the App module that grew
+    # six times slower on the 2.4.7 cuts. Three runs each, release builds, four-core Linux: the 2.4.6 release 0.62 s and
+    # 1.55 s (2.51; 2.58 in one run) and line 7593caead 1.32 s and 5.05 s (3.82), where each seam root's world answered
+    # the fill findings of the whole chain beneath it again; peak memory 1.31 and 1.28; 311,261 and 625,841 bytes of
+    # `.safedi` (2.01); 736,030 and 1,478,990 bytes of code (2.01). Its time is 2.4.6's growth, which grows with each
+    # seam's chain beneath it, with room for noise: listed debt of the release, and no more.
+    "PF-package-seam-fill-chain": (lambda seams: shape_package_seam_fill_chain(seams), (20, 40), {"time": 2.9, "size": 2.3, "code": 2.3}),
+    # NC: nested cycles 5 and 10 levels deep, each level's cycle entered at two types from the level above. Every walk
+    # that folds a path's state through the cycles keeps only what a later call can still close on, so the work grows
+    # with the levels; one that kept every member it passed grew by a factor at each level (25.8 s at 10 levels against
+    # 0.03 s without that walk), so its limits are a doubling's, as CH's are.
+    "NC-nested-cycles-entered-twice": (lambda levels: shape_nested_cycles(levels), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # NCR: NC with a mock of its root alone, one mock world over every level, so every measure is a doubling's, as NC's.
+    "NCR-nested-cycles-entered-twice-with-a-mocked-root": (lambda levels: shape_nested_cycles(levels, mocks="root"), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # NCM: NC with a mock of every type. Every release so far grew by a factor per level here: 2.4.5 took 2.19 s and
+    # 103 MB at 8 levels and 11.4 s and 484 MB at 10, 2.4.6 2.08 s and 9.80 s, and the 2.4.7 line before its walk of the
+    # mock configurations entered each place once per state 0.50 s at 8, 1.28 s at 10, 5.40 s at 12 and 38.3 s and
+    # 2.96 GB at 14. Each of the 2L + 2 mocks writes the configurations of every level of cycles beneath it, so the code
+    # grows with the square of the levels: listed debt, "mock roots times types", which a mock configuration shared by
+    # the module removes. So time, peak memory and instructions are judged per byte of the code written, at a doubling's
+    # limit, which a walk that grows by a factor per level again is far over; the code and `.safedi` bytes are printed,
+    # not judged. NC's refused form, where the deepest type receives what a `@Sendable` function above it cannot
+    # capture, grew the same way in the refusal's search for its chain (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the
+    # line); a refused `generate` fails a row here, so a counted test holds that form instead.
+    "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}}),
+    # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
+    # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
+    # release took 2.007 s and 7.746 s (3.86), 106.1 MB and 266.8 MB (2.51), 129,013 and 259,615 bytes of code (2.01);
+    # line 7593caead 3.169 s and 14.405 s (4.55), where each seam world's fill findings rehashed every enclosing fill
+    # key set (`fillReentryHidings`). Feature k's seam calls those of features k - 1 and k - 3, so what a module reads
+    # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
+    # room for noise, and no more.
+    "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
+    "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -1770,7 +2090,7 @@ class GrowthTiming(Timing):
 
 
 
-def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES, one_arena_shapes=ONE_ARENA_SHAPES):
+def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES, one_arena_shapes=ONE_ARENA_SHAPES, code_ceilings=CODE_CEILINGS):
     """Returns (the time and memory table's rows, the size table's rows, the failures)."""
     rows = []
     size_rows = []
@@ -1805,6 +2125,11 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 rows.append(f"| {shape} | | | did not generate | | | | | **failed** |")
                 failures.append(f"{shape}: the head tool did not generate it: {failure}")
             continue
+        code_ceiling = code_ceilings.get(shape)
+        head_code = sum(length for length, _ in code["head"])
+        code_over = code_ceiling is not None and head_code > code_ceiling
+        if code_over:
+            print(f"::warning::{shape}: the head tool wrote {head_code} characters of generated code, over its ceiling of {code_ceiling} (reported, not failed)", flush=True)
         for (name, _, _), base_size, head_size in zip(modules, sizes["base"], sizes["head"]):
             size_ratio = head_size / base_size if base_size else float("inf") if head_size else 1.0
             accepted_size = accepted_sizes.get(shape, {}).get(name)
@@ -1844,7 +2169,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 
@@ -1861,6 +2186,21 @@ def row_parts(row):
     generated as the SwiftPM plugin generates it at a number of layers, or None for a row generated per module)."""
     build, layers, row_limits, *under_plugin = row
     return build, layers if isinstance(layers, tuple) else (layers, layers + GROWTH_STEP), row_limits, under_plugin[0] if under_plugin else None
+
+
+def per_code_ratio(fewer, more):
+    """How many times the code of the larger graph is the smaller's, the measure a row's "per code" measures are divided by."""
+    return more / fewer if fewer else float("inf") if more else 1.0
+
+
+def judged_ratio(ratio, measure, row_limits, code_ratio):
+    """The ratio a row's `measure` is judged by, and the words that say how: its own, or, for a measure the row lists
+    under "per code", its ratio per byte of the code written, which holds a row whose code grows on purpose (listed debt)
+    to work that grows with that code and no faster."""
+    if measure in row_limits.get("per code", ()):
+        judged = ratio / code_ratio
+        return judged, f", {judged:.2f} per byte of code"
+    return ratio, ""
 
 
 def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_LIMIT_SECONDS):
@@ -1906,15 +2246,20 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
         ]
         cells = []
         over = []
+        code_ratio = per_code_ratio(code[depths[0]], code[depths[1]])
         for measure, phrase, figures, printed, floor in measures:
             smaller, larger = figures[depths[0]], figures[depths[1]]
             ratio = larger / smaller if smaller else float("inf") if larger else 1.0
+            if measure in row_limits.get("listed", {}):
+                cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f} (not judged: {row_limits['listed'][measure]})")
+                continue
+            judged, per_code = judged_ratio(ratio, measure, row_limits, code_ratio)
             measure_limit = row_limits.get(measure, limit)
-            if ratio >= measure_limit and larger - smaller > floor:
+            if judged >= measure_limit and larger - smaller > floor:
                 over.append(measure)
-                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
+                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}){per_code}; the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
                 failures.append(GrowthTiming(failure) if measure == "time" else Measure(failure))
-            cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
+            cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}{per_code}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
         rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' if over else 'within the limits'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, " + "; ".join(f"{measure} {cell}" for (measure, _, _, _, _), cell in zip(measures, cells)), flush=True)
     return rows, failures
@@ -1988,13 +2333,15 @@ def count_instructions(head_tool, directory, growth_rows, limit, command=("valgr
         counter = f"{place}/counter"
         write(counter, COUNTER.format(tool=head_tool, command=list(command), directory=f"{place}/counts", shim=shim))
         os.chmod(counter, 0o755)
-        generate(counter, modules, f"{place}/sources", f"{place}/output", time_limit=INSTRUCTIONS_TIME_LIMIT_SECONDS, under_plugin=timed_module(depth) if timed_module else None)
+        under_plugin = timed_module(depth) if timed_module else None
+        generate(counter, modules, f"{place}/sources", f"{place}/output", time_limit=INSTRUCTIONS_TIME_LIMIT_SECONDS, under_plugin=under_plugin)
+        code = sum(length for length, _ in generated_code(modules, f"{place}/output", under_plugin))
         total = 0
         for file in sorted(os.listdir(f"{place}/counts")):
             if file.endswith(".out"):
                 with open(f"{place}/counts/{file}", "rb") as handle:
                     total += sum(int(line.split()[1]) for line in handle.read().splitlines() if line.startswith(b"totals:"))
-        return total
+        return total, code
 
     def counted(name, depth):
         try:
@@ -2009,18 +2356,19 @@ def count_instructions(head_tool, directory, growth_rows, limit, command=("valgr
     failures = []
     for name, row in growth_rows.items():
         _, depths, row_limits, _ = row_parts(row)
-        smaller, larger = counts[(name, depths[0])], counts[(name, depths[1])]
-        refused = [(depth, count) for depth, count in zip(depths, (smaller, larger)) if isinstance(count, Failure)]
+        refused = [(depth, counts[(name, depth)]) for depth in depths if isinstance(counts[(name, depth)], Failure)]
         if refused:
             rows.append(f"| {name} | {depths[0]} and {depths[1]} | not counted | | | **failed** |")
             failures.append(f"{name}: the head tool's instructions were not counted at {refused[0][0]} layers: {refused[0][1]}")
             continue
+        (smaller, fewer_code), (larger, more_code) = counts[(name, depths[0])], counts[(name, depths[1])]
         ratio = larger / smaller if smaller else float("inf") if larger else 1.0
+        judged, per_code = judged_ratio(ratio, "instructions", row_limits, per_code_ratio(fewer_code, more_code))
         row_limit = row_limits.get("instructions", row_limits.get("time", limit))
-        over = ratio >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
+        over = judged >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
         if over:
-            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}); the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
-        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
+            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}){per_code}; the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
+        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f}{per_code} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, instructions {smaller}, {larger}, {ratio:.3f}", flush=True)
     return rows, failures
 
@@ -2141,8 +2489,8 @@ def self_test(directory):
         os.chmod(path, 0o755)
         return path
 
-    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset()):
-        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes, one_arena_shapes=one_arena_shapes)
+    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset(), code_ceilings={}):
+        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes, one_arena_shapes=one_arena_shapes, code_ceilings=code_ceilings)
         if len(found) != expected_failures or expected_row not in rows[0] or (expected_size_row and expected_size_row not in size_rows[0]):
             failures.append(f"{name}: expected {expected_failures} failure(s), a row with {expected_row!r} and a size row with {expected_size_row!r}, got {found}, {rows} and {size_rows}")
 
@@ -2200,6 +2548,10 @@ def self_test(directory):
     if not same_file(held, held) or not same_file(held, f"{directory}/copy-of-holds-memory") or same_file(held, holds_more):
         failures.append("same_file: a tool and its copy must be the same file, and two tools must not")
     expect("runs-of-an-ordinary-shape", held, held, 0, "| E16-seam | 3 |", large_memory_runs=5)
+    # A stand-in writes 13 characters of code for each of the shape's two modules: 26 in all. A ceiling of 26 holds it,
+    # and one of 25 is reported and fails nothing.
+    expect("code-at-its-ceiling", fast, fast, 0, "; 26 characters, within its ceiling of 26 | within the limits", code_ceilings={"E16-seam": 26})
+    expect("code-over-its-ceiling", fast, fast, 0, "; 26 characters, over its ceiling of 25 | within the limits", code_ceilings={"E16-seam": 25})
     expect("slower-and-more-memory", fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), 2, "**time and memory over the limit**")
     expect("head-refuses", fast, tool("head-refuses", 0.0, refuses=True), 1, "**failed**")
     expect("base-refuses", tool("base-refuses", 0.0, refuses=True), fast, 0, "not compared")
@@ -2246,6 +2598,12 @@ def self_test(directory):
     expect_growth("growth-within-the-rows-limit", tool("cubic-size-known", 0.0, module_info_size=1, grows={"size": 3}), 0, "(limit 4)", row_limits={"size": 4.0})
     expect_growth("growth-over-the-rows-limit", tool("cubic-size-worse", 0.0, module_info_size=1, grows={"size": 3}), 1, "**size over the limit**", row_limits={"size": 3.0})
     expect_growth("growth-of-another-measure-than-the-rows-limit", tool("cubic-code-beside-a-size-limit", 0.0, grows={"code": 3}), 1, "**code over the limit**", row_limits={"size": 4.0})
+    # A row whose code grows on purpose judges the measures it lists "per code" per byte of that code and prints the ones
+    # it lists as "listed" unjudged: time that grows with the cube beside code that does passes, and the same time beside
+    # code that does not grow is over 2.
+    per_code = {"per code": ("time",), "listed": {"code": "listed debt"}}
+    expect_growth("growth-per-code-with-the-code", tool("cubic-time-and-code-per-code", 0.00001, grows={"time": 3, "code": 3}), 0, "(not judged: listed debt)", row_limits=per_code)
+    expect_growth("growth-per-code-faster-than-the-code", tool("cubic-time-constant-code-per-code", 0.00001, grows={"time": 3}), 1, "**time over the limit**", row_limits=per_code)
     expect_growth("growth-refused", tool("growth-refuses", 0.0, refuses=True), 1, "**failed**")
     expect_growth("growth-never-ends", tool("never-ends", 30.0), 1, "**failed**", time_limit=1)
 
@@ -2310,6 +2668,14 @@ def self_test(directory):
     expect_instructions("instructions-not-counted", counter("counts-nothing", 1, hangs=False, writes=False), 1, "| not counted | | | **failed** |")
     expect_instructions("instructions-of-a-tool-that-refuses", linear + ["--refuse"], 1, "| not counted | | | **failed** |")
     expect_instructions("instructions-under-the-plugin", cubic, 1, "| P | 4 and 7 |", under_plugin=True)
+    # Per byte of code: a cubic count beside code that grows with the cube passes, and beside constant code fails.
+    def expect_instructions_per_code(name, head, expected_failures, expected_row):
+        rows, found = count_instructions(head, f"{directory}/{name}", {"P": (shape_p, 4, {"per code": ("instructions",)})}, 2.0, command=cubic, jobs=2)
+        if len(found) != expected_failures or expected_row not in rows[0]:
+            failures.append(f"{name}: expected {expected_failures} failure(s) and a row with {expected_row!r}, got {found} and {rows}")
+
+    expect_instructions_per_code("instructions-per-code-with-the-code", tool("cubic-code-counted", 0.0, grows={"code": 3}), 0, "1.00 per byte of code")
+    expect_instructions_per_code("instructions-per-code-of-constant-code", fast, 1, "**over the limit**")
     # A row over its limit is a measure, which `--report-measures` lists apart and does not fail; a row that was not
     # counted is no measure and fails either way.
     for name, command, expected_measures in (("instruction-measure", cubic, 1), ("instruction-refusal", linear + ["--refuse"], 0)):
@@ -2322,7 +2688,8 @@ def self_test(directory):
             failures.append(f"report {name}: of {found} it failed {failing} and wrote {text!r}")
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
-        if not set(row_limits) <= {"time", "memory", "size", "code", "instructions"}:
+        measure_names = {"time", "memory", "size", "code", "instructions"}
+        if not set(row_limits) <= measure_names | {"per code", "listed"} or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
             failures.append(f"growth row {row} limits {sorted(row_limits)}, which are not all measures")
         for module, dependencies, _ in build(fewer):
             if not all(dependency in [earlier for earlier, _, _ in build(fewer)] for dependency in dependencies):
@@ -2338,6 +2705,8 @@ def self_test(directory):
     for shape, accepted in ACCEPTED_MODULE_INFO_BYTES.items():
         if shape not in SHAPES or not set(accepted) <= {name for name, _, _ in SHAPES[shape]()}:
             failures.append(f"the accepted sizes name {shape} {sorted(accepted)}, which are not a shape and its modules")
+    if not set(CODE_CEILINGS) <= set(SHAPES):
+        failures.append(f"the code ceilings name {sorted(set(CODE_CEILINGS) - set(SHAPES))}, which are not shapes")
     if not LARGE_MEMORY_SHAPES <= set(SHAPES):
         failures.append(f"the large shapes name {sorted(LARGE_MEMORY_SHAPES - set(SHAPES))}, which are not shapes")
     if not ONE_ARENA_ONLY_SHAPES <= set(SHAPES):

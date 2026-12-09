@@ -607,7 +607,6 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -666,25 +665,16 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(mock)")
-		// The walk declares each function inside its parent's and spells the whole path from `mock()`'s overrides; the
-		// two bodies have as many lines.
-		let walkMock = try #require(walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		#expect(mock != walkMock)
-		#expect(mock.split(separator: "\n").count == walkMock.split(separator: "\n").count)
-		#expect(output.mockConfigurationFile == walkOutput.mockConfigurationFile)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenConstructionsDefaultParametersAndEveryFieldAndPlaceIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.defaultValuedParameterValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsEveryOverride_whenConstructionsDefaultParametersAndEveryFieldAndPlaceIsOverridden() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.defaultValuedParameterValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
 		let fieldsOverridden = """
 		Root.mock(safeDIOverrides: .init(\
 		leaf: .init(level: 11), \
@@ -707,9 +697,8 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		counter: .init(start: 25) { marked(Counter(start: $0 + 100), "counter") }\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.defaultValuedParameterValueFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().tileBuilder.instantiate(\"first\")"),
@@ -723,17 +712,165 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
 		// Every hand-written mock was called and every builder read: each marks the value it built.
 		for marker in ["mocked", "leaf", "panel.leaf", "panel.tileBuilder", "panel", "tileBuilder", "sign", "counter"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 		// Every field was read, with no builder and handed to one: each value is one no default gives.
 		for value in [11, 12, 13, 14, 15, 121, 122, 123, 124, 125] {
-			#expect(comparison.featureDescription.contains(" \(value)\n"), "No value is \(value):\n\(comparison.featureDescription)")
+			#expect(description.contains(" \(value)\n"), "No value is \(value):\n\(description)")
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSharedNodesFunctionItsSendableAutoclosureField_whenMockRootBuildsAnotherMockRootWhoseNodeDefaultsSendableAutoclosure() async throws {
+		// `Leaf` is a row of the mock worlds' shared graph, which has no root, so no node of it starts an extraction or is
+		// handed its `@Sendable` `@autoclosure` field as an argument there: the row refuses (`sendableAutoclosureArgument`),
+		// and `Root`'s world, built whole, hands `Leaf`'s function the field `Mid`'s function reads.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(mid: Mid) {
+			        self.mid = mid
+			    }
+
+			    @Instantiated let mid: Mid
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Mid: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.pollInterval = pollInterval
+			    }
+
+			    let pollInterval: @Sendable () -> Int
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let mock = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(mock == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mid: Mid.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid
+		            )
+		        }
+
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: Mid.SafeDIMockConfiguration
+		            ) {
+		                self.mid = mid
+		            }
+
+		            let mid: Mid.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf(__safeDI_leaf__mid_leaf_pollInterval: @escaping @Sendable () -> Int, __safeDI_leaf__safeDIBuilder: ((Int) -> Leaf)?) -> Leaf {
+		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf__mid_leaf_pollInterval()) } else { Leaf(pollInterval: __safeDI_leaf__mid_leaf_pollInterval()) }
+		        }
+		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
+		            let __safeDI_leaf__mid_leaf_pollInterval = safeDIOverrides.leaf.pollInterval
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_leaf__mid_leaf_pollInterval: __safeDI_leaf__mid_leaf_pollInterval, __safeDI_leaf__safeDIBuilder: __safeDI_leaf__safeDIBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Mid(leaf: leaf) }
+		        }
+		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        return Root(mid: mid)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(mock)")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEveryFieldItsParentReadsIntoLocals_whenSendableWrapperBuildsTypeWithSendableAutoclosureDefault() async throws {
+		// `Extension`'s configuration takes the `Sendable` form beneath `Root`'s `SendableErasedInstantiator`, not beneath an
+		// actor: its parent reads its fields into locals before its `@Sendable` function, which the function must read, or
+		// the locals compile with a warning that they are never used.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>) {
+			        self.anyScreenBuilder = anyScreenBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(poller: Poller) {
+			        self.poller = poller
+			    }
+
+			    @Instantiated let poller: Poller
+			}
+
+			public final class AnyScreen: Sendable {
+			    public init(_ value: Screen) {
+			        self.value = value
+			    }
+
+			    public let value: Screen
+			}
+			""",
+			"""
+			public final class Poller: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			extension Poller: Instantiable {
+			    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {
+			        Poller()
+			    }
+			}
+			""",
+		]
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 	}
 
 	// MARK: Private
@@ -852,10 +989,8 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

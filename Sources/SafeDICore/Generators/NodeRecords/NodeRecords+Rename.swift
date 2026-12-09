@@ -75,10 +75,16 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		answers: OnlyIfAvailableAnswers,
+		rootWrapperInstances: Set<Property>,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
 		wrapperReadApart: String? = nil,
+		fillBinding: Property? = nil,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+		// A rename inside a fill that binds its fulfilling label reads what the fill binds: a value, or a deferred field's
+		// memo, a wrapper that is never optional, whose instance it reads whatever declaration outside the fill answers it.
+		let fulfillingValueIsBoundByFill = fillBinding.map { $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil } ?? false
+		let fulfillingWrapperIsBoundByFill = fillBinding.map { !$0.typeDescription.isOptional && $0.typeDescription.lazilyInstantiatedInstanceType != nil } ?? false
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
 		// it apart, which the root's construction reads and each receive of it beneath binds again under its label
@@ -95,27 +101,56 @@ extension NodeRecords {
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
 		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
+		// A rename of a public mock's wrapper parameter's instance, which the root answers (`rootWrapperInstances`), reads the
+		// instance, which the rename's key, keyed as the value `mock()` stands it for, does not say
+		// (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`), by the name `mock()` binds the wrapper under.
+		let readsPublicMocksWrapperParameter = world.mockRootNames.publicMock != nil && rootWrapperInstances.contains(renamedProperty)
+		let publicMocksWrapperName = readsPublicMocksWrapperParameter ? world.mockRootNames.wrapperBindingNames[renamedProperty.label]?.first { type, _ in
+			Property(label: renamedProperty.label, typeDescription: type.unwrapped).asLazilyInstantiatedInstanceProperty == renamedProperty
+		}?.value : nil
 		// A rename of the instance of a lazy wrapper the root names apart reads it through the wrapper's name apart
 		// (`MockNamesReadApart.wrapperNamesReadByRenames`), as the walk reads it, whatever its key says: where the rename is
 		// declared before its type's receive of the label, its read keys by the label's other binding on the root's level,
 		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
-		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant && (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil)
-		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
+		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
+			&& (fulfillingKeyIsLazyWrapper && !fulfillingValueIsBoundByFill || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
+		// A rename pinned at only some calls reads the name apart its pinning variants bind to `nil`, an optional, which
+		// the one function serving every call takes as a parameter (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
+		let readsNameApartBoundToNil = nameReadApart != nil && !answers.variantsPinningRename(of: variant).isEmpty
+		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart ?? publicMocksWrapperName : nil)).map { Property(label: $0, typeDescription: readsNameApartBoundToNil ? .optional(renamedProperty.typeDescription.unwrapped) : renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
 			let text = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance):
+		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper):
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
-			// whose instance the tree reads (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`); rule 1 keys that
+			// whose instance is read (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
 			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
-			// has no instance, and the records keep the walk.
-			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// has no instance, and the records keep the walk. A fill handed an optional wrapper, `nil` where its caller holds
+			// none, reads it through the optional (`readsOptionalWrapper`), as 2.4.6 reads it.
+			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || readsOptionalWrapper || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
+			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper && !readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// A place whose call sees no declaration of the fulfilling label, or only one of no form the rename reads, where
+			// another call of the variant's one function sees one that gives it a value, binds `nil`
+			// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a production root's world as in a
+			// mock's. The type key checks each such place against what the tree reads there.
+			if autoclosureCall == nil {
+				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
+				// A class whose look-up finds the wrapper itself, rather than its function's optional parameter, reads its
+				// instance directly (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
+				if readsWrapperFromOptionalParameter {
+					record.textReadingDeclaredWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: nil, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference).text
+				}
+			}
+			// A function's `@Sendable` copy that only calls handing the wrapper reach takes it non-optional.
+			if readsWrapperFromOptionalParameter, !readsRootWrappersInstance {
+				record.textReadingNonOptionalWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference).text
+			}
+			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
@@ -140,6 +175,8 @@ extension NodeRecords {
 		of property: Property,
 		fulfilledBy fulfillingProperty: Property,
 		readsWrappersInstance: Bool,
+		readsWrapperFromOptionalParameter: Bool = false,
+		readsOptionalWrapper: Bool = false,
 		autoclosureCall: String?,
 		erasedToConcreteExistential: Bool,
 		fulfillingBindingIsOptional: Bool,
@@ -149,7 +186,11 @@ extension NodeRecords {
 			of: ScopeGenerator.aliasDeclaration(
 				of: property,
 				fulfilledBy: autoclosureCall ?? (readsWrappersInstance
-					? "\(fulfillingProperty.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+					// A wrapper the function takes from its calls, `nil` where a call sees none, is read through its optional.
+					? readsWrapperFromOptionalParameter ? "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName) ?? nil"
+					// An optional wrapper a fill is handed is read through its optional, its instance the rename's optional value.
+					: readsOptionalWrapper ? "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
+					: "\(fulfillingProperty.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
 					: fulfillingProperty.label),
 				ofType: fulfillingProperty.typeDescription,
 				erasedToConcreteExistential: erasedToConcreteExistential,

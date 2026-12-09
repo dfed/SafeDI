@@ -2021,8 +2021,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorWhereSeamRefersToProvider_whenProviderInSeamsOwnTreeIsInFileThatCannotBeRead() async {
 		// As above, with `Root` a seam: its own tree is judged as a production root's is. A provider in a file the run cannot
-		// read is reported where the module refers to what leads to the call, which the seam's place graph does not find yet,
-		// so the walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.providerInUnreadableFile`).
+		// read is reported where the module refers to what leads to the call, which the seam's place graph reads from each
+		// route to it (`SeamTierOmissionsFromPlaces`).
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Root.swift"]):11:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.

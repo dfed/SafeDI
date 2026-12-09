@@ -26,10 +26,10 @@
 /// label is hidden only where its answer is fixed, as an edge that opens a `@Sendable` function fixes the family.
 enum ReadChannel: UInt8, Sendable {
 	/// The nearest declaration of a label: its form, whether it is still being built, and whether it is read as the
-	/// instance of a lazy wrapper. Today `NearestDeclarations.resolving(_:)`.
+	/// instance of a lazy wrapper.
 	case value
 	/// Whether a receive of a label only if available is handed a value or `nil`: the declaration may be built later, or
-	/// still be building. Today `NearestDeclarations.resolvingBinding(of:)`.
+	/// still be building. Today `Property.formsReadByOnlyIfAvailableReceive`.
 	case optional
 	/// The nearest declaration of a label as a receive only if available reads it: its form, and whether it is still
 	/// being built, all of which the optional parameter it is passed carries (rule 1). A required receive of the label
@@ -134,7 +134,7 @@ struct Read: Hashable, Sendable {
 
 	/// The read as text: the channel's name, and the label it asks about where it asks about one, spelled from the world's
 	/// labels.
-	func description(labels: [String]) -> String {
-		channel.asksAboutLabel ? "\(channel.name)(\(labels[Int(label)]))" : channel.name
+	func description(labels: some RandomAccessCollection<String>) -> String {
+		channel.asksAboutLabel ? "\(channel.name)(\(labels[labels.index(labels.startIndex, offsetBy: Int(label))]))" : channel.name
 	}
 }

@@ -384,6 +384,246 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenRenamedReceiveBeneathSharedSubtreeClosesCycleOnDeclarationAbove() async {
+		// Each screen's mock builds `Parent`, whose shared subtree renames `parent` to `owner` beneath `Hub`: the receive
+		// closes a constant cycle on the entry of `parent` above the subtree, so the cycle validation that skips subtrees
+		// closing no cycle (`MockRootCycleSubtrees`) still walks it and reports the cycle.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Hub.swift"]):4:5: error: Dependency cycle: `Parent` -> `Hub` -> `Parent`. `Hub` receives `owner: Parent`, which is still being built when `Hub` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Parent.swift"]):1:1: note: `Parent` is part of the cycle
+				\(fixtures["Hub.swift"]):1:1: note: `Hub` is part of the cycle
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen0: Instantiable {
+					    public init(parent: Parent) { self.parent = parent }
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen1: Instantiable {
+					    public init(parent: Parent) { self.parent = parent }
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Parent: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(owner: Parent) { self.owner = owner }
+					    @Received(fulfilledByDependencyNamed: "parent", ofType: Parent.self) let owner: Parent
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenCycleClosesInsideSubtreeOfAdditionalMockRootThatNoEntryAboveCarriesLabelOf() async {
+		// `Screen`'s mock exists only because it is listed in additionalMocksToGenerate, so its cycle validation is the only
+		// cycle check its tree gets. No entry above `Parent` carries a label of `Parent`'s subtree, but `Leaf` receives the
+		// `hub` it is built inside, an entry inside the subtree, so the walk that skips the subtrees closing no cycle
+		// (`MockRootCycleSubtrees`) still walks it and reports the cycle.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Leaf.swift"]):4:5: error: Dependency cycle: `Hub` -> `Leaf` -> `Hub`. `Leaf` receives `hub: Hub`, which is still being built when `Leaf` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Hub.swift"]):1:1: note: `Hub` is part of the cycle
+				\(fixtures["Leaf.swift"]):1:1: note: `Leaf` is part of the cycle
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					#SafeDIConfiguration(additionalMocksToGenerate: ["Screen"])
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(parent: Parent) { self.parent = parent }
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Parent: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(leaf: Leaf) { self.leaf = leaf }
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Received let hub: Hub
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenCycleClosesOnAdditionalMockRootsOwnChildBesidePromotedDependency() async {
+		// `Leaf` receives the `hub` it is built inside, and no record between declares `hub`: the declaration the receive
+		// closes on is the mock root's own child, which the walk finds among the mock root's declarations, its promoted
+		// `theme` included.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Leaf.swift"]):4:5: error: Dependency cycle: `Hub` -> `Leaf` -> `Hub`. `Leaf` receives `hub: Hub`, which is still being built when `Leaf` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Hub.swift"]):1:1: note: `Hub` is part of the cycle
+				\(fixtures["Leaf.swift"]):1:1: note: `Leaf` is part of the cycle
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					#SafeDIConfiguration(additionalMocksToGenerate: ["Screen"])
+					""",
+					"""
+					@Instantiable
+					public final class Screen: Instantiable {
+					    public init(theme: Theme, hub: Hub) { self.theme = theme; self.hub = hub }
+					    @Received let theme: Theme
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(leaf: Leaf) { self.leaf = leaf }
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Received let hub: Hub
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsFirstCycleTheWholeWalkReports_whenCycleClosesAbovePathAndInsideSharedSubtree() async {
+		// The first screen's tree closes a cycle on the path above the shared `Parent`, through `Lead`, which receives
+		// `screenState`, and another inside `Parent`'s subtree, where `Leaf` receives `hub`. The walk reports the one it
+		// reaches first, as the whole walk does, and the second screen's tree the one inside the shared subtree.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Lead.swift"]):4:5: error: Dependency cycle: `ScreenState` -> `Lead` -> `ScreenState`. `Lead` receives `screenState: ScreenState`, which is still being built when `Lead` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["ScreenState.swift"]):1:1: note: `ScreenState` is part of the cycle
+				\(fixtures["Lead.swift"]):1:1: note: `Lead` is part of the cycle
+				\(fixtures["Leaf.swift"]):4:5: error: Dependency cycle: `Hub` -> `Leaf` -> `Hub`. `Leaf` receives `hub: Hub`, which is still being built when `Leaf` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Hub.swift"]):1:1: note: `Hub` is part of the cycle
+				\(fixtures["Leaf.swift"]):1:1: note: `Leaf` is part of the cycle
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen0: Instantiable {
+					    public init(screenState: ScreenState, parent: Parent) { self.screenState = screenState; self.parent = parent }
+					    @Instantiated let screenState: ScreenState
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen1: Instantiable {
+					    public init(parent: Parent) { self.parent = parent }
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ScreenState: Instantiable {
+					    public init(lead: Lead) { self.lead = lead }
+					    @Instantiated let lead: Lead
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Lead: Instantiable {
+					    public init(screenState: ScreenState) { self.screenState = screenState }
+					    @Received let screenState: ScreenState
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Parent: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(leaf: Leaf) { self.leaf = leaf }
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(hub: Hub) { self.hub = hub }
+					    @Received let hub: Hub
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_saysDeclaringReceivedPropertyClosesCycle_whenOptionalFormIsRequiredInTreeOfDeclarationStillBeingBuilt() async {
 		// A mock binds every property its tree receives from above it, so a required receive is unfulfillable there only
 		// where the declaration that would answer its non-optional form is still being built, as `parent: Parent` is where
@@ -3439,6 +3679,60 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 					    }
 
 					    @Received let childBuilder: Instantiator<Child>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenRootBuiltAgainInSendableFunctionReceivesInstantiatorAndItsWorldNamesNotItsTree() async {
+		// `Screen` builds itself again in a `@Sendable` function (`anyScreenBuilder`) and in a plain one (`screenBuilder`), and
+		// takes `token`, which nothing builds, so its world does not name its tree (`UnbuiltMockRoot.Refusal.treeNames`). Its
+		// world still finds the `@Sendable` function capturing `items`, which is the error, as 2.4.5 reports it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):12:5: error: @Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>` on `Screen` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Screen` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable, @unchecked Sendable {
+					    public init(anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>, screenBuilder: Instantiator<Screen>, items: Instantiator<Value>, token: SendableLazilyInstantiated<Unbuildable>) {
+					        self.anyScreenBuilder = anyScreenBuilder
+					        self.screenBuilder = screenBuilder
+					        self.items = items
+					        self.token = token
+					    }
+
+					    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    @Received let items: Instantiator<Value>
+					    @Instantiated let token: SendableLazilyInstantiated<Unbuildable>
+					}
+					""",
+					"""
+					public final class AnyScreen: Sendable {
+					    public init(_ value: Screen) {
+					        self.value = value
+					    }
+
+					    public let value: Screen
+					}
+
+					public final class Unbuildable: Sendable {}
+
+					@Instantiable
+					public final class Value: Instantiable {
+					    public init() {}
 					}
 					""",
 				],

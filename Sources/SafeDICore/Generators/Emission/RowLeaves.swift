@@ -35,6 +35,9 @@ struct PrelaidClass: Sendable {
 	let isSendableOfItself: Bool
 	/// What the row's function text depends on beyond its row and its mark (`RowTextKey.parameters`).
 	let parameters: [String]
+	/// The labels the class's function takes as parameters of what it reads from above, in its reads' order: the pass
+	/// decides this over every call of the class, so a label a row's own reads say it captures can be one of them.
+	let passedReadLabels: [String]
 	/// The class each statement of the class's body calls, by statement, `nil` for a statement that calls none.
 	let calleeClasses: [Int?]
 	/// What the class's structural key starts with: a body a world reads itself that starts alike may share its class.
@@ -66,6 +69,7 @@ extension TypeKeyLayout {
 				reservedParameterNames: representative?.passedArguments.map(\.parameterName) ?? [],
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },
 				parameters: owner == 0 ? [] : parameterSignature(ofClass: owner),
+				passedReadLabels: owner == 0 ? [] : reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed },
 				calleeClasses: statements(ofClass: owner).map(calleeClass(of:)),
 				header: owner == 0 ? nil : structuralHeader(of: firstMember),
 			)

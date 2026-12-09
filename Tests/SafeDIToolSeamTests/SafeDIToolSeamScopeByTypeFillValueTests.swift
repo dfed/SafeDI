@@ -598,6 +598,40 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldFormsDiffer_whenRoutesToOneCaseHoldReadValueInThreeForms() async {
+		// `Home` holds `session` lazily, `Settings` by value and `Profile` lazily as `Sendable`, each before `avatar`: one fill
+		// fills the three places, and no one parameter takes all three forms.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`), `session: SendableLazilyInstantiated<Session>` (`Profile`), and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Profile.swift"]):8:5: note: `Profile` declares `session: SendableLazilyInstantiated<Session>` here.
+			\(fixtures["Feature"]!["Settings.swift"]):8:5: note: `Settings` declares `session: Session` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: SafeDIToolSeamBuilderParameterTests.modules(
+					feature: [
+						"public protocol UserService {}",
+						seamFixtureType(named: "Session", declarations: [], conformances: ", Sendable"),
+						seamFixtureType(named: "Avatar", declarations: ["@Instantiated let userService: any UserService"]),
+						seamFixtureType(named: "Home", declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Settings", declarations: ["@Instantiated let session: Session", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Profile", declarations: ["@Instantiated let session: SendableLazilyInstantiated<Session>", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let home: Home", "@Instantiated let settings: Settings", "@Instantiated let profile: Profile"]),
+					],
+					app: [
+						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let session: Session"]),
+						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service"]),
+					],
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_wrapsCallersTokenForFill_whenLevelBindsTokenLazilyBesideCallersPlainToken(integration: MultiModuleIntegration) async throws {
@@ -985,10 +1019,10 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesOptionalLazyFillParametersInstanceToCycle_whenLoopInFillDeclaresTokenAgain() async throws {
+	mutating func generate_passesOptionalLazyFillParameterToCycle_whenLoopInFillDeclaresTokenAgain() async throws {
 		// `DefaultUserService` builds a loop of instantiators, `LoopA` reading `token` only if available and `LoopB`
-		// declaring its own before it builds `LoopA` again: the function the loop closes on takes `token`, and its first call,
-		// in the fill, hands it the instance of the wrapper the fill takes optionally.
+		// declaring its own before it builds `LoopA` again: the function the loop closes on takes `token`'s wrapper optionally,
+		// as the fill takes it, which its first call, in the fill, hands it, and `LoopB`'s call wraps its own value.
 		try await expectFill(
 			feature: Self.lazyRouteFeature(),
 			fulfillers: [
@@ -1011,19 +1045,19 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    public init() {
 			        func __safeDI_userServiceBuilder_Office_Model_Scope_userService(token: LazilyInstantiated<Token>?) -> any UserService {
 			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_loopABuilder(token: Token?) -> LoopA {
-			                    func __safeDI_loopBBuilder() -> LoopB {
-			                        let token = Token()
-			                        let loopABuilder = Instantiator<LoopA> {
-			                            __safeDI_loopABuilder(token: token)
-			                        }
-			                        return LoopB(token: token, loopABuilder: loopABuilder)
-			                    }
+			                func __safeDI_loopABuilder(token: LazilyInstantiated<Token>?) -> LoopA {
 			                    let loopBBuilder = Instantiator<LoopB>(__safeDI_loopBBuilder)
-			                    return LoopA(token: token, loopBBuilder: loopBBuilder)
+			                    return LoopA(token: token?.instance, loopBBuilder: loopBBuilder)
+			                }
+			                func __safeDI_loopBBuilder() -> LoopB {
+			                    let token = Token()
+			                    let loopABuilder = Instantiator<LoopA> {
+			                        __safeDI_loopABuilder(token: LazilyInstantiated<Token> { token })
+			                    }
+			                    return LoopB(token: token, loopABuilder: loopABuilder)
 			                }
 			                let loopABuilder = Instantiator<LoopA> {
-			                    __safeDI_loopABuilder(token: token?.instance)
+			                    __safeDI_loopABuilder(token: token)
 			                }
 			                return DefaultUserService(loopABuilder: loopABuilder)
 			            }

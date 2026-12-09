@@ -9415,23 +9415,113 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_alpha() -> AlphaProtocol {
-		            func __safeDI_beta() -> Beta {
-		                func __safeDI_alphaBuilder() -> Alpha {
-		                    let beta = Instantiator<Beta>(__safeDI_beta)
-		                    func __safeDI_gamma() -> Gamma {
-		                        return Gamma.__safeDI_init(flag: nil, safeDIBuilder: nil)
-		                    }
-		                    let gamma: Gamma = __safeDI_gamma()
-		                    return Alpha.__safeDI_init(beta: beta, gamma: gamma, safeDIBuilder: nil)
-		                }
-		                let alphaBuilder = Instantiator<Alpha>(__safeDI_alphaBuilder)
-		                return Beta.__safeDI_init(alphaBuilder: alphaBuilder, safeDIBuilder: safeDIOverrides.alpha.beta.safeDIBuilder)
+		        final class __safeDI_Made<Configuration> {
+		            init(_ make: @escaping () -> Configuration) {
+		                self.make = make
 		            }
-		            let beta = Instantiator<Beta>(__safeDI_beta)
-		            return Alpha.__safeDI_mock(beta: beta, safeDIBuilder: safeDIOverrides.alpha.safeDIBuilder)
+		            lazy var configuration: Configuration = make()
+		            let make: () -> Configuration
 		        }
-		        let alpha: AlphaProtocol = __safeDI_alpha()
+		        struct __safeDI_Configured<Configuration> {
+		            let made: __safeDI_Made<Configuration>
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		                self.init(made: __safeDI_Made(configuration), top: top)
+		            }
+		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		                self.made = made
+		                self.top = top
+		            }
+		            let made: __safeDI_Made<Configuration>
+		            var configuration: Configuration { made.configuration }
+		            let top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.made
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(made: found.made, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		                }
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_beta(__safeDI_entered: __safeDI_Entered<__safeDI_Beta_MockConfiguration>) -> Beta {
+		            let alphaBuilder = Instantiator<Alpha> { __safeDI_alphaBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Alpha_MockConfiguration())) }
+		            return Beta.__safeDI_init(alphaBuilder: alphaBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_alphaBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Alpha_MockConfiguration>) -> Alpha {
+		            let beta = Instantiator<Beta> { __safeDI_beta(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Beta_MockConfiguration())) }
+		            let gamma: Gamma = __safeDI_gamma()
+		            return Alpha.__safeDI_init(beta: beta, gamma: gamma, safeDIBuilder: nil)
+		        }
+		        func __safeDI_gamma() -> Gamma {
+		            return Gamma.__safeDI_init(flag: nil, safeDIBuilder: nil)
+		        }
+		        func __safeDI_alpha(safeDIOverrides: __safeDI_Alpha_MockConfiguration) -> AlphaProtocol {
+		            let beta = Instantiator<Beta> { __safeDI_beta(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.beta)) }
+		            return Alpha.__safeDI_mock(beta: beta, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let alpha: AlphaProtocol = __safeDI_alpha(safeDIOverrides: safeDIOverrides.alpha)
 		        return Root(alpha: alpha)
 		    }
 		}
@@ -10929,23 +11019,113 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_alpha() -> AlphaProtocol {
-		            func __safeDI_beta() -> Beta {
-		                func __safeDI_alphaBuilder() -> Alpha {
-		                    let beta = Instantiator<Beta>(__safeDI_beta)
-		                    func __safeDI_gamma() -> Gamma {
-		                        return Gamma.__safeDI_init(flag: nil, safeDIBuilder: nil)
-		                    }
-		                    let gamma: Gamma = __safeDI_gamma()
-		                    return Alpha.__safeDI_init(beta: beta, gamma: gamma, safeDIBuilder: nil)
-		                }
-		                let alphaBuilder = Instantiator<Alpha>(__safeDI_alphaBuilder)
-		                return Beta.__safeDI_init(alphaBuilder: alphaBuilder, safeDIBuilder: safeDIOverrides.alpha.beta.safeDIBuilder)
+		        final class __safeDI_Made<Configuration> {
+		            init(_ make: @escaping () -> Configuration) {
+		                self.make = make
 		            }
-		            let beta = Instantiator<Beta>(__safeDI_beta)
-		            return Alpha.__safeDI_mock(beta: beta, safeDIBuilder: safeDIOverrides.alpha.safeDIBuilder)
+		            lazy var configuration: Configuration = make()
+		            let make: () -> Configuration
 		        }
-		        let alpha: AlphaProtocol = __safeDI_alpha()
+		        struct __safeDI_Configured<Configuration> {
+		            let made: __safeDI_Made<Configuration>
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		                self.init(made: __safeDI_Made(configuration), top: top)
+		            }
+		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		                self.made = made
+		                self.top = top
+		            }
+		            let made: __safeDI_Made<Configuration>
+		            var configuration: Configuration { made.configuration }
+		            let top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.made
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(made: found.made, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		                }
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_beta(__safeDI_entered: __safeDI_Entered<__safeDI_Beta_MockConfiguration>) -> Beta {
+		            let alphaBuilder = Instantiator<Alpha> { __safeDI_alphaBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Alpha_MockConfiguration())) }
+		            return Beta.__safeDI_init(alphaBuilder: alphaBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_alphaBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Alpha_MockConfiguration>) -> Alpha {
+		            let beta = Instantiator<Beta> { __safeDI_beta(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Beta_MockConfiguration())) }
+		            let gamma: Gamma = __safeDI_gamma()
+		            return Alpha.__safeDI_init(beta: beta, gamma: gamma, safeDIBuilder: nil)
+		        }
+		        func __safeDI_gamma() -> Gamma {
+		            return Gamma.__safeDI_init(flag: nil, safeDIBuilder: nil)
+		        }
+		        func __safeDI_alpha(safeDIOverrides: __safeDI_Alpha_MockConfiguration) -> AlphaProtocol {
+		            let beta = Instantiator<Beta> { __safeDI_beta(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.beta)) }
+		            return Alpha.__safeDI_mock(beta: beta, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let alpha: AlphaProtocol = __safeDI_alpha(safeDIOverrides: safeDIOverrides.alpha)
 		        return Root(alpha: alpha)
 		    }
 		}

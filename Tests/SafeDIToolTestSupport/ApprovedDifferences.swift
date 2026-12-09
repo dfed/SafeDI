@@ -59,9 +59,11 @@ enum ApprovedDifferences {
 	/// The approved differences that are proved of a root whole rather than rewritten a change at a time: each is tried
 	/// on the records' own text, never on a text another entry rewrote, and only where the rewrites of `all` leave the
 	/// texts apart, so a root those name keeps their entries. Entry 69 proves the two roots build alike
-	/// (`BuildsAlikeRewrite`).
+	/// (`BuildsAlikeRewrite`), and entry 80 that they do but for the identity of a loop mate's builder
+	/// (`LoopMateWrapperRewrite`).
 	static let provedWhole: [ApprovedDifference] = [
 		ApprovedDifference(entry: 69, name: "the two initializers build the same constructions, instances and order, event by event", rewrite: BuildsAlikeRewrite.rewritten),
+		ApprovedDifference(entry: 80, name: "a loop mate’s builder handed on where the tree wraps its function again", rewrite: LoopMateWrapperRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries
@@ -85,6 +87,42 @@ enum ApprovedDifferences {
 			return nil
 		}
 		return (text, entries)
+	}
+}
+
+/// Entry 79, a hand-written mock's argument passed the value of its own name (lead, 2026-12-02 22:24Z). In a build that
+/// leaves the mock condition inactive, a hand-written mock can take an argument without a default that only an `#if`
+/// clause the build does not select declares as a dependency. Node records pass it the value of its own name, as a fill's
+/// call of a hand-written mock does (`Initializer.createHandWrittenMockArgumentList`); the walk passes a member of the
+/// node's override, `safeDIOverrides.<path>.<name>`. Neither text is compiled: the mock is inside the mock condition the
+/// build leaves inactive. The rewrite applies only to texts of one line count whose differing lines are alike but for
+/// arguments the records pass as a bare name the tree passes as a member of that name of `safeDIOverrides`, and returns
+/// the tree's text.
+enum OwnNameArgumentRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		let recordsLines = nodeRecordsText.components(separatedBy: "\n")
+		let treeLines = treeText.components(separatedBy: "\n")
+		guard recordsLines.count == treeLines.count, nodeRecordsText != treeText else { return nil }
+		for (recordsLine, treeLine) in zip(recordsLines, treeLines) where recordsLine != treeLine {
+			guard passesOverrideMembersForOwnNames(recordsLine, treeLine: treeLine) else { return nil }
+		}
+		return treeText
+	}
+
+	/// Whether `treeLine` is `recordsLine` with some arguments the records pass as a bare name, `(name)`, `(name,`,
+	/// `: name)` or `: name,`, passed instead as `safeDIOverrides`' member of that name, through any path.
+	private static func passesOverrideMembersForOwnNames(_ recordsLine: String, treeLine: String) -> Bool {
+		let argument = try! NSRegularExpression(pattern: #"(?<=\(|: )([A-Za-z_][A-Za-z0-9_]*)(?=[),])"#)
+		var pattern = ""
+		var location = recordsLine.startIndex
+		for match in argument.matches(in: recordsLine, range: NSRange(recordsLine.startIndex..., in: recordsLine)) {
+			guard let range = Range(match.range, in: recordsLine) else { return false }
+			pattern += NSRegularExpression.escapedPattern(for: String(recordsLine[location..<range.lowerBound]))
+			pattern += #"(?:safeDIOverrides(?:\.[A-Za-z_][A-Za-z0-9_]*)*\.)?"# + NSRegularExpression.escapedPattern(for: String(recordsLine[range]))
+			location = range.upperBound
+		}
+		pattern += NSRegularExpression.escapedPattern(for: String(recordsLine[location...]))
+		return treeLine.range(of: "^" + pattern + "$", options: .regularExpression) != nil
 	}
 }
 

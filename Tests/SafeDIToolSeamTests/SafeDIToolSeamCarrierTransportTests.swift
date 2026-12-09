@@ -497,6 +497,179 @@ struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesCarriedLevelsValuesInRunStruct_whenCalledSeamsFillLeadsOnToSeamWhoseLevelHoldsNineValues() async throws {
+		// `Outer` fills `Inner`'s `service` place with `ServiceImpl`, whose `gadget` place it passes up, so `Top`'s fill of
+		// `gadget` leads on through `Inner`'s level, which holds nine values: the case `Top` hands `Inner`'s carrier takes them
+		// in the level's run struct, one argument, as `Inner`'s seam decided.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Service {}
+
+					@Instantiable
+					public struct Value1: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value2: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value3: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value4: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value5: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value6: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value7: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value8: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Value9: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateDependencyTree: true)
+					public final class Inner: Instantiable {
+					    public init(value1: Value1, value2: Value2, value3: Value3, value4: Value4, value5: Value5, value6: Value6, value7: Value7, value8: Value8, value9: Value9, service: any Service) {
+					        self.value1 = value1
+					        self.value2 = value2
+					        self.value3 = value3
+					        self.value4 = value4
+					        self.value5 = value5
+					        self.value6 = value6
+					        self.value7 = value7
+					        self.value8 = value8
+					        self.value9 = value9
+					        self.service = service
+					    }
+
+					    @Instantiated let value1: Value1
+					    @Instantiated let value2: Value2
+					    @Instantiated let value3: Value3
+					    @Instantiated let value4: Value4
+					    @Instantiated let value5: Value5
+					    @Instantiated let value6: Value6
+					    @Instantiated let value7: Value7
+					    @Instantiated let value8: Value8
+					    @Instantiated let value9: Value9
+					    @Instantiated let service: any Service
+					}
+					""",
+				]),
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
+					"""
+					import Core
+
+					public protocol Gadget {}
+
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class ServiceImpl: Instantiable, Service {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated let gadget: any Gadget
+					}
+
+					@Instantiable(generateDependencyTree: true)
+					public final class Outer: Instantiable {
+					    public init(inner: Inner) {
+					        self.inner = inner
+					    }
+
+					    @Instantiated let inner: Inner
+					}
+					""",
+				], dependencies: ["Core"]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"""
+					import Core
+					import Session
+
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class GadgetImpl: Instantiable, Gadget {
+					    public init() {}
+					}
+
+					@Instantiable(generateDependencyTree: true)
+					public final class Top: Instantiable {
+					    public init(outer: Outer) {
+					        self.outer = outer
+					    }
+
+					    @Instantiated let outer: Outer
+					}
+					""",
+				], dependencies: ["Core", "Session"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Top {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public convenience init() {
+		        @inline(never) func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope() -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = GadgetImpl()
+		                return gadget
+		            })
+		        }
+		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope() })
+		        }
+		        @inline(never) func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_2B9DF595B78AB34B.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		}
+
+		extension Top {
+		    public enum __safeDI_Top_CBF29CE484222325 {}
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

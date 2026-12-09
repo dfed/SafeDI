@@ -24,10 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The cases of a seam's place graph drafted from its facts world (`SeamPlacesDrafts`) come in the order of its stored
-/// cases: `Hub`, a seam in `Feature`, builds types that hold `api: any Api`, which only `App` fulfills, along routes whose
-/// labels join with `_` into one string, or in line and inside a `@Sendable` function, and the cases go by their routes in
-/// source order, as the tree's walk reaches their sites.
+/// The cases of a seam's place graph assembled from its facts world (`SeamPlacesDrafts`), as the drafts report counts
+/// them (`SeamPlacesCaseAssembly.caseReport(of:)`).
 struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -39,72 +37,12 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenThreeRoutesWhoseLabelsJoinAlikeReachOneVariantInEachSourceOrder(order: [Int]) async throws {
-		// `a_b_c`, `a` then `b_c`, and `a` then `b` then `c` all join to `a_b_c`, and `a_b` then `c` reaches the variant of
-		// `Z` the route through `a` and `b` does, so the routes that reach one variant tie on their labels.
-		let hubDeclarations = ["@Instantiated public let a: Y", "@Instantiated public let a_b_c: X", "@Instantiated public let a_b: Z"]
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let api: any Api"]),
-			seamFixtureType(named: "Z", declarations: ["@Instantiated public let c: X"]),
-			seamFixtureType(named: "Y", declarations: ["@Instantiated public let b_c: X", "@Instantiated public let b: Z"]),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenOneHoleIsReachedPlainAndInSendableFunctionByRoutesOfOtherLabels(sendableRouteFirst: Bool) async throws {
-		// `x` builds `X` in line and `makeX` inside the `@Sendable` function its `SendableInstantiator` opens, so `api` is a
-		// case of each family: they go by source order, whichever label sorts first.
-		let hubDeclarations = ["@Instantiated public let x: X", "@Instantiated public let makeX: SendableInstantiator<X>"]
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let api: any Api"]),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: sendableRouteFirst ? hubDeclarations.reversed() : hubDeclarations),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
-	@Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenTwoPlainCasesOfOneLabelAndOneSendableCaseOfItAreDeclaredInEachSourceOrder(order: [Int]) async throws {
-		// The plain cases of `api`, in `X` and `W`, are named apart by their owners and the `@Sendable` one is not, and the
-		// three go by source order whatever their names.
-		let hubDeclarations = ["@Instantiated public let x: X", "@Instantiated public let w: W", "@Instantiated public let makeX: SendableInstantiator<X>"]
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let api: any Api"]),
-			seamFixtureType(named: "W", declarations: ["@Instantiated public let api: any Api"]),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenTwoHolesAreBuiltInFunctionACycleMakesSendable(backupFirst: Bool) async throws {
-		// `X`, which a `SendableInstantiator` builds, instantiates `K` again, so `K`'s builder function is `@Sendable` and
-		// both its holes are cases of that family alone: each case's naming route reaches `K` through that function.
-		let holeDeclarations = ["@Instantiated public let api: any Api", "@Instantiated public let backup: any Api"]
-		let feature = [
-			"public protocol Api: Sendable {}",
-			seamFixtureType(named: "K", declarations: (backupFirst ? holeDeclarations.reversed() : holeDeclarations) + ["@Instantiated public let xBuilder: SendableInstantiator<X>"], conformances: ", Sendable"),
-			seamFixtureType(named: "X", declarations: ["@Instantiated public let k: K"], conformances: ", Sendable"),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let k: K"]),
-		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_orderCasesAsStored_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
+	mutating func drafts_assembleOneCase_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
 		// `DefaultFirst` builds `SubB` again in a `SendableInstantiator`'s `@Sendable` function, which refers to the fill of
 		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a case of that family
-		// alone, whose naming route reaches it through the fill.
+		// alone, whose naming route reaches it through the fill. The drafts assemble that one case.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol First {}",
@@ -124,19 +62,61 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
-		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 stored, 1 assembled, 1 alike, 1 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 assembled")
 	}
 
-	/// The assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
-	/// (`SeamPlacesCaseAssembly`).
-	private mutating func assembledCasesOfHub(feature: [String]) async throws -> String {
+	@Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func drafts_nameCaseByRouteFirstInSourceOrder_whenThreeRoutesWhoseLabelsJoinAlikeReachOneVariant(order: [Int]) async throws {
+		// `a_b_c`, `a` then `b_c`, and `a` then `b` then `c` all join to `a_b_c`, and `a_b` then `c` reaches the variant of
+		// `Z` the route through `a` and `b` does, so the routes that reach one variant tie on their labels: the case is named
+		// by the one whose first parting step `Hub` declares first.
+		let hubDeclarations = ["@Instantiated public let a: Y", "@Instantiated public let a_b_c: X", "@Instantiated public let a_b: Z"]
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "X", declarations: ["@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Z", declarations: ["@Instantiated public let c: X"]),
+			seamFixtureType(named: "Y", declarations: ["@Instantiated public let b_c: X", "@Instantiated public let b: Z"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
+		]
+		// Each case is named by the route that first reaches its `X` in source order, and the cases come in that order: `Z`'s
+		// `X` by `a` then `b` where `Hub` declares `a` before `a_b`, else by `a_b`.
+		let aPrecedesAB = (order.firstIndex(of: 0) ?? 0) < (order.firstIndex(of: 2) ?? 0)
+		let routes = order.flatMap { index in
+			switch index {
+			case 0: ["a / Y before b_c"] + (aPrecedesAB ? ["a / Y before b / Z before c"] : [])
+			case 1: ["a_b_c"]
+			default: aPrecedesAB ? [] : ["a_b / Z before c"]
+			}
+		}
+		#expect(try await assembledCaseLinesOfHub(feature: feature) == ["report: assembled cases: 3 assembled"] + routes.map { "assembled cases: own, plain, owner X before api; route Hub before \($0) / X before api; first presenting none" })
+	}
+
+	/// Every assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
+	/// (`SeamPlacesCaseAssembly`): the count first, then each case's spelling.
+	private mutating func assembledCaseLinesOfHub(feature: [String]) async throws -> [String] {
 		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
-		return try await assembledCases(ofSeam: "Hub", modules: [
+		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-		])
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+			guard report.root == "Hub" else { return }
+			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") || line.hasPrefix("assembled cases: ") {
+				continuation.yield(line)
+			}
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var lines = [String]()
+		for await line in stream {
+			lines.append(line)
+		}
+		return lines
 	}
 
 	/// The assembled-cases line of `seam`'s drafts report (`SeamPlacesCaseAssembly`).

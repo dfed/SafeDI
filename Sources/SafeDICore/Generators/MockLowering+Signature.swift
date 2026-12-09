@@ -26,11 +26,12 @@ extension MockLowering {
 	struct RootSignature {
 		/// A parameter of `mock()`: the property it binds under its name, and its default, if it has one.
 		struct Parameter {
-			init(property: Property, defaultExpression: String?, typeSource: String? = nil, name: String? = nil) {
+			init(property: Property, defaultExpression: String?, typeSource: String? = nil, name: String? = nil, isSendableAutoclosure: Bool = false) {
 				self.property = property
 				self.defaultExpression = defaultExpression
 				self.typeSource = typeSource
 				self.name = name ?? property.label
+				self.isSendableAutoclosure = isSendableAutoclosure
 			}
 
 			let property: Property
@@ -39,6 +40,15 @@ extension MockLowering {
 			let typeSource: String?
 			/// The parameter's name: its property's label, unless `mock()` names it apart from another name in its scope.
 			let name: String
+			/// Whether `mock()` takes the parameter as a `@Sendable` autoclosure, which the types that instantiate its value
+			/// call (`ScopeGenerator.SendableAutoclosureParameter`).
+			let isSendableAutoclosure: Bool
+
+			/// What the parameter declares in `mock()`'s body: its property under its name, or, for a `@Sendable`
+			/// autoclosure, the function it is there, which no read of the value reads.
+			var declaration: Property {
+				Property(label: name, typeDescription: isSendableAutoclosure ? MockLowering.closureTaken(forAutoclosureReturning: property.typeDescription, isSendable: true) : property.typeDescription)
+			}
 		}
 
 		/// The mocked type's `@Forwarded` properties, in property order.
@@ -76,6 +86,10 @@ extension MockLowering {
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: Set<String>
+		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
+		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
+		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
+		var labelsPassedNilByPublicMockCalls = Set<String>()
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -92,6 +106,10 @@ extension MockLowering {
 		/// (`MockRootParameters.unavailableDependencyOverrideProperties`), which the type that declares the property binds it
 		/// from.
 		var unavailableDependencyOverrideNames = [Property: String]()
+
+		/// The values whose wrapper a public mock's `mock()` takes in their place, which every read of them by value or by a
+		/// rename in its tree reads as the wrapper's instance (`ScopeGenerator.MockRootParameters.publicMockWrapperParameterByInstance`).
+		var instancesReadThroughWrapperParameters = Set<Property>()
 
 		/// A builder `mock()` takes for every builder of one hole type and family its tree's calls pass up
 		/// (`MockRootParameters.SeamMockBuilder`).
@@ -121,7 +139,11 @@ extension MockLowering {
 			struct Adapter {
 				let property: Property
 				let name: String
-				let typeSource: String
+				let typeDescription: TypeDescription
+
+				var typeSource: String {
+					typeDescription.asSource
+				}
 			}
 		}
 
@@ -139,6 +161,20 @@ extension MockLowering {
 			filledCallBuildersByFamilyOfSharedCall ?? Self.filledCallBuildersByFamily(of: seamMockBuilders)
 		}
 
+		/// The builder `mock()` takes for the places of each hole type and family that a place of another module's public mock
+		/// its world builds inline reads (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): the builder
+		/// its calls fill places of, else the one its calls pass up, as the walk reads `buildersByFamily`
+		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+			var builders = filledCallBuildersByFamily
+			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
+				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
+				guard builders[family] == nil else { continue }
+				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false)
+			}
+			return builders
+		}
+
 		/// The same map where `seamMockBuilders` are the ones the driver made once for the root's one filled call, which
 		/// made the map with them (`SharedFilledCallBuilders`); `nil` where the root made its own.
 		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?
@@ -153,10 +189,13 @@ extension MockLowering {
 
 		/// The declarations of the builders `mock()` takes only for the places its calls fill, which a root left unbuilt
 		/// declares as the walk does (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`):
-		/// each is optional, since no place is its own and no call passes it up.
+		/// optional where it replaces its calls' fills, and required where it builds a place inside a fill that nothing the
+		/// module sees fulfills, which the fill binds from it.
 		var filledCallBuilderDeclarations: [(label: String, declaration: String)] {
-			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty && $0.isOptional }.map { builder in
-				(builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty }.map { builder in
+				builder.isOptional
+					? (builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+					: (builder.label, "\(builder.label): \(builder.parameterType.asSource)")
 			}
 		}
 
@@ -177,13 +216,6 @@ extension MockLowering {
 				}
 			}
 			return names
-		}
-
-		/// The wrappers `mock()` binds, in each form their receives read, which the tree's receives of them find in scope.
-		var lazilyInstantiatedProperties: Set<Property> {
-			Set(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in
-				names.keys.map { Property(label: label, typeDescription: $0) }
-			})
 		}
 
 		/// The lines that bind the wrappers around the instances `mock()` is passed, at `indent`.
@@ -229,27 +261,105 @@ extension MockLowering {
 		/// `label: Type = default` text) listed among the flat received parameters as the emitter lists a seam's own mock's
 		/// builders: each before the first flat received parameter whose property's label sorts after the builder's, the rest
 		/// after the last, before the uncovered parameters.
-		// The `@Sendable` autoclosure parameters, by the property each stands for.
-		// Also each place a builder builds, which the type that instantiates it binds from the builder
-		// (`ScopeGenerator.SendableAutoclosureParameter.binding`).
-		var sendableAutoclosureBindings: [Property: ScopeGenerator.SendableAutoclosureParameter] {
-			var bindings = [Property: ScopeGenerator.SendableAutoclosureParameter]()
+		/// The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, by its property, as the type that
+		/// instantiates it binds it at the top of its function from the local `mock()` reads the parameter into
+		/// (`autoclosureLocals`), which node records read as a rename of that local.
+		var uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] {
+			var bindings = [Property: MockPlaceBuilderBinding]()
 			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
-				bindings[parameter.property] = ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: MockLowering.sendableAutoclosureLocalName(of: parameter.label))
-			}
-			for builder in passedUpBuilders {
-				for place in builder.places {
-					bindings[place.property] = ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription)
-				}
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				bindings[parameter.property] = MockPlaceBuilderBinding(
+					dependency: parameter.property,
+					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
+					builder: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)),
+					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
+				)
 			}
 			return bindings
 		}
 
-		/// The lines that read each `@Sendable` autoclosure parameter into a local before any builder function, which the
-		/// types that instantiate its value call (`ScopeGenerator.SendableAutoclosureParameter`).
-		func sendableAutoclosureLocalBindingLines(indent: String) -> [String] {
+		/// The builders `mock()` takes, as the declarations its body is declared inside, after its parameters, and the binding
+		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder
+		/// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), or `mock()` binds it before its nodes where the mocked type
+		/// instantiates it. The walk of a tree and a root left unbuilt read one answer
+		/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`, `MockLowering.outerDeclarations(of:signature:)`).
+		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding], fillPlaceBuilderBindings: [Property: MockPlaceBuilderBinding]) {
+			let parameterDeclarations = parameters.map(\.declaration)
+			var declarations = [Property]()
+			for builder in passedUpBuilders {
+				for property in builder.properties.prefix(1) {
+					let builderType = property.typeDescription.strippingEscaping
+					declarations.append(Property(label: builder.label, typeDescription: builderType))
+					if builder.internalName != builder.label {
+						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
+					}
+				}
+				// Each adapter of the builder to a call that passes it up in a form that takes a value, which `mock()` binds
+				// before its nodes (`MockLowering.passedUpBuilderAdapterLines(of:bodyIndent:)`).
+				for adapter in builder.adapters {
+					declarations.append(Property(label: adapter.name, typeDescription: adapter.typeDescription))
+				}
+			}
+			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
+			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
+			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
+			for builder in passedUpBuilders where !builder.places.isEmpty {
+				let builderType = builder.parameterType.strippingEscaping
+				if builder.properties.isEmpty {
+					declarations.append(Property(label: builder.label, typeDescription: builderType))
+					if builder.internalName != builder.label {
+						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
+					}
+				}
+				for place in builder.places {
+					placeBuilderBindings[place.property] = MockPlaceBuilderBinding(
+						dependency: place.property,
+						property: Property(label: place.label, typeDescription: place.property.typeDescription),
+						builder: Property(label: builder.internalName, typeDescription: builderType),
+						text: ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
+					)
+				}
+			}
+			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
+			// that instantiates it. A place bound inside a `@Sendable` function is
+			// built by its family's `@Sendable` builder (`SeamMockBuilder.Family(of:)`), which the function captures; it is
+			// bound so only where no fill binds the property outside one, whose builder that function could not capture. Where
+			// the mock also takes a flat parameter for the property, which its own tree reads outside its fills, the place has
+			// no binding, so that no node outside a fill binds it from the builder; the fill that instantiates it binds it from
+			// the builder all the same (`fillPlaceBuilderBindings`), as the walk does.
+			let flatParameterProperties = Set(uncoveredRootParameters.map(\.property))
+			var fillPlaceBuilderBindings = [Property: MockPlaceBuilderBinding]()
+			let propertiesBoundOutsideSendableFunctions = Set(seamMockBuilders.flatMap(\.fillPlaces).filter { !$0.isInsideSendableFunction }.map(\.dependency.property))
+			for builder in seamMockBuilders {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && fillPlaceBuilderBindings[place.dependency.property] == nil {
+					let isAlsoFlatParameter = flatParameterProperties.contains(place.dependency.property)
+					let binding = MockPlaceBuilderBinding(
+						dependency: place.dependency.property,
+						property: place.dependency.property,
+						builder: builderProperty,
+						text: ScopeGenerator.SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
+					)
+					if isAlsoFlatParameter {
+						fillPlaceBuilderBindings[place.dependency.property] = binding
+					} else {
+						placeBuilderBindings[place.dependency.property] = binding
+					}
+					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
+					if !parameterDeclarations.contains(builderProperty), !declarations.contains(builderProperty) {
+						declarations.append(builderProperty)
+					}
+				}
+			}
+			return (declarations, placeBuilderBindings, fillPlaceBuilderBindings)
+		}
+
+		/// Each `@Sendable` autoclosure parameter read into its local, as a line before any builder function, with the local
+		/// it declares: the types that instantiate its value call the local (`ScopeGenerator.SendableAutoclosureParameter`).
+		var autoclosureLocals: [(line: String, declaration: Property)] {
 			uncoveredRootParameters.filter(\.isSendableAutoclosure).map { parameter in
-				"\(indent)let \(MockLowering.sendableAutoclosureLocalName(of: parameter.label)) = \(parameter.label)"
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				return (line: "let \(localName) = \(parameter.label)", declaration: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)))
 			}
 		}
 
@@ -280,25 +390,6 @@ extension MockLowering {
 }
 
 extension ScopeGenerator {
-	/// The parameters of this mock root's `mock()` other than its overrides.
-	func lowerRootSignature(of instantiable: Instantiable, context: MockContext) -> MockLowering.RootSignature {
-		lowerRootSignature(of: instantiable, flatParameterMockDefaults: context.flatParameterMockDefaults)
-	}
-
-	/// The same, read with the defaults of the module's flat parameters, which is all of the module's mock context the
-	/// signature reads, so that `query needs`, which has no mock context, reads the same signature.
-	func lowerRootSignature(
-		of instantiable: Instantiable,
-		flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault],
-	) -> MockLowering.RootSignature {
-		let tree = treeNames(of: instantiable)
-		var signature = Self.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: tree, inputs: mockRootParameterInputs(of: instantiable))
-		// Only a public mock's plan reads the nodes, for the modules of each label's receivers (`receiverModules(in:context:)`);
-		// the signature reads nothing of them.
-		signature.propertyNodes = tree.names.propertyNodes
-		return signature
-	}
-
 	/// The parameters of the mock of `instantiable` other than its overrides, from the names of its tree, `tree`, and what
 	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill. Its `propertyNodes`
 	/// are empty.
@@ -355,7 +446,7 @@ extension ScopeGenerator {
 				defaultExpression: builder.family.holeType.builtType.isOptional ? ReservedName.nilBuilderSource : nil,
 				places: builder.places,
 				family: builder.family,
-				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeSource: $0.typeDescription.asSource) },
+				adapters: builder.adapters.map { .init(property: $0.property, name: $0.name, typeDescription: $0.typeDescription) },
 			)
 		}
 		let builderLabels = Set(passedUpBuilders.map(\.label))
@@ -473,7 +564,7 @@ extension ScopeGenerator {
 			rootDefaultParameters: rootDefaultParameters,
 			flatReceivedParameters: flatReceivedParameters,
 			uncoveredParameters: flatUncoveredParameters.map {
-				MockLowering.RootSignature.Parameter(property: $0.property, defaultExpression: nil, typeSource: $0.isSendableAutoclosure ? "@autoclosure @escaping @Sendable () -> \($0.typeSource)" : $0.typeSource, name: $0.label)
+				MockLowering.RootSignature.Parameter(property: $0.property, defaultExpression: nil, typeSource: $0.isSendableAutoclosure ? "@autoclosure @escaping @Sendable () -> \($0.typeSource)" : $0.typeSource, name: $0.label, isSendableAutoclosure: $0.isSendableAutoclosure)
 			},
 			uncoveredRootParameters: flatUncoveredParameters,
 			sharedValueDocumentation: flatUncoveredParameters.flatMap(\.sharedValueDocumentation),
@@ -488,6 +579,8 @@ extension ScopeGenerator {
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
+		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
+		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
@@ -503,247 +596,6 @@ extension ScopeGenerator {
 		let names: ScopeGenerator.MockTreeNames
 		/// The `@Instantiated` dependencies of the mocked type itself that the mock cannot build.
 		let mockedTypeUncoveredProperties: Set<Property>
-	}
-
-	/// The names in the tree of the mocked type, `instantiable`, that the names of `mock()`'s parameters are chosen from. The
-	/// uncovered dependencies are the mocked type's in its declaration order, then each node's, in the order a walk of the
-	/// tree in generation order first meets them; a dependency is uncovered where no child of the type that instantiates it
-	/// builds its label (for the mocked type, its property or a `LazilyInstantiated` of it). The tree is walked with a stack,
-	/// since it can be as deep as the module has types.
-	/// - Parameter readsFills: Whether to read the families of the builders the calls pass up, and the calls that fill
-	///   builders with the places inside their fills, which only the mock's own lowering reads.
-	func treeNames(of instantiable: Instantiable, readsFills: Bool = true) -> TreeNames {
-		/// A node of the tree that builds a type, and where it is among the nodes the type above it builds: its declaration
-		/// index there, or none for a node the mock promotes, then its index in generation order. A node keeps only its own
-		/// position and the index of the node above it, so a deep tree copies no path per node; the path and the names the
-		/// builder functions around a node declare are read back up the chain only for an uncovered dependency, which few
-		/// nodes have.
-		struct Node {
-			let parentIndex: Int?
-			let position: Position
-			/// The labels the node's own builder function declares, which hide a parameter of the same label beneath it.
-			var namesDeclared: [String]
-		}
-		struct Visit {
-			let generator: ScopeGenerator
-			let nodeIndex: Int
-			/// Whether the node is built inside a `@Sendable` builder function: its own, or one around it.
-			let isInsideSendableFunction: Bool
-		}
-		struct Position: Comparable {
-			let declarationIndex: Int
-			let generationIndex: Int
-
-			static func < (lhs: Position, rhs: Position) -> Bool {
-				(lhs.declarationIndex, lhs.generationIndex) < (rhs.declarationIndex, rhs.generationIndex)
-			}
-		}
-		var nodes = [Node]()
-		func path(toNodeAt index: Int?) -> [Position] {
-			var path = [Position]()
-			var current = index
-			while let nodeIndex = current {
-				path.append(nodes[nodeIndex].position)
-				current = nodes[nodeIndex].parentIndex
-			}
-			return path.reversed()
-		}
-		/// Whether a builder function around the node, its own excluded, declares `label`.
-		func isDeclaredAround(nodeAt index: Int, _ label: String) -> Bool {
-			var current = nodes[index].parentIndex
-			while let nodeIndex = current {
-				guard !nodes[nodeIndex].namesDeclared.contains(label) else { return true }
-				current = nodes[nodeIndex].parentIndex
-			}
-			return false
-		}
-		/// The generators of the children that build a type, each at its position among them.
-		func propertyChildren(of generator: ScopeGenerator, declaredBy dependencies: [Dependency], under parentIndex: Int?, insideSendableFunction: Bool) -> [Visit] {
-			generator.orderedChildGenerators.enumerated().compactMap { generationIndex, child in
-				guard case let .property(_, property, _, _, _, _) = child.scopeData, !child.isUnavailableDependency else { return nil }
-				let position = Position(declarationIndex: dependencies.firstIndex(where: { $0.property.label == property.label }) ?? Int.max, generationIndex: generationIndex)
-				nodes.append(Node(parentIndex: parentIndex, position: position, namesDeclared: []))
-				return Visit(
-					generator: child,
-					nodeIndex: nodes.count - 1,
-					isInsideSendableFunction: insideSendableFunction || child.buildsInSendableFunction,
-				)
-			}
-		}
-
-		func isInstantiated(_ dependency: Dependency) -> Bool {
-			switch dependency.source {
-			case .instantiated:
-				true
-			case .received, .aliased, .forwarded:
-				false
-			}
-		}
-		var properties = [Property]()
-		var dependencyByProperty = [Property: Dependency]()
-		var creatingTypesByProperty = [Property: [(nodeIndex: Int?, type: TypeDescription)]]()
-		var hiddenProperties = Set<Property>()
-		var propertiesInstantiatedInSendableFunction = Set<Property>()
-		var namesDeclaredInBuilderFunctions = Set<String>()
-		func add(_ dependency: Dependency, createdBy type: TypeDescription, atNode nodeIndex: Int?, isHiddenWhereReferenced: Bool, isInstantiatedInSendableFunction: Bool) {
-			if dependencyByProperty[dependency.property] == nil {
-				properties.append(dependency.property)
-				dependencyByProperty[dependency.property] = dependency
-			}
-			creatingTypesByProperty[dependency.property, default: []].append((nodeIndex: nodeIndex, type: type))
-			if isHiddenWhereReferenced {
-				hiddenProperties.insert(dependency.property)
-			}
-			if isInstantiatedInSendableFunction {
-				propertiesInstantiatedInSendableFunction.insert(dependency.property)
-			}
-		}
-
-		/// The properties the sites of holes among a generator's children bind, and those it binds to `nil` because they are
-		/// instantiated only if available and nothing fulfills their type, neither of which a parameter covers
-		/// (`ScopeGenerator.uncoveredInstantiatedDependencies(ofMockedType:treePropertyNodes:holeSiteProperties:)`).
-		func holeSiteProperties(of generator: ScopeGenerator) -> [Property] {
-			generator.orderedChildGenerators.compactMap { child in
-				switch child.scopeData {
-				case let .hole(property, _, .some):
-					property
-				case let .property(_, property, _, _, _, _):
-					child.isUnavailableDependency ? property : nil
-				case .hole, .alias, .fill, .root:
-					nil
-				}
-			}
-		}
-		/// The properties a generator's type instantiates only if available that nothing fulfills.
-		func unavailableDependencyProperties(of generator: ScopeGenerator) -> [Property] {
-			generator.orderedChildGenerators.lazy.filter(\.isUnavailableDependency).compactMap(\.property)
-		}
-		var unavailableProperties = unavailableDependencyProperties(of: self)
-		let rootChildren = propertyChildren(of: self, declaredBy: instantiable.dependencies, under: nil, insideSendableFunction: false)
-		let rootHoleSiteProperties = holeSiteProperties(of: self)
-		var builtProperties = Set<Property>(rootHoleSiteProperties)
-		for child in rootChildren {
-			guard let property = child.generator.property else { continue }
-			builtProperties.insert(property)
-			if let instanceProperty = property.asLazilyInstantiatedInstanceProperty {
-				builtProperties.insert(instanceProperty)
-			}
-		}
-		// The mocked type is built in the body of `mock()`, outside every builder function.
-		var mockedTypeUncoveredDependencies = [Dependency]()
-		for dependency in instantiable.dependencies where isInstantiated(dependency) && !builtProperties.contains(dependency.property) {
-			mockedTypeUncoveredDependencies.append(dependency)
-			add(dependency, createdBy: instantiable.concreteInstantiable, atNode: nil, isHiddenWhereReferenced: false, isInstantiatedInSendableFunction: false)
-		}
-		var passedUpBuilderProperties = Set<Property>()
-		var holdsCallFillingBuilder = false
-		var visits = Array(rootChildren.reversed())
-		var builderFunctionNames = Set<String>()
-		var propertyNodes = [ScopeGenerator.MockTreeNames.PropertyNode]()
-		// The index in `propertyNodes` of each node visited, by its index in `nodes`; a node is visited before its children.
-		var propertyNodeIndexByNodeIndex = [Int: Int]()
-		while let visit = visits.popLast() {
-			guard case let .property(nodeInstantiable, nodeProperty, _, erasedToConcreteExistential, isPropertyCycle, _) = visit.generator.scopeData else { continue }
-			propertyNodeIndexByNodeIndex[visit.nodeIndex] = propertyNodes.count
-			propertyNodes.append(ScopeGenerator.MockTreeNames.PropertyNode(
-				parentIndex: nodes[visit.nodeIndex].parentIndex.flatMap { propertyNodeIndexByNodeIndex[$0] },
-				property: nodeProperty,
-				instantiable: nodeInstantiable,
-				erasedToConcreteExistential: erasedToConcreteExistential,
-				isPropertyCycle: isPropertyCycle,
-				generator: visit.generator,
-				isInsideSendableFunction: visit.isInsideSendableFunction,
-			))
-			builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: nodeProperty.label))
-			let publicMockCall = visit.generator.publicMockCall
-			if publicMockCall != nil, visit.generator.fillsABuilder {
-				holdsCallFillingBuilder = true
-			}
-			for dependency in nodeInstantiable.dependencies {
-				namesDeclaredInBuilderFunctions.insert(dependency.property.label)
-				if let publicMockCall, publicMockCall.passesUpBuilder(receivedAs: dependency.property) {
-					passedUpBuilderProperties.insert(dependency.property)
-				}
-			}
-			// A node that closes a cycle builds nothing beneath it, and its dependencies surface as no parameter.
-			guard !isPropertyCycle else { continue }
-			if !visit.isInsideSendableFunction {
-				for property in unavailableDependencyProperties(of: visit.generator) where !unavailableProperties.contains(property) {
-					unavailableProperties.append(property)
-				}
-			}
-			let children = propertyChildren(of: visit.generator, declaredBy: nodeInstantiable.dependencies, under: visit.nodeIndex, insideSendableFunction: visit.isInsideSendableFunction)
-			// Most types build every dependency they instantiate, so the labels their children build are gathered only for a
-			// type that instantiates one.
-			let childLabels: Set<String> = nodeInstantiable.dependencies.contains(where: isInstantiated)
-				? Set(children.compactMap(\.generator.property?.label)).union(holeSiteProperties(of: visit.generator).map(\.label))
-				: []
-			var namesDeclared = [String]()
-			for dependency in nodeInstantiable.dependencies {
-				let label = dependency.property.label
-				guard isInstantiated(dependency), !childLabels.contains(label) else {
-					namesDeclared.append(label)
-					continue
-				}
-				// A builder function around the type that declares the label would hide the parameter there.
-				add(
-					dependency,
-					createdBy: nodeInstantiable.concreteInstantiable,
-					atNode: visit.nodeIndex,
-					isHiddenWhereReferenced: isDeclaredAround(nodeAt: visit.nodeIndex, label),
-					isInstantiatedInSendableFunction: visit.isInsideSendableFunction,
-				)
-			}
-			nodes[visit.nodeIndex].namesDeclared = namesDeclared
-			visits.append(contentsOf: children.reversed())
-		}
-		var uncoveredDependencies = [ScopeGenerator.MockTreeNames.UncoveredDependency]()
-		for property in properties {
-			guard let dependency = dependencyByProperty[property] else { continue }
-			var creatingTypes = [TypeDescription]()
-			let creations = creatingTypesByProperty[property] ?? []
-			let orderedCreations = creations.count < 2
-				? creations
-				: creations.map { (path: path(toNodeAt: $0.nodeIndex), type: $0.type) }.sorted(by: { $0.path.lexicographicallyPrecedes($1.path) }).map { (nodeIndex: Int?.none, type: $0.type) }
-			for (_, type) in orderedCreations where !creatingTypes.contains(type) {
-				creatingTypes.append(type)
-			}
-			uncoveredDependencies.append(ScopeGenerator.MockTreeNames.UncoveredDependency(
-				dependency: dependency,
-				isHiddenWhereReferenced: hiddenProperties.contains(property),
-				isInstantiatedInSendableFunction: propertiesInstantiatedInSendableFunction.contains(property),
-				creatingTypes: creatingTypes,
-			))
-		}
-		// The families of the builders the calls pass up, which only a tree that passes one up walks for.
-		var names = ScopeGenerator.MockTreeNames(
-			rootProperties: rootChildren.compactMap { child in
-				guard case let .property(_, property, _, _, _, _) = child.generator.scopeData else { return nil }
-				return property
-			},
-			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
-			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: namesDeclaredInBuilderFunctions,
-			builderFunctionNames: builderFunctionNames,
-		)
-		names.propertyNodes = propertyNodes
-		names.unavailableDependencyProperties = unavailableProperties
-		names.rootHoleSiteProperties = rootHoleSiteProperties
-		// The families of the builders the calls pass up, which only a tree that passes one up walks for.
-		if readsFills, !passedUpBuilderProperties.isEmpty {
-			names.passedUpBuilderFamilies = passedUpBuilderFamilies(of: orderedChildGenerators)
-		}
-		// The calls that fill builders and the places inside their fills, which only a tree that holds such a call walks for.
-		if readsFills, holdsCallFillingBuilder {
-			let found = callsFillingBuilders(of: orderedChildrenComputedAfresh(propertiesGeneratedLater: []))
-			names.fillPlaces = found.fillPlaces
-			names.namesDeclaredInFills = found.namesFillsDeclare
-			names.filledCalls = found.filledCalls
-		}
-		return TreeNames(
-			names: names,
-			mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property)),
-		)
 	}
 }
 
@@ -768,6 +620,7 @@ struct MockRootParameterInputs {
 	let passedByPublicMockCalls: Set<Property>
 	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
 	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
-	/// The builders a public mock's tree takes, or `nil`.
-	let mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
+	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
+	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 }

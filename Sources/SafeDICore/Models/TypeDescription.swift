@@ -245,6 +245,11 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		private let spelling: String
 	}
 
+	/// `types` in the order `<` sorts them, spelling each type once rather than both types at every comparison.
+	static func sortedBySpelling(_ types: some Sequence<TypeDescription>) -> [TypeDescription] {
+		types.map { (key: SpellingOrderKey($0), type: $0) }.sorted { $0.key < $1.key }.map(\.type)
+	}
+
 	/// This type as a seam names a hole type: without `any` at every depth, each composition's members in the order of their
 	/// identifiers, so spellings of one type name one hole type.
 	var spelledCanonically: TypeDescription {
@@ -371,7 +376,9 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		case let .any(constraint):
 			constraint.withoutAny
 		case let .simple(name, generics):
-			.simple(name: name, generics: generics.map(\.withoutAny))
+			// A name with no generic arguments holds no `any`: it is kept, since a new case would be boxed again, and sorting
+			// types compares through this.
+			generics.isEmpty ? self : .simple(name: name, generics: generics.map(\.withoutAny))
 		case let .nested(name, parentType, generics):
 			.nested(name: name, parentType: parentType.withoutAny, generics: generics.map(\.withoutAny))
 		case let .composition(types):
@@ -1340,8 +1347,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// The spelling that constructs this wrapper type in an expression, such as `ErasedInstantiator<Int, Screen> { … }`.
 	/// Swift's expression parser does not read a `nonisolated(nonsending)` specifier in a generic argument, though its
-	/// type parser does: for such a type this is the wrapper's name alone, whose generic arguments come from the type
-	/// annotation `isConstructedByAnnotation` then calls for.
+	/// type parser does: for such a type this is the wrapper's name alone, whose generic arguments come from the binding's
+	/// type annotation.
 	var spelledForConstruction: String {
 		// Spelled once: a builder's wrapper is spelled for each call a layout writes.
 		let source = asSource
@@ -1350,11 +1357,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		} else {
 			return source
 		}
-	}
-
-	/// Whether a binding of this wrapper type must state the type in an annotation. See `spelledForConstruction`.
-	var isConstructedByAnnotation: Bool {
-		simpleNameAndGenerics != nil && asSource.contains("nonisolated(")
 	}
 
 	/// Whether `Self` appears anywhere inside this type. Walks recursively
@@ -1846,5 +1848,14 @@ extension Sequence<TypeDescription> {
 		map { (key: TypeDescription.SpellingOrderKey($0), type: $0) }
 			.sorted { $0.key < $1.key }
 			.map(\.type)
+	}
+}
+
+extension Sequence<TypeDescription> {
+	/// The types in the order `<` sorts them, as the standard library's `sorted()` returns them, each spelled once
+	/// (`TypeDescription.sortedBySpelling(_:)`): `<` spells both types at every comparison, which made each sort of a
+	/// module's types allocate two strings per comparison.
+	func sorted() -> [TypeDescription] {
+		TypeDescription.sortedBySpelling(self)
 	}
 }

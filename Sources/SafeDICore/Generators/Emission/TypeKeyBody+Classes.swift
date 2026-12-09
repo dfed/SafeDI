@@ -64,25 +64,46 @@ extension TypeKeyLayout {
 		}
 		var refined = refine(classes)
 		// Places alike in every other way are one class only where each read resolves to declarations of one form, or none.
-		var groupsByClass = [Int: [[String?]]]()
+		var groupsByClass = [Int: [FormGroup]]()
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
+			// A read a place written as text lists (`AliasPlaceRecord.listedReads`) shares only where its declaration spells
+			// one type at every member (`everyReadChecks`), so a read that resolves to nothing at one place and to a
+			// declaration at another, as a seam call passes `nil` beneath the value it builds and the value beside it, keeps
+			// the places apart: `nil` is no form that joins another there. A read of a variant of the per-type plan of the
+			// root's cycles, whose function takes only the parameters its record lists (`CycleVariantRecord.parameters`),
+			// that it takes none of and that resolves to nothing at the variant, keeps the variant apart from a place of its
+			// type that is no variant and whose read resolves to a declaration, as a seam's deferred parameter answers the
+			// type built outside the cycle while the cycle builds it again beneath its own declaration: no parameter could
+			// hand the variant that declaration. Variants of one function still join, whichever declaration each resolves
+			// to. Any other read resolving to nothing joins any form, which the class's function takes as a parameter.
+			var labelsListedByText = Set<String>()
+			for statement in bodies[body].statements {
+				if case let .alias(record) = statement {
+					labelsListedByText.formUnion(record.listedReads.map(\.label))
+				}
+			}
 			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
+			let isVariant = variantBodies.contains(body)
 			var forms = [String?]()
+			var variantReadsNothing = [Bool]()
 			forms.reserveCapacity(reads[body].count)
+			variantReadsNothing.reserveCapacity(reads[body].count)
 			for label in reads[body] {
-				forms.append(type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource)
+				let form = type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource
+				forms.append(form ?? (labelsListedByText.contains(label) ? "" : nil))
+				variantReadsNothing.append(isVariant && form == nil && !bodies[body].cycleParameterLabels.contains(label))
 			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
-				zip(group, forms).allSatisfy { $0 == nil || $1 == nil || $0 == $1 }
+				group.admits(forms: forms, isVariant: isVariant, variantReadsNothing: variantReadsNothing)
 			}
 			if let existing = groupIndex {
-				groups[existing] = zip(groups[existing], forms).map { $0 ?? $1 }
+				groups[existing].add(forms: forms, isVariant: isVariant, variantReadsNothing: variantReadsNothing)
 			} else {
 				groupIndex = groups.count
-				groups.append(forms)
+				groups.append(FormGroup(forms: forms, isVariant: isVariant, variantReadsNothing: variantReadsNothing))
 			}
 			groupsByClass[refined[body]] = groups
 			let key = [refined[body], groupIndex ?? 0]
@@ -168,6 +189,10 @@ extension TypeKeyLayout {
 		// does is the call of an alias written where its place is (`InPlaceCall`), whose shape keys it
 		// (`inPlaceCallShape(_:)`).
 		var key = [header]
+		// A place that writes another's leading line, or leaves its own out, spells other text before it.
+		if record.leadingLineBefore != nil || record.omitsTargetLeadingLine {
+			key.append(parts.id(of: .text("leadingLine|\(record.leadingLine ?? "")")))
+		}
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
@@ -223,9 +248,9 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction, triedFirst: record.wrapperValueTriedFirst)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: record.wrapperValueTriedFirst)
 		case let .function(record, function):
 			return .functionStatement(
 				property: record.property.asSource,
@@ -242,7 +267,7 @@ extension TypeKeyLayout {
 			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
-			guard let call = record.call else { return .text("alias|\(record.text)|\(reads)|\(record.readsOnlyIfAvailable)") }
+			guard let call = record.call else { return .text("alias|\(record.text)|\(record.textInsideSendableFunctions ?? "")|\(record.textReadingNonOptionalWrapper ?? "")|\(reads)|\(record.readsOnlyIfAvailable)") }
 			return .text("alias|\(inPlaceCallShape(call))|\(reads)|\(record.readsOnlyIfAvailable)")
 		}
 	}
@@ -272,6 +297,8 @@ extension TypeKeyLayout {
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
 		}
+		// A rebinding of a member of a loop of builders spells nothing of its own here: every member of the class must spell
+		// it alike, or none is laid out (`spelledRebinding(_:inClass:at:)`).
 		shape.append("before|\(call.statementsBeforeLeadingStatement.map { $0.spelled() }.joined())")
 		shape.append("after|\(call.statementsAfterLeadingStatement.map { $0.spelled() }.joined())")
 		return shape.joined(separator: ";")
@@ -325,4 +352,39 @@ extension TypeKeyLayout {
 		}
 		return (next, interned.count)
 	}
+}
+
+/// The forms the members of one group of places read, each read's position by position, with whether a variant of the
+/// per-type plan reads nothing there and whether a place that is no variant reads a declaration there, which the two
+/// keep apart (`computeClasses`).
+private struct FormGroup {
+	init(forms: [String?], isVariant: Bool, variantReadsNothing: [Bool]) {
+		self.forms = forms
+		self.variantReadsNothing = variantReadsNothing
+		placeReadsDeclaration = forms.map { !isVariant && $0 != nil }
+	}
+
+	func admits(forms otherForms: [String?], isVariant: Bool, variantReadsNothing otherVariantReadsNothing: [Bool]) -> Bool {
+		for index in forms.indices {
+			let form = forms[index]
+			let otherForm = otherForms[index]
+			guard form == nil || otherForm == nil || form == otherForm,
+			      !(otherVariantReadsNothing[index] && placeReadsDeclaration[index]),
+			      !(variantReadsNothing[index] && !isVariant && otherForm != nil)
+			else { return false }
+		}
+		return true
+	}
+
+	mutating func add(forms otherForms: [String?], isVariant: Bool, variantReadsNothing otherVariantReadsNothing: [Bool]) {
+		for index in forms.indices {
+			forms[index] = forms[index] ?? otherForms[index]
+			variantReadsNothing[index] = variantReadsNothing[index] || otherVariantReadsNothing[index]
+			placeReadsDeclaration[index] = placeReadsDeclaration[index] || !isVariant && otherForms[index] != nil
+		}
+	}
+
+	private var forms: [String?]
+	private var variantReadsNothing: [Bool]
+	private var placeReadsDeclaration: [Bool]
 }

@@ -2427,12 +2427,12 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_service = service
 		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        @Sendable nonisolated func __safeDI_grandchildBuilder() -> Grandchild {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.grandchildBuilder { safeDIBuilder(service) } else { Grandchild(service: service) }
+		        }
 		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
 		            let service = __safeDI_service()
-		            func __safeDI_grandchildBuilder() -> Grandchild {
-		                let service = __safeDI_service()
-		                return if let safeDIBuilder = __safeDI_childBuilder__overrides.grandchildBuilder { safeDIBuilder(service) } else { Grandchild(service: service) }
-		            }
 		            let grandchildBuilder = Instantiator<Grandchild>(__safeDI_grandchildBuilder)
 		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(service, grandchildBuilder) } else { Child(service: service, grandchildBuilder: grandchildBuilder) }
 		        }

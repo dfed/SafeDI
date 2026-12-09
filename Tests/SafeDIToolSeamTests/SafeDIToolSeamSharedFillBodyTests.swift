@@ -245,15 +245,15 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return __safeDI_fillBody_1CDF274DEAADB187(service: scope_service)
 		        }
 		        func __safeDI_fillBody_1CDF274DEAADB187(service: Service) -> any Api {
-		            func __safeDI_api() -> LiveApi {
-		                func __safeDI_c() -> C {
-		                    func __safeDI_f0Builder() -> F0 {
-		                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-		                    }
-		                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-		                    return C(service: service, f0Builder: f0Builder)
+		            func __safeDI_c() -> C {
+		                func __safeDI_f0Builder() -> F0 {
+		                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
 		                }
+		                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+		                return C(service: service, f0Builder: f0Builder)
+		            }
+		            func __safeDI_api() -> LiveApi {
 		                let c: C = __safeDI_c()
 		                return LiveApi(service: service, c: c)
 		            }
@@ -441,16 +441,16 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return __safeDI_fillBody_35C33C343A7037E4(service: scope_service)
 			        }
 			        func __safeDI_fillBody_35C33C343A7037E4(service: Service) -> any Api {
-			            func __safeDI_api() -> LiveApi {
-			                func __safeDI_c() -> C {
-			                    let renamedService: Service = service // Declared as C.renamedService
-			                    func __safeDI_f0Builder() -> F0 {
-			                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-			                    }
-			                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-			                    return C(renamedService: renamedService, f0Builder: f0Builder)
+			            func __safeDI_c() -> C {
+			                let renamedService: Service = service // Declared as C.renamedService
+			                func __safeDI_f0Builder() -> F0 {
+			                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
 			                }
+			                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+			                return C(renamedService: renamedService, f0Builder: f0Builder)
+			            }
+			            func __safeDI_api() -> LiveApi {
 			                let c: C = __safeDI_c()
 			                return LiveApi(service: service, c: c)
 			            }
@@ -493,16 +493,16 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return __safeDI_fillBody_35C33C343A7037E4(service: scope_service)
 			        }
 			        func __safeDI_fillBody_35C33C343A7037E4(service: Service) -> any Api {
-			            func __safeDI_api() -> LiveApi {
-			                func __safeDI_c() -> C {
-			                    let renamedService: Service = service // Declared as C.renamedService
-			                    func __safeDI_f0Builder() -> F0 {
-			                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, add the SafeDI plugin to the target that declares F0.
-			                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-			                    }
-			                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-			                    return C(renamedService: renamedService, f0Builder: f0Builder)
+			            func __safeDI_c() -> C {
+			                let renamedService: Service = service // Declared as C.renamedService
+			                func __safeDI_f0Builder() -> F0 {
+			                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, add the SafeDI plugin to the target that declares F0.
+			                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
 			                }
+			                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+			                return C(renamedService: renamedService, f0Builder: f0Builder)
+			            }
+			            func __safeDI_api() -> LiveApi {
 			                let c: C = __safeDI_c()
 			                return LiveApi(service: service, c: c)
 			            }
@@ -683,6 +683,275 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsMemosInstanceInBuilderFunctionOfFillBody_whenFillOfPassedUpErasedBuilderPlaceTakesMemo() async throws {
+		let seamDeclarations = ["@Received public let service: Service", "@Instantiated public let inner: Inner"]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Fixture(
+				featureTypes: [
+					"@Instantiable public final class Token: Instantiable { public init() {} }",
+					Fixture.type(named: "Leaf", attribute: "@Instantiable", conformances: "", declarations: ["@Received public let token: Token"]),
+					Fixture.type(named: "Inner", attribute: "@Instantiable(generateDependencyTree: true)", conformances: "", declarations: ["@Instantiated public let leafBuilder: Instantiator<Leaf>", #"@Instantiated(fulfilledByType: "LiveApi") public let apiBuilder: ErasedInstantiator<Void, any Api>"#]),
+				],
+				f0Declarations: seamDeclarations,
+				f1Declarations: seamDeclarations,
+				appTypes: [Fixture.type(named: "Reader", attribute: "@Instantiable", conformances: "", declarations: ["@Received let token: Token"])],
+				liveApiDeclarations: ["@Instantiated let readerBuilder: Instantiator<Reader>"],
+				rootDeclarations: ["@Instantiated let token: Token"] + Fixture.rootDeclarations,
+			).modules,
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_liveApi_ApiBuilder_Inner_apiBuilder(token: LazilyInstantiated<Token>) -> ErasedInstantiator<Void, any Api>.Builder {
+		            return __safeDI_fillBody_EF575D5719BB7E34(token: token)
+		        }
+		        func __safeDI_fillBody_EF575D5719BB7E34(token: LazilyInstantiated<Token>) -> ErasedInstantiator<Void, any Api>.Builder {
+		            func __safeDI_readerBuilder() -> Reader {
+		                Reader(token: token.instance)
+		            }
+		            func __safeDI_apiBuilder() -> LiveApi {
+		                let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+		                return LiveApi(readerBuilder: readerBuilder)
+		            }
+		            return { _ in __safeDI_apiBuilder() }
+		        }
+		        func __safeDI_liveApi_ApiBuilder_F0() -> F0.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(inner: __safeDI_liveApi_ApiBuilder_Inner())
+		        }
+		        func __safeDI_liveApi_ApiBuilder_Inner() -> Inner.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(apiBuilder: { values_token, values_leafBuilder in __safeDI_liveApi_ApiBuilder_Inner_apiBuilder(token: values_token) })
+		        }
+		        func __safeDI_liveApi_ApiBuilder_F1() -> F1.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(inner: __safeDI_liveApi_ApiBuilder_Inner())
+		        }
+		        let token = Token()
+		        let service = Service()
+		        func __safeDI_f0() -> F0 {
+		            _ = F0.__safeDI_F0_36D5B0B013A4D31F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F0(__safeDI_service: service, __safeDI_token: token, __safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_F0())
+		        }
+		        let f0: F0 = __safeDI_f0()
+		        func __safeDI_f1() -> F1 {
+		            _ = F1.__safeDI_F1_0BEBD9B5AB7F5D56.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F1(__safeDI_service: service, __safeDI_token: token, __safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_F1())
+		        }
+		        let f1: F1 = __safeDI_f1()
+		        self.init(token: token, service: service, f0: f0, f1: f1)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachCaseOfSharedFillBodyTheWrapper_whenCaseHoldingValueComesFirst() async throws {
+		// `Desk` holds `token` as its `LazilyInstantiated` and `Shelf` by value; the fills of `Model`'s and `Bench`'s `api` are
+		// laid out once, as one body whose `Panel` call reads the wrapper's instance. The form is the wrapper whichever case
+		// comes first: with `shelf` declared before `desk`, `Bench`'s fill is still handed a wrapper of `Shelf`'s value
+		// (graph fuzzer seed 1209; `SafeDIToolSeamCallerArgumentFormTests` has the other order).
+		let output = try await executeSafeDIToolMultiModuleTest(modules: WrapperAndValueFixture(seamLabels: ["shelf", "bench", "model", "desk"]).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_F0_Bench_Scope_api(token: LazilyInstantiated<Token>) -> any Api {
+		            return __safeDI_fillBody_01D0312F5CD2BC3E(token: token)
+		        }
+		        func __safeDI_fillBody_01D0312F5CD2BC3E(token: LazilyInstantiated<Token>) -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		                        .init(gadget: {
+		                            let gadget: any Gadget = LiveGadget(token: token.instance)
+		                            return gadget
+		                        })
+		                    }
+		                    return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(token: token.instance, panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_F0_Model_Scope_api(token: LazilyInstantiated<Token>) -> any Api {
+		            return __safeDI_fillBody_01D0312F5CD2BC3E(token: token)
+		        }
+		        func __safeDI_apiBuilder_F0_Shelf_Scope() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		            .init(bench: { values_token in __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>({ [handed = values_token] in handed })) })
+		        }
+		        func __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
+		            .init(api: { __safeDI_apiBuilder_F0_Bench_Scope_api(token: token) })
+		        }
+		        func __safeDI_apiBuilder_F0_Model_Scope(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		            .init(api: { __safeDI_apiBuilder_F0_Model_Scope_api(token: token) })
+		        }
+		        func __safeDI_apiBuilder_F0_Desk_Scope() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
+		            .init(model: { values_token in __safeDI_apiBuilder_F0_Model_Scope(token: values_token) })
+		        }
+		        let token = Token()
+		        func __safeDI_f0() -> F0 {
+		            _ = F0.__safeDI_F0_D77F1C4ECCCA80BE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_apiBuilder_F0() -> F0.__safeDI_ApiCarrier<any Api> {
+		                .init(shelf: __safeDI_apiBuilder_F0_Shelf_Scope(), bench: { values_shelf in __safeDI_apiBuilder_F0_Bench_Scope(token: LazilyInstantiated<Token>({ token })) }, model: { values_shelf, values_bench in __safeDI_apiBuilder_F0_Model_Scope(token: LazilyInstantiated<Token>({ token })) }, desk: { values_shelf, values_bench, values_model in __safeDI_apiBuilder_F0_Desk_Scope() })
+		            }
+		            return F0(__safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+		        }
+		        let f0: F0 = __safeDI_f0()
+		        self.init(token: token, f0: f0)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachCaseOfSharedFillBodyTheSendableWrapper_whenOneCaseHoldsLabelAsSendableWrapperAndAnotherAsValue() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: WrapperAndValueFixture(seamLabels: ["desk", "model", "bench", "shelf"], isSendable: true).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_F0_Model_Scope_api(token: SendableLazilyInstantiated<Token>) -> any Api {
+		            return __safeDI_fillBody_B9AC4674F226F718(token: token)
+		        }
+		        func __safeDI_fillBody_B9AC4674F226F718(token: SendableLazilyInstantiated<Token>) -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		                        .init(gadget: {
+		                            let gadget: any Gadget = LiveGadget(token: token.instance)
+		                            return gadget
+		                        })
+		                    }
+		                    return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(token: token.instance, panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_F0_Bench_Scope_api(token: SendableLazilyInstantiated<Token>) -> any Api {
+		            return __safeDI_fillBody_B9AC4674F226F718(token: token)
+		        }
+		        func __safeDI_apiBuilder_F0_Desk_Scope() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
+		            .init(model: { values_token in __safeDI_apiBuilder_F0_Model_Scope(token: values_token) })
+		        }
+		        func __safeDI_apiBuilder_F0_Model_Scope(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		            .init(api: { __safeDI_apiBuilder_F0_Model_Scope_api(token: token) })
+		        }
+		        func __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
+		            .init(api: { __safeDI_apiBuilder_F0_Bench_Scope_api(token: token) })
+		        }
+		        func __safeDI_apiBuilder_F0_Shelf_Scope() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		            .init(bench: { values_token in __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>({ [handed = values_token] in handed })) })
+		        }
+		        let token = Token()
+		        func __safeDI_f0() -> F0 {
+		            _ = F0.__safeDI_F0_1C75D52F298A9B6E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_apiBuilder_F0() -> F0.__safeDI_ApiCarrier<any Api> {
+		                .init(desk: __safeDI_apiBuilder_F0_Desk_Scope(), model: { values_desk in __safeDI_apiBuilder_F0_Model_Scope(token: SendableLazilyInstantiated<Token>({ token })) }, bench: { values_desk, values_model in __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>({ token })) }, shelf: { values_desk, values_model, values_bench in __safeDI_apiBuilder_F0_Shelf_Scope() })
+		            }
+		            return F0(__safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+		        }
+		        let f0: F0 = __safeDI_f0()
+		        self.init(token: token, f0: f0)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachCaseOfFillTheSendableWrapper_whenSeamHoldingLabelAsSendableWrapperAndAsValueIsBuiltInsideSendableFunction() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: WrapperAndValueFixture(seamLabels: ["desk", "model", "bench", "shelf"], isSendable: true, rootBuildsSeamInSendableFunction: true).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let token = Token()
+		        @Sendable nonisolated func __safeDI_f0Builder() -> F0 {
+		            _ = F0.__safeDI_F0_1C75D52F298A9B6E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_apiBuilder_F0_Model_Scope_api(token: SendableLazilyInstantiated<Token>) -> any Api {
+		                func __safeDI_api() -> LiveApi {
+		                    func __safeDI_panel() -> Panel {
+		                        _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		                            .init(gadget: {
+		                                let gadget: any Gadget = LiveGadget(token: token.instance)
+		                                return gadget
+		                            })
+		                        }
+		                        return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
+		                    }
+		                    let panel: Panel = __safeDI_panel()
+		                    return LiveApi(token: token.instance, panel: panel)
+		                }
+		                let api: any Api = __safeDI_api()
+		                return api
+		            }
+		            func __safeDI_apiBuilder_F0_Bench_Scope_api(token: SendableLazilyInstantiated<Token>) -> any Api {
+		                func __safeDI_api() -> LiveApi {
+		                    func __safeDI_panel() -> Panel {
+		                        _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_gadgetBuilder_Panel() -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		                            .init(gadget: {
+		                                let gadget: any Gadget = LiveGadget(token: token.instance)
+		                                return gadget
+		                            })
+		                        }
+		                        return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Panel())
+		                    }
+		                    let panel: Panel = __safeDI_panel()
+		                    return LiveApi(token: token.instance, panel: panel)
+		                }
+		                let api: any Api = __safeDI_api()
+		                return api
+		            }
+		            func __safeDI_apiBuilder_F0() -> F0.__safeDI_ApiCarrier<any Api> {
+		                .init(desk: __safeDI_apiBuilder_F0_Desk_Scope(), model: { values_desk in __safeDI_apiBuilder_F0_Model_Scope(token: SendableLazilyInstantiated<Token>({ token })) }, bench: { values_desk, values_model in __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>({ token })) }, shelf: { values_desk, values_model, values_bench in __safeDI_apiBuilder_F0_Shelf_Scope() })
+		            }
+		            func __safeDI_apiBuilder_F0_Desk_Scope() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
+		                .init(model: { values_token in __safeDI_apiBuilder_F0_Model_Scope(token: values_token) })
+		            }
+		            func __safeDI_apiBuilder_F0_Model_Scope(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		                .init(api: { __safeDI_apiBuilder_F0_Model_Scope_api(token: token) })
+		            }
+		            func __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
+		                .init(api: { __safeDI_apiBuilder_F0_Bench_Scope_api(token: token) })
+		            }
+		            func __safeDI_apiBuilder_F0_Shelf_Scope() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		                .init(bench: { values_token in __safeDI_apiBuilder_F0_Bench_Scope(token: SendableLazilyInstantiated<Token>({ [handed = values_token] in handed })) })
+		            }
+		            return F0(__safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+		        }
+		        let f0Builder = SendableInstantiator<F0>(__safeDI_f0Builder)
+		        self.init(token: token, f0Builder: f0Builder)
+		    }
+		}
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -739,6 +1008,44 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
 			}
 			"""
+		}
+
+		private let feature: [String]
+		private let app: [String]
+	}
+
+	/// `Feature` declares `F0`, a seam that builds `Desk`, which holds `token` as its `LazilyInstantiated` (a
+	/// `SendableLazilyInstantiated` where `isSendable`) and builds `Model`, `Shelf`, which holds `token` by value and builds
+	/// `Bench`, and `Model` and `Bench` beside them; `Model` and `Bench` instantiate `api: any Api`, a hole `App` fills with
+	/// `LiveApi`, which receives `token` and builds `Panel`, a seam whose hole `gadget` `App` fills with `LiveGadget`, which
+	/// receives `token` too. `Root` builds `token` and `F0`, inside the `@Sendable` function of a `SendableInstantiator<F0>`
+	/// where `rootBuildsSeamInSendableFunction`.
+	private struct WrapperAndValueFixture {
+		init(seamLabels: [String], isSendable: Bool = false, rootBuildsSeamInSendableFunction: Bool = false) {
+			let sendable = isSendable ? ", Sendable" : ""
+			let wrapper = isSendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
+			let typeByLabel = ["desk": "Desk", "model": "Model", "bench": "Bench", "shelf": "Shelf"]
+			feature = [
+				"public protocol Api\(isSendable ? ": Sendable" : "") {}\n\npublic protocol Gadget\(isSendable ? ": Sendable" : "") {}\n\n@Instantiable public final class Token: Instantiable\(sendable) { public init() {} }",
+				Fixture.type(named: "Panel", attribute: "@Instantiable(generateDependencyTree: true)", conformances: sendable, declarations: ["@Instantiated public let gadget: any Gadget"]),
+				Fixture.type(named: "F0", attribute: "@Instantiable(generateDependencyTree: true)", conformances: sendable, declarations: seamLabels.map { "@Instantiated public let \($0): \(typeByLabel[$0] ?? $0)" }),
+				Fixture.type(named: "Desk", attribute: "@Instantiable", conformances: sendable, declarations: ["@Instantiated let token: \(wrapper)<Token>", "@Instantiated let model: Model"]),
+				Fixture.type(named: "Shelf", attribute: "@Instantiable", conformances: sendable, declarations: ["@Instantiated let token: Token", "@Instantiated let bench: Bench"]),
+				Fixture.type(named: "Model", attribute: "@Instantiable", conformances: sendable, declarations: ["@Instantiated let api: any Api"]),
+				Fixture.type(named: "Bench", attribute: "@Instantiable", conformances: sendable, declarations: ["@Instantiated let api: any Api"]),
+			]
+			app = [
+				Fixture.type(named: "LiveApi", attribute: "@Instantiable(fulfillingAdditionalTypes: [Api.self])", conformances: ", Api\(sendable)", declarations: ["@Received let token: Token", "@Instantiated let panel: Panel"]),
+				Fixture.type(named: "LiveGadget", attribute: "@Instantiable(fulfillingAdditionalTypes: [Gadget.self])", conformances: ", Gadget\(sendable)", declarations: ["@Received let token: Token"]),
+				Fixture.type(named: "Root", attribute: "@Instantiable(isRoot: true)", conformances: "", declarations: ["@Instantiated let token: Token", rootBuildsSeamInSendableFunction ? "@Instantiated let f0Builder: SendableInstantiator<F0>" : "@Instantiated let f0: F0"]),
+			]
+		}
+
+		var modules: [ModuleFixture] {
+			[
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
 		}
 
 		private let feature: [String]

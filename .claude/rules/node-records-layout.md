@@ -18,16 +18,16 @@ Records lay a root out only where they write the tree’s bytes. A layout that w
 | Root | In a build | Decided by |
 |---|---|---|
 | A root of a module without seams | records | `nodeRecordsLayout` |
-| A root of a module with seams that is none of its seams | records | `seamWorldRootLayout`, under `NodeRecordsObservation.laysOutSeamWorldRoots`, which is on |
+| A root of a module with seams that is none of its seams | records | `seamWorldRootLayout` |
 | A seam’s own root | its tree | `ownSeamRootLayout`; see "A seam’s own root" |
 | A root whose seam call passes a fill | its tree | `NodeRecordsObservation.recordsFilledCalls`, which is off |
 | A mock root | the mock’s walk | `NodeRecordsObservation.laysOutMockRoots`, which is off |
 
-`NodeRecordsObservation.laysOutSeamWorldRoots` off builds every tree of a module with seams. Only a test or a timing comparison turns it off.
-
 ## What keeps a root on its tree
 
-Each root’s forcers are a list of `TreeForcer`, in this order: `seamWorld` where the switch is off; the kind node records refused (`nodeRecordKind`, `cycle` for a world that holds a cycle its per-type plan does not lay out, `notLaidOut` where the engine cannot lay the records out); a check of the root’s seam calls that reads the tree (`SeamCallCheck.passesFill`); a reader of every tree (`TreeReader`: the DOT graph, the received value supplies). A root with no forcer builds no tree.
+Each root’s forcers are a list of `TreeForcer`, in this order: the kind node records refused (`nodeRecordKind`, `cycle` for a world that holds a cycle its per-type plan does not lay out, `notLaidOut` where the engine cannot lay the records out); a check of the root’s seam calls that reads the tree (`SeamCallCheck.passesFill`); a reader of every tree (`TreeReader`: the DOT graph, a test that keeps every tree). A root with no forcer builds no tree.
+
+A root whose records refuse it only for a fill finding (`nodeRecordKind(fillFinding)`), whose world holds no cycle and answers every finding its tree would report and finds one (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`: it declines where a fill’s tree reads a `SendableLazilyInstantiated`, as the kind it does not answer reads), builds no tree: the run reports the world’s findings where the walk of the roots’ trees would have (`DependencyTreeGenerator.FillFindingsFromFactsRoot`, merged in root order by `validateFills(of:callerModule:compilesGeneratedMocks:)`), and the root generates nothing.
 
 A run that would build the tree anyway makes no facts and no records for the root: it would pay for both and then for the tree. `seamWorldRootLayout` returns before the world’s walk for a call that passes a fill, for a reader of every tree, and for a cycle.
 
@@ -43,6 +43,6 @@ A seam’s signature is still computed from its tree, so a build keeps the tree 
 
 ## Tests
 
-`NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it lays a forced root out too, so that the test compares it with its tree. A test that sets it does not show what a build writes for that root; its expected text does.
+`NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it lays a forced root out too. A test that sets it does not show what a build writes for that root; its expected text does.
 
-While the tree exists, an observed run builds each laid out root’s tree beside its records and compares code, imports and checks (`NodeRecordsChecks`). The work of the comparison tree is no run’s, so tests that count a run’s work count none of it. A test whose only assertion is that comparison has no oracle once the tree is deleted: give it the expected text.
+No run builds a tree beside a root laid out from its records to compare the two. A root’s records are held to the test’s expected text, its compiled code, its values and its diagnostics, and, across the corpora, to the values the last release’s code builds and the compile checks (`NodeRecordsOracleObservation.Exemption.checkedByValuesAndCompiles`). An observed run hands the test what the records refuse or lay out (`NodeRecordsReport`).

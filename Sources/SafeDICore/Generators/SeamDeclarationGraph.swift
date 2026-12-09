@@ -43,41 +43,10 @@
 /// with an edge from the call, so a place inside the fill is a place of that type, and the scopes in a fill's tree start
 /// their children in their types' order too.
 ///
-/// A call of an inner seam that passes a place up holds no place in the start order this graph gives (`init(treeRootedAt:)`
-/// reads only sites and fills): it is no carrier, so it starts among its type's other children. The enums' graph
-/// (`PlacesOfEveryHoleType`) counts it as a place, so the call has a case, which holds the inner seam's enum
-/// and no value of the calling type: a fill that would read what the passing-up seam binds before the call is reported
-/// (`boundByPassingUpSeam`).
-struct SeamDeclarationGraph {
-	/// Reads the graph of the tree `root` roots, every place of every hole a place.
-	init<Node: SeamShapingNode>(treeRootedAt root: Node) {
-		placeHoldingPropertiesByType = Self.read(treeRootedAt: root) { _, child -> ChildKind<Node> in
-			if child.holeSite != nil {
-				.place
-			} else if child.fillHole != nil {
-				// A fill whose tree holds a site is read as the type it builds: a place inside it is a place of that type, whose
-				// builds start their children in its order wherever they are.
-				if child.containsBuildSite, let fulfiller = child.children.first {
-					.fulfiller(fulfiller)
-				} else {
-					.skipped
-				}
-			} else {
-				.declaration
-			}
-		}
-	}
-
-	/// What a child of a scope is to a graph: a place, a declaration whose children the graph reads, or neither.
-	enum ChildKind<Node: SeamShapingNode> {
-		case place
-		case declaration
-		/// A fill whose tree the graph reads, as the declaration of `fulfiller`, the scope the fill builds.
-		case fulfiller(Node)
-		/// A child the graph leaves out, with its subtree.
-		case skipped
-	}
-
+/// A call of an inner seam that passes a place up is a place of the enums' graph (`PlacesOfEveryHoleType`), so the call
+/// has a case, which holds the inner seam's enum and no value of the calling type: a fill that would read what the
+/// passing-up seam binds before the call is reported (`boundByPassingUpSeam`).
+enum SeamDeclarationGraph {
 	/// What the graph of one hole type's places says of the types of the tree it was read from, for both of its enums: the
 	/// plain enum, whose places are built in plain code, and the `@Sendable` enum, whose places are built inside a `@Sendable`
 	/// function, each nested by type.
@@ -505,116 +474,6 @@ struct SeamDeclarationGraph {
 		}
 	}
 
-	private static func read<Node: SeamShapingNode>(treeRootedAt root: Node, kind: (_ parent: Node, _ child: Node) -> ChildKind<Node>) -> [TypeDescription: Set<Property>] {
-		var nodeIndexByDeclaration = [Declaration: Int]()
-		// The type each node's declaration builds, by node, `nil` for the node of every place, and the edges out of each, in
-		// the order the walk meets them.
-		var types: [TypeDescription?] = [root.builtInstantiable?.concreteInstantiable, nil]
-		var successors: [[Edge]] = [[], []]
-		var expandedNodes = Set<Int>()
-		// Each node is expanded once, from the first build of its declaration the walk meets that closes no cycle: every
-		// build of a declaration has the same children, since its type does. A build that closes a cycle is beneath a build
-		// of the same declaration that closes none, so every declaration is expanded.
-		var generatorsToVisit = [(generator: root, node: Self.entry)]
-		while let (generator, node) = generatorsToVisit.popLast() {
-			guard expandedNodes.insert(node).inserted else { continue }
-			for child in generator.children {
-				var child = child
-				switch kind(generator, child) {
-				case .skipped:
-					continue
-				case .place:
-					successors[node].append(Edge(property: child.property, target: Self.place))
-					continue
-				case .declaration:
-					break
-				case let .fulfiller(fulfiller):
-					child = fulfiller
-				}
-				if let property = child.property, let builtType = child.builtInstantiable?.concreteInstantiable {
-					let declaration = Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType)
-					let childNode: Int
-					if let existingNode = nodeIndexByDeclaration[declaration] {
-						childNode = existingNode
-					} else {
-						childNode = types.count
-						nodeIndexByDeclaration[declaration] = childNode
-						types.append(builtType)
-						successors.append([])
-					}
-					successors[node].append(Edge(property: property, target: childNode))
-					if !child.closesPropertyCycle {
-						generatorsToVisit.append((child, childNode))
-					}
-				}
-				// An alias builds nothing.
-			}
-		}
-		let immediateDominators = Self.immediateDominators(successors: successors)
-		// An edge whose target dominates its source closes a cycle on every build: it is removed.
-		var predecessorsByLeftEdges = Array(repeating: [Int](), count: successors.count)
-		var isEdgeLeft = successors.map { Array(repeating: true, count: $0.count) }
-		for (source, edges) in successors.enumerated() {
-			for (edgeIndex, edge) in edges.enumerated() {
-				if edge.target != Self.place, Self.dominates(edge.target, source, immediateDominators: immediateDominators) {
-					isEdgeLeft[source][edgeIndex] = false
-				} else {
-					predecessorsByLeftEdges[edge.target].append(source)
-				}
-			}
-		}
-		// The nodes that reach a place in what is left.
-		var reachesPlace = Array(repeating: false, count: successors.count)
-		reachesPlace[Self.place] = true
-		var nodesToVisit = [Self.place]
-		while let node = nodesToVisit.popLast() {
-			for predecessor in predecessorsByLeftEdges[node] where !reachesPlace[predecessor] {
-				reachesPlace[predecessor] = true
-				nodesToVisit.append(predecessor)
-			}
-		}
-		var placeHoldingPropertiesByType = [TypeDescription: Set<Property>]()
-		for (source, edges) in successors.enumerated() {
-			guard let type = types[source] else { continue }
-			for (edgeIndex, edge) in edges.enumerated() where isEdgeLeft[source][edgeIndex] && reachesPlace[edge.target] {
-				guard let property = edge.property else { continue }
-				placeHoldingPropertiesByType[type, default: []].insert(property)
-			}
-		}
-		return placeHoldingPropertiesByType
-	}
-
-	/// The properties of each type that hold a place, by type. A type none of whose properties holds one is absent.
-	let placeHoldingPropertiesByType: [TypeDescription: Set<Property>]
-
-	/// Whether some build of a type in the tree `root` roots, inside a fill whose code is generated or outside every fill,
-	/// has a child that holds a place by its
-	/// type's properties (`placeHoldingPropertiesByType`) but whose subtree holds no site on the build's path, or the
-	/// reverse, so that the children of that build would start in another order (`ScopeGenerator.startsAsCarrier(_:)`).
-	/// Only a tangle of cycles, or a type that one declaration builds outside a cycle and another builds inside one, makes it
-	/// so (see the type's documentation). Every build is visited, since the builds of one declaration differ in which of
-	/// their children close a cycle.
-	func ordersChildrenOtherwiseThanTheirPaths(inTreeRootedAt root: some SeamShapingNode) -> Bool {
-		var generatorsToVisit = [root]
-		while let generator = generatorsToVisit.popLast() {
-			guard let type = generator.builtInstantiable?.concreteInstantiable else { continue }
-			let placeHoldingProperties = placeHoldingPropertiesByType[type] ?? []
-			for child in generator.children {
-				// A fill's tree starts in the order of the types it builds too.
-				guard child.fillHole == nil else {
-					if child.fillEmitsCode {
-						generatorsToVisit += child.children
-					}
-					continue
-				}
-				guard let property = child.property, child.holeSite != nil || child.builtInstantiable != nil else { continue }
-				guard placeHoldingProperties.contains(property) == child.containsBuildSite else { return true }
-				generatorsToVisit.append(child)
-			}
-		}
-		return false
-	}
-
 	// MARK: Private
 
 	/// A node of the graph: a property, as cycle validation sees it, with the concrete type it builds.
@@ -633,8 +492,6 @@ struct SeamDeclarationGraph {
 
 	/// The node of the tree's root.
 	private static let entry = 0
-	/// The node that stands for every place.
-	private static let place = 1
 
 	/// The immediate dominator of each node, by node, the entry's being itself, found as Cooper, Harvey and Kennedy's "A
 	/// Simple, Fast Dominance Algorithm" finds them: over the nodes in reverse postorder until no dominator changes. Every

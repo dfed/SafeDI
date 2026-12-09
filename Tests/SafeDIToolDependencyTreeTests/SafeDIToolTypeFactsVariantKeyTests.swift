@@ -251,7 +251,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Theme", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "A as aBuilder: Instantiator<A>" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "A as aBuilder: Instantiator<A>", in: report) == 1, "\(report.world)")
 	}
 
@@ -266,7 +265,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Theme", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "A as aBuilder: Instantiator<A>" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "A as aBuilder: Instantiator<A>", in: report) == 1, "\(report.world)")
 	}
 
@@ -294,19 +292,91 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		// available: the declaration at the edge provides no form the subtree reads, so the call answers both reads none, as
 		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` passes `nil`. A farther `mark: Mark` above `Entry0`
 		// would be rejected as hidden in the chain, so nothing farther is handed.
-		let report = try await rootReport(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
-			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Instantiated let ring1Builder: Instantiator<Ring1>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
-			seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
-		])
+		let report = try await rootReport(of: Self.ringBeneathDeclarationOfAnotherType)
 
 		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) none.
 		#expect(report.world.contains("[\"bound beingBuilt\", \"none\", \"none\"]"), "\(report.world)")
 		#expect(report.world.components(separatedBy: "not provided").count == 1, "\(report.world)")
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenNearestDeclarationOfLabelIsAnotherType() async throws {
+		// As above: `Entry0`'s call of `Ring0` passes `nil` for `mark`, and `Ring0`'s call of `Ring1`, whose call closing the
+		// cycle passes `mark` on, finds no declaration of it, so no call provides `Ring1`'s function a `mark`. The function
+		// takes none and its call reads `nil`, as 2.4.5's does, and `Root` is laid out from its records.
+		let fixtureFiles = ["Root.swift": Self.ringBeneathDeclarationOfAnotherType.joined(separator: "\n") + "\n"]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_ring0Builder() -> Ring0 {
+		            let ring1Builder = Instantiator<Ring1>(__safeDI_ring1Builder)
+		            return Ring0(ring1Builder: ring1Builder, mark: nil)
+		        }
+		        func __safeDI_ring1Builder() -> Ring1 {
+		            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+		            return Ring1(ring0Builder: ring0Builder)
+		        }
+		        func __safeDI_entry0() -> Entry0 {
+		            let mark = OtherMark()
+		            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+		            return Entry0(mark: mark, ring0Builder: ring0Builder)
+		        }
+		        let entry0: Entry0 = __safeDI_entry0()
+		        self.init(entry0: entry0)
+		    }
+		}
+		""")
+		// 2.4.5 writes the cycle's functions inside `Entry0`'s, `Ring1`'s inside `Ring0`'s.
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_entry0() -> Entry0 {
+			            let mark = OtherMark()
+			            func __safeDI_ring0Builder() -> Ring0 {
+			                func __safeDI_ring1Builder() -> Ring1 {
+			                    let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+			                    return Ring1(ring0Builder: ring0Builder)
+			                }
+			                let ring1Builder = Instantiator<Ring1>(__safeDI_ring1Builder)
+			                return Ring0(ring1Builder: ring1Builder, mark: nil)
+			            }
+			            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+			            return Entry0(mark: mark, ring0Builder: ring0Builder)
+			        }
+			        let entry0: Entry0 = __safeDI_entry0()
+			        self.init(entry0: entry0)
+			    }
+			}
+			"""]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().mark"),
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().mark"),
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().ring1Builder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	/// `Entry0` binds `mark: OtherMark` and builds `Ring0`, which receives `mark: Mark?` only if available, on a cycle with
+	/// `Ring1`.
+	private static let ringBeneathDeclarationOfAnotherType = [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
+		seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+		seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Instantiated let ring1Builder: Instantiator<Ring1>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
+		seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+		seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
+	]
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -494,7 +564,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Logger as loggerBuilder: Instantiator<Logger>", in: report) == 1, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -512,7 +581,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		])
 
 		#expect(variantCount(ofNodeDeclaring: "Logger as loggerBuilder: Instantiator<Logger>", in: report) == 1, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -572,7 +640,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 2, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -634,7 +701,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 2, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -681,7 +747,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -701,7 +766,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		])
 
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
 		// through (rule 3), so the records accept the world.
 		#expect(refusals == [nil])
@@ -824,8 +888,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: sendableFirst.report) == 2, "\(sendableFirst.report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: lazyFirst.report) == 2, "\(lazyFirst.report.world)")
-		#expect(TypeFactsChecks.findings(of: sendableFirst.report).findingsByCheck[10, default: []].isEmpty)
-		#expect(TypeFactsChecks.findings(of: lazyFirst.report).findingsByCheck[10, default: []].isEmpty)
 	}
 
 	@Test
@@ -941,8 +1003,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: leafReadsValue.report) == 2, "\(leafReadsValue.report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: leafReadsWrapper.report) == 2, "\(leafReadsWrapper.report.world)")
-		#expect(TypeFactsChecks.findings(of: leafReadsValue.report).findingsByCheck[10, default: []].isEmpty)
-		#expect(TypeFactsChecks.findings(of: leafReadsWrapper.report).findingsByCheck[10, default: []].isEmpty)
 	}
 
 	@Test
@@ -962,7 +1022,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		let alias = try #require(report.nodes.firstIndex { $0.isLeaf && $0.description.hasSuffix("as renamed: X") }, "\(report.world)")
 
 		#expect(report.variantCountsByNode[alias] == 2, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -985,7 +1044,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_leafBuilder(theme: Theme) -> Leaf {
+				        func __safeDI_leafBuilder(theme: Theme?) -> Leaf {
 				            let renamedTheme: Theme? = theme // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
@@ -1018,13 +1077,10 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
 				        let second: Second = __safeDI_second()
-				        func __safeDI_leafBuilder__() -> Leaf {
-				            let renamedTheme: Theme? = nil // Declared as Leaf.renamedTheme
-				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder__)
-				            return Leaf(renamedTheme: renamedTheme, leafBuilder: leafBuilder)
-				        }
 				        func __safeDI_third() -> Third {
-				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder__)
+				            let leafBuilder = Instantiator<Leaf> {
+				                __safeDI_leafBuilder(theme: nil)
+				            }
 				            return Third(leafBuilder: leafBuilder)
 				        }
 				        let third: Third = __safeDI_third()
@@ -1040,13 +1096,17 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_leafBuilder() -> Leaf {
-				            let renamedTheme: Theme? = nil // Declared as Leaf.renamedTheme
-				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+				        func __safeDI_leafBuilder(theme: Theme?) -> Leaf {
+				            let renamedTheme: Theme? = theme // Declared as Leaf.renamedTheme
+				            let leafBuilder = Instantiator<Leaf> {
+				                __safeDI_leafBuilder(theme: theme)
+				            }
 				            return Leaf(renamedTheme: renamedTheme, leafBuilder: leafBuilder)
 				        }
 				        func __safeDI_third() -> Third {
-				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+				            let leafBuilder = Instantiator<Leaf> {
+				                __safeDI_leafBuilder(theme: nil)
+				            }
 				            return Third(leafBuilder: leafBuilder)
 				        }
 				        let third: Third = __safeDI_third()
@@ -1068,17 +1128,10 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
 				        let second: Second = __safeDI_second()
-				        func __safeDI_leafBuilder__(theme: Theme) -> Leaf {
-				            let renamedTheme: Theme? = theme // Declared as Leaf.renamedTheme
-				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder__(theme: theme)
-				            }
-				            return Leaf(renamedTheme: renamedTheme, leafBuilder: leafBuilder)
-				        }
 				        func __safeDI_first() -> First {
 				            let theme = Theme()
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder__(theme: theme)
+				                __safeDI_leafBuilder(theme: theme)
 				            }
 				            return First(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -1270,7 +1323,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		#expect(report.variantCountsByNode[outer] == 2, "\(report.world)")
 		#expect(report.variantCountsByNode[inner] == 1, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leaf: Leaf", in: report) == 1, "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
 	}
 
 	@Test
@@ -1338,7 +1390,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			"Leaf as leaf: Leaf": [true],
 		], "\(report.world)")
 		// Each place the old tree builds says the same.
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[34] == nil, "\(report.world)")
 	}
 
 	@Test
@@ -1365,7 +1416,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			"D as d: D": [true],
 		], "\(report.world)")
 		// Each place the old tree builds says the same.
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[34] == nil, "\(report.world)")
 	}
 
 	@Test
@@ -1385,7 +1435,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			"Preview as previewBuilder: SendableInstantiator<Preview>": [true],
 			"Editor as editor: SendableLazilyInstantiated<Editor>": [true],
 		], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[34] == nil, "\(report.world)")
 	}
 
 	@Test
@@ -1405,7 +1454,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			"Preview as previewBuilder: SendableInstantiator<Preview>": [true],
 			"Editor as editor: SendableLazilyInstantiated<Editor>": [true],
 		], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[34] == nil, "\(report.world)")
 	}
 
 	@Test
@@ -1428,7 +1476,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			"Theme as theme: SendableLazilyInstantiated<Theme>": [true],
 			"Theme as theme: LazilyInstantiated<Theme>": [false],
 		], "\(report.world)")
-		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[34] == nil, "\(report.world)")
 	}
 
 	@Test
@@ -1515,13 +1562,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private func rootReport(of types: [String], root: String = "Root", forMockGeneration: Bool = false, skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {
 					try? FileManager.default.removeItem(at: file)
 				}
 			}
+			// The tests read the places of the root's tree, which no root laid out from its node records builds unless a test keeps it.
 			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
@@ -1532,7 +1580,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		// Where a root's cycles are planned per type, the tree is built in pieces, each observed as a world of its own: the
 		// last piece with the most places holds the functions a test reads.
 		var largest = try #require(reports.last)
-		for report in reports.reversed() where report.places.count > largest.places.count {
+		for report in reports.reversed() where report.nodes.count > largest.nodes.count {
 			largest = report
 		}
 		return largest
@@ -1589,7 +1637,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				try? FileManager.default.removeItem(at: file)
 			}
 		}
-		let output = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+		let output = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
@@ -1614,7 +1662,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { recordsContinuation.yield($0) }) {
-				try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in factsContinuation.yield(report) }) {
+				try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
 					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				}
 			}
@@ -1628,7 +1676,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		// Where a root's cycles are planned per type, the tree is built in pieces, each observed as a world of its own: the
 		// last piece with the most places holds the variants a test reads.
 		var largest = try #require(reports.last)
-		for report in reports.reversed() where report.places.count > largest.places.count {
+		for report in reports.reversed() where report.nodes.count > largest.nodes.count {
 			largest = report
 		}
 		var nodeRecordsReports = [NodeRecordsReport]()
@@ -1641,7 +1689,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 	/// What each variant of the node `declaration` names reads by value as a lazy wrapper's instance
 	/// (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`), each property spelled, variants in order.
 	private func instanceProperties(ofNodeDeclaring declaration: String, in report: TypeFactsReport) -> [[String]]? {
-		guard let node = report.places.first(where: { $0.declaration == declaration })?.node else {
+		guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else {
 			return nil
 		}
 		return report.variantNodes.indices

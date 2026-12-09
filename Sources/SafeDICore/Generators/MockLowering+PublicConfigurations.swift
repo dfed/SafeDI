@@ -21,28 +21,8 @@
 /// Stage D1, lane D: what a module's public mocks share, lowered from the public construction records of their roots'
 /// lowerings as `generateMockCode` generates it from the emitter's nodes: one module-level configuration per configured
 /// type, `__safeDI_<Module>_<Type>_MockConfiguration`, followed by the extension of the type that holds its construction
-/// functions; each public mock's `SafeDIOverrides`; and the call of a construction function, which lane C's walk spells.
+/// functions; and each public mock's `SafeDIOverrides`.
 extension MockLowering {
-	/// The call of `record`'s construction function, handed `arguments`, one per argument of the construction, and the
-	/// builder `builderRead` reads, or `nil`, wrapped in `erasedTo` where the node erases what it builds.
-	static func publicConstructionCall(
-		of record: PublicConstructionRecord,
-		arguments: [String],
-		builderRead: String?,
-		erasedTo: TypeDescription?,
-	) -> String {
-		var labeledArguments = zip(record.arguments, arguments).map { argument, value in
-			"\(argument.innerLabel.spelledAsArgumentLabel): \(value)"
-		}
-		labeledArguments.append("\(ReservedName.configurationBuilderPropertyName): \(builderRead ?? "nil")")
-		let call = "\(record.concreteType.asSource).\(record.functionName)(\(labeledArguments.joined(separator: ", ")))"
-		return if let erasedTo {
-			"\(erasedTo.asSource)(\(call))"
-		} else {
-			call
-		}
-	}
-
 	/// The value of the provider of `type`'s default of `label`, which evaluates the default where the type's declaration
 	/// resolves it.
 	static func publicProviderRead(of type: TypeDescription, label: String) -> String {
@@ -57,13 +37,17 @@ extension MockLowering {
 		context: PublicMockContext,
 		indent: String,
 	) -> String {
+		// A public mock's `SafeDIOverrides` is never `Sendable`: nothing hands it across a `@Sendable` function.
 		let structMembers = members.map { member in
-			publicMember(
+			var structMember = publicMember(
 				member,
 				context: context,
 				admittedModules: [context.moduleName, mockedTypeModuleName, context.moduleNameByType[member.concreteType]],
 				requiresSendable: false,
+				sendableConfigurationTypeNames: [],
 			)
+			structMember.isProvenSendable = false
+			return structMember
 		}
 		var lines = [String]()
 		lines.append("\(indent)/// Overrides for the mock dependency tree.")
@@ -113,6 +97,7 @@ extension MockLowering {
 				configurationTypeName: configurationTypeName,
 				context: context,
 				requiresSendable: sendableConfigurationTypeNames.contains(type.asSource),
+				sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			))
 			fulfillers.formUnion(constructionRecords.flatMap(\.fulfillers))
 			fulfillers.formUnion([typeRecords.first?.mockedTypeFulfiller].compactMap(\.self))
@@ -128,11 +113,12 @@ extension MockLowering {
 		configurationTypeName: String,
 		context: PublicMockContext,
 		requiresSendable: Bool,
+		sendableConfigurationTypeNames: Set<String>,
 	) -> String {
 		let concreteType = record.concreteType
 		let admittedModules: Set<String?> = [context.moduleName, context.moduleNameByType[concreteType]]
 		var members = record.childMembers.map { member in
-			publicMember(member, context: context, admittedModules: admittedModules, requiresSendable: requiresSendable)
+			publicMember(member, context: context, admittedModules: admittedModules, requiresSendable: requiresSendable, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		}
 		// Each default-valued parameter: optional, with `nil` keeping the declaration's default, unless the parameter is
 		// optional itself, which the member holds as it is, defaulting to what the declaration's default evaluates to.
@@ -149,10 +135,15 @@ extension MockLowering {
 			omittedValue: "nil",
 			isUnlabeled: true,
 			documentation: "Overrides how `\(concreteType.asSource)` is constructed. Parameters match the type’s initializer or custom mock method.",
+			isProvenSendable: requiresSendable,
 		))
 		var lines = [String]()
 		lines.append("/// Configuration for how `\(concreteType.asSource)` is constructed within the public mock trees of \(context.moduleName.map { "module `\($0)`" } ?? "this module").")
-		lines.append("nonisolated public struct \(configurationTypeName) {")
+		// A configuration `@Sendable`-typed whose every member is proven `Sendable` is `Sendable`, as an internal mock's
+		// configuration is (`ConfigurationRecord.configurationStruct(amongConfigurationsTypedSendable:)`), so the places a
+		// mock's cycle hands into a `@Sendable` function can hold it.
+		let isSendable = requiresSendable && members.allSatisfy(\.isProvenSendable)
+		lines.append("nonisolated public struct \(configurationTypeName)\(isSendable ? ": Sendable" : "") {")
 		lines.append(contentsOf: ScopeGenerator.publicStructBody(members: members, indent: ScopeGenerator.standardIndent))
 		lines.append("}")
 		lines.append("")
@@ -223,9 +214,15 @@ extension MockLowering {
 		context: PublicMockContext,
 		admittedModules: Set<String?>,
 		requiresSendable: Bool,
+		sendableConfigurationTypeNames: Set<String>,
 	) -> PublicStructMember {
 		switch member.source {
-		case let .calledMockOverrides(typeSource, defaultValue):
+		case let .calledMockOverrides(plainTypeSource, plainDefaultValue, sendableForm):
+			let (typeSource, defaultValue) = if requiresSendable, let sendableForm {
+				(sendableForm.typeSource, sendableForm.defaultValue)
+			} else {
+				(plainTypeSource, plainDefaultValue)
+			}
 			return PublicStructMember(
 				name: member.name,
 				typeSource: typeSource,
@@ -235,6 +232,8 @@ extension MockLowering {
 				omittedValue: defaultValue,
 				isUnlabeled: false,
 				documentation: nil,
+				// A `@Sendable` closure is `Sendable`; the called mock's `SafeDIOverrides` never is (`publicOverridesStruct`).
+				isProvenSendable: requiresSendable && sendableForm != nil && sendableForm?.configuredTypeName == nil,
 			)
 		case let .built(isConfigured, builderClosureType, childRequiresSendable, accessTypes):
 			if isConfigured, let configurationTypeName = context.configurationTypeNameByType[member.concreteType] {
@@ -247,6 +246,7 @@ extension MockLowering {
 					omittedValue: ".init()",
 					isUnlabeled: false,
 					documentation: nil,
+					isProvenSendable: sendableConfigurationTypeNames.contains(member.concreteType.asSource),
 				)
 			}
 			let closureType = "(\(requiresSendable || childRequiresSendable ? "@Sendable " : "")\(builderClosureType))?"
@@ -259,18 +259,13 @@ extension MockLowering {
 				omittedValue: "nil",
 				isUnlabeled: false,
 				documentation: nil,
+				isProvenSendable: requiresSendable || childRequiresSendable,
 			)
 		}
 	}
 }
 
 extension MockLowering.PublicConstructionRecord {
-	/// The construction a public mock's `node`, whose children `children` are in inline order, builds its type with: its
-	/// initializer, or an extension's `instantiate(…)`.
-	init(of node: MockLowering.ConstantNode, children: [MockLowering.TreeNode]) {
-		self.init(building: node.instantiable, usesMockInitializer: node.usesMockInitializer, childMembers: children.compactMap(ChildMember.init(of:)), defaultFields: node.defaultFields)
-	}
-
 	/// The construction a public mock's node of `instantiable` builds its type with, with its hand-written mock where
 	/// `usesMockInitializer`, whose configuration holds `childMembers`, in inline order, and `defaultFields`: what the walk
 	/// records of a node (`init(of:children:)`) and node records of a declaration alike.
@@ -361,40 +356,4 @@ extension MockLowering.PublicConstructionRecord {
 	}
 }
 
-extension MockLowering.PublicConstructionRecord.ChildMember {
-	/// The member that configures `child`, or `nil` for an alias, which the overrides hold no member of.
-	init?(of child: MockLowering.TreeNode) {
-		switch child {
-		case let .built(node):
-			self.init(
-				name: node.bindingName,
-				concreteType: node.instantiable.concreteInstantiable,
-				source: .built(
-					isConfigured: node.hasConfiguration,
-					builderClosureType: node.builderClosureType,
-					requiresSendable: node.requiresSendable,
-					accessTypes: (node.instantiable.initializer?.arguments ?? []).map(\.typeDescription) + [node.property.typeDescription.asInstantiatedType],
-				),
-			)
-		case .alias:
-			return nil
-		case let .cycleClosing(_, bindingName, concreteType):
-			// A node that closes a cycle on a node of its type is configured by that type's configuration, as the emitter
-			// nests it (a property cycle needs one).
-			self.init(
-				name: bindingName,
-				concreteType: concreteType,
-				source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
-			)
-		case let .publicMockCall(call):
-			// A call whose override closure the calling mock cannot offer has no member.
-			let field: MockLowering.OverridesField? = call.overridesField
-			guard let field else { return nil }
-			self.init(
-				name: field.name,
-				concreteType: call.calledType,
-				source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
-			)
-		}
-	}
-}
+extension MockLowering.PublicConstructionRecord.ChildMember {}

@@ -968,16 +968,16 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        func __safeDI_garage() -> Garage {
-		            let engine = if let safeDIBuilder = safeDIOverrides.garage.engine { safeDIBuilder() } else { Toolbox() }
-		            func __safeDI_car() -> Car {
-		                let engine_Engine = __safeDI_engine_Engine()
-		                return if let safeDIBuilder = safeDIOverrides.garage.car { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
-		            }
-		            let car: Car = __safeDI_car()
-		            return if let safeDIBuilder = safeDIOverrides.garage.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
+		        func __safeDI_car(safeDIOverrides: ((Engine) -> Car)?) -> Car {
+		            let engine_Engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
 		        }
-		        let garage: Garage = __safeDI_garage()
+		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
+		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
+		            let car: Car = __safeDI_car(safeDIOverrides: safeDIOverrides.car)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
+		        }
+		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
 		        let __safeDI_truckBuilder__safeDIBuilder = safeDIOverrides.truckBuilder
 		        @Sendable nonisolated func __safeDI_truckBuilder() -> Truck {
 		            let engine_Engine = __safeDI_engine_Engine()

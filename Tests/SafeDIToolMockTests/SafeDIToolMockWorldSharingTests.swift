@@ -214,11 +214,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -2526,36 +2524,38 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensWhoseSectionHoldsClockTwins, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `section`'s `x` and `holder`'s lazy `x` are twins, which the table shares nothing of nor of what reaches them
-		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does, which cannot name its
-		// root (`MockTreeNamesFromWorld.Refusal.twin`): each root keeps its tree and its world takes no row.
+		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does. No name beneath the
+		// twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each world names its
+		// root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// Each screen's own `x` and the lazy `x` its `panel`'s `holder` builds are twins, so the table shares nothing that
-		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does, which
-		// cannot name its root (`MockTreeNamesFromWorld.Refusal.twin`). Each root keeps its tree and its world takes no row.
+		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does. No
+		// name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each
+		// world names its root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
@@ -2606,13 +2606,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("clock", "LazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `panel`'s `clock` and `holder`'s lazy `clock` are twins in the union of the worlds, so the table shares neither,
-		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, so it cannot name its root
-		// (`MockTreeNamesFromWorld.Refusal.twin`).
+		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, and still names its root,
+		// since no name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`).
 		#expect(report.printed == """
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2628,7 +2628,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2644,7 +2644,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -3785,7 +3785,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// builds it too. Its clean world keeps its own `gaugeBuilder` in its top graph, and asks whether only the root builds
 	/// that declaration, which decides where its `@Sendable` function reads its override, of every parent the world reaches
 	/// it through, the shared `Panel` included (`TypeFactsGraph.isBuiltByRootAlone(_:)`), as the world built whole asks it.
-	/// The clean world's records still refuse the world, which is built whole, and both roots generate as they do with
+	/// The world reaches a shared variant that is no row, so it is built whole, and both roots generate as they do with
 	/// sharing off.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3864,7 +3864,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
-		GammaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		GammaScreen: built whole (reachesSharedVariantThatIsNoRow), own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -4020,6 +4020,121 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		Sidebar: clean, own 3, shared 0, built whole 3
 		differences:
 		""")
+	}
+
+	/// `HoleSeam`'s own mock builds `HoleRouteModel` by value and again inside `HoleRouteDesk`'s `Instantiator`, and each build
+	/// binds its place of `HoleRouteService` from the builder `mock()` takes. `SpellChild`'s mock makes the module share its
+	/// worlds, and a world that takes rows writes no place's binding, so the world is laid out built whole and the second
+	/// build is handed the builder's value too, never `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsPlaceFromBuilderInEachBuild_whenSeamsOwnMockBuildsPlacesOwnerAgainBesideAnotherMockRoot() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateDependencyTree: true, generateMock: true)
+				public final class HoleSeam: Instantiable {
+				    public init(holeRouteModel: HoleRouteModel, holeRouteDesk: HoleRouteDesk) {
+				        self.holeRouteModel = holeRouteModel
+				        self.holeRouteDesk = holeRouteDesk
+				    }
+
+				    @Instantiated let holeRouteModel: HoleRouteModel
+				    @Instantiated let holeRouteDesk: HoleRouteDesk
+				}
+				""",
+				"""
+				public protocol HoleRouteService {}
+
+				@Instantiable
+				public final class HoleRouteModel: Instantiable {
+				    public init(holeRouteService: any HoleRouteService) {
+				        self.holeRouteService = holeRouteService
+				    }
+
+				    @Instantiated let holeRouteService: any HoleRouteService
+				}
+
+				@Instantiable
+				public final class HoleRouteDesk: Instantiable {
+				    public init(holeRouteModelBuilder: Instantiator<HoleRouteModel>) {
+				        self.holeRouteModelBuilder = holeRouteModelBuilder
+				    }
+
+				    @Instantiated let holeRouteModelBuilder: Instantiator<HoleRouteModel>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class SpellChild: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+
+		#expect(output.mockFiles["HoleSeam+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension HoleSeam {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)? = nil,
+		            holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holeRouteModel: holeRouteModel,
+		                holeRouteDesk: holeRouteDesk
+		            )
+		        }
+
+		        var holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)? { __safeDI_storage.holeRouteModel }
+		        var holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration { __safeDI_storage.holeRouteDesk }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)?,
+		                holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration
+		            ) {
+		                self.holeRouteModel = holeRouteModel
+		                self.holeRouteDesk = holeRouteDesk
+		            }
+
+		            let holeRouteModel: ((any HoleRouteService) -> HoleRouteModel)?
+		            let holeRouteDesk: HoleRouteDesk.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        holeRouteServiceBuilder: @escaping () -> any HoleRouteService,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> HoleSeam {
+		        func __safeDI_holeRouteModel() -> HoleRouteModel {
+		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
+		            return if let safeDIBuilder = safeDIOverrides.holeRouteModel { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
+		        }
+		        let holeRouteModel: HoleRouteModel = __safeDI_holeRouteModel()
+		        func __safeDI_holeRouteModelBuilder(safeDIOverrides: ((any HoleRouteService) -> HoleRouteModel)?) -> HoleRouteModel {
+		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
+		        }
+		        func __safeDI_holeRouteDesk(safeDIOverrides: HoleRouteDesk.SafeDIMockConfiguration) -> HoleRouteDesk {
+		            let holeRouteModelBuilder = Instantiator<HoleRouteModel> {
+		                __safeDI_holeRouteModelBuilder(safeDIOverrides: safeDIOverrides.holeRouteModelBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holeRouteModelBuilder) } else { HoleRouteDesk(holeRouteModelBuilder: holeRouteModelBuilder) }
+		        }
+		        let holeRouteDesk: HoleRouteDesk = __safeDI_holeRouteDesk(safeDIOverrides: safeDIOverrides.holeRouteDesk)
+		        return HoleSeam(holeRouteModel: holeRouteModel, holeRouteDesk: holeRouteDesk)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["HoleSeam+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private
@@ -4516,9 +4631,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
-	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and so does the row of the shared variant beneath `frame`, which asks
-	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
+	/// shared graph builds: the world built whole lays out its `@Sendable` function, built by two parents, but the row of
+	/// the shared variant beneath `frame`, which asks every parent the world reaches it through (`MockWorldParents`),
+	/// refuses it (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so the world reaches a shared variant that is no
+	/// row, and no world is decided clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_decidesNoWorldClean_whenRootsSendableBuilderIsBuiltBySharedDeclarationToo() async throws {
@@ -4560,8 +4676,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
-		BetaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
@@ -4633,11 +4749,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4652,12 +4766,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
 		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -4689,11 +4801,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4718,11 +4828,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -4902,12 +5010,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -5167,11 +5273,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		// Homes are written only where worlds are shared, so both runs write none, and the comparison is of sharing alone.
 		let sharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesMade)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await body(&filesMade)
 				}
 			}
 		}
@@ -5193,10 +5297,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.cleanWorldsLoweredCount <= report.worlds.count { $0.builtWholeReason == nil })
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 		let unsharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-					try await body(&filesMade)
-				}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+				try await body(&filesMade)
 			}
 		}
 		let sharedFiles = try #require(sharedOutput.generatedFilesByName)
@@ -5299,11 +5401,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
 		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
-		// for the worlds no round added, each build it again; generation makes none.
+		// for the worlds no round added, each build it again; generation stands in for none, so it builds them again for none.
 		let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: 4))
 		#expect(work.standingIn == 0)
 		#expect(work.standingInForTests > 0)
 		#expect(work.rebuiltInputs == work.standingInForTests)
+		#expect(work.rebuiltInputsInGeneration == 0)
 	}
 
 	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
@@ -5314,8 +5417,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var standingIn = 0
 		/// The top graphs a test's oracle or report stood in for (`MockWorldsSharedGraph.standsInForTests`).
 		var standingInForTests = 0
-		/// The times what top graphs are built from was made again for a stand-in, after the last round dropped it.
+		/// The times what top graphs are built from was made again for a test's stand-in, after the last round dropped it.
 		var rebuiltInputs = 0
+		/// The same for a stand-in generation made.
+		var rebuiltInputsInGeneration = 0
 		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
 		var readBeforeNames = 0
 
@@ -5331,11 +5436,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-					}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 		}
@@ -5347,7 +5450,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
 			case .standingInForTests: work.standingInForTests += counted.elementCount
-			case .rebuildingTopGraphInputs: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputsForTests: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputs: work.rebuiltInputsInGeneration += counted.elementCount
 			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}
@@ -5455,12 +5559,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-						}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 					}
 				}
 			}

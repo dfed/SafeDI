@@ -22,41 +22,40 @@ import Foundation
 import SafeDICore
 import Testing
 
-/// The oracle of a mock root's tree checks read from its scopes (`MockRootTreeChecks`): a check the scopes say needs no
-/// tree must find nothing in the tree (`MockRootTreeChecksObservation.comparesTree`), and the root's world must find a
-/// `Sendable` capture wherever the tree does, and may hold a label no one parameter of a cycle's function can pass
-/// wherever the tree reports one, on every test graph. A question the module's fold clears without the world
+/// The oracle of a mock root's world answers (`MockRootTreeChecks`): every root's world is checked for a `Sendable`
+/// capture (`MockRootTreeChecksObservation.reportsChecks`), and a cycle label the module's fold clears without the world
 /// (`TypeFactsWorldAnswersFold`) must be one the world answers no to (`MockRootTreeChecksObservation.comparesFold`), each
-/// time a root's world is asked: a fold that clears more would leave out a check that finds something.
+/// time a root's world is asked: a fold that clears more would leave out a check that finds something. A `Sendable`
+/// capture the world or the fold misses is a mock that does not compile, which the compile checks of every test's
+/// generated mocks report. It also compares
+/// each mock root's cycle validation, which walks its records and skips the subtrees that close no cycle
+/// (`MockRootCycleSubtrees`), with the whole walk of its scope, and the reach of unpassable cycle labels read from the
+/// folded subtrees with the walk of its scope (`MockRootCycleValidationObservation`).
 ///
-/// The world's capture check refuses the world, which then keeps its tree, so it need only be safe: a capture only the
-/// world finds costs the tree and is no issue. A run that sets `SAFEDI_SENDABLE_CAPTURE_LOG` to a file appends a line to
-/// it for each root, with what its world and its tree find, from which a sweep counts the roots only the world finds a
-/// capture in down, and a line for each time a root's world is asked, with what the fold clears and what the world
-/// finds, from which a census counts the roots the fold answers without the world.
+/// A run that sets `SAFEDI_SENDABLE_CAPTURE_LOG` to a file appends a line to it for each root, with what its world finds,
+/// and a line for each time a root's world is asked, with what the fold clears and what the world finds, from which a
+/// census counts the roots the fold answers without the world.
 enum MockRootTreeChecksOracle {
-	/// Runs `operation` while comparing the tree checks of every mock root it makes, handing each comparison to
-	/// `enclosingObserver` too, and records an issue for each check the scopes left out that finds something in the tree,
-	/// for each root whose tree finds a `Sendable` capture or an unpassable cycle label its world misses, and for each root whose world's check did
-	/// not run.
-	static func comparing<Result>(handingOn enclosingObserver: TaskLocalFunction<@Sendable (MockRootTreeChecksComparison) -> Void>?, _ operation: () async throws -> Result) async throws -> Result {
-		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
+	/// Runs `operation` while reading the tree checks of every mock root it makes, handing each report to
+	/// `enclosingObserver` too, and records an issue for each root whose world's check did not run, and for each cycle
+	/// label the fold clears that the world may hold.
+	static func comparing<Result>(handingOn enclosingObserver: TaskLocalFunction<@Sendable (MockRootTreeChecksReport) -> Void>?, _ operation: () async throws -> Result) async throws -> Result {
+		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
 		let enclosingFoldObserver = MockRootTreeChecksObservation.comparesFold
+		let (cycleValidations, cycleValidationContinuation) = AsyncStream.makeStream(of: MockRootCycleValidationComparison.self)
 		// A run that throws is compared too: the comparisons are made before any mock root's tree is validated.
 		let result: Swift.Result<Result, any Error>
 		do {
-			result = try await .success(MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { comparison in
-				continuation.yield(comparison)
-				enclosingObserver?(comparison)
+			result = try await .success(MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { report in
+				continuation.yield(report)
+				enclosingObserver?(report)
 			}) {
 				try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { comparison in
 					foldContinuation.yield(comparison)
 					enclosingFoldObserver?(comparison)
 				}) {
-					// Every root's fill findings are compared in the same run (`FillFindingsOracle`), which both test executors reach
-					// through this call.
-					try await FillFindingsOracle.comparing(handingOn: FillFindingsObservation.observer) {
+					try await MockRootCycleValidationObservation.$comparesWholeWalk.withValue(TaskLocalFunction { cycleValidationContinuation.yield($0) }) {
 						try await operation()
 					}
 				}
@@ -66,8 +65,39 @@ enum MockRootTreeChecksOracle {
 		}
 		continuation.finish()
 		foldContinuation.finish()
-		// A question the module's fold clears must be one the root's world answers no to.
+		cycleValidationContinuation.finish()
+		// The cycle validation that walks the records and skips the subtrees closing no cycle reports what the whole walk of
+		// the scope does, asking only about records a mock root's walk can reach, and the reach read from the folded subtrees
+		// answers as the walk of the scope.
+		for await cycleValidation in cycleValidations {
+			if cycleValidation.skippingWalkError != cycleValidation.wholeWalkError {
+				Issue.record(Comment(rawValue: """
+				The cycle validation of the mock of \(cycleValidation.root) skipping subtrees reports \(cycleValidation.skippingWalkError ?? "nothing"), \
+				where the whole walk reports \(cycleValidation.wholeWalkError ?? "nothing")
+				"""))
+			}
+			if let recordsAskedOutsideReach = cycleValidation.recordsAskedOutsideReach, recordsAskedOutsideReach > 0 {
+				Issue.record(Comment(rawValue: "The cycle validation of the mock of \(cycleValidation.root) asked about \(recordsAskedOutsideReach) records no mock root’s walk can reach, whose subtrees the module decided nothing of"))
+			}
+			if cycleValidation.foldedCycleLabelReach != cycleValidation.walkedCycleLabelReach {
+				Issue.record(Comment(rawValue: "The folded subtrees of the mock of \(cycleValidation.root) say its tree \(cycleValidation.foldedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked whether it can") hold an unpassable cycle label, where the walk of its scope says it \(cycleValidation.walkedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked")"))
+			}
+		}
+		// A capture the fold clears must be one the fold over the root's world does not find; a cycle label it clears, one
+		// the world answers no to. A label the world's facts find must pass every gate before them: the root's scopes, the
+		// fold and the world's own.
+		// A root's world is asked again where an answer depends on what only a later step knows: a public mock left unbuilt
+		// is asked first without the wrappers it takes, whose instances its tree reads, and again with them
+		// (`DependencyTreeGenerator.instancesReadThroughWrapperParameters`), and the later answer decides. So each
+		// root's last answer is judged.
+		var lastFoldComparisonByRoot = [String: MockRootWorldAnswersFoldComparison]()
+		var rootsInOrderAsked = [String]()
 		for await comparison in foldComparisons {
+			if lastFoldComparisonByRoot.updateValue(comparison, forKey: comparison.root) == nil {
+				rootsInOrderAsked.append(comparison.root)
+			}
+		}
+		for comparison in rootsInOrderAsked.compactMap({ lastFoldComparisonByRoot[$0] }) {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
 				TypeFactsChecks.append("world answers fold: scopes ask \(comparison.scopesAsk.sendableCapture ? "capture" : "-") \(comparison.scopesAsk.cycleLabel ? "cycle" : "-"), sendable capture \(comparison.sendableCapture.foldClears ? "cleared" : "open") world: \(comparison.sendableCapture.worldFinds.map(String.init) ?? "unasked"), cycle label \(comparison.cycleLabel.foldClears ? "cleared" : "open") world: \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked") \(comparison.root)\n", toFileAt: path)
 			}
@@ -77,28 +107,17 @@ enum MockRootTreeChecksOracle {
 			if comparison.cycleLabel.foldClears, comparison.cycleLabel.worldFinds == true {
 				Issue.record(Comment(rawValue: "The fold clears the cycle label check of the mock of \(comparison.root), whose world may hold an unpassable label"))
 			}
+			if comparison.cycleLabel.factsFind, !comparison.scopesAsk.cycleLabel || comparison.cycleLabel.foldClears || comparison.cycleLabel.worldFinds != true {
+				Issue.record(Comment(rawValue: "The facts of the world of the mock of \(comparison.root) find a label no one parameter can pass that a gate before them leaves out: scopes ask \(comparison.scopesAsk.cycleLabel), fold clears \(comparison.cycleLabel.foldClears), world may hold \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked")"))
+			}
 		}
-		for await comparison in comparisons {
+		for await report in reports {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
-				TypeFactsChecks.append("sendable capture world: \(comparison.sendableCaptureFinding.world.map(String.init) ?? "unchecked") tree: \(comparison.sendableCaptureFinding.tree) \(comparison.root)\n", toFileAt: path)
-				TypeFactsChecks.append("cycle label world: \(comparison.cycleLabelFinding.world.map(String.init) ?? "unchecked") tree: \(comparison.cycleLabelFinding.tree) \(comparison.root)\n", toFileAt: path)
+				TypeFactsChecks.append("sendable capture world: \(report.worldFindsSendableCapture.map(String.init) ?? "unchecked") \(report.root)\n", toFileAt: path)
 			}
-			switch (world: comparison.sendableCaptureFinding.world, tree: comparison.sendableCaptureFinding.tree) {
-			case (world: nil, tree: _):
-				Issue.record(Comment(rawValue: "The world of the mock of \(comparison.root) was not checked for a Sendable capture"))
-			case (world: false, tree: true):
-				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) finds a Sendable capture its world misses"))
-			case (world: true, tree: false), (world: true, tree: true), (world: false, tree: false):
-				break
+			if report.worldFindsSendableCapture == nil {
+				Issue.record(Comment(rawValue: "The world of the mock of \(report.root) was not checked for a Sendable capture"))
 			}
-			if comparison.cycleLabelFinding == (world: false, tree: true) {
-				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) reports a label no one parameter can pass that its world says it cannot hold"))
-			}
-			guard !comparison.findingInTreeWithoutNeed.isEmpty else { continue }
-			Issue.record(Comment(rawValue: """
-			The scopes of the mock of \(comparison.root) said these checks need no tree, but each finds something in it: \
-			\(comparison.findingInTreeWithoutNeed.map(\.rawValue).sorted())
-			"""))
 		}
 		return try result.get()
 	}

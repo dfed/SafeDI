@@ -219,7 +219,7 @@ struct SourceRuleTests {
 	])
 	func sourceRuleCheck_findsTypeFactsRootedInitializer_whenAReaderBuildsFromARoot(source: String) {
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 		])
 	}
 
@@ -237,7 +237,7 @@ struct SourceRuleTests {
 		let source = """
 		struct NodeRecords {
 			init(world: World) throws {
-				self = try Inlining.$isOn.withValue(true) {
+				self = try Inlining.$isOn.withValueInItsOwnFrame(true) {
 					try NodeRecords(world: world, frontierRows: nil)
 				}
 			}
@@ -256,7 +256,7 @@ struct SourceRuleTests {
 		}
 		"""
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
 		])
 	}
 
@@ -371,6 +371,57 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func sourcesAndToolTestSupport_setNoSynchronousTaskLocalScopeOutsideANeverInlinedFunction() throws {
+		let found = try findings(of: [.syncTaskLocalScopeInAsync])
+		#expect(found == [])
+	}
+
+	@Test(arguments: [
+		"func plan() async {\n    let records = GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"func plan() async throws {\n    let records = try GenerationWork.$observer.withValue(nil) { try make() }\n}",
+		"func plan() async {\n    roots.forEach { _ in GenerationWork.$observer.withValue(nil) { make() } }\n}",
+		"init() async {\n    records = GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"var records: Records {\n    get async {\n        GenerationWork.$observer.withValue(nil) { make() }\n    }\n}",
+		"func spell() -> Records {\n    GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"static func spell() throws -> Records {\n    try GenerationWork.$observer.withValue(nil) { try make() }\n}",
+		"@inline(never)\nfunc plan() async -> Records {\n    GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"@inline(__always)\nfunc spell() -> Records {\n    GenerationWork.$observer.withValue(nil) { make() }\n}",
+		"var records: Records {\n    GenerationWork.$observer.withValue(nil) { make() }\n}",
+	])
+	func sourceRuleCheck_findsSyncTaskLocalScopeInAsync_whenASynchronousScopeIsSetOutsideANeverInlinedSynchronousFunction(source: String) {
+		let line = source.hasPrefix("var records: Records {\n    get") || source.hasPrefix("@inline") ? 3 : 2
+		#expect(findings(in: source) == [
+			"Sources/SafeDICore/Models/Fixture.swift:\(line): syncTaskLocalScopeInAsync: a synchronous `withValue` the compiler can inline into an async function corrupts the task’s memory in Swift 6.2 (“freed pointer was not the last allocation”, or a bad job later): call `withValueInItsOwnFrame`, or set it in a synchronous function marked `@inline(never)`",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsSyncTaskLocalScopeInAsync_whenToolTestSupportSetsASynchronousScope() {
+		#expect(findings(in: "func check() async {\n    let found = Observation.$observer.withValue(nil) { run() }\n}", at: "Tests/SafeDIToolTestSupport/Checks.swift") == [
+			"Tests/SafeDIToolTestSupport/Checks.swift:2: syncTaskLocalScopeInAsync: a synchronous `withValue` the compiler can inline into an async function corrupts the task’s memory in Swift 6.2 (“freed pointer was not the last allocation”, or a bad job later): call `withValueInItsOwnFrame`, or set it in a synchronous function marked `@inline(never)`",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoSyncTaskLocalScopeInAsync_whenTheScopeIsAwaitedOrItsFunctionIsSynchronousAndNeverInlined() {
+		#expect(findings(in: """
+		func plan() async throws {
+		    let records = try await GenerationWork.$observer.withValue(nil) { try await make() }
+		    let roots = try await isOn ? RootScopeInfo.$keepsRootScopes.withValue(true) { try await make() } : nil
+		    let names = GenerationWork.$observer.withValueInItsOwnFrame(nil) { make() }
+		}
+		@inline(never)
+		func unobserved() -> Records {
+		    GenerationWork.$observer.withValue(nil) { make() }
+		}
+		@inline(never)
+		static func standingInForTests<Result>(_ read: () throws -> Result) rethrows -> Result {
+		    try $standsInForTests.withValue(true) { try roots.map { _ in try read() }.first! }
+		}
+		""").filter { $0.contains(": syncTaskLocalScopeInAsync: ") } == [])
+	}
+
+	@Test
 	func sourcesAndToolTestSupport_holdNoFunctionInATaskLocal() throws {
 		#expect(try findings(of: [.taskLocalFunction]) == [])
 	}
@@ -442,7 +493,7 @@ struct SourceRuleTests {
 	@Test
 	func generatorActor_assignsNoStoredPropertyInAnAsyncFunction() throws {
 		let files = try Self.checkedFiles.get().map(\.file)
-		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "TypeFactsModuleSet"])
+		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "MockWorldsHandedOut", "TypeFactsModuleSet"])
 		#expect(ActorStateRuleCheck.findings(in: files) == [])
 	}
 
@@ -993,7 +1044,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
 		])
 	}
 

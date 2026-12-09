@@ -327,6 +327,78 @@ struct MockProgramText {
 			+ text(callee.endPositionBeforeTrailingTrivia, AbsolutePosition(utf8Offset: utf8.count))
 	}
 
+	/// The name a production file's initializer takes as a home (`productionAsHomes`).
+	static let productionInitializerName = "__safeDI_initializer"
+
+	/// A user-callable initializer a production file declares: one whose labels name no `__safeDI_` parameter.
+	struct ProductionRoot: Hashable {
+		let type: String
+		/// Each parameter's label (`_` for none), name and type, as the declaration spells them.
+		let parameters: [(label: String, name: String, type: String)]
+
+		var key: String {
+			type + ".init(" + parameters.map { $0.label + ":" }.joined() + ")"
+		}
+
+		static func == (lhs: Self, rhs: Self) -> Bool {
+			lhs.key == rhs.key && lhs.parameters.map(\.type) == rhs.parameters.map(\.type)
+		}
+
+		func hash(into hasher: inout Hasher) {
+			hasher.combine(key)
+		}
+
+		/// A root file whose `mock()` takes this initializer's arguments and calls it.
+		var callingText: String {
+			let declared = parameters.map { "\($0.label) \($0.name): \($0.type)" }.joined(separator: ", ")
+			let passed = parameters.map { $0.label == "_" ? $0.name : "\($0.label): \($0.name)" }.joined(separator: ", ")
+			return "extension \(type) {\n    static func mock(\(declared)) -> \(type) {\n        \(type)(\(passed))\n    }\n}\n"
+		}
+	}
+
+	/// `production`, a generated production file, with each initializer of an extension spelled as a static home
+	/// `__safeDI_initializer(…) -> Type` that returns what its closing `self.init(…)` or `self = …` makes, on the lines it
+	/// held: a construction of the type with the initializer's labels runs it inlined. Also the user-callable initializers.
+	static func productionAsHomes(_ production: String) throws -> (text: String, roots: [ProductionRoot]) {
+		let file = parsed(production)
+		guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "a production text does not parse") }
+		var edits = [(start: Int, end: Int, text: String)]()
+		var roots = [ProductionRoot]()
+		for extensionDeclaration in extensions(in: file) {
+			let type = extensionDeclaration.extendedType.trimmedDescription
+			for case let initializer? in extensionDeclaration.memberBlock.members.map({ $0.decl.as(InitializerDeclSyntax.self) }) {
+				guard let body = initializer.body, initializer.optionalMark == nil, initializer.genericParameterClause == nil, initializer.signature.effectSpecifiers == nil else {
+					throw MockProgramFault(stage: "parse", line: nil, reason: "an initializer of \(type) that is failable, generic, effectful or has no body")
+				}
+				let parameters = initializer.signature.parameterClause.parameters.map { parameter in
+					(label: parameter.firstName.text, name: (parameter.secondName ?? parameter.firstName).text, type: parameter.type.trimmedDescription)
+				}
+				if !parameters.contains(where: { $0.label.hasPrefix("__safeDI_") }) {
+					roots.append(ProductionRoot(type: type, parameters: parameters))
+				}
+				let signatureStart = initializer.modifiers.first?.positionAfterSkippingLeadingTrivia ?? initializer.initKeyword.positionAfterSkippingLeadingTrivia
+				edits.append((signatureStart.utf8Offset, initializer.signature.parameterClause.positionAfterSkippingLeadingTrivia.utf8Offset, "static func \(productionInitializerName)"))
+				let clauseEnd = initializer.signature.parameterClause.endPositionBeforeTrailingTrivia.utf8Offset
+				edits.append((clauseEnd, clauseEnd, " -> \(type)"))
+				guard let last = body.statements.last?.item else {
+					throw MockProgramFault(stage: "parse", line: nil, reason: "an initializer of \(type) with an empty body")
+				}
+				if let call = last.as(FunctionCallExprSyntax.self), let callee = call.calledExpression.as(MemberAccessExprSyntax.self), callee.base?.trimmedDescription == "self", callee.declName.baseName.text == "init" {
+					edits.append((callee.positionAfterSkippingLeadingTrivia.utf8Offset, callee.endPositionBeforeTrailingTrivia.utf8Offset, "return \(type)"))
+				} else if let sequence = last.as(SequenceExprSyntax.self), sequence.elements.count == 3, sequence.elements.first?.trimmedDescription == "self", sequence.elements.dropFirst().first?.is(AssignmentExprSyntax.self) == true, let value = sequence.elements.last {
+					edits.append((sequence.positionAfterSkippingLeadingTrivia.utf8Offset, value.positionAfterSkippingLeadingTrivia.utf8Offset, "return "))
+				} else {
+					throw MockProgramFault(stage: "parse", line: nil, reason: "an initializer of \(type) that ends in neither self.init(…) nor self = …")
+				}
+			}
+		}
+		var utf8 = Array(production.utf8)
+		for edit in edits.sorted(by: { $0.start > $1.start }) {
+			utf8.replaceSubrange(edit.start..<edit.end, with: Array(edit.text.utf8))
+		}
+		return (String(decoding: utf8, as: UTF8.self), roots)
+	}
+
 	static func parsed(_ text: String) -> SourceFileSyntax {
 		// Each marker line is emptied rather than removed, so that every line a verdict names keeps its number.
 		let text = text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -537,7 +609,9 @@ struct MockProgramText {
 			if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == MockProgramScopeBuilderField.builderTypeName {
 				for case let variable? in structure.memberBlock.members.map({ $0.decl.as(VariableDeclSyntax.self) }) {
 					for binding in variable.bindings {
-						guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.unescapedText, let type = binding.typeAnnotation?.type.as(FunctionTypeSyntax.self) else { continue }
+						// A `@Sendable` builder of places spells each field's function type `@Sendable`.
+						let annotated = binding.typeAnnotation?.type
+						guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.unescapedText, let type = annotated?.as(FunctionTypeSyntax.self) ?? annotated?.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self) else { continue }
 						let result = type.returnClause.type.trimmedDescription
 						let nestedSuffix = "." + MockProgramScopeBuilderField.builderTypeName + "<__safeDI_Built>"
 						fields[typeName, default: [:]][name] = if result.hasSuffix(nestedSuffix) {

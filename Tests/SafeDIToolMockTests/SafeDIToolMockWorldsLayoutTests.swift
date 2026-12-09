@@ -1083,19 +1083,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        func __safeDI_engine() -> Engine {
-		            let __safeDI_holder__overrides = safeDIOverrides.engine.holder
-		            func __safeDI_holder() -> Holder {
-		                @Sendable nonisolated func __safeDI_gizmoBuilder() -> Gizmo {
-		                    if let safeDIBuilder = __safeDI_holder__overrides.gizmoBuilder.safeDIBuilder { safeDIBuilder(__safeDI_holder__overrides.gizmoBuilder.count()) } else { Gizmo(count: __safeDI_holder__overrides.gizmoBuilder.count()) }
-		                }
-		                let gizmoBuilder = SendableInstantiator<Gizmo>(__safeDI_gizmoBuilder)
-		                return if let safeDIBuilder = __safeDI_holder__overrides.safeDIBuilder { safeDIBuilder(gizmoBuilder) } else { Holder(gizmoBuilder: gizmoBuilder) }
-		            }
-		            let holder: Holder = __safeDI_holder()
-		            return if let safeDIBuilder = safeDIOverrides.engine.safeDIBuilder { safeDIBuilder(holder) } else { Engine(holder: holder) }
+		        func __safeDI_engine(safeDIOverrides: Engine.SafeDIMockConfiguration) -> Engine {
+		            let holder: Holder = Holder.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.holder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Engine(holder: holder) }
 		        }
-		        let engine: Engine = __safeDI_engine()
+		        let engine: Engine = __safeDI_engine(safeDIOverrides: safeDIOverrides.engine)
 		        return Feature(engine: engine)
 		    }
 		}
@@ -1166,81 +1158,6 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		}
 		#endif
 		""")
-	}
-
-	/// `Store`, an actor, is sent its configuration: the walk reads it into `__safeDI_worker__overrides`, a local the
-	/// functions declared inside read, where the records hand each function its configuration's path. Read with the homes
-	/// put back, the two texts are one, for `Host`'s root and for `Store`'s.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_comparesEqualToWalk_whenWalkReadsActorsConfigurationIntoLocal() async throws {
-		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, differences: [String]).self)
-		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
-			continuation.yield((root: report.root, differences: differences))
-		}) {
-			try await layout(of: [
-				"""
-				@Instantiable(generateMock: true)
-				public final class Host: Instantiable {
-				    public init(store: Store, other: Other) {
-				        self.store = store
-				        self.other = other
-				    }
-
-				    @Instantiated let store: Store
-				    @Instantiated let other: Other
-				}
-				""",
-				"""
-				@Instantiable(generateMock: true)
-				public actor Store: Instantiable {
-				    public init(worker: Worker) {
-				        self.worker = worker
-				    }
-
-				    @Instantiated let worker: Worker
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Worker: Instantiable {
-				    public init(helper: Helper) {
-				        self.helper = helper
-				    }
-
-				    @Instantiated let helper: Helper
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Helper: Instantiable {
-				    public init(childBuilder: Instantiator<Child>) {
-				        self.childBuilder = childBuilder
-				    }
-
-				    @Instantiated let childBuilder: Instantiator<Child>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Child: Instantiable {
-				    public init() {}
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Other: Instantiable {
-				    public init() {}
-				}
-				""",
-			])
-		}
-		continuation.finish()
-		var outcomes = [String: [String]]()
-		for await comparison in stream {
-			outcomes[comparison.root, default: []] += comparison.differences
-		}
-		#expect(outcomes == ["Host": [], "Store": []])
 	}
 
 	/// `Panel`'s promotion binds the `Token` it receives, so its world is laid out in the first round and its root named.
@@ -1493,13 +1410,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
-						try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
-						}
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
+					try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
 					}
 				}
 			}
@@ -1521,13 +1436,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
-						try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-						}
+		let output = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
+					try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 					}
 				}
 			}
@@ -1546,13 +1459,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	private mutating func layoutReports(ofFixtureThatThrows fixture: [String], diagnostics: (_ fixtures: FixturePaths) -> String) async -> [MockWorldsLayoutReport] {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
 		var filesMade = [URL]()
-		await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						await assertThrowsError(diagnostics: diagnostics) {
-							try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-						}
+		await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					await assertThrowsError(diagnostics: diagnostics) {
+						try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 					}
 				}
 			}

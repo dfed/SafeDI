@@ -28,13 +28,17 @@
 /// composed gate of the tests counts as their own classes (`SeamComposedBuildersComparison`).
 final class SeamFactsNode: SeamShapingNode {
 	/// The node of the seam's root, its children found once per route key.
-	static func root(of view: SeamFactsView) -> SeamFactsNode {
+	/// - Parameter walk: The seam's walk, not yet stepped, where the caller made it for the seam's own sites too
+	///   (`SeamSiteWalk.ownSites`): a copy shares its tables, so the seam makes them once.
+	/// - Parameter cycleParameters: The cycle parameters of the seam's world, where the caller solved them already
+	///   (`SeamAssembledPlaces.variantCycleParameters`).
+	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamFactsNode {
 		// One cycle fold per seam world gives each place's function its parameters. The nodes are built only where a test
 		// compares them with the tree's, so the tests that count a run's work count none of it.
-		let cycleParameters = GenerationWork.$observer.withValue(nil) {
+		let cycleParameters = solvedCycleParameters ?? GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
 		}
-		var nodes = KeyedNodes(walk: SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
+		var nodes = KeyedNodes(walk: walk ?? SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
 		return nodes.node(of: nodes.walk.rootKey, step: nil)
 	}
 
@@ -54,9 +58,10 @@ final class SeamFactsNode: SeamShapingNode {
 	let closesPropertyCycle: Bool
 	let levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter]
 	let reboundProperties: [Property]
-	// OWED (C3): the only-if-available receives, from the facts' receives. At their default until then, which the composed
-	// gate counts apart.
-	let onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
+	/// The properties every receiver in the scope's tree receives only if available, unwrapped, from the facts' receives
+	/// (`TypeFactsGraph.receives`), as the tree's generator holds them; empty for a scope that declares no builder function,
+	/// whose level rebinds nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)`, the one reader).
+	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
 
 	var fillKey: String? {
 		fillHole.map(ScopeGenerator.fillKey(of:))
@@ -113,6 +118,7 @@ final class SeamFactsNode: SeamShapingNode {
 		closesPropertyCycle = builderFunction.closesCycle
 		levelCycleParameters = builderFunction.cycleParameters
 		reboundProperties = builderFunction.reboundProperties
+		onlyIfAvailableUnwrappedReceivedProperties = builderFunction.onlyIfAvailableUnwrappedReceivedProperties
 		containsBuildSite = holeSite != nil || children.contains(where: \.containsBuildSite)
 		passesUpBuilder = !passedUpHoles.isEmpty || children.contains(where: \.passesUpBuilder)
 		holdsCallReenteringEnclosingFill = !enclosingFillsPassed.isEmpty || children.contains(where: \.holdsCallReenteringEnclosingFill)
@@ -131,6 +137,7 @@ final class SeamFactsNode: SeamShapingNode {
 		var closesCycle = false
 		var cycleParameters = [DependencyTreeGenerator.LevelCycleParameter]()
 		var reboundProperties = [Property]()
+		var onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
 	}
 
 	/// The nodes of a seam's tree by route key, each key's children found once.
@@ -208,6 +215,7 @@ final class SeamFactsNode: SeamShapingNode {
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
 				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property),
+				onlyIfAvailableUnwrappedReceivedProperties: Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(declaration)).map { world.propertyTable[Int($0)] }),
 			)
 		}
 

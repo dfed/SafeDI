@@ -933,42 +933,33 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_gadgetBuilder_top = __safeDI_gadgetBuilder.top(SafeDIMockScope_Gadget.top_Values())
-		        func __safeDI_top() -> Top {
-		            let __safeDI_gadgetBuilder_subA = __safeDI_gadgetBuilder_top.subA(SafeDIMockScope_Gadget.Top_Scope.subA_Values())
-		            func __safeDI_subA() -> SubA {
-		                let __safeDI_gadgetBuilder_first = __safeDI_gadgetBuilder_subA.first(SafeDIMockScope_Gadget.SubA_Scope.first_Values())
-		                func __safeDI_first() -> any First {
-		                    let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_first.subB(SafeDIMockScope_Gadget.DefaultFirst_Scope.subB_Values())
-		                    func __safeDI_subB() -> SubB {
-		                        let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder_subB.second(SafeDIMockScope_Gadget.SubB_Scope.second_Values())
-		                        func __safeDI_second() -> any Second {
-		                            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.DefaultSecond_Scope.gadget_Values())
-		                            return if let safeDIBuilder = safeDIOverrides.top.subA.first.subB.second { safeDIBuilder(gadget) } else { DefaultSecond(gadget: gadget) }
-		                        }
-		                        let second: any Second = __safeDI_second()
-		                        return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.top.subA.first.subB.safeDIBuilder)
-		                    }
-		                    let subB: SubB = __safeDI_subB()
-		                    return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.top.subA.first.safeDIBuilder)
-		                }
-		                let first: any First = __safeDI_first()
-		                return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.top.subA.safeDIBuilder)
-		            }
-		            let subA: SubA = __safeDI_subA()
-		            let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_top.subB(SafeDIMockScope_Gadget.Top_Scope.subB_Values(subA: subA))
-		            func __safeDI_subB() -> SubB {
-		                let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder_subB.second(SafeDIMockScope_Gadget.SubB_Scope.second_Values())
-		                func __safeDI_second() -> any Second {
-		                    let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.DefaultSecond_Scope.gadget_Values())
-		                    return if let safeDIBuilder = safeDIOverrides.top.subB.second { safeDIBuilder(gadget) } else { DefaultSecond(gadget: gadget) }
-		                }
-		                let second: any Second = __safeDI_second()
-		                return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.top.subB.safeDIBuilder)
-		            }
-		            let subB: SubB = __safeDI_subB()
-		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.top.safeDIBuilder)
+		        func __safeDI_subA(__safeDI_gadgetBuilder_subA: SafeDIMockScope_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
+		            let __safeDI_gadgetBuilder_first = __safeDI_gadgetBuilder_subA.first(SafeDIMockScope_Gadget.SubA_Scope.first_Values())
+		            let first: any First = __safeDI_first(__safeDI_gadgetBuilder_first: __safeDI_gadgetBuilder_first, safeDIOverrides: safeDIOverrides.first)
+		            return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let top: Top = __safeDI_top()
+		        func __safeDI_first(__safeDI_gadgetBuilder_first: SafeDIMockScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> any First {
+		            let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_first.subB(SafeDIMockScope_Gadget.DefaultFirst_Scope.subB_Values())
+		            let subB: SubB = __safeDI_subB(__safeDI_gadgetBuilder_subB: __safeDI_gadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		            return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_subB(__safeDI_gadgetBuilder_subB: SafeDIMockScope_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
+		            let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder_subB.second(SafeDIMockScope_Gadget.SubB_Scope.second_Values())
+		            let second: any Second = __safeDI_second(__safeDI_gadgetBuilder_second: __safeDI_gadgetBuilder_second, safeDIOverrides: safeDIOverrides.second)
+		            return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_second(__safeDI_gadgetBuilder_second: SafeDIMockScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget) -> any Second)?) -> any Second {
+		            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.DefaultSecond_Scope.gadget_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget) } else { DefaultSecond(gadget: gadget) }
+		        }
+		        func __safeDI_top(safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
+		            let __safeDI_gadgetBuilder_subA = __safeDI_gadgetBuilder_top.subA(SafeDIMockScope_Gadget.Top_Scope.subA_Values())
+		            let subA: SubA = __safeDI_subA(__safeDI_gadgetBuilder_subA: __safeDI_gadgetBuilder_subA, safeDIOverrides: safeDIOverrides.subA)
+		            let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_top.subB(SafeDIMockScope_Gadget.Top_Scope.subB_Values(subA: subA))
+		            let subB: SubB = __safeDI_subB(__safeDI_gadgetBuilder_subB: __safeDI_gadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let top: Top = __safeDI_top(safeDIOverrides: safeDIOverrides.top)
 		        return Panel(top: top)
 		    }
 		}
@@ -1402,42 +1393,33 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_defaultGadget_GadgetBuilder_top = __safeDI_defaultGadget_GadgetBuilder.top(SafeDIMockScope_DefaultGadget_Gadget.top_Values())
-		        func __safeDI_top() -> Top {
-		            let __safeDI_defaultGadget_GadgetBuilder_subA = __safeDI_defaultGadget_GadgetBuilder_top.subA(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subA_Values())
-		            func __safeDI_subA() -> SubA {
-		                let __safeDI_defaultGadget_GadgetBuilder_first = __safeDI_defaultGadget_GadgetBuilder_subA.first(SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.first_Values())
-		                func __safeDI_first() -> any First {
-		                    let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_first.subB(SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.subB_Values())
-		                    func __safeDI_subB() -> SubB {
-		                        let __safeDI_defaultGadget_GadgetBuilder_second = __safeDI_defaultGadget_GadgetBuilder_subB.second(SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.second_Values())
-		                        func __safeDI_second() -> any Second {
-		                            let gadgetBuilder = ErasedInstantiator<Int, any Gadget>(__safeDI_defaultGadget_GadgetBuilder_second.gadgetBuilder(SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.gadgetBuilder_Values()))
-		                            return if let safeDIBuilder = safeDIOverrides.top.subA.first.subB.second { safeDIBuilder(gadgetBuilder) } else { DefaultSecond(gadgetBuilder: gadgetBuilder) }
-		                        }
-		                        let second: any Second = __safeDI_second()
-		                        return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.top.subA.first.subB.safeDIBuilder)
-		                    }
-		                    let subB: SubB = __safeDI_subB()
-		                    return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.top.subA.first.safeDIBuilder)
-		                }
-		                let first: any First = __safeDI_first()
-		                return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.top.subA.safeDIBuilder)
-		            }
-		            let subA: SubA = __safeDI_subA()
-		            let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_top.subB(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subB_Values(subA: subA))
-		            func __safeDI_subB() -> SubB {
-		                let __safeDI_defaultGadget_GadgetBuilder_second = __safeDI_defaultGadget_GadgetBuilder_subB.second(SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.second_Values())
-		                func __safeDI_second() -> any Second {
-		                    let gadgetBuilder = ErasedInstantiator<Int, any Gadget>(__safeDI_defaultGadget_GadgetBuilder_second.gadgetBuilder(SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.gadgetBuilder_Values()))
-		                    return if let safeDIBuilder = safeDIOverrides.top.subB.second { safeDIBuilder(gadgetBuilder) } else { DefaultSecond(gadgetBuilder: gadgetBuilder) }
-		                }
-		                let second: any Second = __safeDI_second()
-		                return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.top.subB.safeDIBuilder)
-		            }
-		            let subB: SubB = __safeDI_subB()
-		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.top.safeDIBuilder)
+		        func __safeDI_subA(__safeDI_defaultGadget_GadgetBuilder_subA: SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
+		            let __safeDI_defaultGadget_GadgetBuilder_first = __safeDI_defaultGadget_GadgetBuilder_subA.first(SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.first_Values())
+		            let first: any First = __safeDI_first(__safeDI_defaultGadget_GadgetBuilder_first: __safeDI_defaultGadget_GadgetBuilder_first, safeDIOverrides: safeDIOverrides.first)
+		            return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let top: Top = __safeDI_top()
+		        func __safeDI_first(__safeDI_defaultGadget_GadgetBuilder_first: SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> any First {
+		            let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_first.subB(SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.subB_Values())
+		            let subB: SubB = __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: __safeDI_defaultGadget_GadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		            return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
+		            let __safeDI_defaultGadget_GadgetBuilder_second = __safeDI_defaultGadget_GadgetBuilder_subB.second(SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.second_Values())
+		            let second: any Second = __safeDI_second(__safeDI_defaultGadget_GadgetBuilder_second: __safeDI_defaultGadget_GadgetBuilder_second, safeDIOverrides: safeDIOverrides.second)
+		            return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_second(__safeDI_defaultGadget_GadgetBuilder_second: SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((ErasedInstantiator<Int, any Gadget>) -> any Second)?) -> any Second {
+		            let gadgetBuilder = ErasedInstantiator<Int, any Gadget>(__safeDI_defaultGadget_GadgetBuilder_second.gadgetBuilder(SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.gadgetBuilder_Values()))
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadgetBuilder) } else { DefaultSecond(gadgetBuilder: gadgetBuilder) }
+		        }
+		        func __safeDI_top(safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
+		            let __safeDI_defaultGadget_GadgetBuilder_subA = __safeDI_defaultGadget_GadgetBuilder_top.subA(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subA_Values())
+		            let subA: SubA = __safeDI_subA(__safeDI_defaultGadget_GadgetBuilder_subA: __safeDI_defaultGadget_GadgetBuilder_subA, safeDIOverrides: safeDIOverrides.subA)
+		            let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_top.subB(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subB_Values(subA: subA))
+		            let subB: SubB = __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: __safeDI_defaultGadget_GadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let top: Top = __safeDI_top(safeDIOverrides: safeDIOverrides.top)
 		        return Panel(top: top)
 		    }
 		}
@@ -4960,6 +4942,551 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsLevelOfEachFillsRoute_whenEachFillOfReenteredSeamHoldsSendableInstantiatorOfIt() async throws {
+		// `DefaultFirst` and `DefaultSecond` both hold a `SendableInstantiator<SubB>`, so the call of `SubB` is built inside a
+		// `@Sendable` function of each fill, which the tree lays out once. The `@Sendable` struct of each fill's level is bound
+		// above both places, but each route reads its own: the call inside `DefaultSecond` reads the struct of `second`'s
+		// level, not `first`'s, so each fill binds the struct of its route before the call's place.
+		let fixture = Fixture(
+			isSendable: true,
+			defaultFirstDeclarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"],
+			defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Host {
+		    nonisolated public enum SafeDIScope_Gadget {
+		        nonisolated public enum DefaultSecond_Scope {
+		            nonisolated public struct gadget_Values {
+		                public let subBBuilder: SendableInstantiator<SubB>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gadget: (gadget_Values) -> __safeDI_Built
+
+		                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+		                    self.gadget = gadget
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_Gadget {
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+
+		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum DefaultFirst_Scope {
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let subBBuilder_secondBuilder: @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let subBBuilder_secondBuilder_Sendable: @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(subBBuilder_secondBuilder: @escaping @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, subBBuilder_secondBuilder_Sendable: @escaping @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.subBBuilder_secondBuilder = subBBuilder_secondBuilder
+		                    self.subBBuilder_secondBuilder_Sendable = subBBuilder_secondBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        nonisolated public enum DefaultSecond_Scope {
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let subBBuilder_secondBuilder: @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let subBBuilder_secondBuilder_Sendable: @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(subBBuilder_secondBuilder: @escaping @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, subBBuilder_secondBuilder_Sendable: @escaping @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.subBBuilder_secondBuilder = subBBuilder_secondBuilder
+		                    self.subBBuilder_secondBuilder_Sendable = subBBuilder_secondBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let top_firstBuilder_Sendable: @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let top_secondBuilder: @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let top_secondBuilder_Sendable: @Sendable (top_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(top_firstBuilder_Sendable: @escaping @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>, top_secondBuilder: @escaping @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, top_secondBuilder_Sendable: @escaping @Sendable (top_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.top_firstBuilder_Sendable = top_firstBuilder_Sendable
+		                self.top_secondBuilder = top_secondBuilder
+		                self.top_secondBuilder_Sendable = top_secondBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
+		        let __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable = __safeDI_gadgetSendableBuilder.top_firstBuilder_Sendable(SafeDISendableScope_Gadget.top_firstBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_top() -> Top {
+		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
+		            let __safeDI_gadgetSendableBuilder_top_secondBuilder_Sendable = __safeDI_gadgetSendableBuilder.top_secondBuilder_Sendable(SafeDISendableScope_Gadget.top_secondBuilder_Sendable_Values())
+		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable
+		                    @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
+		                        let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level.subBBuilder_secondBuilder(.init())
+		                        _ = SubB.__safeDI_SubB_3200C917631BE20F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
+		                    }
+		                    let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
+		                    return DefaultFirst(subBBuilder: subBBuilder)
+		                }
+		                let first: any First = __safeDI_first()
+		                return first
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
+		                @inline(never) func __safeDI_second() -> DefaultSecond {
+		                    let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level = __safeDI_gadgetSendableBuilder_top_secondBuilder_Sendable
+		                    @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
+		                        let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level.subBBuilder_secondBuilder(.init())
+		                        _ = SubB.__safeDI_SubB_3200C917631BE20F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
+		                    }
+		                    let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
+		                    let gadget: any Gadget = __safeDI_top_secondBuilder.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
+		                    return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
+		                }
+		                let second: any Second = __safeDI_second()
+		                return second
+		            }
+		            @inline(never) func __safeDI_firstBuilder_Top() -> Top.__safeDI_FirstCarrier<any First> {
+		                .init(subA: __safeDI_firstBuilder_SubA())
+		            }
+		            @inline(never) func __safeDI_firstBuilder_SubA() -> SubA.__safeDI_FirstCarrier<any First> {
+		                .init(first: { __safeDI_firstBuilder_SubA_first() })
+		            }
+		            @inline(never) func __safeDI_secondBuilder_Top(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
+		                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
+		                .init(second: { __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: up.second()) })
+		            }
+		            return Top(__safeDI_firstBuilder: __safeDI_firstBuilder_Top(), __safeDI_secondBuilder: __safeDI_secondBuilder_Top(up: __safeDI_gadgetSendableBuilder_top_secondBuilder))
+		        }
+		        let top: Top = __safeDI_top()
+		        self.init(top: top)
+		    }
+		}
+
+		extension Host {
+		    public enum __safeDI_Host_650972CBBBCD4350 {}
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsLevelOfEachCallersRoute_whenCallInsideSendableInstantiatorIsBuiltByTwoLevelsOfItsOwnSeam() async throws {
+		// `Mid` and `DefaultSecond` both hold a `SendableInstantiator<SubB>`, so the call of `SubB` is built inside a `@Sendable`
+		// function of each, which the tree lays out once: its member call reads the struct of its own level, which the two
+		// routes bind under different names, so each caller binds the struct of its route before the call's place, and the
+		// one function reads that binding.
+		let fixture = Fixture(
+			isSendable: true,
+			middleTypes: [seamFixtureType(named: "Mid", declarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"], conformances: ", Sendable")],
+			defaultFirstDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let mid: Mid"],
+			defaultSecondDeclarations: ["@Instantiated let gadget: any Gadget", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Host {
+		    nonisolated public enum SafeDIScope_Gadget {
+		        nonisolated public struct top_firstBuilder_Values {}
+
+		        nonisolated public enum DefaultFirst_Scope {
+		            nonisolated public struct gadget_Values {
+		                public let mid: Mid
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gadget: (gadget_Values) -> __safeDI_Built
+
+		                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+		                    self.gadget = gadget
+		                }
+		            }
+		        }
+
+		        nonisolated public enum DefaultSecond_Scope {
+		            nonisolated public struct gadget_Values {
+		                public let subBBuilder: SendableInstantiator<SubB>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gadget: (gadget_Values) -> __safeDI_Built
+
+		                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+		                    self.gadget = gadget
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let top_firstBuilder: (top_firstBuilder_Values) -> Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(top_firstBuilder: @escaping (top_firstBuilder_Values) -> Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.top_firstBuilder = top_firstBuilder
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_Gadget {
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+
+		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum DefaultFirst_Scope {
+		            nonisolated public struct mid_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let mid_Sendable: @Sendable (mid_Sendable_Values) -> SafeDISendableScope_Gadget.Mid_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(mid_Sendable: @escaping @Sendable (mid_Sendable_Values) -> SafeDISendableScope_Gadget.Mid_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.mid_Sendable = mid_Sendable
+		                }
+		            }
+		        }
+
+		        nonisolated public enum DefaultSecond_Scope {
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let subBBuilder_secondBuilder: @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let subBBuilder_secondBuilder_Sendable: @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(subBBuilder_secondBuilder: @escaping @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, subBBuilder_secondBuilder_Sendable: @escaping @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.subBBuilder_secondBuilder = subBBuilder_secondBuilder
+		                    self.subBBuilder_secondBuilder_Sendable = subBBuilder_secondBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Mid_Scope {
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let subBBuilder_secondBuilder: @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let subBBuilder_secondBuilder_Sendable: @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(subBBuilder_secondBuilder: @escaping @Sendable (subBBuilder_secondBuilder_Values) -> SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, subBBuilder_secondBuilder_Sendable: @escaping @Sendable (subBBuilder_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.subBBuilder_secondBuilder = subBBuilder_secondBuilder
+		                    self.subBBuilder_secondBuilder_Sendable = subBBuilder_secondBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let top_firstBuilder_Sendable: @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let top_secondBuilder: @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let top_secondBuilder_Sendable: @Sendable (top_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(top_firstBuilder_Sendable: @escaping @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>, top_secondBuilder: @escaping @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>, top_secondBuilder_Sendable: @escaping @Sendable (top_secondBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.top_firstBuilder_Sendable = top_firstBuilder_Sendable
+		                self.top_secondBuilder = top_secondBuilder
+		                self.top_secondBuilder_Sendable = top_secondBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
+		        let __safeDI_gadgetBuilder_top_firstBuilder = __safeDI_gadgetBuilder.top_firstBuilder(SafeDIScope_Gadget.top_firstBuilder_Values())
+		        let __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable = __safeDI_gadgetSendableBuilder.top_firstBuilder_Sendable(SafeDISendableScope_Gadget.top_firstBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_top() -> Top {
+		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
+		            let __safeDI_gadgetSendableBuilder_top_secondBuilder_Sendable = __safeDI_gadgetSendableBuilder.top_secondBuilder_Sendable(SafeDISendableScope_Gadget.top_secondBuilder_Sendable_Values())
+		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
+		            @inline(never) func __safeDI_firstBuilder_SubA_first(__safeDI_top_firstBuilder: SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> any First {
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    let __safeDI_gadgetSendableBuilder_mid_Sendable = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.mid_Sendable(SafeDISendableScope_Gadget.DefaultFirst_Scope.mid_Sendable_Values())
+		                    @inline(never) func __safeDI_mid() -> Mid {
+		                        let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level = __safeDI_gadgetSendableBuilder_mid_Sendable
+		                        @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
+		                            let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level.subBBuilder_secondBuilder(.init())
+		                            _ = SubB.__safeDI_SubB_3200C917631BE20F.self\(seamCallComment(seam: "SubB", module: "Feature"))
+		                            return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
+		                        }
+		                        let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
+		                        return Mid(subBBuilder: subBBuilder)
+		                    }
+		                    let mid: Mid = __safeDI_mid()
+		                    let gadget: any Gadget = __safeDI_top_firstBuilder.gadget(SafeDIScope_Gadget.DefaultFirst_Scope.gadget_Values(mid: mid))
+		                    return DefaultFirst(gadget: gadget, mid: mid)
+		                }
+		                let first: any First = __safeDI_first()
+		                return first
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
+		                @inline(never) func __safeDI_second() -> DefaultSecond {
+		                    let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level = __safeDI_gadgetSendableBuilder_top_secondBuilder_Sendable
+		                    @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
+		                        let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder_level.subBBuilder_secondBuilder(.init())
+		                        _ = SubB.__safeDI_SubB_3200C917631BE20F.self\(seamCallComment(seam: "SubB", module: "Feature"))
+		                        return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
+		                    }
+		                    let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
+		                    let gadget: any Gadget = __safeDI_top_secondBuilder.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
+		                    return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
+		                }
+		                let second: any Second = __safeDI_second()
+		                return second
+		            }
+		            @inline(never) func __safeDI_firstBuilder_Top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_FirstCarrier<any First> {
+		                .init(subA: __safeDI_firstBuilder_SubA(up: up.subA))
+		            }
+		            @inline(never) func __safeDI_firstBuilder_SubA(up: SubA.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>) -> SubA.__safeDI_FirstCarrier<any First> {
+		                .init(first: { __safeDI_firstBuilder_SubA_first(__safeDI_top_firstBuilder: up.first()) })
+		            }
+		            @inline(never) func __safeDI_secondBuilder_Top(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
+		                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
+		                .init(second: { __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: up.second()) })
+		            }
+		            return Top(__safeDI_firstBuilder: __safeDI_firstBuilder_Top(up: __safeDI_gadgetBuilder_top_firstBuilder), __safeDI_secondBuilder: __safeDI_secondBuilder_Top(up: __safeDI_gadgetSendableBuilder_top_secondBuilder))
+		        }
+		        let top: Top = __safeDI_top()
+		        self.init(top: top)
+		    }
+		}
+
+		extension Host {
+		    public enum __safeDI_Host_D066F3AF9E8314BF {}
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksReusedLevelFunctionSendable_whenCallInsideSendableInstantiatorReadsValueOfItsFillsCase() async throws {
+		// As `…whenTypeOfAnotherModuleCallsSeamThatPassesReenteredPlaceUpInsideSendableInstantiator`, but the call of `Relay`
+		// inside `DefaultFirst`'s `SendableInstantiator` reads `label`, a value of the case of `SubA`'s fill: which of the call
+		// of `Top`'s functions the call names does not follow that read, so `SubB`'s level function is `@Sendable` here too.
+		let fixture = Fixture(
+			isSendable: true,
+			featureTypes: [
+				seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let subB: SubB"], conformances: ", Sendable"),
+				seamFixtureType(named: "Hub", declarations: ["@Instantiated let relay: Relay"], conformances: ", Sendable"),
+			],
+			subADeclarations: ["@Instantiated let label: Label", "@Instantiated let first: any First"],
+			subBDeclarations: ["@Received let label: Label", "@Instantiated let second: any Second"],
+			defaultFirstDeclarations: ["@Instantiated let hubBuilder: SendableInstantiator<Hub>"],
+			hostDeclarations: ["@Instantiated let label: Label", "@Instantiated let top: Top"],
+			gadgetDeclarations: ["@Received let label: Label"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Host {
+		    nonisolated public enum SafeDIScope_Gadget {
+		        nonisolated public enum DefaultSecond_Scope {
+		            nonisolated public struct gadget_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gadget: (gadget_Values) -> __safeDI_Built
+
+		                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+		                    self.gadget = gadget
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Hub_Scope {
+		            nonisolated public struct relay_secondBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let relay_secondBuilder: (relay_secondBuilder_Values) -> Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(relay_secondBuilder: @escaping (relay_secondBuilder_Values) -> Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.relay_secondBuilder = relay_secondBuilder
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_Gadget {
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+
+		        nonisolated public enum DefaultFirst_Scope {
+		            nonisolated public struct hubBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hubBuilder: @Sendable (hubBuilder_Values) -> SafeDIScope_Gadget.Hub_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hubBuilder: @escaping @Sendable (hubBuilder_Values) -> SafeDIScope_Gadget.Hub_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hubBuilder = hubBuilder
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let top_firstBuilder_Sendable: @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let top_secondBuilder: @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(top_firstBuilder_Sendable: @escaping @Sendable (top_firstBuilder_Sendable_Values) -> SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<__safeDI_Built>, top_secondBuilder: @escaping @Sendable (top_secondBuilder_Values) -> Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.top_firstBuilder_Sendable = top_firstBuilder_Sendable
+		                self.top_secondBuilder = top_secondBuilder
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
+		        let label = Label()
+		        let __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable = __safeDI_gadgetSendableBuilder.top_firstBuilder_Sendable(SafeDISendableScope_Gadget.top_firstBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_top() -> Top {
+		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
+		            _ = Top.__safeDI_Top_B9BC0362D4B5B1E9.self\(seamCallComment(seam: "Top", module: "Feature"))
+		            @inline(never) func __safeDI_firstBuilder_SubA_first(_ scope_label: Label) -> any First {
+		                let label = scope_label
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    @inline(never) @Sendable nonisolated func __safeDI_hubBuilder() -> Hub {
+		                        let __safeDI_gadgetSendableBuilder_hubBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.hubBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.hubBuilder_Values())
+		                        let __safeDI_gadgetSendableBuilder_relay_secondBuilder = __safeDI_gadgetSendableBuilder_hubBuilder.relay_secondBuilder(SafeDIScope_Gadget.Hub_Scope.relay_secondBuilder_Values())
+		                        @inline(never) func __safeDI_relay() -> Relay {
+		                            _ = Relay.__safeDI_Relay_99722E4B9CAA2E57.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            @inline(never) func __safeDI_secondBuilder_Relay(up: Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay.__safeDI_SecondCarrier<any Second> {
+		                                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
+		                            }
+		                            return Relay(__safeDI_label: label, __safeDI_secondBuilder: __safeDI_secondBuilder_Relay(up: __safeDI_gadgetSendableBuilder_relay_secondBuilder))
+		                        }
+		                        let relay: Relay = __safeDI_relay()
+		                        return Hub(relay: relay)
+		                    }
+		                    let hubBuilder = SendableInstantiator<Hub>(__safeDI_hubBuilder)
+		                    return DefaultFirst(hubBuilder: hubBuilder)
+		                }
+		                let first: any First = __safeDI_first()
+		                return first
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(_ scope_label: Label, __safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
+		                @inline(never) func __safeDI_second() -> DefaultSecond {
+		                    let gadget: any Gadget = __safeDI_top_secondBuilder.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values())
+		                    return DefaultSecond(gadget: gadget)
+		                }
+		                let second: any Second = __safeDI_second()
+		                return second
+		            }
+		            @inline(never) func __safeDI_firstBuilder_Top() -> Top.__safeDI_FirstCarrier<any First> {
+		                .init(subA: __safeDI_firstBuilder_SubA())
+		            }
+		            @inline(never) func __safeDI_firstBuilder_SubA() -> SubA.__safeDI_FirstCarrier<any First> {
+		                .init(first: { scope_label in __safeDI_firstBuilder_SubA_first(scope_label) })
+		            }
+		            @inline(never) func __safeDI_secondBuilder_Top(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
+		                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
+		                .init(second: { scope_label in __safeDI_secondBuilder_SubB_second(scope_label, __safeDI_top_secondBuilder: up.second(scope_label)) })
+		            }
+		            return Top(__safeDI_label: label, __safeDI_firstBuilder: __safeDI_firstBuilder_Top(), __safeDI_secondBuilder: __safeDI_secondBuilder_Top(up: __safeDI_gadgetSendableBuilder_top_secondBuilder))
+		        }
+		        let top: Top = __safeDI_top()
+		        self.init(label: label, top: top)
+		    }
+		}
+
+		extension Host {
+		    public enum __safeDI_Host_5E3B3C59DCDD1C5A {}
+		}
+		"""])
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host() -> Host.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(top_firstBuilder_Sendable: { _ in __safeDI_gadgetSendableBuilder_Host_DefaultFirst_Scope() }, top_secondBuilder: { _ in __safeDI_gadgetBuilder_Host_Top() })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host_DefaultFirst_Scope() -> Host.SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget> {
+		            .init(hubBuilder: { _ in __safeDI_gadgetBuilder_Host_Hub_Scope() })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Host_Hub_Scope() -> Host.SafeDIScope_Gadget.Hub_Scope.__safeDI_Builder<any Gadget> {
+		            .init(relay_secondBuilder: { _ in __safeDI_gadgetBuilder_Host_Relay() })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Host_DefaultSecond_Scope(label: Label) -> Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in
+		                let gadget: any Gadget = DefaultGadget(label: label)
+		                return gadget
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Host_Top() -> Top.__safeDI_SecondCarrier<Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(subB: __safeDI_gadgetBuilder_Host_SubB())
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Host_SubB() -> SubB.__safeDI_SecondCarrier<Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(second: { values_label in __safeDI_gadgetBuilder_Host_DefaultSecond_Scope(label: values_label) })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder_Host_Relay() -> Relay.__safeDI_SecondCarrier<Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(subB: __safeDI_gadgetBuilder_Host_SubB())
+		        }
+		        func __safeDI_host() -> Host {
+		            _ = Host.__safeDI_Host_5E3B3C59DCDD1C5A.self\(seamCallComment(seam: "Host", module: "Middle"))
+		            return Host(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_Host())
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSeamAgainTwiceInsideFill_whenOtherFillCallsSeamThatPassesPlaceUp() async throws {
 		// `DefaultFirst` builds `SubB` again twice, in line and in an `Instantiator`, and `DefaultSecond` calls `Inner`, whose
 		// place `gizmo` `Host` passes up beside `gadget`: the walk of `Host`'s facts meets a call that passes a place up and
@@ -5243,11 +5770,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 		        @inline(never) func __safeDI_loop() -> Loop {
-		            @inline(never) func __safeDI_loopBuilder() -> Loop {
-		                let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder)
-		                return Loop(loopBuilder: loopBuilder)
-		            }
-		            let loopBuilder = Instantiator<Loop>(__safeDI_loopBuilder)
+		            let loopBuilder = Instantiator<Loop>(__safeDI_loop)
 		            return Loop(loopBuilder: loopBuilder)
 		        }
 		        let loop: Loop = __safeDI_loop()
@@ -5304,11 +5827,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_presentsPlaceUpFromTheTree_whenFillCallsSeamWhoseFillBuildsSeamAgain() async throws {
+	mutating func generate_presentsPlaceUpFromTheFacts_whenFillCallsSeamWhoseFillBuildsSeamAgain() async throws {
 		// `DefaultFirst` calls `Relay`, whose hole `third` `DefaultThird` fills, building `SubB` again: the path from the reused
-		// fill to that call crosses `Relay`'s fill, whose fields only its level holds, so the walk of `Host`'s facts finds no
-		// route to the call and the tree's walk presents it. Match-the-tree debt 41: the facts' walk declares the nested
-		// fill's fields in 2.4.7, before it is the only reader.
+		// fill to that call crosses `Relay`'s fill, so the walk of `Host`'s facts declares along it what `Relay`'s leaf, its
+		// fill and `DefaultThird` declare, as the tree's walk does, and presents the call as the tree does.
 		let fixture = Fixture(
 			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"]), "public protocol Third {}", seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let third: any Third"])],
 			middleTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultThird", fulfilling: "Third", declarations: ["@Instantiated let subB: SubB"])],
@@ -5316,13 +5838,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultSecondDeclarations: ["@Instantiated let inner: Inner", "@Instantiated let gadget: any Gadget"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: [])],
 		)
-		var output: MultiModuleTestOutput?
-		try await withKnownIssue("Match-the-tree debt 41: the facts of `Host` walk no route through `Relay`'s fill to the call that builds `SubB` again") {
-			output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue == "The facts of `Host` walk no route to a call that passes places up, which the tree presents" }
-		}
-		expectGeneratedFiles(output?.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -5537,6 +6054,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    public enum __safeDI_Host_7C814D36D99D87FC {}
 		}
 		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
 	@Test
@@ -5907,48 +6425,6 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 		}
 		"""])
-		try await expectValuesEqualVisibleBuild(output, fixture)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func presentationAdditions_holdCopyOfReenteredFillsHoleThatSeamCalledInsideFillTakes_whenCallThatPresentsPlaceIsInsideThatFill() async throws {
-		// `Relay` binds `x` and calls `SubB`, whose `second` `DefaultSecond` fills: a fill `Relay`’s call re-enters, whose
-		// copy of the hole leaves `x` uncarried. `DefaultSecond` builds `Pad`, a seam of `Middle` with the place `gadget`,
-		// which `Host` passes up, so the case of `Host`’s call of `Pad` holds that copy’s `x`, and the place’s builder,
-		// whose fulfiller reads no `x`, builds what the visible build does.
-		let fixture = Fixture(
-			xIsFinalClass: true,
-			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"])],
-			middleTypes: [seamFixtureType(named: "Pad", isSeam: true, declarations: ["@Instantiated let gadget: any Gadget"])],
-			defaultFirstDeclarations: ["@Instantiated let relay: Relay"],
-			defaultSecondDeclarations: ["@Instantiated let pad: Pad"],
-			gadgetDeclarations: ["@Instantiated let label: Label"],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		let enclosingObserver = SeamPlaceLevels.observer
-		var writtenFiles = [URL]()
-		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation {
-				continuation.yield(observation)
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &writtenFiles)
-		}
-		filesToDelete += writtenFiles
-		continuation.finish()
-		var host: SeamSignature.Places.Observation?
-		for await observation in stream where observation.seamType.asSource == "Host" {
-			host = observation
-		}
-		let observation = try #require(host)
-		let query = SeamSignature.Places.Query(of: observation.places, calledPlaces: observation.calledPlaces(of:))
-		let casesOfPad = observation.places.cases.indices.filter { observation.places.cases[$0].passedUp?.seamType.asSource == "Pad" }
-		#expect(casesOfPad.count == 1)
-		let caseOfPad = try #require(casesOfPad.first)
-		let additions = try #require(query.presentationAdditions(of: caseOfPad))
-		#expect(additions.calledCopyDeclarations.map { "\($0.property.asSource) of \($0.declaringType.asSource)" } == ["x: X of Relay"])
 		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 

@@ -228,17 +228,19 @@ public enum RootFunctionHoisting {
 		let declarations: [GeneratedCode]
 		/// The body, without the root functions the root declares at its top.
 		let body: [GeneratedCode]
-		/// The root functions the body reaches, once per name, as the walk that found them reached them; empty where the
-		/// hoisting was not found by walking the body (`TypeKeyBody.statements(ofFunctionBody:…)`).
-		var reachedRecords: [RootFunctionRecord] = []
-		/// How many times the body reaches each root function, by name, once per call that reaches it; empty where
-		/// `reachedRecords` is.
-		var reachedOccurrenceCountByName: [String: Int] = [:]
+		/// Whether the body's calls write each root function the root does not declare at its top where the call is, as a
+		/// node records body's do (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), so no statement keeps the path key's code
+		/// for one (`TypeKeyLayout.keptRootFunctionNames`).
+		var callsWriteKeptFunctions = false
+	}
 
-		/// The body preceded by the root functions it declares once.
-		var hoistedStatements: [GeneratedCode] {
-			declarations + body
-		}
+	/// The root functions `body`, a root's body laid out from node records, reaches: those the root declares once at its top,
+	/// and those it cannot, which the calls that hold them write where they are, as the tree writes them
+	/// (`Hoisting.callsWriteKeptFunctions`).
+	static func hoisting(ofNodeRecordsBody body: [GeneratedCode]) -> Hoisting {
+		var nodeRecordsHoisting = hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
+		nodeRecordsHoisting.callsWriteKeptFunctions = true
+		return nodeRecordsHoisting
 	}
 
 	/// The root functions `statements`, the root's body, reaches, and which of them the root declares once at its top,
@@ -293,7 +295,7 @@ public enum RootFunctionHoisting {
 		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
-			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements, reachedRecords: found.records, reachedOccurrenceCountByName: found.occurrenceCountByName)
+			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
 		}
 		let declaredNames = Set(declared.map(\.name))
 		// A fill the root declares holds the root functions its tree declares, which the root declares beside it.
@@ -304,30 +306,7 @@ public enum RootFunctionHoisting {
 				.omittingRootFunctions(record.hoisted(atIndentation: indentation, isSendable: sendable.contains(record.name), omittingRootFunctionsNamed: declaredNames), named: declaredNames)
 			},
 			body: [.omittingRootFunctions(.lines(statements), named: declaredNames)],
-			reachedRecords: found.records,
-			reachedOccurrenceCountByName: found.occurrenceCountByName,
 		)
-	}
-
-	/// Whether two fills that the body `hoisting` was found in holds, and that the root declares once each
-	/// (`RootFunctionRecord.sharedFill`), write one body after their declarations' first lines, apart from binding what
-	/// they are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in
-	/// the path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names. So does one such fill the
-	/// body reaches through two calls (a place two seam calls pass up), each of whose copies in the tree calls that body.
-	/// It reads the records the hoisting's walk found, so the body is walked once.
-	static func holdsFillsWritingOneBody(_ hoisting: Hoisting) -> Bool {
-		var bodies = Set<String>()
-		for record in hoisting.reachedRecords where record.key.calledSeam != nil {
-			guard let text = record.key.text else { continue }
-			guard hoisting.reachedOccurrenceCountByName[record.name, default: 0] < 2 else { return true }
-			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
-			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
-				// safedi-source-rule: allow stringScan — one line of a fill's text, once per laid-out root.
-				!line.trimmingCharacters(in: .whitespaces).hasPrefix("let ") || !(line.contains(" = scope_") || line.contains(" = scope."))
-			}
-			guard bodies.insert(body.joined(separator: "\n")).inserted else { return true }
-		}
-		return false
 	}
 
 	/// The names of the root functions `codes` hold outside every other root function: omitting those omits every root
@@ -338,7 +317,9 @@ public enum RootFunctionHoisting {
 		var work = codes
 		while let code = work.popLast() {
 			switch code.node {
-			case .text:
+			// A fill's code and a shared body's statements are hosted as text until fills are planned (`emission-decisions.md`),
+			// so they hold no place: the names are those the code holds outside every place.
+			case .text, .place:
 				break
 			case let .sequence(pieces), let .lines(pieces):
 				work.append(contentsOf: pieces)
@@ -346,10 +327,6 @@ public enum RootFunctionHoisting {
 			     let .omittingRootFunctions(inner, _),
 			     let .sendableFunction(inner):
 				work.append(inner)
-			case let .place(plan) where plan.code.holdsRootFunction:
-				work.append(plan.code)
-			case .place:
-				break
 			case let .rootFunction(record, _):
 				names.insert(record.name)
 			}
@@ -379,7 +356,7 @@ public enum RootFunctionHoisting {
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
-				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+				if case let .alias(record) = plan.record, record.listsEveryRootFunctionOfPlan {
 					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
 						names.append(name)
 					}
@@ -433,14 +410,6 @@ public enum RootFunctionHoisting {
 		}
 		GenerationWork.record(levelsRead, by: .findingRootFunctions)
 		return rootFunctions
-	}
-
-	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
-	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
-	/// declaration was written for code that is not `@Sendable`.
-	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {
-		let found = recordsAndConflicts(in: codes)
-		return (found.records.filter { !found.conflictingNames.contains($0.name) }, found.occurrenceCountByName)
 	}
 
 	/// The root functions `codes` hold, once per name, in the order they are reached; the names reached with two keys, or
@@ -532,11 +501,6 @@ struct FillBodyFunction: Sendable {
 	/// fill binds its fields and holds the body itself, as a fill that shares no body does.
 	let inPlace: GeneratedCode
 
-	/// The function with its tree in the path key's layout, as a call writes it where the root does not declare it.
-	var pathCode: GeneratedCode {
-		ScopeGenerator.fillFunction(declaredBy: declaration, body: body.pathStatements, isSendable: isSendable)
-	}
-
 	/// The function with its tree in the type key's layout, where the type key lays it out, as a root declares it once,
 	/// without the root functions named `declaredNames`, which the root declares beside it.
 	func laidOutCode(omittingRootFunctionsNamed declaredNames: Set<String>) -> GeneratedCode {
@@ -548,13 +512,25 @@ struct FillBodyFunction: Sendable {
 /// `trailing`, in a function whose parameters are `outerDeclarations`.
 struct FillBodyLayout: Sendable {
 	let leading: [GeneratedCode]
+	/// The tree as the type key lays it out.
 	let tree: [GeneratedCode]
+	/// The tree in the path key's layout: `tree` itself where its plan spells that layout, as the tree's does, and the
+	/// engine's nested layout of it where it does not, as a node records place's does.
+	let pathTree: [GeneratedCode]
 	let outerDeclarations: [Property]
 	let trailing: [GeneratedCode]
 
+	init(leading: [GeneratedCode], tree: [GeneratedCode], pathTree: [GeneratedCode]? = nil, outerDeclarations: [Property], trailing: [GeneratedCode]) {
+		self.leading = leading
+		self.tree = tree
+		self.pathTree = pathTree ?? tree
+		self.outerDeclarations = outerDeclarations
+		self.trailing = trailing
+	}
+
 	/// The statements with the tree in the path key's layout.
 	var pathStatements: [GeneratedCode] {
-		leading + [.lines(tree)] + trailing
+		leading + [.lines(pathTree)] + trailing
 	}
 
 	/// The statements with the tree in the type key's layout, where nothing precedes it and the type key lays it out, and in

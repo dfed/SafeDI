@@ -72,18 +72,20 @@ enum HoleSitePlaces {
 	}
 
 	/// The payloads `valuesBindings` binds, each a place of its own written as its text, which lists what its line reads, so
-	/// the type key lays them out as statements; `nil` where there are none.
-	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindsLoopPayloads: Bool = false) -> [GeneratedCode]? {
+	/// the type key lays them out as statements; `nil` where there are none. A field a mock's body passes the construction
+	/// of its level's node under a name apart (`NodeRecords.MockNamesReadApart.wrapperArgumentNames`), `namesReadApart`, is
+	/// read by that name, which is all the body binds of it.
+	static func valuesBindingPlaces(of valuesBindings: [SeamHoles.ValuesBinding], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, namesReadApart: [Property: String] = [:]) -> [GeneratedCode]? {
 		guard !valuesBindings.isEmpty else { return nil }
 		return valuesBindings.map { binding in
-			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties)
-			var record = AliasPlaceRecord(
+			let namesPassed = binding.bindingNamesPassedByName(reading: namesReadApart)
+			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed)
+			let record = AliasPlaceRecord(
 				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
 				fulfillingProperty: nil,
 				text: line,
-				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties),
+				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed),
 			)
-			record.bindsLoopPayloads = bindsLoopPayloads
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
 		}
 	}
@@ -231,9 +233,10 @@ private struct HoleSiteReads {
 		guard let enumPlace = site.enumPlace, enumPlace.memberValuesTypeName != nil else { return nil }
 		let fields = enumPlace.values
 		let lastStep = enumPlace.route.last
-		if lastMember != nil, lastStep?.innerScope != nil {
-			// The struct of a fill's own level, which the fill is handed.
-			reads = nil
+		if lastMember != nil, let innerScope = lastStep?.innerScope {
+			// The struct of a fill's own level, which the fill is handed, as `buildSiteCode` names it: node records declare it
+			// as the fill's parameter, around the fill's body (`FilledCallRecords.Fill.outerDeclarations`).
+			readStruct(named: innerScope.name, ofType: innerScope.enumType)
 		} else {
 			let parentName = lastMember?.bindingName ?? site.internalName
 			readStruct(named: parentName, ofType: levelTypesByName[parentName])

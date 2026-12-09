@@ -179,7 +179,7 @@ enum GraphFuzzerMirrorTypes {
 
 /// The mock root a generated `mock()` builds for a mocked type of a base corpus graph, modeled from the fixture's
 /// declarations: which dependencies the mock builds beside the mocked type, and in what order, by the rules the Manual
-/// and CLAUDE.md state for `createMockRootScopeGenerator` and `inOrderTheMockTreeFirstReceives`. It decides only which
+/// and CLAUDE.md state for `promoteMockRootScope` and `inOrderTheMockTreeFirstReceives`. It decides only which
 /// siblings exist and their base order; what each receiver is handed is decided by the production generator, which
 /// builds the mirror (`GraphFuzzerMockMirror`). A change to what a mock promotes, or to the order it promotes in,
 /// changes this model in the same pull request: the oracle cross-checks the model against every generated mock it
@@ -637,7 +637,7 @@ struct GraphFuzzerMockMirrorModel {
 
 	// MARK: The mock root
 
-	/// What a mock builds beside its mocked type, as `createMockRootScopeGenerator` builds it.
+	/// What a mock builds beside its mocked type, as `promoteMockRootScope` builds it.
 	struct MockRoot {
 		/// The mock root's children: the mocked type's own, with a property its tree receives lazily rebuilt as that
 		/// wrapper, then the promoted dependencies in the order the tree first receives them.
@@ -1984,7 +1984,20 @@ struct GraphFuzzerValueOraclePlan {
 			hasThirdCycle = propertiesByTypeName["\(prefix)NestThird"] != nil
 			receivesOnlyIfAvailable = !rootProperties.contains { $0.label == "nestLabel" }
 			isSendable = rootProperties.contains { $0.type.hasPrefix("SendableInstantiator<") }
+			func lazyWrapper(ofLabelOn properties: [(label: String, type: String)]?) -> String? {
+				guard let type = properties?.first(where: { $0.label == "nestLabel" })?.type, let open = type.firstIndex(of: "<") else { return nil }
+				return String(type[..<open])
+			}
+			rootLabelWrapper = lazyWrapper(ofLabelOn: rootProperties)
+			redeclarerLabelWrapper = lazyWrapper(ofLabelOn: propertiesByTypeName["\(prefix)NestRedeclarer"])
+			redeclarerBuildsOuter = propertiesByTypeName["\(prefix)NestRedeclarer"]?.contains { $0.label == "nestOuterBuilder" } ?? false
+			rootBuildsOuterByValue = rootProperties.contains { $0.label == "nestOuter" }
 		}
+
+		/// `NestRedeclarer` also builds `NestOuter` itself, through an instantiator after its other one.
+		let redeclarerBuildsOuter: Bool
+		/// `NestRoot` also builds `NestOuter` by value, after its instantiator of it.
+		let rootBuildsOuterByValue: Bool
 
 		/// `NestInner` declares the instantiator of `NestOuter`, which closes the first cycle, before the one that opens
 		/// the second.
@@ -1995,6 +2008,10 @@ struct GraphFuzzerValueOraclePlan {
 		let receivesOnlyIfAvailable: Bool
 		/// Every instantiator of the tree is a `SendableInstantiator`.
 		let isSendable: Bool
+		/// The lazy wrapper `NestRoot` declares `nestLabel` in, or `nil` where it declares it by value or not at all.
+		let rootLabelWrapper: String?
+		/// The lazy wrapper `NestRedeclarer` declares `nestLabel` in, or `nil` where it declares it by value.
+		let redeclarerLabelWrapper: String?
 
 		/// The file of `ZNestMirror`, which names itself (`GraphFuzzerFixture.fileNameMarker`), as it declares no
 		/// `@Instantiable` type, and whose `build()` builds `NestRoot`'s tree by hand: each function takes the
@@ -2002,8 +2019,17 @@ struct GraphFuzzerValueOraclePlan {
 		/// is handed it.
 		func mirrorSource(typeNamePrefix prefix: String) -> String {
 			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			// Each function takes a closure that reads the label, so a label declared lazily is read only where a
+			// `NestReader` is built, as SafeDI passes the wrapper through the functions lazy cycles close on and reads its
+			// instance at the receive.
+			func declaration(in wrapper: String?) -> (binding: String, read: String) {
+				guard let wrapper else { return ("let nestLabel = \(prefix)NestLabel()", "{ nestLabel }") }
+				return ("let nestLabel = \(wrapper)<\(prefix)NestLabel> { \(prefix)NestLabel() }", "{ nestLabel.instance }")
+			}
+			let redeclarerLabel = declaration(in: redeclarerLabelWrapper)
+			let rootLabel = declaration(in: rootLabelWrapper)
 			let function = isSendable ? "@Sendable func" : "func"
-			let labelType = "\(prefix)NestLabel" + (receivesOnlyIfAvailable ? "?" : "")
+			let labelType = (isSendable ? "@escaping @Sendable () -> " : "@escaping () -> ") + "\(prefix)NestLabel" + (receivesOnlyIfAvailable ? "?" : "")
 			let outerBuilder = "nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: nestLabel) }"
 			let secondCycleBuilder = hasThirdCycle
 				? "nestThirdBuilder: \(instantiator)<\(prefix)NestThird> { third(nestLabel: nestLabel) }"
@@ -2015,7 +2041,7 @@ struct GraphFuzzerValueOraclePlan {
 				"\t\t\(function) outer(nestLabel: \(labelType)) -> \(prefix)NestOuter {",
 				"\t\t\t\(prefix)NestOuter(",
 				"\t\t\t\tnestInnerBuilder: \(instantiator)<\(prefix)NestInner> { inner(nestLabel: nestLabel) },",
-				"\t\t\t\tnestReaderBuilder: \(instantiator)<\(prefix)NestReader> { \(prefix)NestReader(nestLabel: nestLabel) }",
+				"\t\t\t\tnestReaderBuilder: \(instantiator)<\(prefix)NestReader> { \(prefix)NestReader(nestLabel: nestLabel()) }",
 				"\t\t\t)",
 				"\t\t}",
 				"\t\t\(function) inner(nestLabel: \(labelType)) -> \(prefix)NestInner {",
@@ -2037,21 +2063,22 @@ struct GraphFuzzerValueOraclePlan {
 			}
 			lines += [
 				"\t\t\(function) redeclarer() -> \(prefix)NestRedeclarer {",
-				"\t\t\tlet nestLabel = \(prefix)NestLabel()",
+				"\t\t\t\(redeclarerLabel.binding)",
 				"\t\t\treturn \(prefix)NestRedeclarer(",
 				"\t\t\t\tnestLabel: nestLabel,",
-				hasThirdCycle
-					? "\t\t\t\tnestThirdBuilder: \(instantiator)<\(prefix)NestThird> { third(nestLabel: nestLabel) }"
-					: "\t\t\t\tnestInnerBuilder: \(instantiator)<\(prefix)NestInner> { inner(nestLabel: nestLabel) }",
+				(hasThirdCycle
+					? "\t\t\t\tnestThirdBuilder: \(instantiator)<\(prefix)NestThird> { third(nestLabel: \(redeclarerLabel.read)) }"
+					: "\t\t\t\tnestInnerBuilder: \(instantiator)<\(prefix)NestInner> { inner(nestLabel: \(redeclarerLabel.read)) }")
+					+ (redeclarerBuildsOuter ? ",\n\t\t\t\tnestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: \(redeclarerLabel.read)) }" : ""),
 				"\t\t\t)",
 				"\t\t}",
 			]
 			if receivesOnlyIfAvailable {
-				lines.append("\t\treturn \(prefix)NestRoot(nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: nil) })")
+				lines.append("\t\treturn \(prefix)NestRoot(nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: { nil }) }\(rootBuildsOuterByValue ? ", nestOuter: outer(nestLabel: { nil })" : ""))")
 			} else {
 				lines += [
-					"\t\tlet nestLabel = \(prefix)NestLabel()",
-					"\t\treturn \(prefix)NestRoot(nestLabel: nestLabel, nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: nestLabel) })",
+					"\t\t\(rootLabel.binding)",
+					"\t\treturn \(prefix)NestRoot(nestLabel: nestLabel, nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: \(rootLabel.read)) }\(rootBuildsOuterByValue ? ", nestOuter: outer(nestLabel: \(rootLabel.read))" : ""))",
 				]
 			}
 			lines += ["\t}", "}"]
@@ -2599,7 +2626,9 @@ extension GraphFuzzerMockOverrides {
 	/// value where a configuration that is `@Sendable`-typed calls its `@Sendable` autoclosure
 	/// (`safeDIOverrides.ext.retryCount()`), or through a local a `@Sendable` function's caller reads it into
 	/// (`let __safeDI_ext__ext_retryCount = safeDIOverrides.ext.retryCount`, then `__safeDI_ext__ext_retryCount()`; base
-	/// corpus seed 1029). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
+	/// corpus seed 1029), and a function's parameter that takes such a local as a value or a builder where a
+	/// `@Sendable`-typed configuration makes it a `@Sendable` closure (`__safeDI_ext__ext_title: @escaping @Sendable () ->
+	/// String`; base corpus seed 3043). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
 	/// `@Sendable`-typed for every mock, so a drawn mock reads the same default through the autoclosure, and a drawn mock's
 	/// `SafeDIOverrides` that holds that configuration keeps its fields in storage that is `Sendable`
 	/// (`ConfigurationStorage`), so the storage is read without its conformance.
@@ -2608,7 +2637,10 @@ extension GraphFuzzerMockOverrides {
 			.replacingOccurrences(of: #"(safeDIOverrides(\.[A-Za-z0-9_]+)+)\(\)"#, with: "$1", options: .regularExpression)
 			.replacingOccurrences(of: "private final class __safeDI_Storage: Sendable {", with: "private final class __safeDI_Storage {")
 		for local in localsReadingOverrides(in: comparable) {
-			comparable = comparable.replacingOccurrences(of: #"\b\#(local)\(\)"#, with: local, options: .regularExpression)
+			comparable = comparable
+				.replacingOccurrences(of: #"\b\#(local)\(\)"#, with: local, options: .regularExpression)
+				.replacingOccurrences(of: #"\b\#(local): @escaping @Sendable \(\) -> "#, with: "\(local): ", options: .regularExpression)
+				.replacingOccurrences(of: #"\b\#(local): \(@Sendable \("#, with: "\(local): ((", options: .regularExpression)
 		}
 		return comparable
 	}

@@ -85,61 +85,6 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		#expect(results.contains { !$0.isAccepted }, "Rejected none of \(SafeDIToolGraphFuzzerTests.publicMockSmokeSeeds.count) graphs")
 	}
 
-	// MARK: Node records
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func publicMockSeed666_laysOutMocksAsTheWalkDoes_whenPublicMockPromotesCallOfAnotherModulesPublicMock() async throws {
-		// Seed 666's `.public` consumer `S666_T8` promotes `t0`, which it builds by `S666_T0`'s public mock, and takes it as
-		// `t0: S666_T0? = nil`. With the switches the mock gate runs with, its mock laid out from node records reads that
-		// parameter first, as the walk's does: a records layout that calls the mock alone ignores a `t0` a test passes.
-		let roots = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await Self.wholeMockTextDifferencesByRoot(of: GraphFuzzerGenerator.fixture(forSeed: 666, features: [.generateMockPublic]))
-					}
-				}
-			}
-		}
-		#expect(roots["S666_T8"] == [])
-		#expect(roots.values.flatMap(\.self) == [])
-	}
-
-	/// The differences each root's mock laid out from node records shows against the walk's whole text, by root, as the
-	/// tool generates `fixture`: every root whose mock was compared with the walk's has an entry, empty where the texts are
-	/// equal, since a comparison reports its differences only where there are some (`reportMockTextDifferences`).
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func wholeMockTextDifferencesByRoot(of fixture: GraphFuzzerFixture) async throws -> [String: [String]] {
-		let (comparedStream, comparedContinuation) = AsyncStream.makeStream(of: String.self)
-		let (differencesStream, differencesContinuation) = AsyncStream.makeStream(of: (String, [String]).self)
-		let outcome = try await NodeRecordsOracleObservation.$observer.withValue(TaskLocalFunction { event in
-			if case let .compared(root, .walk) = event {
-				comparedContinuation.yield(root)
-			}
-		}) {
-			try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
-				differencesContinuation.yield((report.root, differences))
-			}) {
-				try await GraphFuzzerOracle.toolOutcome(of: fixture)
-			}
-		}
-		comparedContinuation.finish()
-		differencesContinuation.finish()
-		guard case .accepted = outcome else {
-			Issue.record("The tool rejects seed \(fixture.seed): \(outcome)")
-			return [:]
-		}
-		var differencesByRoot = [String: [String]]()
-		for await root in comparedStream {
-			differencesByRoot[root, default: []] += []
-		}
-		for await (root, differences) in differencesStream {
-			differencesByRoot[root, default: []] += differences
-		}
-		return differencesByRoot
-	}
-
 	// MARK: Draw
 
 	@Test
@@ -985,7 +930,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		}
 		let drawn: Set<GraphFuzzerPublicMockDrawFeature> = [.holeLabelReceivedByPromotedSibling, .holeLabelReceivedByPromotedSiblingHeldInInstantiator, .holeLabelReceivedByPromotedSiblingHeldInLazilyInstantiated, .holeLabelReceivedByPromotedSiblingEqualsGeneratedName]
 		// Seed 981 holds the hole as itself, seed 937 in an `Instantiator`, seed 815 in a `LazilyInstantiated`; the tool
-		// rejects each, and each is accepted and fails to compile with `publicMockHoleSiteBoundApartFinding` reverted. Seeds
+		// rejects each, and each is accepted and fails to compile with `requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)` reverted. Seeds
 		// 663 (the hole as itself) and 528 (in a `LazilyInstantiated`) label the hole with the name SafeDI generates for the
 		// `LazilyInstantiated` it wraps; the tool rejects each, and each is accepted and fails to compile where the finding
 		// is dropped for a label no type receives. Seed 1 draws none.

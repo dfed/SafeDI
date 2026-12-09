@@ -40,6 +40,31 @@ extension TypeKeyLayout {
 		for body in postOrder {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
+		// A closer whose record passes a cycle argument `nil` (the path key's closer, made where the closing body declares the
+		// label only after it) passes the label `nil`, though a declaration the type key's look-up finds sits above it: the
+		// closing call hands the function no value of the label, as the path key's does.
+		for body in bodies.indices {
+			for case let (index, .closer(_, target)) in bodies[body].statements.enumerated() {
+				for (label, argument) in cycleArgumentsByCloser[CallSite(owner: body, index: index)] ?? [:]
+					where argument.source == .nil && bodies[target].cycleParameterLabels.contains(label)
+				{
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
+				}
+			}
+		}
+		// A call of a view every read of whose label inside it reads `nil` passes the label `nil`, as the records answer it
+		// (`resolution(of:atPlace:edge:)`), though a declaration of another form sits above the call. In a mock's layout, the
+		// mocked type's own receive of the label hides the mock root's binding of it, which a sibling's call that receives the
+		// label elsewhere still reads; in production, a receive only if available of another type than the declaration above
+		// reads `nil`, while a place a cycle builds again, which reads the label nowhere, resolves it to that declaration. A
+		// call no declaration sits above passes `nil` already, and stays a read the call's body escapes with.
+		for body in bodies.indices {
+			for case let (index, .built(child)) in bodies[body].statements.enumerated() {
+				for (label, value) in escapingReads[child] where value == PathValue.none && lookUp(label, inBody: body, before: index) != PathValue.none {
+					labelsPassedNilByCall[[body, index], default: []].insert(label)
+				}
+			}
+		}
 		requiredReads = Array(repeating: [], count: bodies.count)
 		return settle(dependents: dependents, recompute: { layout, body in
 			let required = layout.requiredReadsOfBody(body)
@@ -266,7 +291,11 @@ extension TypeKeyLayout {
 					if target != body {
 						reads[target].forEach { add($0) }
 					}
-					variantCallSiteReads += record.callSiteReads.map(\.label)
+					// A cycle argument is read only where the variant called reads its parameter: the reads start empty and
+					// settle on the least set, so a label the members of a loop only hand one another, which no statement of
+					// theirs reads, is no parameter of theirs (a seam's run struct bound between the loop's places).
+					variantCallSiteReads += record.cycleArguments.filter { reads[target].contains($0.argumentLabel) }.map(\.label)
+					variantCallSiteReads += record.passedArguments.flatMap(\.value.reads).map(\.label)
 				}
 			case let .alias(record):
 				if let fulfillingProperty = record.fulfillingProperty {
@@ -313,7 +342,9 @@ extension TypeKeyLayout {
 		for (index, statement) in statements.enumerated() {
 			switch statement {
 			case let .built(child):
-				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) {
+				// A label the call passes `nil` is answered at the call, and escapes no further.
+				let passedNil = labelsPassedNilByCall[[body, index]] ?? []
+				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
 					note(label, value)
 				}
 				for argument in bodies[child].record?.callSiteReads ?? [] {
@@ -340,6 +371,18 @@ extension TypeKeyLayout {
 				}
 				for read in record.listedReads {
 					note(read.label, pathValue(of: read, inBody: body, before: index))
+				}
+			}
+		}
+		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
+		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
+		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
+		// function takes it from its calls.
+		for case let (index, .closer(_, target)) in statements.enumerated() {
+			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+				let value = lookUp(label, inBody: body, before: index)
+				if value != PathValue.none {
+					escaping[label] = value
 				}
 			}
 		}

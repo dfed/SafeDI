@@ -81,7 +81,6 @@ func executeSafeDIToolTest(
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
 	swiftFileContentAfterScan: [String]? = nil,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
-	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> TestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -346,18 +345,14 @@ func executeSafeDIToolTest(
 		}
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
-		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
-		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-			await lastSettlingPassPlaces.recordMismatches()
+			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
-			await lastSettlingPassPlaces.recordMismatches()
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
 			let testName = Test.current?.name ?? "unknown test"
-			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
+			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") && !$0.hasPrefix("mock root") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
 			if treeForcersOutput == nil {
 				try? FileManager.default.removeItem(at: treeForcersPath)
 			}
@@ -544,12 +539,9 @@ func executeSafeDIToolTest(
 }
 
 /// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
-/// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
+/// with.
 ///
-/// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
-/// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
-/// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 ///
 /// The observers apply outermost first, each inside the ones before it, so each reads the task-local values the ones
 /// before it bound.
@@ -567,9 +559,6 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	placeGraphComparison: PlaceGraphComparison,
-	lastSettlingPassPlaces: LastSettlingPassPlaces,
-	sweepsMockTreeNames: Bool,
 	generatesAsRunNoTestObserves: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
@@ -586,11 +575,6 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await NodeRecordsChecks.checking {
 			try await generate()
 		}
@@ -601,13 +585,20 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`).
 	observers.append { generate in
-		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
+		try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
 			try await generate()
 		}
 	}
 	observers.append { generate in
 		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
+			try await generate()
+		}
+	}
+	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
+	observers.append { generate in
+		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
 			try await generate()
 		}
 	}
@@ -623,27 +614,28 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	observers.append { generate in
-		try await ReusedSeamTreeChecks.comparing(handingOn: SeamTreeReuseObservation.comparesBuiltTrees) {
-			try await generate()
-		}
-	}
-	// Every root’s imports from its union fact must equal the walk of its generator tree’s (`TypeFactsImportsChecks`).
-	observers.append { generate in
-		try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {
-			try await generate()
-		}
-	}
 	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
 	observers.append { generate in
 		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
 			try await generate()
 		}
 	}
-	// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
-	// (`TypeFactsReceivedValueSuppliesChecks`).
+	// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
 	observers.append { generate in
-		try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
+		try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
+			try await generate()
+		}
+	}
+	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
+			try await generate()
+		}
+	}
+	// Every clean declaration's kind, construction and edges' build order must be the module's row in each later world that
+	// reaches it, and the module takes a row only from a clean declaration (`TypeFactsModuleEdgesChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleEdgesChecks.comparing(handingOn: TypeFactsModuleEdgesObservation.observer) {
 			try await generate()
 		}
 	}
@@ -653,33 +645,13 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
+		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
 			try await generate()
 		}
 	}
+	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
 	observers.append { generate in
-		try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await MockVariantBodyChecks.comparing {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {
 			try await generate()
 		}
 	}
@@ -690,30 +662,21 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+	// Every mock root's world is checked, and a cycle label the fold clears is one its world answers no to (`MockRootTreeChecksOracle`).
 	observers.append { generate in
-		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.reportsChecks) {
 			try await generate()
 		}
 	}
-	// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-	// (`TypeFactsSendableConfigurationsChecks`).
+	// Every mock root’s promotion from records must equal its promotion from scopes (`MockRootPromotionRecordsChecks`).
 	observers.append { generate in
-		try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+		try await MockRootPromotionRecordsChecks.comparing(handingOn: MockRootPromotionObservation.comparesRecords) {
 			try await generate()
 		}
 	}
-	if sweepsMockTreeNames {
-		// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
-		observers.append { generate in
-			try await MockTreeNamesChecks.sweeping {
-				try await generate()
-			}
-		}
-	}
-	// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+	// Every check of sections D, F and H on a mock root's records must find what the Scope path's finds.
 	observers.append { generate in
-		try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+		try await MockRootPromotionRecordsChecks.comparingChecks(handingOn: MockRootPromotionObservation.comparesChecks) {
 			try await generate()
 		}
 	}

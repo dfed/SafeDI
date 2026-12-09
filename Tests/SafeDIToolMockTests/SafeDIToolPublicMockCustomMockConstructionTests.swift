@@ -178,11 +178,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 			        }
 			        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-			        func __safeDI_anyT0() -> AnyT0 {
-			            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0.t3 { safeDIBuilder() } else { T3() }
-			            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.anyT0.safeDIBuilder))
+			        func __safeDI_anyT0(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> AnyT0 {
+			            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+			            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder))
 			        }
-			        let anyT0: AnyT0 = __safeDI_anyT0()
+			        let anyT0: AnyT0 = __safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0)
 			        return T8(anyT0: anyT0, analytics: analytics)
 			    }
 			}
@@ -365,11 +365,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 				            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 				        }
 				        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-				        func __safeDI_anyT0() -> AnyT0 {
-				            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0.t3 { safeDIBuilder() } else { T3() }
-				            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.anyT0.safeDIBuilder))
+				        func __safeDI_anyT0(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> AnyT0 {
+				            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+				            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder))
 				        }
-				        let anyT0: AnyT0 = __safeDI_anyT0()
+				        let anyT0: AnyT0 = __safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0)
 				        return T8(anyT0: anyT0, analytics: analytics)
 				    }
 				}
@@ -576,11 +576,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 			        }
 			        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-			        func __safeDI_anyT0() -> AnyT0 {
-			            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0.t3 { safeDIBuilder() } else { T3() }
-			            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.anyT0.safeDIBuilder))
+			        func __safeDI_anyT0(safeDIOverrides: __safeDI_T0_MockConfiguration) -> AnyT0 {
+			            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+			            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder))
 			        }
-			        let anyT0: AnyT0 = __safeDI_anyT0()
+			        let anyT0: AnyT0 = __safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0)
 			        return T8(anyT0: anyT0, analytics: analytics)
 			    }
 			}
@@ -785,11 +785,13 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
 		        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-		        func __safeDI_anyT0Builder() -> AnyT0 {
-		            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0Builder.t3 { safeDIBuilder() } else { T3() }
-		            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.anyT0Builder.safeDIBuilder))
+		        func __safeDI_anyT0Builder(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> AnyT0 {
+		            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+		            return AnyT0(T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder))
 		        }
-		        let anyT0Builder = ErasedInstantiator<(), AnyT0>(__safeDI_anyT0Builder)
+		        let anyT0Builder = ErasedInstantiator<(), AnyT0> {
+		            __safeDI_anyT0Builder(safeDIOverrides: safeDIOverrides.anyT0Builder)
+		        }
 		        return T8(anyT0Builder: anyT0Builder, analytics: analytics)
 		    }
 		}
@@ -1001,11 +1003,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
 		        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-		        func __safeDI_t0() -> any T0Protocol {
-		            let t3 = if let safeDIBuilder = safeDIOverrides.t0.t3 { safeDIBuilder() } else { T3() }
-		            return T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.t0.safeDIBuilder)
+		        func __safeDI_t0(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> any T0Protocol {
+		            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+		            return T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let t0: any T0Protocol = __safeDI_t0()
+		        let t0: any T0Protocol = __safeDI_t0(safeDIOverrides: safeDIOverrides.t0)
 		        return T8(t0: t0, analytics: analytics)
 		    }
 		}
@@ -1064,11 +1066,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
 		        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-		        func __safeDI_t0() -> T0 {
-		            let t3 = if let safeDIBuilder = safeDIOverrides.t0.t3 { safeDIBuilder() } else { T3() }
-		            return T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.t0.safeDIBuilder)
+		        func __safeDI_t0(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> T0 {
+		            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+		            return T0.__safeDI_mock(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let t0: T0 = __safeDI_t0()
+		        let t0: T0 = __safeDI_t0(safeDIOverrides: safeDIOverrides.t0)
 		        return T9(t0: t0, analytics: analytics)
 		    }
 		}
@@ -1475,11 +1477,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
 		        let analytics = if let analytics { analytics } else { LazilyInstantiated<Analytics>(__safeDI_analytics) }
-		        func __safeDI_anyT0() -> AnyT0 {
-		            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0.t3 { safeDIBuilder() } else { T3() }
-		            return AnyT0(T0.__safeDI_init(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.anyT0.safeDIBuilder))
+		        func __safeDI_anyT0(safeDIOverrides: __safeDI_Other_T0_MockConfiguration) -> AnyT0 {
+		            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+		            return AnyT0(T0.__safeDI_init(t3: t3, analytics: analytics, safeDIBuilder: safeDIOverrides.safeDIBuilder))
 		        }
-		        let anyT0: AnyT0 = __safeDI_anyT0()
+		        let anyT0: AnyT0 = __safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0)
 		        return T8(anyT0: anyT0, analytics: analytics)
 		    }
 		}

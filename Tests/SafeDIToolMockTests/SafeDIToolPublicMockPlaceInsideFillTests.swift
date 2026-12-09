@@ -1438,6 +1438,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                        func __safeDI_partBuilder_Holder(up: Holder.SafeDIMockScope_Part.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>>) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<any Part> {
 			                            .init(part: { scope in __safeDI_partBuilder_Holder_part(scope, __safeDI_holder_partBuilder: up.part(scope)) })
 			                        }
+			                        _ = Holder.__safeDI_Holder_mock_E1872F5FF1B01F6A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Holder.__safeDI_mock(partBuilder: __safeDI_partBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_partBuilder_Holder(up: __safeDI_gadgetBuilder_holder_partBuilder))
 			                    }
 			                    let holder: Holder = __safeDI_holder()
@@ -1461,6 +1462,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                        func __safeDI_partBuilder_Holder(up: Holder.SafeDIMockScope_Part.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>>) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<any Part> {
 			                            .init(part: { scope in __safeDI_partBuilder_Holder_part(scope, __safeDI_holder_partBuilder: up.part(scope)) })
 			                        }
+			                        _ = Holder.__safeDI_Holder_mock_E1872F5FF1B01F6A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                        return Holder.__safeDI_mock(partBuilder: __safeDI_partBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_partBuilder_Holder(up: __safeDI_gadgetBuilder_holder_partBuilder))
 			                    }
 			                    let holder: Holder = __safeDI_holder()
@@ -1994,36 +1996,31 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                let mark = scope.mark
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_apiBuilder_tBuilder = __safeDI_inner_serviceBuilder.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values())
-			                    func __safeDI_tBuilder(mark: Mark?) -> T {
+			                    func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>) -> T {
 			                        let reader = MarkReader(mark: mark)
-			                        func __safeDI_cBuilder() -> C {
-			                            let mark = Mark()
-			                            let tBuilder = Instantiator<T> {
-			                                __safeDI_tBuilder(mark: mark)
-			                            }
-			                            return C(mark: mark, tBuilder: tBuilder)
+			                        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			                        let cBuilder = Instantiator<C> {
+			                            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
 			                        }
-			                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			                        let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark, reader: reader, cBuilder: cBuilder))
 			                        return T(reader: reader, cBuilder: cBuilder, api: api)
 			                    }
 			                    let tBuilder = Instantiator<T> {
-			                        __safeDI_tBuilder(mark: mark)
+			                        __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			                    }
 			                    let __safeDI_apiBuilder_cBuilder = __safeDI_inner_serviceBuilder.cBuilder(SafeDIMockScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
-			                    func __safeDI_cBuilder() -> C {
+			                    let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
+			                    func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>) -> C {
 			                        let mark = Mark()
-			                        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark))
-			                        func __safeDI_tBuilder() -> T {
-			                            let reader = MarkReader(mark: mark)
-			                            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			                            let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark, reader: reader, cBuilder: cBuilder))
-			                            return T(reader: reader, cBuilder: cBuilder, api: api)
+			                        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			                        let tBuilder = Instantiator<T> {
+			                            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
 			                        }
-			                        let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			                        return C(mark: mark, tBuilder: tBuilder)
 			                    }
-			                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			                    let cBuilder = Instantiator<C> {
+			                        __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			                    }
 			                    return DefaultService(tBuilder: tBuilder, cBuilder: cBuilder)
 			                }
 			                let service: any Service = __safeDI_service()
@@ -2262,7 +2259,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        let user_User = if let user_User { user_User } else if let safeDIBuilder = safeDIOverrides.user_User { safeDIBuilder() } else { User() }
 			        let user_Draft = if let user_Draft { user_Draft } else if let safeDIBuilder = safeDIOverrides.user_Draft { safeDIBuilder() } else { Draft() }
 			        let __safeDI_gadgetBuilder_b = __safeDI_gadgetBuilder.b(SafeDIMockScope_Gadget.b_Values())
-			        func __safeDI_b() -> B {
+			        func __safeDI_b(safeDIOverrides: __safeDI_Middle_B_MockConfiguration) -> B {
 			            let user: Draft = user_Draft
 			            let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder_b.inner_serviceBuilder(SafeDIMockScope_Gadget.B_Scope.inner_serviceBuilder_Values(user: user))
 			            func __safeDI_inner() -> Inner {
@@ -2289,12 +2286,12 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                    .init(service: { scope in __safeDI_serviceBuilder_Inner_Screen_Scope_service(scope, __safeDI_inner_serviceBuilder: up.service(scope)) })
 			                }
 			                _ = Inner.__safeDI_Inner_mock_3EBB13A82C3BF964.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder), safeDIOverrides: safeDIOverrides.b.inner)
+			                return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder), safeDIOverrides: safeDIOverrides.inner)
 			            }
 			            let inner: Inner = __safeDI_inner()
-			            return B.__safeDI_init(user: user, inner: inner, safeDIBuilder: safeDIOverrides.b.safeDIBuilder)
+			            return B.__safeDI_init(user: user, inner: inner, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let b: B = if let b { b } else { __safeDI_b() }
+			        let b: B = if let b { b } else { __safeDI_b(safeDIOverrides: safeDIOverrides.b) }
 			        return Outer(user: user_User, b: b)
 			    }
 			}
@@ -2580,7 +2577,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        let a: A = __safeDI_a()
 			        let user_Draft = if let user_Draft { user_Draft } else if let safeDIBuilder = safeDIOverrides.user_Draft { safeDIBuilder() } else { Draft() }
 			        let __safeDI_gadgetBuilder_b = __safeDI_gadgetBuilder.b(SafeDIMockScope_Gadget.b_Values(a: a))
-			        func __safeDI_b() -> B {
+			        func __safeDI_b(safeDIOverrides: __safeDI_Middle_B_MockConfiguration) -> B {
 			            let user: Draft = user_Draft
 			            let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder_b.inner_serviceBuilder(SafeDIMockScope_Gadget.B_Scope.inner_serviceBuilder_Values(user: user))
 			            func __safeDI_inner() -> Inner {
@@ -2607,12 +2604,12 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			                    .init(service: { scope in __safeDI_serviceBuilder_Inner_Screen_Scope_service(scope, __safeDI_inner_serviceBuilder: up.service(scope)) })
 			                }
 			                _ = Inner.__safeDI_Inner_mock_3EBB13A82C3BF964.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder), safeDIOverrides: safeDIOverrides.b.inner)
+			                return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder), safeDIOverrides: safeDIOverrides.inner)
 			            }
 			            let inner: Inner = __safeDI_inner()
-			            return B.__safeDI_init(user: user, inner: inner, safeDIBuilder: safeDIOverrides.b.safeDIBuilder)
+			            return B.__safeDI_init(user: user, inner: inner, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let b: B = __safeDI_b()
+			        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 			        return Outer(a: a, b: b)
 			    }
 			}

@@ -190,7 +190,15 @@ struct LocationRanks {
 		var rankByLocation = [Dependency.DeclarationLocation: Int]()
 		// Each file's locations are ranked apart, so the order the files are met in decides nothing.
 		for locationsOfFile in Dictionary(grouping: locations, by: \.filePath).values {
-			for (index, location) in locationsOfFile.sorted().enumerated() {
+			// The order `<` gives, without comparing the file paths the group shares at every comparison.
+			let inSourceOrder = locationsOfFile.sorted { lhs, rhs in
+				if let lhsPosition = lhs.position, let rhsPosition = rhs.position {
+					lhsPosition < rhsPosition
+				} else {
+					lhs.order < rhs.order
+				}
+			}
+			for (index, location) in inSourceOrder.enumerated() {
 				rankByLocation[location] = index + 1
 			}
 		}

@@ -35,7 +35,7 @@ public enum MockWorldColumnsObservation {
 	/// The report over the worlds of `graph`, each compared where `comparedRoots` holds its root's promotion, joined from
 	/// the columns the module folded once. The worlds built whole are built here, and their work is no step of the run's
 	/// (`GenerationWork`). Whether a world's calls that fill builders need no tree is compared wherever the join answers
-	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), for every world, a root that never asks included; the
+	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:capturesClearedByFold:)`), for every world, a root that never asks included; the
 	/// world built whole answers for `callerModule`, the module that makes the calls.
 	static func report(of graph: MockWorldsGraph, comparedRoots: [TypeDescription: ComparedRoot], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockWorldColumnsReport {
 		var differences = [String]()
@@ -44,7 +44,7 @@ public enum MockWorldColumnsObservation {
 			guard let root = comparedRoots[world.mockedType], let join = graph.join(ofMockedType: world.mockedType) else { continue }
 			worldsCompared += 1
 			let name = world.mockedType.asSource
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				var recordFacts = TypeFactsRecordFacts.ByRecord()
 				let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
 				differences += difference(of: name, "inputs", joined: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: join.topGraph, spelledAs: root.received)), builtWhole: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: whole, spelledAs: root.received)))
@@ -54,7 +54,7 @@ public enum MockWorldColumnsObservation {
 					joined: ["\(join.holdsErasedInstantiatorForwardingOtherProperties)"],
 					builtWhole: ["\(MockWorldsSharedColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: whole, declaredTypeNames: graph.columns.declaredTypeNames))"],
 				)
-				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts) {
+				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts, capturesClearedByFold: false) {
 					differences += difference(
 						of: name,
 						"filled calls need no tree",
@@ -76,7 +76,22 @@ public enum MockWorldColumnsObservation {
 
 	/// A root's inputs as lines of text, a field each, or `unspelled` where a received property has no spelling.
 	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])) -> [String] {
-		MockTreeNamesObservation.fields(of: inputs.inputs, besideThoseOf: inputs.inputs, childrenInBuildOrder: (inputs.childrenInBuildOrder, inputs.childrenInBuildOrder)).map { "\($0.field): \($0.tree)" }
+		func sorted(_ properties: Set<Property>) -> String {
+			properties.map(\.asSource).sorted().joined(separator: ", ")
+		}
+		let root = inputs.inputs
+		return [
+			"receivedProperties: \(sorted(root.receivedProperties))",
+			"requiredReceivedProperties: \(sorted(root.requiredReceivedProperties))",
+			"onlyIfAvailableUnwrappedReceivedProperties: \(sorted(root.onlyIfAvailableUnwrappedReceivedProperties))",
+			"typesDeclaredEscaping: \(root.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ", "))",
+			"propertiesToDeclare: \(sorted(root.propertiesToDeclare))",
+			"receivedOnlyByPublicMockCalls: \(sorted(root.receivedOnlyByPublicMockCalls))",
+			"passedByPublicMockCalls: \(sorted(root.passedByPublicMockCalls))",
+			"passedByPublicMockCallLabelsReadInsideSendableFunctions: \(root.passedByPublicMockCallLabelsReadInsideSendableFunctions.sorted().joined(separator: ", "))",
+			"mockBuilders: \(root.mockBuilders == nil ? "none" : "some")",
+			"childrenInBuildOrder: \(inputs.childrenInBuildOrder.map(\.asSource).joined(separator: ", "))",
+		]
 	}
 
 	/// The one difference of `kind` for the root `name`, where the lines differ; otherwise none. The text is spelled only

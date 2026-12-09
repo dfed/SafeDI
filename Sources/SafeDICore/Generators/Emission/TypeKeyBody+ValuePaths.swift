@@ -222,9 +222,11 @@ extension TypeKeyLayout {
 			passedArgumentsByCall[[body, index]] ?? []
 		case let .closer(record, _):
 			record.passedArguments
+		case let .function(record, _):
+			// The binding of a function a place written as text declares hands it what it takes beside the forwarded values.
+			record.function?.bindingArguments ?? []
 		case .inline,
-		     .alias,
-		     .function:
+		     .alias:
 			[]
 		}
 	}
@@ -235,7 +237,8 @@ extension TypeKeyLayout {
 	func checkValuePaths() -> Bool {
 		for body in bodies.indices where skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
-			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
+			// A function a place written as text declares takes its binding's arguments (`CallingFunction.passedParameters`).
+			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? callingFunction(ofClass: owner)?.passedParameters.map(\.label) ?? [])
 			let statements = bodies[body].statements
 			func check(_ path: ValuePath, before index: Int) -> Bool {
 				guard path.passedArgumentNames.allSatisfy(takenNames.contains),
@@ -409,6 +412,10 @@ extension TypeKeyLayout {
 				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
+			case let .calledWithArguments(positions):
+				"\(callee)(\(positions.map { calledWith[$0] }.joined(separator: ", ")))"
+			case let .calledWithTupleOfArguments(positions):
+				"\(callee)((\(positions.map { "\(record.arguments[$0].label): \(calledWith[$0])" }.joined(separator: ", "))))"
 			case .boundValue:
 				callee
 			case let .wrapped(wrapperType):
@@ -455,8 +462,8 @@ struct StructuralKeyParts {
 		case variantParameter(String)
 		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any; for a
 		/// built place that declares only its function (`BuiltPlaceRecord.declaresOnlyItsFunction`), its declaration, which
-		/// binds nothing.
-		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool)
+		/// binds nothing; and the value its binding reads first, if any (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool, triedFirst: String?)
 		/// A function a place written as text declares before its binding (`AliasPlaceRecord.function`): what its
 		/// declaration spells besides its statements and its call, which the body's own parts hold.
 		case callingFunction(name: String, isSendable: Bool, parameters: [String], typesDeclaredEscaping: [String], returnType: String)
