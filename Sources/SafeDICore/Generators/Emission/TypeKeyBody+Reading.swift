@@ -314,7 +314,7 @@ extension TypeKeyLayout {
 		// The walk appends one statement per record, and a statement is large: room for exactly that many leaves no
 		// doubling's spare room or freed buffers behind.
 		bodies[body].statements.reserveCapacity(first + records.underestimatedCount)
-		var functions = [String: DeclaredFunction]()
+		var functions = [String: DeclaredFunction?]()
 		for (offset, record) in records.enumerated() {
 			switch record {
 			case let .built(built):
@@ -333,7 +333,8 @@ extension TypeKeyLayout {
 					} else if let call = alias.call, name == call.record.functionName {
 						functions[name] = .inPlaceCall(call)
 					} else {
-						functions[name] = .text
+						// A name the text declares is in scope as any other: no closer's function resolves past it.
+						functions[name] = .some(nil)
 					}
 				}
 				for name in alias.declaredFunctionNames {
@@ -351,8 +352,9 @@ extension TypeKeyLayout {
 		declaredFunctionsByBody[body] = functions
 	}
 
-	/// A function a statement of a body declares: a place's, at its index among the body's statements, or one a place
-	/// written as text declares, which no closer's function resolves to.
+	/// A function a statement of a body declares that a closer's function can resolve to: a place's, at its index among the
+	/// body's statements, or one a place written as text declares and the engine plans. A function only the text declares
+	/// is `nil` in `declaredFunctionsByBody`.
 	enum DeclaredFunction: Sendable {
 		case statement(index: Int, record: BuiltPlaceRecord)
 		/// The function a place written as text declares and the engine plans (`AliasPlaceRecord.function`), which only a
@@ -361,7 +363,18 @@ extension TypeKeyLayout {
 		/// The function of a call written where its place is (`InPlaceCall`), which the call names as its record does
 		/// (`spelledInPlace(_:inClass:at:)`), so a rebinding of a member of a loop of builders calls it by that name.
 		case inPlaceCall(InPlaceCall)
-		case text
+
+		/// The function as `resolvedFunction(named:from:)` finds it in `body`.
+		func resolved(inBody body: Int) -> ResolvedFunction {
+			switch self {
+			case let .statement(index, record):
+				.statement(body: body, index: index, record: record)
+			case let .callingFunction(index, function):
+				.callingFunction(body: body, index: index, function: function)
+			case let .inPlaceCall(call):
+				.inPlaceCall(call)
+			}
+		}
 	}
 
 	/// A function a closer calls: the function of an enclosing place's body, or the function a statement of an enclosing
@@ -407,17 +420,9 @@ extension TypeKeyLayout {
 	func resolvedFunction(named name: String, from body: Int) -> ResolvedFunction? {
 		var next: Int? = body
 		while let body = next {
-			switch declaredFunctionsByBody[body]?[name] {
-			case let .statement(index, record):
-				return .statement(body: body, index: index, record: record)
-			case let .callingFunction(index, function):
-				return .callingFunction(body: body, index: index, function: function)
-			case let .inPlaceCall(call):
-				return .inPlaceCall(call)
-			case .text:
-				return nil
-			case nil:
-				break
+			// A name the body declares is found there: a place's function, or one a place written as text declares (`nil`).
+			if case let .some(declared) = declaredFunctionsByBody[body]?[name] {
+				return declared?.resolved(inBody: body)
 			}
 			if body == 0 {
 				next = nil
