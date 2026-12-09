@@ -197,6 +197,65 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesUpSendableWrapperBesideThePlacesOwnWrapper_whenFillReadsOneLabelOnlyAsThatWrapperAndAnotherAsASendableWrapper() async throws {
+		// The fill's tree reads `token` only as the `LazilyInstantiated` its place carries, which leaves the memo of it out,
+		// and `SendReader`, beneath it, reads `badge`, which `Inner` defers for `Leaf` and `Hub` passes up, as a
+		// `SendableLazilyInstantiated`, so `Hub` takes that wrapper and hands `Outer` its instance.
+		let (output, reports) = try await Self.layingOutRoots(Self.placeWrapperBesideSendableBadgeModules, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Session)
+		import Session
+		#endif
+
+		extension Hub {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badge badge: SendableLazilyInstantiated<Badge>) {
+		        @inline(never) func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_EEE17B52C16B84A6.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: LazilyInstantiated<Token>) -> any Gizmo {
+		                @inline(never) func __safeDI_gizmo() -> GizmoImpl {
+		                    @inline(never) func __safeDI_sendReader() -> SendReader {
+		                        let other: SendableLazilyInstantiated<Badge> = badge // Declared as SendReader.other
+		                        return SendReader(other: other)
+		                    }
+		                    let sendReader: SendReader = __safeDI_sendReader()
+		                    return GizmoImpl(token: token, sendReader: sendReader)
+		                }
+		                let gizmo: any Gizmo = __safeDI_gizmo()
+		                return gizmo
+		            }
+		            @inline(never) func __safeDI_gizmoBuilder_Outer() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		                .init(inner_serviceBuilder: { values in __safeDI_gizmoBuilder_Outer_Inner(token: values.token) })
+		            }
+		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
+		                .init(gizmo: { scope in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(scope, token: token) })
+		            }
+		            @inline(never) func __safeDI_gizmoBuilder_Outer_Inner(token: LazilyInstantiated<Token>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo>> {
+		                .init(service: { values_badge, values_token, values_leafBuilder in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: token) })
+		            }
+		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		}
+
+		extension Hub {
+		    public enum __safeDI_Hub_FA5501AE2A915365 {}
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Hub")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAFillWhoseCaseCarriesASendableMemo_whenTheSeamDefersTheValueForASendableFunction() async throws {
 		// `Inner` builds `Reader` in a `SendableInstantiator`, so it defers `token` as a `@Sendable` closure: the case of the
 		// place `serviceBuilder` carries that `SendableLazilyInstantiated`, and `ServiceImpl`, built in plain code, reads its
@@ -1393,6 +1452,61 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	/// `SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)`, with `Inner` building `Reader` in a
 	/// `SendableInstantiator`, so that it defers `token` as a `@Sendable` closure.
+	/// `carriedWrapperModules` with `Inner`'s `Leaf` also receiving `badge`, which nothing builds, and `GizmoImpl`, which
+	/// reads `Outer`'s `LazilyInstantiated<Token>` alone, building `SendReader`, which receives `badge` under another label as
+	/// a `SendableLazilyInstantiated`, filled by `Feature`'s seam `Hub`.
+	private static var placeWrapperBesideSendableBadgeModules: [ModuleFixture] {
+		SafeDIToolSeamCarriedWrapperReadTests.carriedWrapperModules(outerWrapper: "LazilyInstantiated", innerDefersSendable: false, fillingSeam: true)
+			.filter { $0.name != "App" }
+			.map { module in
+				ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent.map {
+					$0
+						.replacingOccurrences(of: """
+						public init(token: Token) { self.token = token }
+							@Received public let token: Token
+						""", with: """
+						public init(token: Token, badge: Badge) { self.token = token; self.badge = badge }
+							@Received public let token: Token
+							@Received public let badge: Badge
+						""")
+						.replacingOccurrences(of: """
+						public final class Token: Instantiable, @unchecked Sendable {
+							public init() {}
+						}
+						""", with: """
+						public final class Token: Instantiable, @unchecked Sendable {
+							public init() {}
+						}
+
+						@Instantiable
+						public final class Badge: Instantiable, @unchecked Sendable {
+							public init() {}
+						}
+						""")
+						.replacingOccurrences(of: """
+						@Instantiable(fulfillingAdditionalTypes: [Gizmo.self])
+						public final class GizmoImpl: Instantiable, Gizmo, @unchecked Sendable {
+							public init(token: LazilyInstantiated<Token>) { self.token = token }
+							@Received public let token: LazilyInstantiated<Token>
+						}
+						""", with: """
+						@Instantiable
+						public final class SendReader: Instantiable, @unchecked Sendable {
+							public init(other: SendableLazilyInstantiated<Badge>) { self.other = other }
+							@Received(fulfilledByDependencyNamed: "badge", ofType: SendableLazilyInstantiated<Badge>.self) public let other: SendableLazilyInstantiated<Badge>
+						}
+
+						@Instantiable(fulfillingAdditionalTypes: [Gizmo.self])
+						public final class GizmoImpl: Instantiable, Gizmo, @unchecked Sendable {
+							public init(token: LazilyInstantiated<Token>, sendReader: SendReader) { self.token = token; self.sendReader = sendReader }
+							@Received public let token: LazilyInstantiated<Token>
+							@Instantiated public let sendReader: SendReader
+						}
+						""")
+				}, dependencies: module.dependencies)
+			}
+	}
+
 	private static var sendableTokenModules: [ModuleFixture] {
 		var modules = SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)
 		let feature = modules[1]
