@@ -1,0 +1,36 @@
+diff --git a/Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift b/Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift
+index 6b8dc31ff..64d43919b 100644
+--- a/Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift
++++ b/Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift
+@@ -807,7 +807,7 @@ struct FilledCallRecordsMemo {
+ 						)
+ 					}
+ 				case let .failure(refusal):
+-					.failure(refusal)
++					.failure(probeFilledCallMarker("PROBEFC809", refusal))
+ 				}
+ 			} else {
+ 				.success(EnclosingFilledCalls())
+@@ -855,7 +855,7 @@ struct FilledCallRecordsMemo {
+ 		guard holdsFillCallingInnerScopesWithForwardedValue,
+ 		      world.construction(of: declaration) == .fill,
+ 		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
+-		      let fills = fills(ofCallReachedAs: call),
++		      let fills = probeFilledCallNil(fills(ofCallReachedAs: call), "PROBEFC858"),
+ 		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
+ 		      fill.signature.callsInnerScopesWithForwardedValue
+ 		else { return [] }
+@@ -1215,3 +1215,13 @@ private struct RefusingFilledCallRecords: Error {
+ 	/// What the walks of those calls' fills found for the calls inside them.
+ 	let fillReferences: FillReferencesMemo
+ }
++
++private func probeFilledCallMarker<T>(_ marker: String, _ value: T) -> T {
++	print(marker)
++	return value
++}
++
++private func probeFilledCallNil<T>(_ value: T?, _ marker: String) -> T? {
++	if value == nil { print(marker) }
++	return value
++}
