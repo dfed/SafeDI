@@ -256,6 +256,7 @@ struct TypeFactsGraph: Sendable {
 		var variantBuildsInSendableFunction: [Bool]
 		var variantIsMadeSendableByClosingCall: [Bool]
 		var dropsClosingOfVariantMetAgain: Bool
+		var dropsClosingOfVariantMetAgainOutsideSendableFunction: Bool
 		var outcomes: TypeFactsOutcomes
 		var answerIsBeingBuilt: [Bool]
 		var answerIsMadeAgain: [Bool]
@@ -608,6 +609,7 @@ struct TypeFactsGraph: Sendable {
 			variantBuildsInSendableFunction = seedAnswers.joined.variantBuildsInSendableFunction
 			variantIsMadeSendableByClosingCall = seedAnswers.joined.variantIsMadeSendableByClosingCall
 			dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
+			dropsClosingOfVariantMetAgainOutsideSendableFunction = seedAnswers.joined.dropsClosingOfVariantMetAgainOutsideSendableFunction
 			madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
 			loopMembersSharedApartMadeAgain = seedAnswers.joined.loopMembersSharedApartMadeAgain
@@ -856,13 +858,22 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
 	}
 
+	/// Whether the fold of closing calls dropped a closing where its last walk met a variant again outside every `@Sendable`
+	/// function: the one drop that can leave a declaration built outside such a function on a path its marks miss.
+	private(set) var dropsClosingOfVariantMetAgainOutsideSendableFunction: Bool {
+		get { storage.fields.dropsClosingOfVariantMetAgainOutsideSendableFunction }
+		set { changeFields { $0.dropsClosingOfVariantMetAgainOutsideSendableFunction = newValue } }
+	}
+
 	/// By declaration, whether every variant of it is built inside a `@Sendable` function: one of the `Sendable` family,
 	/// which only calls inside such a function make, or one whose function a call that closes a cycle on it makes
 	/// `@Sendable` (`variantIsMadeSendableByClosingCall`), as the tree's closer makes the function it refers to from inside
-	/// one. Where the graph keeps no closing marks (a shared graph's) or the fold of closing calls dropped one, whose marks
-	/// no reader trusts, only the family counts. One pass over the variants.
+	/// one. Where the graph keeps no closing marks (a shared graph's) or the fold of closing calls dropped one where it met a
+	/// variant again outside every `@Sendable` function (`dropsClosingOfVariantMetAgainOutsideSendableFunction`), only the
+	/// family counts: a node the tree builds again beneath a variant met inside one is inside it, and a mark the drop
+	/// leaves out only counts fewer variants inside. One pass over the variants.
 	var declarationsBuiltInsideSendableFunctionInEveryVariant: [Bool] {
-		let marks = dropsClosingOfVariantMetAgain ? [] : variantIsMadeSendableByClosingCall
+		let marks = dropsClosingOfVariantMetAgainOutsideSendableFunction ? [] : variantIsMadeSendableByClosingCall
 		var isBuiltInside = [Bool](repeating: false, count: declarationCount)
 		var isMet = [Bool](repeating: false, count: declarationCount)
 		for variant in 0..<variants.count {
@@ -1171,6 +1182,7 @@ struct TypeFactsGraph: Sendable {
 				fields.variantBuildsInSendableFunction = []
 				fields.variantIsMadeSendableByClosingCall = []
 				fields.dropsClosingOfVariantMetAgain = false
+				fields.dropsClosingOfVariantMetAgainOutsideSendableFunction = false
 				fields.outcomes = outcomes
 			}
 		}
@@ -1194,6 +1206,7 @@ struct TypeFactsGraph: Sendable {
 			finished.variantBuildsInSendableFunction = joined.variantBuildsInSendableFunction
 			finished.variantIsMadeSendableByClosingCall = joined.variantIsMadeSendableByClosingCall
 			finished.dropsClosingOfVariantMetAgain = joined.dropsClosingOfVariantMetAgain
+			finished.dropsClosingOfVariantMetAgainOutsideSendableFunction = joined.dropsClosingOfVariantMetAgainOutsideSendableFunction
 			finished.madeAgainSetByNode = joined.madeAgainSetByNode
 			finished.loopMembersSharedApart = joined.loopMembersSharedApart
 			finished.loopMembersSharedApartMadeAgain = joined.loopMembersSharedApartMadeAgain
@@ -1369,6 +1382,7 @@ struct TypeFactsGraph: Sendable {
 			fields.variantBuildsInSendableFunction = seedAnswers.joined.variantBuildsInSendableFunction
 			fields.variantIsMadeSendableByClosingCall = seedAnswers.joined.variantIsMadeSendableByClosingCall
 			fields.dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
+			fields.dropsClosingOfVariantMetAgainOutsideSendableFunction = seedAnswers.joined.dropsClosingOfVariantMetAgainOutsideSendableFunction
 			fields.madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			fields.loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
 			fields.outcomes = seedAnswers.outcomes
@@ -1414,6 +1428,7 @@ struct TypeFactsGraph: Sendable {
 		compare("variantBuildsInSendableFunction", mine.variantBuildsInSendableFunction, theirs.variantBuildsInSendableFunction)
 		compare("variantIsMadeSendableByClosingCall", mine.variantIsMadeSendableByClosingCall, theirs.variantIsMadeSendableByClosingCall)
 		compare("dropsClosingOfVariantMetAgain", mine.dropsClosingOfVariantMetAgain, theirs.dropsClosingOfVariantMetAgain)
+		compare("dropsClosingOfVariantMetAgainOutsideSendableFunction", mine.dropsClosingOfVariantMetAgainOutsideSendableFunction, theirs.dropsClosingOfVariantMetAgainOutsideSendableFunction)
 		compare("madeAgainSetByNode", mine.madeAgainSetByNode, theirs.madeAgainSetByNode)
 		compare("loopMembersSharedApart", mine.loopMembersSharedApart, theirs.loopMembersSharedApart)
 		compare("outcomes", mine.outcomes, theirs.outcomes)
@@ -1426,6 +1441,9 @@ struct TypeFactsGraph: Sendable {
 		let variantBuildsInSendableFunction: [Bool]
 		let variantIsMadeSendableByClosingCall: [Bool]
 		let dropsClosingOfVariantMetAgain: Bool
+		/// Whether the last walk of the fold dropped a closing where it met a variant again outside every `@Sendable` function
+		/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+		let dropsClosingOfVariantMetAgainOutsideSendableFunction: Bool
 		let madeAgainSetByNode: [Int32]
 		let loopMembersSharedApart: [Int32]
 		let loopMembersSharedApartMadeAgain: [[Int32]]
@@ -1531,7 +1549,7 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain, dropsClosingOfVariantMetAgainOutsideSendableFunction) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -1567,6 +1585,7 @@ struct TypeFactsGraph: Sendable {
 			variantBuildsInSendableFunction: variantBuildsInSendableFunction,
 			variantIsMadeSendableByClosingCall: variantIsMadeSendableByClosingCall,
 			dropsClosingOfVariantMetAgain: dropsClosingOfVariantMetAgain,
+			dropsClosingOfVariantMetAgainOutsideSendableFunction: dropsClosingOfVariantMetAgainOutsideSendableFunction,
 			madeAgainSetByNode: madeAgainSetByNode,
 			loopMembersSharedApart: sharedApart,
 			loopMembersSharedApartMadeAgain: madeAgainBySharedApart.map { $0.sorted() },
@@ -3558,13 +3577,17 @@ struct TypeFactsGraph: Sendable {
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it. Marks only grow, so
 	/// the walks end. Each walk visits every call once, and each body hands up its closings that leave it, at most one
 	/// per cycle identity on the stack above it, as the tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool, dropsClosingOfVariantMetAgainOutsideSendableFunction: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
-		guard variants.count >= 1 else { return (marks, false) }
+		guard variants.count >= 1 else { return (marks, false, false) }
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
 		// one does, so a world whose every edge opens none marks nothing, with none of the walks below.
-		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false) }
+		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false, false) }
 		var dropsClosingOfVariantMetAgain = false
+		// A node built again beneath a variant met inside a `@Sendable` function is inside it whatever its own closings come
+		// to, so only a drop at a meeting outside every one leaves a declaration built outside one on a path the marks miss.
+		// Marks grow across walks, so the last walk's meetings decide.
+		var dropsClosingOfVariantMetAgainOutsideSendableFunction = false
 		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
 		var someCallOpensSendableFunction = false
 		let identityCount = Int(cycleIDs.max() ?? -1) + 1
@@ -3584,6 +3607,7 @@ struct TypeFactsGraph: Sendable {
 		var marksBeforeWalk: [Bool]
 		repeat {
 			marksBeforeWalk = marks
+			dropsClosingOfVariantMetAgainOutsideSendableFunction = false
 			var state = [UInt8](repeating: 0, count: variants.count)
 			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
 			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
@@ -3664,6 +3688,7 @@ struct TypeFactsGraph: Sendable {
 						// An escape whose identity this path's stack lacks builds its node again here (the drop above).
 						if escapesByVariant[callee].contains(where: { innermostDepthByIdentity[$0.identity] < 0 }) {
 							dropsClosingOfVariantMetAgain = true
+							dropsClosingOfVariantMetAgainOutsideSendableFunction = dropsClosingOfVariantMetAgainOutsideSendableFunction || calleeSendableDepth < 0
 						}
 						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
 							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
@@ -3721,7 +3746,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 		} while marks != marksBeforeWalk
-		return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction)
+		return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction, dropsClosingOfVariantMetAgainOutsideSendableFunction && someCallOpensSendableFunction)
 	}
 
 	/// The variants of twin declarations, one cycle identity's, that read the same values from above and share a key,
