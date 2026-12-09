@@ -346,12 +346,12 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 	}
 
 	/// `Root` builds `Reader`'s `@Sendable` builder and `Holder`, which declares `value` and builds `Reader`'s builder too;
-	/// `Reader` receives `value` only if available, and the mock binds `value`'s wrapper apart, which no parameter of
-	/// `Reader`'s function answers, so generation refuses the root rather than hand `Holder`'s `Reader` the mock's `value`
-	/// (a drawn graph's shape).
+	/// `Reader` receives `value` only if available, and the mock binds `value`'s wrapper apart. `Reader`'s one function takes
+	/// `value` as a parameter, which the root's call passes the mock's wrapper and `Holder`'s call passes `Holder`'s own
+	/// `value`, as 2.4.5 hands each its own (families seed 748).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenPlaceWithoutCycleReadsLabelWhoseWrapperMockBindsApart() async throws {
+	mutating func mock_passesEachCallTheValueItSees_whenPlaceWithoutCycleReadsLabelWhoseWrapperMockBindsApart() async throws {
 		let fixture = ["F0.swift": """
 			public protocol Value: Sendable {}
 
@@ -380,17 +380,76 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 				public init() {}
 			}
 		"""]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["F0+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            readerBuilder: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)? = nil,
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            value: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                readerBuilder: readerBuilder,
+		                holder: holder
+		            )
+		            self.value = value
+		        }
+
+		        var readerBuilder: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)? { __safeDI_storage.readerBuilder }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        let value: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                readerBuilder: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)?,
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.readerBuilder = readerBuilder
+		                self.holder = holder
+		            }
+
+		            let readerBuilder: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)?
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let value: Value? = safeDIOverrides.value
+		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
+		        let __safeDI_readerBuilder__safeDIBuilder = safeDIOverrides.readerBuilder
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Reader(value: value) }
+		        }
+		        let readerBuilder = SendableInstantiator<Reader> {
+		            __safeDI_readerBuilder(value: value_sendableLazilyInstantiated, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_value(safeDIOverrides: (@Sendable () -> Value)?) -> Value {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { DefaultValue() }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+		            let value = SendableLazilyInstantiated<Value> {
+		                __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+		            }
+		            let __safeDI_readerBuilder__safeDIBuilder = safeDIOverrides.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(value: value, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value, readerBuilder) } else { Holder(value: value, readerBuilder: readerBuilder) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        return Root(readerBuilder: readerBuilder, holder: holder)
+		    }
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+		#endif
+		""")
 	}
 
 	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
