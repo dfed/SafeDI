@@ -843,24 +843,6 @@ extension NodeRecords {
 		return mockEnteredConfigurationBinding(of: member, labeled: built.property.label, handedBy: level, in: world, slots: slots)
 	}
 
-	/// Whether `level` leaves out a member of a loop of `@Sendable` members whose struct it binds
-	/// (`mockLoopSendableStructBindings(atLevel:in:levels:slots:fieldsReadOfOverrides:)`), building it by a call that closes a cycle on it: the
-	/// struct has no local of the member's to read, and the walk hands the member's function there a configuration these
-	/// records do not yet make, so the root keeps the walk (`NodeRecordRefusal.builderLoop`).
-	static func leavesOutSendableLoopMember(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Bool {
-		world.edges(from: level).contains { member in
-			guard world.property(of: member)?.propertyType.isSendable == true,
-			      levels.loopLevelsByMember[member]?.contains(level) == true,
-			      let home = levels.homeLevelByMember[member],
-			      let sendableStruct = levels.sendableStructByLevel[home]
-			else { return false }
-			return sendableStruct.fields.contains { field in
-				let fieldMember = world.edges(from: level).first { world.property(of: $0)?.label == field.label } ?? field.member
-				return mockConfigurationLeavesOut(fieldMember, builtBy: level, in: world)
-			}
-		}
-	}
-
 	/// Whether `record`, a call in a level's body, hands a function the struct of a loop of `@Sendable` members the level
 	/// binds (`mockLoopSendableStructBindings(atLevel:in:levels:slots:fieldsReadOfOverrides:)`), as an argument or as a cycle parameter of the
 	/// function's, which the level then binds ahead of the call.
@@ -901,7 +883,12 @@ extension NodeRecords {
 				}
 				// A field whose member's local the level binds nowhere before the struct reads the overrides the level hands
 				// its children, which the caller resolves.
-				if fieldsReadOfOverrides.contains(field.label) {
+				if mockConfigurationLeavesOut(member, builtBy: level, in: world) {
+					// A member the level leaves out, which the overrides it hands its children have no field for and whose local it
+					// binds nowhere, takes what the walk hands its function beneath the level's edge, as a plain loop's struct does
+					// (`mockLoopPlainStructValue(_:placedBy:in:levels:)`).
+					segments.append(mockLoopLeftOutFieldValue(of: member, level: level, in: world, levels: levels) ?? .text(isConfigured(member, in: world) ? ".init()" : "nil"))
+				} else if fieldsReadOfOverrides.contains(field.label) {
 					segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 				} else {
 					segments.append(.value(.read(enteredConfiguration ?? mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))

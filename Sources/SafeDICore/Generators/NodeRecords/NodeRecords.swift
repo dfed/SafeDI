@@ -2926,7 +2926,6 @@ struct NodeRecords: Sendable {
 			if let loopBindingsIndex {
 				// After the locals, the struct a loop of `@Sendable` members is handed is made of them (`NodeRecords+Loops.swift`).
 				let declaration = world.declaration(of: variant)
-				guard !Self.leavesOutSendableLoopMember(atLevel: declaration, in: world, levels: mockLoopLevels) else { throw NodeRecordRefusal.builderLoop }
 				// The root binds no local of a member it binds nowhere, but where it places the member's function and binds its
 				// override local ahead, and a level that takes the places entered binds none of its members': each such field
 				// reads the overrides the level hands its children.
@@ -2940,7 +2939,7 @@ struct NodeRecords: Sendable {
 				let fieldsReadOfOverrides = fieldsReadOfOverridesOrLocals.subtracting(labelsPlacedByRoot)
 				let overrides = Self.mockOverridesOfChildren(of: declaration, in: world, slots: enteredSlots)
 				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots, fieldsReadOfOverrides: fieldsReadOfOverrides).map { binding in
-					.indented(.place(PlacePlan(code: .empty, record: .built(fieldsReadOfOverrides.isEmpty ? binding : binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
+					.indented(.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
 				}
 				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)
 			}

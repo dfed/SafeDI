@@ -1511,11 +1511,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// A loop of `@Sendable` builders whose level `C` builds `A`, which closes a cycle on the mock root, beside the member `B`
-	/// it builds as a member of the loop. The struct `C` hands the loop's members has a field for `A`, which `C` leaves out
-	/// and binds no local of, and the walk hands `A`'s function there a configuration the records do not yet make: the root
-	/// is refused rather than laid out with a struct that does not compile.
+	/// it builds as a member of the loop. The struct `C` hands the loop's members holds, for `A`, which `C` leaves out, the
+	/// configuration the walk hands `A`'s function there: the records lay the root out, and its values equal the walk's.
 	@Test
-	mutating func mock_refusesLoop_whenLevelLeavesOutSendableMemberOfLoopItBuilds() async throws {
+	mutating func mock_buildsTheWalksValues_whenLevelLeavesOutSendableMemberOfLoopItBuilds() async throws {
 		let fixture = [
 			"A.swift": """
 			@Instantiable(generateMock: true)
@@ -1549,19 +1548,25 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-			}
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(messages == ["SafeDI cannot yet generate code for `A`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("A.mock()"),
+				DifferentialValueProbe("A.mock().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
+				DifferentialValueProbe("A.mock().cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe("A.mock().bBuilder.instantiate().aBuilder?.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// A mock root `A` builds the loop of `aBuilder` and `bBuilder`, the second of which it receives in production and builds
