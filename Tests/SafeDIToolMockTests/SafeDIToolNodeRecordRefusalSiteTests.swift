@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records refuse a mock root's world at several sites for each of two refusals, `mockRootBindsOtherThanNodes` and
-/// `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node records laying out mock roots (and
+/// Node records refuse a mock root's world at several sites of `mockDefaultValuedParameter`, and name none where a
+/// mock root binds a builder before its nodes. Each test runs a shape one site refuses, with node records laying out mock roots (and
 /// making the records of filled calls, where a call's site is met only so), and pins every site that refuses each root,
 /// as `<root> <site id> <refusal> <file of the site>`
 /// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`).
@@ -121,7 +121,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		#expect(sites == [])
 	}
 
-	// MARK: Tests – mockRootBindsOtherThanNodes
+	// MARK: Tests – builders bound before the nodes
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -236,7 +236,7 @@ struct MockWorldsSharing: Sendable {
 	/// module's rows and records, for as long as the root's lowering keeps it.
 	///
 	/// A class, so that a function that reads it holds one reference: as a struct it is about 16 KB, and a debug build
-	/// gives each binding and optional of it a stack slot of its own, which took `ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`
+	/// gives each binding and optional of it a stack slot of its own, which took `ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`
 	/// past a stack of half a megabyte (`SafeDIToolPublicMockDeepHoleTests`).
 	final class CleanWorld: Sendable {
 		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
@@ -299,7 +299,7 @@ struct MockWorldsSharing: Sendable {
 	}
 
 	/// What the lowering of a root as one call of its own type's home reads of the pre-pass
-	/// (`MockLowering.ownHomeCallStatements(of:ownHome:bindings:bindsOnlyNodes:homeWorld:)`): the module's configuration
+	/// (`MockLowering.ownHomeCallStatements(ownHome:bindings:homeWorld:)`): the module's configuration
 	/// records, whose surface of the home's row is the root's overrides, and whether a type built beneath an actor's argument
 	/// in the world reads a field of a configuration of the `Sendable` form, read from the bits of the world's root
 	/// (`TypeFactsActorFold`). It reads no top graph. A class, as `CleanWorld` is, so that a copy is a reference; it refers to

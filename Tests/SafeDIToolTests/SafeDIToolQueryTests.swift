@@ -4301,7 +4301,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_refusesToNameMockRootFromWorld_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionInstantiatesUnfulfilledDependency() async throws {
+	mutating func query_refusesToNameMockRootFromWorld_whenLabelDeclaredOnCycleReachesCreatorOnlyThroughDeclarationOnItsPath() async throws {
 		var messages = [String]()
 		do {
 			_ = try await executeSafeDIToolQuery(
@@ -4314,41 +4314,53 @@ struct SafeDIToolQueryTests: ~Copyable {
 						"""
 						@Instantiable
 						public final class Root: Instantiable {
-						    public init(aBuilder: Instantiator<A>) {
-						        self.aBuilder = aBuilder
+						    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+						        self.one = one
+						        self.three = three
 						    }
-						    @Instantiated let aBuilder: Instantiator<A>
+						    @Instantiated let one: Instantiator<One>
+						    @Instantiated let three: Instantiator<Three>
 						}
 						""",
 						"""
 						@Instantiable
-						public final class A: Instantiable {
-						    public init(bBuilder: SendableInstantiator<B>, engine: Engine) {
-						        self.bBuilder = bBuilder
+						public final class One: Instantiable {
+						    public init(two: Instantiator<Two>, engine: Engine) {
+						        self.two = two
 						        self.engine = engine
 						    }
-						    @Instantiated let bBuilder: SendableInstantiator<B>
+						    @Instantiated let two: Instantiator<Two>
 						    @Instantiated let engine: Engine
 						}
 						""",
 						"""
 						@Instantiable
-						public final class B: Instantiable {
-						    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
-						        self.aBuilder = aBuilder
-						        self.cBuilder = cBuilder
+						public final class Two: Instantiable {
+						    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+						        self.two = two
+						        self.three = three
+						        self.engine = engine
 						    }
-						    @Instantiated let aBuilder: Instantiator<A>
-						    @Instantiated let cBuilder: Instantiator<C>
+						    @Instantiated let two: Instantiator<Two>
+						    @Instantiated let three: Instantiator<Three>
+						    @Instantiated let engine: Toolbox
 						}
 						""",
 						"""
 						@Instantiable
-						public final class C: Instantiable {
-						    public init(bBuilder: Instantiator<B>) {
-						        self.bBuilder = bBuilder
+						public final class Three: Instantiable {
+						    public init(one: Instantiator<One>, two: Instantiator<Two>) {
+						        self.one = one
+						        self.two = two
 						    }
-						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let one: Instantiator<One>
+						    @Instantiated let two: Instantiator<Two>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Toolbox: Instantiable {
+						    public init() {}
 						}
 						""",
 					]),
@@ -4361,11 +4373,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 			}
 		}
 
-		// `A` is on the cycle through `B`'s `SendableInstantiator`, whose component also holds `B`'s cycle through `C`, which
-		// passes no `Sendable` wrapper. `Root` builds `A` outside every `@Sendable` function, but the cycle that closes on `A`
-		// from inside `B`'s `@Sendable` function makes `A`'s builder function `@Sendable`, and `A` instantiates an `Engine`
-		// nothing fulfills, whose name reads which: the world refuses to name the root
-		// (`MockTreeNamesFromWorld.Refusal.sendableCycle`).
+		// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
+		// under the same label that nothing fulfills: whether a builder function around `One` declares `engine` depends on the
+		// path to `One`, which the world bounds from below and above, and the bounds differ: the world refuses to name the
+		// root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`).
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
 	}
 
