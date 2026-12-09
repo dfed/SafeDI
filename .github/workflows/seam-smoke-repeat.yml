@@ -1,0 +1,131 @@
+name: Repeat Seam Smoke on Xcode 26
+
+# Throwaway: starts the tests of one part of the Xcode 26 tests again and
+# again, from the test build a CI run left, and keeps the crash reports.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: 'CI run whose test build is started'
+        type: string
+        default: '48222485291'
+      starts:
+        type: string
+        default: '12'
+      seconds:
+        type: string
+        default: '180'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  repeat:
+    name: Repeat seam-smoke-and-other-targets (${{ matrix.runner }})
+    runs-on: macos-26
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2]
+    env:
+      SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+      STARTS: ${{ inputs.starts }}
+      SECONDS_A_START: ${{ inputs.seconds }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode Version
+        run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      - name: Record Xcode's Compiler and SDK
+        run: .github/scripts/record-xcode-toolchain.sh .xcode-toolchain
+      - name: Stamp Source Times
+        run: .github/scripts/stamp-source-times.sh
+      - name: Download Test Build
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-build
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Unpack Test Build
+        run: |
+          zstd -dc xcode-test-build.tar.zst | tar -xf -
+          rm xcode-test-build.tar.zst
+          xcrun swift --version 2>&1 | diff - .build/built-with-compiler.txt
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      - name: Download SafeDITool
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-tool
+          path: ${{ runner.temp }}/xcode-test-tool
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Put SafeDITool Beside the Test Build
+        run: |
+          products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
+          cp -f "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
+          chmod +x "$products/SafeDITool"
+      - name: Compute Compile Check Identity
+        id: compile-check-identity
+        run: echo "identity=$(.github/scripts/compile-check-identity.sh $SWIFT_TEST_ARGUMENTS)" >> "$GITHUB_OUTPUT"
+      - name: Restore Passed Compile Checks
+        uses: actions/cache/restore@v6
+        with:
+          path: .compile-check-cache
+          key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-none
+          restore-keys: |
+            compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-
+      - name: Start the Tests Again and Again
+        id: starts
+        env:
+          SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
+        run: |
+          set +e
+          set -f
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          mkdir -p crash-reports logs .compile-check-cache
+          signalled=0
+          for start in $(seq 1 "$STARTS"); do
+            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --skip '^SafeDIToolFuzzerTests\.(?!SafeDIToolGraphFuzzerTests(/seamSmokeSeeds|$))' > "logs/start-$start.txt" 2>&1 &
+            tests=$!
+            waited=0
+            while kill -0 "$tests" 2>/dev/null && [ "$waited" -lt "$SECONDS_A_START" ]; do
+              sleep 1
+              waited=$((waited + 1))
+            done
+            if kill -0 "$tests" 2>/dev/null; then
+              outcome=stopped
+              kill "$tests"
+              pkill -f swiftpm-testing-helper
+              pkill -f SafeDIPackageTests.xctest
+            else
+              outcome=ended
+            fi
+            wait "$tests" 2>/dev/null
+            if grep -q 'unexpected signal code' "logs/start-$start.txt" && [ "$outcome" = ended ]; then
+              signalled=$((signalled + 1))
+              # macOS first writes a report under a hidden name, so wait well past that.
+              sleep 90
+              mkdir -p "crash-reports/start-$start"
+              cp "logs/start-$start.txt" "crash-reports/start-$start/log.txt"
+              find "$reports" /Library/Logs/DiagnosticReports -type f -name '*.ips' ! -name 'probes-*' -exec sudo cp {} "crash-reports/start-$start/" \;
+              sudo chmod -R a+rX crash-reports
+              ls -la "crash-reports/start-$start"
+            fi
+            echo "start $start: $outcome after $waited s, signals so far $signalled; $(grep -c 'started\.' "logs/start-$start.txt") tests started; $(grep 'unexpected signal' "logs/start-$start.txt")"
+            sleep 3
+          done
+          echo "signalled=$signalled" >> "$GITHUB_OUTPUT"
+          echo "Starts a signal ended: $signalled of $STARTS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Crash Reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: crash-reports-${{ matrix.runner }}
+          path: crash-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
