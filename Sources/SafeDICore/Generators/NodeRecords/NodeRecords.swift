@@ -1849,7 +1849,12 @@ struct NodeRecords: Sendable {
 				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
 					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label]).contains(label)
 				}
-				guard someCallPassesNil || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
+				// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) has no function: it reads what its caller's
+				// body sees, so the read is answered per call where every caller's function takes the label.
+				let everyCallerTakesLabel = isBuiltInCallersBody(variant) && !callersOfVariant[Int(variant)].isEmpty && callersOfVariant[Int(variant)].allSatisfy { caller in
+					cycleParameters(of: caller).contains(where: { names.contains($0.property.label) })
+				}
+				guard someCallPassesNil || everyCallerTakesLabel || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
 					throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
 				}
 			}
