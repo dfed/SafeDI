@@ -29,13 +29,20 @@ extension MockLowering {
 		let isInsideSendableFunction: Bool
 	}
 
+	/// What two routes to a declaration differ in, each part of `Above`.
+	private struct Difference: OptionSet {
+		let rawValue: UInt8
+		static let publicMockType = Difference(rawValue: 1 << 0)
+		static let isInsideSendableFunction = Difference(rawValue: 1 << 1)
+	}
+
 	/// The builder each place of `world` reads, by declaration, from `filledCallBuilders`, the builders `mock()` takes for
 	/// the places of each hole type and family its calls fill or pass up: a declaration whose nearest public mock of another module built inline above it, among
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
 	/// `nil` where the world does not say which builder a place reads: a declaration of a hole type `mock()` takes a builder
 	/// of, reached on two routes (or beneath one so reached) that differ in the public mock above it or in whether a
-	/// `@Sendable` function builds it, a place on a cycle, or a wrapper whose type takes more than the one value it forwards, where the root is refused
+	/// `@Sendable` function builds it, where the root is refused
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
@@ -50,7 +57,7 @@ extension MockLowering {
 		var instantiatedTypeByDeclaration = [DeclarationID: TypeDescription]()
 		aboveByDeclaration[root] = Above(publicMockType: nil, isInsideSendableFunction: false)
 		var pending = [root]
-		var answeredApart = [DeclarationID]()
+		var answeredApart = [(DeclarationID, Difference)]()
 		var visits = 0
 		defer {
 			GenerationWork.record(visits, by: .findingInlinePlaceBuildersOfMockRoot)
@@ -73,8 +80,15 @@ extension MockLowering {
 				if let known = aboveByDeclaration[child] {
 					// Two routes answer apart: the world does not say which builder the place, or a place beneath it, reads,
 					// which matters only where a builder of its hole type exists (checked once the walk is done).
-					if known != childAbove {
-						answeredApart.append(child)
+					var difference = Difference()
+					if known.publicMockType != childAbove.publicMockType {
+						difference.insert(.publicMockType)
+					}
+					if known.isInsideSendableFunction != childAbove.isInsideSendableFunction {
+						difference.insert(.isInsideSendableFunction)
+					}
+					if !difference.isEmpty {
+						answeredApart.append((child, difference))
 					}
 				} else {
 					// A declaration is a property of one type, so every route reads one instantiated type of it.
@@ -84,12 +98,27 @@ extension MockLowering {
 				}
 			}
 		}
-		// A declaration reached on two routes that answer apart, and every declaration beneath it, has no one builder; it is
-		// refused only where `mock()` takes a builder of its hole type, of either family.
-		var apart = Set<DeclarationID>()
-		while let declaration = answeredApart.popLast() {
-			guard apart.insert(declaration).inserted else { continue }
-			answeredApart.append(contentsOf: world.edges(from: declaration))
+		// A declaration reached on two routes that answer apart, and every declaration beneath it that the routes still answer
+		// apart, has no one builder; it is refused only where `mock()` takes a builder of its hole type, of either family. A
+		// public mock built inline is the public mock above its children on every route, and a declaration built in a
+		// `@Sendable` function builds its children inside one on every route, so the routes answer its children alike in that
+		// part: a cycle that closes on a public mock built inline reaches it beneath itself and outside it, and its places
+		// read one builder. Each declaration is met again only where its difference grows, at most twice.
+		var apart = [DeclarationID: Difference]()
+		while let (declaration, difference) = answeredApart.popLast() {
+			guard !(apart[declaration]?.isSuperset(of: difference) ?? false) else { continue }
+			var beneath = apart[declaration, default: []].union(difference)
+			apart[declaration] = beneath
+			visits += 1
+			let scope = world.scope(of: declaration)
+			if declaration == root || (scope.publicMockCall == nil && foreignPublicMocks[scope.instantiable.concreteInstantiable] != nil) {
+				beneath.remove(.publicMockType)
+			}
+			if declaration == root || NodeRecords.isBuiltInSendableFunction(declaration, in: world) {
+				beneath.remove(.isInsideSendableFunction)
+			}
+			guard !beneath.isEmpty else { continue }
+			answeredApart.append(contentsOf: world.edges(from: declaration).map { ($0, beneath) })
 		}
 		let holeTypesOfBuilders = Set(filledCallBuilders.keys.map(\.holeType))
 		var sight = ScopeGenerator.DeclaringModulesSight()
@@ -97,7 +126,7 @@ extension MockLowering {
 		for (declaration, above) in aboveByDeclaration.sorted(by: { $0.key < $1.key }) {
 			visits += 1
 			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration] else { continue }
-			guard !apart.contains(declaration) else {
+			guard apart[declaration] == nil else {
 				guard !holeTypesOfBuilders.contains(Self.holeType(of: property, instantiating: instantiatedType)) else { return nil }
 				continue
 			}
@@ -110,11 +139,9 @@ extension MockLowering {
 				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
 			)
 			guard let builder = filledCallBuilders[family], Self.buildsItsValue(world.kind(of: declaration)) else { continue }
-			// A wrapper that forwards a value hands it to the builder, which takes the forwarded value alone, so its function calls
-			// the builder with its construction's argument of that value, whatever else the construction receives
-			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): only where it forwards at most one value.
-			let forwardedCount = world.scope(of: declaration).instantiable.dependencies.count { $0.source == .forwarded }
-			guard !world.isOnCycle(declaration), forwardedCount <= 1 else { return nil }
+			// A wrapper that forwards values hands them to the builder, which takes the forwarded values alone, so its function
+			// calls the builder with its construction's arguments of those values, whatever else the construction receives
+			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`).
 			builders[declaration] = builder
 		}
 		return builders

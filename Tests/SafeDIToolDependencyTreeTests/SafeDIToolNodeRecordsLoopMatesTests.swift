@@ -60,9 +60,278 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		#expect(ConstructionText(extensionText.trimmingCharacters(in: .newlines))?.functionCount == (memberCount == 2 ? 3 : 5) * memberCount)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLoopMateMadeAgainToCycleBeneath_whenMemberFunctionMakesMateAgainAboveCycle() async throws {
+		// `anyT2Builder`'s function makes its mate `t0Builder` again, and the `T2`, `T3`, `T1` cycle beneath it, laid out
+		// from the per-type plan since the root builds the tangle cycle two ways, reads that `t0Builder`: each function of
+		// the cycle takes it as a parameter, where the root's own `t0Builder` would hand the cycle another builder.
+		let fixtureFiles = ["Root.swift": Self.mateMadeAgainAboveCycleFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.mateMadeAgainAboveCycleText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.mateMadeAgainAboveCycleTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builders handed through the cycle",
+					expression: "{ let root = Root(); let t2 = root.anyT2Builder.instantiate().value; let t1 = t2.t3.t1Builder.instantiate(); return [t2.t0Builder === t2.t3.t0Builder, t2.t0Builder === root.t0Builder, t1.t2Builder.instantiate().t0Builder === t2.t0Builder, t1.t1Builder.instantiate().t0Builder === t2.t0Builder] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A root whose `anyT2Builder` and `t0Builder` are a loop of builders, with the `T2`, `T3`, `T1` cycle beneath
+	/// `anyT2Builder` reading `t0Builder`, and a tangle cycle the root builds two ways.
+	private static let mateMadeAgainAboveCycleFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(anyT2Builder: ErasedInstantiator<(), AnyT2>, t0Builder: Instantiator<T0>, tangleT: Instantiator<TangleT>, tangleC: Instantiator<TangleC>, tangleTValue: TangleT) {
+	        self.tangleT = tangleT
+	        self.tangleC = tangleC
+	        self.tangleTValue = tangleTValue
+	        self.anyT2Builder = anyT2Builder
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated(fulfilledByType: "T2", erasedToConcreteExistential: true) let anyT2Builder: ErasedInstantiator<(), AnyT2>
+	    @Instantiated let t0Builder: Instantiator<T0>
+	    @Instantiated let tangleT: Instantiator<TangleT>
+	    @Instantiated let tangleC: Instantiator<TangleC>
+	    @Instantiated(fulfilledByType: "TangleT") let tangleTValue: TangleT
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+	    public init(anyT2Builder: ErasedInstantiator<(), AnyT2>?) {
+	        self.anyT2Builder = anyT2Builder
+	    }
+	    @Received(onlyIfAvailable: true) let anyT2Builder: ErasedInstantiator<(), AnyT2>?
+	}
+
+	@Instantiable
+	public final class T1: Instantiable {
+	    public init(t2Builder: Instantiator<T2>, t1Builder: Instantiator<T3>) {
+	        self.t2Builder = t2Builder
+	        self.t1Builder = t1Builder
+	    }
+	    @Instantiated let t2Builder: Instantiator<T2>
+	    @Instantiated let t1Builder: Instantiator<T3>
+	}
+
+	@Instantiable
+	public final class T2: Instantiable {
+	    public init(t3: T3, t0Builder: Instantiator<T0>?) {
+	        self.t3 = t3
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated let t3: T3
+	    @Received(onlyIfAvailable: true) let t0Builder: Instantiator<T0>?
+	}
+
+	public final class AnyT2 {
+	    public init(_ value: T2) { self.value = value }
+	    public let value: T2
+	}
+
+	@Instantiable
+	public final class T3: Instantiable {
+	    public init(t1Builder: Instantiator<T1>, t0Builder: Instantiator<T0>?) {
+	        self.t1Builder = t1Builder
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated let t1Builder: Instantiator<T1>
+	    @Received(onlyIfAvailable: true) let t0Builder: Instantiator<T0>?
+	}
+
+	@Instantiable
+	public final class Mark: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(mark: Mark?) {
+	        self.mark = mark
+	    }
+	    @Received(onlyIfAvailable: true) let mark: Mark?
+	}
+
+	@Instantiable
+	public final class TangleT: Instantiable {
+	    public init(reader: Reader, tangleC: Instantiator<TangleC>) {
+	        self.reader = reader
+	        self.tangleC = tangleC
+	    }
+	    @Instantiated let reader: Reader
+	    @Instantiated let tangleC: Instantiator<TangleC>
+	}
+
+	@Instantiable
+	public final class TangleC: Instantiable {
+	    public init(mark: Mark, tangleT: Instantiator<TangleT>) {
+	        self.mark = mark
+	        self.tangleT = tangleT
+	    }
+	    @Instantiated let mark: Mark
+	    @Instantiated let tangleT: Instantiator<TangleT>
+	}
+	"""
+
+	private static let mateMadeAgainAboveCycleText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_anyT2Builder(t0Builder: Instantiator<T0>) -> T2 {
+	            let t3: T3 = __safeDI_t3(t0Builder: t0Builder)
+	            return T2(t3: t3, t0Builder: t0Builder)
+	        }
+	        func __safeDI_t3(t0Builder: Instantiator<T0>) -> T3 {
+	            let t1Builder = Instantiator<T1> {
+	                __safeDI_t1Builder(t0Builder: t0Builder)
+	            }
+	            return T3(t1Builder: t1Builder, t0Builder: t0Builder)
+	        }
+	        func __safeDI_t1Builder(t0Builder: Instantiator<T0>) -> T1 {
+	            let t2Builder = Instantiator<T2> {
+	                __safeDI_anyT2Builder(t0Builder: t0Builder)
+	            }
+	            let t1Builder = Instantiator<T3> {
+	                __safeDI_t3(t0Builder: t0Builder)
+	            }
+	            return T1(t2Builder: t2Builder, t1Builder: t1Builder)
+	        }
+	        func __safeDI_anyT2Builder_received() -> T2 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder_received)
+	            return __safeDI_anyT2Builder(t0Builder: t0Builder)
+	        }
+	        func __safeDI_t0Builder() -> T0 {
+	            let anyT2Builder = ErasedInstantiator<(), AnyT2> {
+	                AnyT2(__safeDI_anyT2Builder_received())
+	            }
+	            return T0(anyT2Builder: anyT2Builder)
+	        }
+	        func __safeDI_t0Builder_received() -> T0 {
+	            __safeDI_t0Builder()
+	        }
+	        let anyT2Builder = ErasedInstantiator<(), AnyT2> {
+	            AnyT2(__safeDI_anyT2Builder_received())
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder_received)
+	        func __safeDI_tangleT(mark: Mark?) -> TangleT {
+	            let reader = Reader(mark: mark)
+	            let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	            return TangleT(reader: reader, tangleC: tangleC)
+	        }
+	        func __safeDI_tangleC() -> TangleC {
+	            let mark = Mark()
+	            let tangleT = Instantiator<TangleT> {
+	                __safeDI_tangleT(mark: mark)
+	            }
+	            return TangleC(mark: mark, tangleT: tangleT)
+	        }
+	        let tangleT = Instantiator<TangleT> {
+	            __safeDI_tangleT(mark: nil)
+	        }
+	        let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	        let tangleTValue: TangleT = __safeDI_tangleT(mark: nil)
+	        self.init(anyT2Builder: anyT2Builder, t0Builder: t0Builder, tangleT: tangleT, tangleC: tangleC, tangleTValue: tangleTValue)
+	    }
+	}
+	"""
+
+	/// 2.4.5's text of the root.
+	private static let mateMadeAgainAboveCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_anyT2Builder() -> T2 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	            func __safeDI_t3() -> T3 {
+	                func __safeDI_t1Builder() -> T1 {
+	                    func __safeDI_t2Builder() -> T2 {
+	                        let t3: T3 = __safeDI_t3()
+	                        return T2(t3: t3, t0Builder: t0Builder)
+	                    }
+	                    let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	                    func __safeDI_t1Builder_T3() -> T3 {
+	                        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	                        return T3(t1Builder: t1Builder, t0Builder: t0Builder)
+	                    }
+	                    let t1Builder = Instantiator<T3>(__safeDI_t1Builder_T3)
+	                    return T1(t2Builder: t2Builder, t1Builder: t1Builder)
+	                }
+	                let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	                return T3(t1Builder: t1Builder, t0Builder: t0Builder)
+	            }
+	            let t3: T3 = __safeDI_t3()
+	            return T2(t3: t3, t0Builder: t0Builder)
+	        }
+	        let anyT2Builder = ErasedInstantiator<(), AnyT2> {
+	            AnyT2(__safeDI_anyT2Builder())
+	        }
+	        func __safeDI_t0Builder() -> T0 {
+	            let anyT2Builder = ErasedInstantiator<(), AnyT2> {
+	                AnyT2(__safeDI_anyT2Builder())
+	            }
+	            return T0(anyT2Builder: anyT2Builder)
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	        func __safeDI_tangleT(mark: Mark?) -> TangleT {
+	            let reader = Reader(mark: mark)
+	            func __safeDI_tangleC() -> TangleC {
+	                let mark = Mark()
+	                let tangleT = Instantiator<TangleT> {
+	                    __safeDI_tangleT(mark: mark)
+	                }
+	                return TangleC(mark: mark, tangleT: tangleT)
+	            }
+	            let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	            return TangleT(reader: reader, tangleC: tangleC)
+	        }
+	        let tangleT = Instantiator<TangleT> {
+	            __safeDI_tangleT(mark: nil)
+	        }
+	        func __safeDI_tangleC() -> TangleC {
+	            let mark = Mark()
+	            func __safeDI_tangleT() -> TangleT {
+	                let reader = Reader(mark: mark)
+	                let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	                return TangleT(reader: reader, tangleC: tangleC)
+	            }
+	            let tangleT = Instantiator<TangleT>(__safeDI_tangleT)
+	            return TangleC(mark: mark, tangleT: tangleT)
+	        }
+	        let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	        func __safeDI_tangleTValue() -> TangleT {
+	            let reader = Reader(mark: nil)
+	            func __safeDI_tangleC() -> TangleC {
+	                let mark = Mark()
+	                func __safeDI_tangleT() -> TangleT {
+	                    let reader = Reader(mark: mark)
+	                    let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	                    return TangleT(reader: reader, tangleC: tangleC)
+	                }
+	                let tangleT = Instantiator<TangleT>(__safeDI_tangleT)
+	                return TangleC(mark: mark, tangleT: tangleT)
+	            }
+	            let tangleC = Instantiator<TangleC>(__safeDI_tangleC)
+	            return TangleT(reader: reader, tangleC: tangleC)
+	        }
+	        let tangleTValue: TangleT = __safeDI_tangleTValue()
+	        self.init(anyT2Builder: anyT2Builder, t0Builder: t0Builder, tangleT: tangleT, tangleC: tangleC, tangleTValue: tangleTValue)
+	    }
+	}
+	"""
 
 	/// Growth shape a7f: `R` declares the builders of `memberCount` members, each with a `Detail` that receives the next
 	/// member's builder and a `Step` that declares the next member's builder and its own.
