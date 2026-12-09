@@ -886,6 +886,7 @@ struct NodeRecords: Sendable {
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+			functionsEnclosingPublicMockFillClosedOnBy: (VariantID) -> Set<String> = { _ in [] },
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])?,
 			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
@@ -935,6 +936,7 @@ struct NodeRecords: Sendable {
 				childPlaces: childPlaces,
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
+				functionsEnclosingPublicMockFillClosedOnBy: functionsEnclosingPublicMockFillClosedOnBy,
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 				filledCallsClosedOnBy: filledCallsClosedOnBy,
 				sitePath: path?.sitePath,
@@ -3158,6 +3160,19 @@ struct NodeRecords: Sendable {
 			return names
 		}
 
+		/// The functions of the places above a fill of a call of another module's public mock that its tree closes cycles on by
+		/// name: the call's statements are spelled where its place is, inside the function of every place above it, so each
+		/// place the fill's tree closes on is declared around the fill.
+		func functionsEnclosingPublicMockFillClosedOnBy(_ fillVariant: VariantID) -> Set<String> {
+			var names = Set<String>()
+			for closedOn in variantsClosedOn[Int(fillVariant)] {
+				if let name = functionNames?.functionName(of: closedOn) ?? world.property(of: world.declaration(of: closedOn)).map({ ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) }) {
+					names.insert(name)
+				}
+			}
+			return names
+		}
+
 		// The records of the per-type plan's variants made so far, in the plan's order (`cycleVariants`), which a fill's
 		// loop of builders calls by index: every variant under a call is made before it (`postOrder`). The records stop at
 		// the first variant not made yet, or one the plan's records refuse (`self.cycleVariants`), which a fill calling it
@@ -3250,6 +3265,7 @@ struct NodeRecords: Sendable {
 				receivedFunction: receivedFunction,
 				path: path,
 				functionsClosedOnOutsideOf: functionsClosedOnOutsideOf,
+				functionsEnclosingPublicMockFillClosedOnBy: functionsEnclosingPublicMockFillClosedOnBy,
 				cycleVariantsMadeBefore: cycleVariantsMadeBefore,
 				filledCallsClosedOnBy: filledCallsClosedOnBy,
 			)
@@ -3788,6 +3804,7 @@ extension NodeRecords {
 			childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 			functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
+			functionsEnclosingPublicMockFillClosedOnBy: (VariantID) -> Set<String> = { _ in [] },
 			cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 			filledCallsClosedOnBy: (VariantID) -> [(variant: VariantID, declaration: DeclarationID, instanceProperties: Set<Property>)],
 			sitePath: [Property]?,
@@ -3964,7 +3981,7 @@ extension NodeRecords {
 						fillsSharingTheirType.insert(fill.facts.key)
 					}
 				}
-				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], loopRebindings: Array(children.dropLast(builtChildren.count)), enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute, cycleVariantsMadeBefore: cycleVariantsMadeBefore, enclosingCallsReenteredByFills: enclosingCallsReenteredByFills, reenteredOutsideTheirCalls: NodeRecords.callsReenteredBeneath(declaration, in: wholeWorld, filledCalls: &filledCalls)))
+				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], loopRebindings: Array(children.dropLast(builtChildren.count)), enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute, cycleVariantsMadeBefore: cycleVariantsMadeBefore, enclosingCallsReenteredByFills: enclosingCallsReenteredByFills, reenteredOutsideTheirCalls: NodeRecords.callsReenteredBeneath(declaration, in: wholeWorld, filledCalls: &filledCalls), functionsClosedOnOutsideOf: functionsEnclosingPublicMockFillClosedOnBy))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record

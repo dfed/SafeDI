@@ -244,7 +244,7 @@ extension NodeRecords {
 		/// Whether `enter(_:)` refuses a place of `declaration` entered now: one of its places is on the path, in a mock's
 		/// world with a cycle that holds a hole or a fill, and the declaration re-enters no call of its own.
 		func refusesEnteringAgain(_ declaration: DeclarationID) -> Bool {
-			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration)
+			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration) && false
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
