@@ -276,7 +276,6 @@ extension MockLowering {
 			return (declaration, "\(bodyIndent)let \(declaration.label): \(declaration.typeDescription.asSource) = \(name)")
 		}
 	}
-
 }
 
 extension MockLowering.RootLevelNamesTaken {
