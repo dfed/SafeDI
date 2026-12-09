@@ -521,26 +521,37 @@ struct MockEnteredSlots: Sendable {
 		return (slots, slotIndexByDeclaration, { nearestNames[$0] })
 	}
 
-	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
-	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
-	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
-	/// no place of its type to read one from, and the walk builds it with no override.
-	/// Whether some path from the root reaches each declaration through no fill, the declaration itself no fill, each
-	/// following an edge once, counted in `walkStepCount`.
+	/// Whether each declaration reads a configuration of its own: whether some path from the root reaches it through no
+	/// fill of a call of another module's public mock, or a declaration so reached builds its concrete type, whose
+	/// configuration a call of its function then hands. Each edge is followed once and each declaration read once more,
+	/// counted in `walkStepCount`.
 	static func isReachedOutsideFillsByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, walkStepCount: inout Int) -> [Bool] {
 		var isReachedOutsideFills = [Bool](repeating: false, count: world.declarationCount)
 		isReachedOutsideFills[Int(world.rootDeclaration)] = true
 		var pending = [world.rootDeclaration]
 		while let declaration = pending.popLast() {
 			walkStepCount += 1
-			for child in world.edges(from: declaration) where !isReachedOutsideFills[Int(child)] && world.construction(of: child) != .fill {
+			let isPublicMockCall = world.scope(of: declaration).publicMockCall != nil
+			for child in world.edges(from: declaration) where !isReachedOutsideFills[Int(child)] && !(isPublicMockCall && world.construction(of: child) == .fill) {
 				isReachedOutsideFills[Int(child)] = true
 				pending.append(child)
 			}
 		}
+		var typesReachedOutsideFills = Set<TypeDescription>()
+		for declaration in 0..<DeclarationID(world.declarationCount) where isReachedOutsideFills[Int(declaration)] {
+			typesReachedOutsideFills.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
+		}
+		for declaration in 0..<DeclarationID(world.declarationCount) where !isReachedOutsideFills[Int(declaration)] {
+			walkStepCount += 1
+			isReachedOutsideFills[Int(declaration)] = typesReachedOutsideFills.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
+		}
 		return isReachedOutsideFills
 	}
 
+	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
+	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
+	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
+	/// no place of its type to read one from, and the walk builds it with no override.
 	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, walkStepCount: inout Int) -> [Bool] {
 		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
 		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
