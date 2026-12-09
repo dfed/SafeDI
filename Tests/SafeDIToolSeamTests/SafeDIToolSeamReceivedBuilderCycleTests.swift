@@ -2415,10 +2415,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
-		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
-		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
-		// own root keeps the tree's layout, refused as a boxed loop, until a member's record is made per parent.
+	mutating func generate_laysOutSeamsOwnRoot_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
+		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. Each is a variant of
+		// its own, so `Flow`'s body binds its member's payloads before the loop, in the loop's box, and `Other`'s `A` binds its
+		// own before its place: the seam's own root is laid out from its records, with the values of the build in one module.
 		let feature = [
 			"public protocol Widget {}",
 			"public protocol Gadget {}",
@@ -2434,8 +2434,120 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		]
 		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
 		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
-		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
+		extension Flow {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
+		        public let bBuilder: __safeDI_GadgetCarrier_B<__safeDI_Built>
+
+		        public init(bBuilder: __safeDI_GadgetCarrier_B<__safeDI_Built>) {
+		            self.bBuilder = bBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier_B<__safeDI_Built> {
+		        public let gadget: (Instantiator<A>, Mark) -> __safeDI_Built
+
+		        public init(gadget: @escaping (Instantiator<A>, Mark) -> __safeDI_Built) {
+		            self.gadget = gadget
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
+		        public let aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>
+		        public let other: (Instantiator<A>, Instantiator<B>) -> __safeDI_WidgetCarrier_Other<__safeDI_Built>
+
+		        public init(aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>, other: @escaping (Instantiator<A>, Instantiator<B>) -> __safeDI_WidgetCarrier_Other<__safeDI_Built>) {
+		            self.aBuilder = aBuilder
+		            self.other = other
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_WidgetCarrier_A<__safeDI_Built> {
+		        public let widget: (Instantiator<B>, Mark) -> __safeDI_Built
+
+		        public init(widget: @escaping (Instantiator<B>, Mark) -> __safeDI_Built) {
+		            self.widget = widget
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_WidgetCarrier_Other<__safeDI_Built> {
+		        public let aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>
+
+		        public init(aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>) {
+		            self.aBuilder = aBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+		        let __safeDI_aBuilder_loopLevels = __safeDI_LoopLevels_59168D82F2A2AE71(
+		            __safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder.aBuilder,
+		            __safeDI_gadgetBuilder_bBuilder: __safeDI_gadgetBuilder.bBuilder
+		        )
+		        @inline(never) func __safeDI_aBuilder() -> A {
+		            let __safeDI_widgetBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_aBuilder
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let mark = Mark()
+		            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(bBuilder, mark)
+		            return A(mark: mark, bBuilder: bBuilder, widget: widget)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		        @inline(never) func __safeDI_bBuilder() -> B {
+		            let __safeDI_gadgetBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_gadgetBuilder_bBuilder
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            let mark = Mark()
+		            let gadget: any Gadget = __safeDI_gadgetBuilder_bBuilder.gadget(aBuilder, mark)
+		            return B(mark: mark, aBuilder: aBuilder, gadget: gadget)
+		        }
+		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        let __safeDI_widgetBuilder_other = __safeDI_widgetBuilder.other(aBuilder, bBuilder)
+		        @inline(never) func __safeDI_other() -> Other {
+		            let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder_other.aBuilder
+		            @inline(never) func __safeDI_aBuilder() -> A {
+		                let mark = Mark()
+		                let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(bBuilder, mark)
+		                return A(mark: mark, bBuilder: bBuilder, widget: widget)
+		            }
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            return Other(aBuilder: aBuilder)
+		        }
+		        let other: Other = __safeDI_other()
+		        self.init(aBuilder: aBuilder, bBuilder: bBuilder, other: other)
+		    }
+
+		    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
+		    nonisolated private final class __safeDI_LoopLevels_59168D82F2A2AE71 {
+		        init(
+		            __safeDI_widgetBuilder_aBuilder: __safeDI_WidgetCarrier_A<any Widget>,
+		            __safeDI_gadgetBuilder_bBuilder: __safeDI_GadgetCarrier_B<any Gadget>
+		        ) {
+		            self.__safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder_aBuilder
+		            self.__safeDI_gadgetBuilder_bBuilder = __safeDI_gadgetBuilder_bBuilder
+		        }
+
+		        let __safeDI_widgetBuilder_aBuilder: __safeDI_WidgetCarrier_A<any Widget>
+		        let __safeDI_gadgetBuilder_bBuilder: __safeDI_GadgetCarrier_B<any Gadget>
+		    }
+		}
+
+		extension Flow {
+		    public enum __safeDI_Flow_57C7CE5621AD17A2 {}
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature + fulfillers), app: [Self.flowRoot]), probes: [
+			DifferentialValueProbe("Root()"),
+			DifferentialValueProbe("Root().flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+			DifferentialValueProbe("Root().flow.other.aBuilder.instantiate().bBuilder.instantiate()"),
+		])
 	}
 
 	// MARK: Fixtures
