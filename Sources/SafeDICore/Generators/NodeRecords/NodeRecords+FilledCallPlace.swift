@@ -367,7 +367,10 @@ extension FilledCallRecords.Fill {
 	/// where it is declared.
 	private func bodyDeclarations(namesInScope: Set<String>) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
 		let outerDeclarations = outerDeclarations
-		return (outerDeclarations, namesInScope.union(outerDeclarations.map(\.label) + callerDeclarationNamesApart.values + [scopeParameterName]))
+		// A place of a node on a cycle of the mock hands its function `mock()`'s own places, with none entered
+		// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), which `mock()` binds before every fill.
+		let mockPlacesNames = [ReservedName.mockEnteredPlacesParameterName, ReservedName.mockEnteredSendablePlacesName]
+		return (outerDeclarations, namesInScope.union(outerDeclarations.map(\.label) + callerDeclarationNamesApart.values + [scopeParameterName] + mockPlacesNames))
 	}
 
 	/// The lines that bind each declaration the fill captures that a mock root binds apart from its label under the label, to
