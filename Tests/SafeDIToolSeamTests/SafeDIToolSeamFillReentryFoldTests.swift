@@ -658,11 +658,12 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesRoot_whenFillReachesAnotherMemberOfCycleBeforeEnteringFunctionWhosePlacesTakeDifferentCycleParameters() async {
+	mutating func generate_throwsCycleReentryErrorAtFillsReaders_whenFillReachesAnotherMemberOfCycleBeforeEnteringFunctionWhosePlacesTakeDifferentCycleParameters() async {
 		// As the first graph, but `B` also calls the seam `Other`, which `Live` fills too: inside `api`'s fill of `Home`,
 		// `Live` is built again beneath `Other`'s call, a member of `Join`'s cycle other than the fill's root, before its
-		// step into `Join`. Which place that step builds follows the members above it on the path, which the fold does not
-		// keep, so it leaves the call to `Root`'s tree, which cannot yet lay it out.
+		// step into `Join`. Which place that step builds follows the members above it inside the innermost fill on the path,
+		// which the fold keeps on each path, so the errors name `Join2`'s `cache` on that path as 2.4.6 does, beside the
+		// first graph's.
 		let modules = Self.modules(
 			core: """
 			import SafeDI
@@ -800,7 +801,18 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 			""",
 		)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["AppTypes.swift"]):71:1: error: SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fillFinding). Please file an issue with this graph."
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Join2` declares on the path from the builder for `Other`’s `api: any Api` (`api` of `apiBuilder`) to the call by which `B` instantiates `Other` again (`otherBuilder`) and `Reader` declares on the path from the builder for `Other`’s `api: any Api` (`api` of `apiBuilder`) to the call by which `B` instantiates `Other` again (`otherBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Join2`’s and `Reader`’s values. Declare `@Received let cache: Cache` on `Other`, with `cache` declared on every route to `Other`, so SafeDI hands it to the builder; receive it only if available on `Other` and `Live`, with `@Received(onlyIfAvailable: true) let cache: Cache?`; or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: note: `Reader` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):56:2: note: `Join2` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Join2` declares on the path from the builder for `Other`’s `api: any Api` (`api` of `apiBuilder`) to the call by which `B` instantiates `Other` again (`otherBuilder`) and `Reader` declares on the path from the builder for `Other`’s `api: any Api` (`api` of `apiBuilder`) to the call by which `B` instantiates `Other` again (`otherBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Join2`’s and `Reader`’s values. Declare `@Received let cache: Cache` on `Other`, with `cache` declared on every route to `Other`, so SafeDI hands it to the builder; receive it only if available on `Other` and `Reader`, with `@Received(onlyIfAvailable: true) let cache: Cache?`; or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: note: `Reader` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):56:2: note: `Join2` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
+			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
