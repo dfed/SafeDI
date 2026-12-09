@@ -1972,7 +1972,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    @Received let loopABuilder: Instantiator<LoopA>
 		}
 		"""))
-
 	}
 
 	@Test
@@ -1992,7 +1991,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    public init() {}
 		}
 		"""))
-
 	}
 
 	@Test
@@ -2039,7 +2037,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Gadgets", "Clients"]),
 			Self.app(dependencies: ["Gadgets", "Clients", "Services"]),
 		])
-
 	}
 
 	// MARK: Private
