@@ -615,16 +615,13 @@ extension ScopeGenerator {
 			nil
 		}
 		let levelNames = names?.levelNames ?? MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
-		// No call binds a builder `mock()` takes: each it takes under a name apart from its label, for its calls' places or its
-		// own, is bound below, before the records' statements.
-		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true)
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 		if let names {
-			guard let named = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused) else { return nil }
+			guard let named = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused) else { return nil }
 			laidOut = named.layout
 			fulfillersOfWorldBuiltWhole = named.fulfillersOfWorldBuiltWhole
 		} else {
@@ -637,7 +634,7 @@ extension ScopeGenerator {
 			// its tree (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
 			let bindings = rootBindings(levelNames)
 			laidOut = ownHome.flatMap { ownHome in
-				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodesBesideNames, homeWorld: $0) }
+				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: true, homeWorld: $0) }
 			}
 		}
 		guard let layout = laidOut else { return nil }
@@ -656,7 +653,7 @@ extension ScopeGenerator {
 		// autoclosure parameter is then read into its local, and the value of each the mocked type instantiates bound from it,
 		// as the walk binds them before the overrides. A public mock takes each override as a `T? = nil` parameter of `mock()`
 		// under its name, which declares it, as the walk reads it
-		// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): only an internal mock binds it.
+		// (`ScopeGenerator.nodeRecordsMockStatements`' `bindsOnlyNodesBesideNames`): only an internal mock binds it.
 		// A builder only for the places its calls fill, or for places inside their fills, is bound apart so too, as the walk
 		// binds it before the root's nodes.
 		let passedUpBuilderLabels = Set(signature.passedUpBuilders.map(\.label))
@@ -715,7 +712,7 @@ extension ScopeGenerator {
 	/// it; `nil` where its records do not lay it out. Kept out of `lowerUnbuiltMockRoot`'s frame (`@inline(never)`), which
 	/// otherwise holds the world through the whole lowering and outgrows its ceiling in `Scripts/async-frame-ceilings.txt`.
 	@inline(never)
-	private static func namedRootStatements(of instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames, signature: MockLowering.RootSignature, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, ownHome: MockHomes.OneCall?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, refused: (NodeRecordRefusal) -> Void) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
+	private static func namedRootStatements(of instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames, signature: MockLowering.RootSignature, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, ownHome: MockHomes.OneCall?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, refused: (NodeRecordRefusal) -> Void) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 		// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
 		// are its world's built whole, the one it was named from where it was.
@@ -791,7 +788,7 @@ extension ScopeGenerator {
 			of: instantiable,
 			world: world,
 			levelNames: levelNames,
-			bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
+			bindsOnlyNodesBesideNames: callsBindNothing,
 			rootBindings: rootBindings,
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 			outerDeclarations: outerDeclarations,
