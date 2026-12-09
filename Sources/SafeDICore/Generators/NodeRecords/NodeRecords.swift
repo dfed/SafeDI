@@ -3668,14 +3668,9 @@ extension NodeRecords {
 			// from its local, before the node's children, which read it, and the member
 			// calls a `@Sendable` builder function makes on a route to a hole's place (`memberCallPlaces`) come first of all.
 			let builtChildren = children
-			// A member of a loop of builders that takes no level's overrides makes another member again with nothing handed
-			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), but a
-			// member whose function takes the places a mock's cycles entered must be handed them by every call, which such a
-			// rebinding has none of to hand: the world keeps the walk. A member only the mock root builds is handed what the
-			// root's body hands it, entered beneath the places entered above the rebinding.
-			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) && !NodeRecords.mockLoopMemberTakesNothing($0, in: world) }) {
-				throw NodeRecordRefusal.builderLoop
-			}
+			// A member of a loop of builders that makes again a member taking overrides takes its level's overrides
+			// (`mockLoopLevels(in:)` puts it in `takingLevel`), which `mockLoopLevelArgument` hands it, entered places included,
+			// so a member's rebinding never lacks the places a member it makes again takes.
 			// A fill that returns an instantiator's builder first calls each inner seam's function it is handed with the value the
 			// instantiator forwards, `()` where it forwards nothing, one value as itself, several as the labeled tuple it forwards,
 			// as the tree does.

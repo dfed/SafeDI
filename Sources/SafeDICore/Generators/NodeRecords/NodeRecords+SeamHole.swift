@@ -546,8 +546,8 @@ extension NodeRecords {
 	/// `claimingName` names it, or the world is refused where it returns
 	/// `nil`.
 	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
-	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
-	///   two bodies unbox from boxes of two names, or a variant one body places in its loop and another outside any loop.
+	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, or a member
+	///   two bodies unbox from boxes of two names.
 	static func seamLoopPayloads(
 		in world: some NodeRecordSources & NodeRecordCycleFacts & NodeRecordEdgeFacts,
 		bodies: [VariantID],
@@ -560,16 +560,6 @@ extension NodeRecords {
 		var payloads = SeamLoopPayloads()
 		// The box name and bindings each member is unboxed from.
 		var unboxingKeyByMember = [VariantID: [String]]()
-		// The variants some body places outside any loop of builders, which bind their payloads at their own places. A member
-		// another parent builds outside a loop is a variant of its own there (`TypeFactsWorld.loopMembersSharedApart`), so the
-		// variant its loop places leaves its payloads to the loop. Each body's edges and entries are read once.
-		var placedOutsideLoops = Set<VariantID>()
-		for body in bodies {
-			let membersOfLoops = Set(world.edgeFacts(from: world.declaration(of: body)).filter { $0.loop >= 0 }.map(\.child))
-			for case let .place(callee) in entries[Int(body)] where !membersOfLoops.contains(world.declaration(of: callee)) {
-				placedOutsideLoops.insert(callee)
-			}
-		}
 		for parent in bodies {
 			var loopByMember = [DeclarationID: Int32]()
 			for edge in world.edgeFacts(from: world.declaration(of: parent)) where edge.loop >= 0 && world.kind(of: edge.child) != .alias {
@@ -597,12 +587,10 @@ extension NodeRecords {
 					return (member: member, bindings: seamHoles.valuesBindings(at: path), instances: instances)
 				}
 				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
-				for member in members.compactMap(\.member) {
-					// A member's place is shared by every body that places it, so it leaves its payloads to its loop only where
-					// every body builds it in a loop.
-					guard !placedOutsideLoops.contains(member) else { throw .builderLoopBoxed }
-					payloads.hoistedMembers.insert(member)
-				}
+				// A member another parent builds outside a loop is a variant of its own there (`TypeFactsWorld.loopMembersSharedApart`
+				// splits its `madeAgain`), so every variant a loop places is placed in a loop by every body, and leaves its payloads
+				// to its loop.
+				payloads.hoistedMembers.formUnion(members.compactMap(\.member))
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
 				// (`ScopeGenerator.loopBoxes`); its arguments follow the order the body builds them in.
 				let boxedBindings = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop == loop && world.kind(of: $0.child) != .alias }.flatMap { edge in
