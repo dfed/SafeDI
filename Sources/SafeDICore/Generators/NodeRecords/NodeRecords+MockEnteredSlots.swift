@@ -103,9 +103,10 @@ struct MockEnteredSlots: Sendable {
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts & NodeRecordLoopFacts) {
 		let declarations = 0..<Int32(world.declarationCount)
 		var walkStepCount = 0
-		// A fill's tree is built as production builds it, with no override (`public-mocks.md`), so a declaration that every
-		// path from the root reaches through a fill reads no configuration: it holds no slot and takes no places, and a
-		// closer inside the fill hands the function it closes on the places the call's function was entered with.
+		// A fill of a call of another module's public mock is built as production builds it, with no override
+		// (`public-mocks.md`), so a declaration that every path from the root reaches through such a fill, and whose concrete
+		// type no other declaration builds, reads no configuration: it holds no slot and takes no places, and a closer inside
+		// the fill hands the function it closes on the places that function's call was entered with.
 		let isReachedOutsideFills = Self.isReachedOutsideFillsByDeclaration(in: world, walkStepCount: &walkStepCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in isReachedOutsideFills[Int(declaration)] ? world.property(of: declaration).map { (declaration, $0) } : nil }
