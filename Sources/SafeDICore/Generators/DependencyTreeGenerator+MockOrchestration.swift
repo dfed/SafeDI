@@ -698,7 +698,9 @@ extension DependencyTreeGenerator {
 			mockWorldsGraphs?.droppingTopGraphs()
 			// A root the pre-pass holds the complete names of is lowered from those names, so the top graph it was named from
 			// is released here, rather than held by every root until the last is lowered.
-			for index in unbuiltMockRoots.indices where unbuiltMockRoots[index].instantiable.generateMock != .public && sharing?.names(ofMockedType: unbuiltMockRoots[index].instantiable.concreteInstantiable) != nil {
+			// A root with overrides only uncertain visits name keeps it, since it may be named again without them
+			// (`loweringDroppingOverridesNoBodyReads`).
+			for index in unbuiltMockRoots.indices where unbuiltMockRoots[index].instantiable.generateMock != .public && sharing?.names(ofMockedType: unbuiltMockRoots[index].instantiable.concreteInstantiable) != nil && unbuiltMockRoots[index].unbuilt.treeNames.names.unavailableDependencyPropertiesUncertainVisitsName.isEmpty {
 				unbuiltMockRoots[index].unbuilt.releasingTopGraph()
 			}
 		}
@@ -718,6 +720,9 @@ extension DependencyTreeGenerator {
 					}
 					let cleanWorld = { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }
 					var lowering = try Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: cleanWorld, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
+					if names != nil, let dropped = try Self.loweringDroppingOverridesNoBodyReads(of: unbuilt, of: instantiable, lowered: lowering, flatParameterMockDefaults: flatParameterMockDefaults, prelaidRows: prelaidRows, context: context) {
+						lowering = dropped
+					}
 					// The oracle of a root lowered with no names, once its lowering has returned.
 					if names == nil, let cleanLoweringOracle, let cleanConfigurations = lowering.cleanConfigurations {
 						lowering.cleanConfigurations = try Self.oracleOfLoweringWithoutNames(cleanConfigurations, of: instantiable, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: cleanWorld, prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
@@ -2356,6 +2361,38 @@ extension DependencyTreeGenerator {
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
 	}
+
+	/// The lowering of `unbuilt`, the mock root of `instantiable` lowered as `lowered`, settled for the overrides of the
+	/// properties a visit unsure whether it is inside a `@Sendable` function names
+	/// (`ScopeGenerator.MockTreeNames.unavailableDependencyPropertiesUncertainVisitsName`): only the layout says whether a
+	/// body reads one outside every such function. Laid out without one, every type that declares it binds it to `nil`, so
+	/// the body's statements are `lowered`'s exactly where `lowered` reads it nowhere but inside such functions, where it
+	/// binds it to `nil` too. Such an override sets nothing: `mock()` drops it where only uncertain visits name it, as
+	/// 2.4.5's took none, and the root is refused where a certain visit outside names it, which 2.4.5's tree read. One
+	/// lowering per such property, from the world built whole, since a clean world's rows were laid out with them. `nil`
+	/// where the root has none, is named from no graph, or every body that may reads them.
+	static func loweringDroppingOverridesNoBodyReads(of unbuilt: UnbuiltMockRoot, of instantiable: Instantiable, lowered: UnbuiltMockRootLowering, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext) throws -> UnbuiltMockRootLowering? {
+		let candidates = unbuilt.treeNames.names.unavailableDependencyPropertiesUncertainVisitsName
+		guard !candidates.isEmpty, let statements = lowered.result?.laidOutStatements else { return nil }
+		let onlyUncertain = Set(unbuilt.treeNames.names.unavailableDependencyPropertiesOnlyUncertainVisitsName)
+		var unread = Set<Property>()
+		var loweringWithoutUnread: UnbuiltMockRootLowering?
+		for property in candidates {
+			let dropped = unbuilt.droppingOverrides(of: [property], of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+			guard let names = dropped.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) else { return nil }
+			let lowering = try lowering(of: dropped, of: instantiable, names: names, cleanWorld: { nil }, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: nil)
+			guard lowering.result?.laidOutStatements == statements else { continue }
+			guard onlyUncertain.contains(property) else {
+				return UnbuiltMockRootLowering(result: nil, path: .worldBuiltWhole, refusal: .sendable, oracleDifference: nil)
+			}
+			unread.insert(property)
+			loweringWithoutUnread = lowering
+		}
+		guard unread.count > 1 else { return loweringWithoutUnread }
+		let dropped = unbuilt.droppingOverrides(of: unread, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+		guard let names = dropped.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) else { return nil }
+		return try lowering(of: dropped, of: instantiable, names: names, cleanWorld: { nil }, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: nil)
+	}
 }
 
 /// The order a run promotes, names and lays out its mock roots in: type order, or the reverse where a test sets
@@ -2363,3 +2400,4 @@ extension DependencyTreeGenerator {
 public enum MockRootOrder {
 	@TaskLocal public static var promotesInReverse = false
 }
+
