@@ -118,7 +118,7 @@ extension NodeRecords {
 		enclosingCallsReenteredByFills: [String: AliasPlaceRecord] = [:],
 		makesReenteredCallOnly: Bool = false,
 		reenteredOutsideTheirCalls: [PublicMockFilledCallRecords] = [],
-		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
@@ -220,7 +220,7 @@ extension NodeRecords {
 			if let observer = ClosedCallStatementsObservation.observer {
 				let namesInScope = Set(functionNames)
 				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variants: variants, in: world)))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, fillVariantsByCaseKey: fillVariants, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variants: variants, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, in: world)))
 			}
 			return stored.withPlanNodeOfItsOwn
 		} else {
@@ -365,7 +365,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
 		variants: [CycleVariantRecord],
-		functionsClosedOnOutsideOf: (VariantID) -> Set<String> = { _ in [] },
+		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
 		in world: some NodeRecordSources,
 	) throws(NodeRecordRefusal) -> [GeneratedCode] {
 		GenerationWork.record(1, by: .spellingFilledCallStatements)

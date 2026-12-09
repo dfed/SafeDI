@@ -227,7 +227,7 @@ extension TypeKeyLayout {
 							guard !closer.rebindsLoopMember, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
 							var arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
 							for argument in closer.passedArguments {
-								guard let value = argument.value.spelledReadingNothing else { return false }
+								guard argument.value.reads.isEmpty, argument.value.declaredFunctionNames.isEmpty, let value = argument.value.spelled(spellingRead: { _ in nil }) else { return false }
 								arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 							}
 							statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
