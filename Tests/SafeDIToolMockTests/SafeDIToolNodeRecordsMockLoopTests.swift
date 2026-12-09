@@ -1751,6 +1751,72 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// `A` is on the cycle through `B`'s `SendableInstantiator`, whose component also holds `B`'s cycle through `C`, which
+	/// passes no `Sendable` wrapper, and `A` instantiates `token` only if available, which nothing fulfills. The mock root
+	/// builds `A` outside every `@Sendable` function, where the world cannot tell whether the cycle closing on `A` from
+	/// inside `B`'s `@Sendable` function makes `A`'s builder function `@Sendable`, which decides whether `A` binds `token`
+	/// to `nil` inside it or `mock()` takes an override of it: the world refuses to name the root
+	/// (`MockTreeNamesFromWorld.Refusal.sendableCycle`), and the root keeps its tree, which the generator no longer builds.
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionBindsUnavailableDependency() async throws {
+		let fixture = [
+			"Token.swift": """
+			public final class Token {}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: SendableInstantiator<B>, token: Token?) {
+			        self.bBuilder = bBuilder
+			        self.token = token
+			    }
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    @Instantiated(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
+			        self.aBuilder = aBuilder
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+	}
+
 	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
 	/// under the same label that nothing fulfills. The world's bounds of whether a path from the root through `Two` reaches
 	/// `One` repeating no declaration differ, and the component is small, so the world searches it: every path from `Two`
