@@ -71,8 +71,12 @@ extension TypeKeyLayout {
 			// A read a place written as text lists (`AliasPlaceRecord.listedReads`) shares only where its declaration spells
 			// one type at every member (`everyReadChecks`), so a read that resolves to nothing at one place and to a
 			// declaration at another, as a seam call passes `nil` beneath the value it builds and the value beside it, keeps
-			// the places apart: `nil` is no form that joins another there. Any other read resolving to nothing joins any form,
-			// which the class's function takes as a parameter.
+			// the places apart: `nil` is no form that joins another there. So does a read of a variant of the per-type plan of
+			// the root's cycles, whose function takes only the parameters its record lists (`CycleVariantRecord.parameters`):
+			// a read it takes none of that resolves to nothing at the variant keeps it apart from a place of its type whose
+			// read resolves to a declaration, as a seam's deferred parameter answers the type built outside the cycle while
+			// the cycle builds it again beneath its own declaration. Any other read resolving to nothing joins any form, which
+			// the class's function takes as a parameter.
 			var labelsListedByText = Set<String>()
 			for statement in bodies[body].statements {
 				if case let .alias(record) = statement {
@@ -80,11 +84,12 @@ extension TypeKeyLayout {
 				}
 			}
 			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
+			let isVariant = variantBodies.contains(body)
 			var forms = [String?]()
 			forms.reserveCapacity(reads[body].count)
 			for label in reads[body] {
 				let form = type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource
-				forms.append(form ?? (labelsListedByText.contains(label) ? "" : nil))
+				forms.append(form ?? (labelsListedByText.contains(label) || isVariant && !bodies[body].cycleParameterLabels.contains(label) ? "" : nil))
 			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
