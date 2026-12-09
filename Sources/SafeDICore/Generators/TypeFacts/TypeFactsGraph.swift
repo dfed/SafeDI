@@ -856,6 +856,24 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
 	}
 
+	/// By declaration, whether every variant of it is built inside a `@Sendable` function: one of the `Sendable` family,
+	/// which only calls inside such a function make, or one whose function a call that closes a cycle on it makes
+	/// `@Sendable` (`variantIsMadeSendableByClosingCall`), as the tree's closer makes the function it refers to from inside
+	/// one. Where the graph keeps no closing marks (a shared graph's) or the fold of closing calls dropped one, whose marks
+	/// no reader trusts, only the family counts. One pass over the variants.
+	var declarationsBuiltInsideSendableFunctionInEveryVariant: [Bool] {
+		let marks = dropsClosingOfVariantMetAgain ? [] : variantIsMadeSendableByClosingCall
+		var isBuiltInside = [Bool](repeating: false, count: declarationCount)
+		var isMet = [Bool](repeating: false, count: declarationCount)
+		for variant in 0..<variants.count {
+			let declaration = Int(variants.node(of: variant))
+			let isInsideHere = variants.family(of: variant) == .sendable || variant < marks.count && marks[variant]
+			isBuiltInside[declaration] = isInsideHere && (isBuiltInside[declaration] || !isMet[declaration])
+			isMet[declaration] = true
+		}
+		return isBuiltInside
+	}
+
 	/// What each read of each variant comes to in its body.
 	var outcomes: TypeFactsOutcomes {
 		storage.fields.outcomes
