@@ -163,6 +163,20 @@ struct FillInnerScopes: Sendable {
 		return false
 	}
 
+	/// Whether some node above `declaration` along some path from the root is one of `fills`, read from the world's parents.
+	static func isBeneath(_ declaration: DeclarationID, anyOf fills: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		var visited = Set<DeclarationID>()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			if fills.contains(ancestor) {
+				return true
+			}
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return false
+	}
+
 	/// Whether some path from the root reaches `declaration` through no fill. Read from the world's parents, each node once.
 	static func isReachedThroughNoFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
 		var visited = Set<DeclarationID>()

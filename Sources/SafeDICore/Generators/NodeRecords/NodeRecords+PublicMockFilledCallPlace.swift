@@ -125,7 +125,10 @@ extension NodeRecords {
 		// that declares neither a level function nor a fill of its own hands each builder a level function of the enclosing
 		// call it re-enters. Beneath the root of that call, it tries no builder `mock()` takes before it, as 2.4.6 writes such
 		// a call; re-entering the root level of an outermost call of its type, it tries it, as that call does.
+		// A call reached through no fill too reads its own override where its fills build it again by no call of their own, as
+		// 2.4.5 writes it: inside them, it is re-entered, reading none (`makesReenteredCallOnly`).
 		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
+			&& (!FillInnerScopes.isReachedThroughNoFill(declaration, in: world) || FillInnerScopes.isBeneath(declaration, anyOf: Set(records.fills.map(\.facts.declaration)), in: world))
 		let fillVariants = world.wholeWorld.map { Self.fillVariantsByCaseKey(of: declaration, variant: variant, in: $0) } ?? [:]
 		let handsEnclosingFunctionsOnly = isInsideFillTree
 			&& records.levelFunctions.functionNames.isEmpty
@@ -280,6 +283,12 @@ extension NodeRecords {
 		// declaring its fills again, and naming no guard, as 2.4.5 writes it (`TypeKeyLayout.reenteredCalls`).
 		var reenteredRecord = record
 		reenteredRecord.callFields = CallFields(leadingStatement: nil, closureArguments: [])
+		// The call built again reads no override, as a call inside a fill's tree reads none (`fillsAPlace`), where the call
+		// itself, reached outside the fills too, reads its own.
+		if let last = reenteredRecord.arguments.last, last.argumentLabel == ReservedName.mockOverridesParameterName {
+			reenteredRecord.argumentValues[reenteredRecord.arguments.count - 1] = nil
+			reenteredRecord.arguments.removeLast()
+		}
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
 		reentered.call = InPlaceCall(record: reenteredRecord, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
