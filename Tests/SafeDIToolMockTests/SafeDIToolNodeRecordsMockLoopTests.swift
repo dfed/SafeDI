@@ -1564,6 +1564,273 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `A`: mock built after records refused (builderLoop). Please file an issue with this graph."])
 	}
 
+	/// `A` is on the cycle through `B`'s `SendableInstantiator`, whose component also holds `B`'s cycle through `C`, which
+	/// passes no `Sendable` wrapper. The mock root `Root` builds `A` outside every `@Sendable` function, where the world
+	/// cannot tell whether a cycle closing on `A` from inside `B`'s `@Sendable` function makes `A`'s builder function
+	/// `@Sendable`, and `A` instantiates an `Engine` nothing fulfills. The walk also meets `A` inside `B`'s `@Sendable`
+	/// function, so `mock()` takes `engine` `@Sendable` on every path, as 2.4.5's does, and the world names the root.
+	@Test
+	mutating func mock_takesSendableFlatParameter_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionInstantiatesUnfulfilledDependency() async throws {
+		let fixture = [
+			"Engine.swift": """
+			public final class Engine {}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: SendableInstantiator<B>, engine: Engine) {
+			        self.bBuilder = bBuilder
+			        self.engine = engine
+			    }
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
+			        self.aBuilder = aBuilder
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            aBuilder: A.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                aBuilder: aBuilder
+		            )
+		        }
+
+		        var aBuilder: A.SafeDIMockConfiguration { __safeDI_storage.aBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                aBuilder: A.SafeDIMockConfiguration
+		            ) {
+		                self.aBuilder = aBuilder
+		            }
+
+		            let aBuilder: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        engine: @autoclosure @escaping @Sendable () -> Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_engine = engine
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let engine = __safeDI_engine()
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, engine) } else { A(bBuilder: bBuilder, engine: engine) }
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		            }
+		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.cBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, cBuilder) } else { B(aBuilder: aBuilder, cBuilder: cBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(3, B.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder) } else { C(bBuilder: bBuilder) }
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		        }
+		        return Root(aBuilder: aBuilder)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
+	/// under the same label that nothing fulfills: whether a builder function around `One` declares `engine` depends on the
+	/// path the tree takes to `One`, which the world bounds from below and above, and the two bounds differ. The world
+	/// refuses to name the root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), so the root keeps its tree, which the
+	/// generator no longer builds.
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenLabelDeclaredOnCycleReachesCreatorOnlyThroughDeclarationOnItsPath() async throws {
+		let fixture = [
+			"One.swift": """
+			public final class Engine {}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(two: Instantiator<Two>, engine: Engine) {
+			        self.two = two
+			        self.engine = engine
+			    }
+
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+			        self.one = one
+			        self.three = three
+			    }
+
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"Three.swift": """
+			@Instantiable
+			public final class Three: Instantiable {
+			    public init(one: Instantiator<One>, two: Instantiator<Two>) {
+			        self.one = one
+			        self.two = two
+			    }
+
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let two: Instantiator<Two>
+			}
+			""",
+			"Toolbox.swift": """
+			@Instantiable
+			public final class Toolbox: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Two.swift": """
+			@Instantiable
+			public final class Two: Instantiable {
+			    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+			        self.two = two
+			        self.three = three
+			        self.engine = engine
+			    }
+
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let engine: Toolbox
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+	}
+
 	/// A mock root `A` builds the loop of `aBuilder` and `bBuilder`, the second of which it receives in production and builds
 	/// in `mock()`. `B` builds `A` again, a level of `A`'s configuration type rather than the root's overrides, whose
 	/// configuration leaves `aBuilder` out, and that `A` receives `bBuilder`, which only the root builds. The `A` that level

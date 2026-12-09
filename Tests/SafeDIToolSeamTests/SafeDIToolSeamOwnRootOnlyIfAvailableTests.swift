@@ -81,9 +81,98 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
 	}
 
+	@Test
+	mutating func generate_laysSeamOutFromNodeRecords_whenTypeBuiltOutsideCycleReadsDeferredParameterItsCycleMemberReadsAsNil() async throws {
+		// `B` receives `b` only if available. Built by `bBuilder`, it reads the seam's deferred parameter `b`; built again as
+		// `A`'s `b` around the cycle through the erased `anyABuilder`, it reads `nil`, since `b` is being built. Its two
+		// places are two functions: the cycle's member takes no parameter for `b`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.typeBuiltOutsideCycleFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Seam+SafeDI.swift": generatedFileHeader + """
+			extension Seam {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_b __safeDI_b_: @autoclosure @escaping @Sendable () -> B?) {
+			        let b = SendableLazilyInstantiated<B?>(__safeDI_b_)
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder() -> A {
+			            let b: B = __safeDI_b()
+			            return A(b: b)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_b() -> B {
+			            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+			                AnyA(__safeDI_aBuilder())
+			            }
+			            return B(anyABuilder: anyABuilder, b: nil)
+			        }
+			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+			                AnyA(__safeDI_aBuilder())
+			            }
+			            return B(anyABuilder: anyABuilder, b: b.instance)
+			        }
+			        let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+
+			extension Seam {
+			    public enum __safeDI_Seam_402890B5DFA90C35 {}
+			}
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Seam` builds `A` and `B` through `Sendable` instantiators. `A` builds `B`, which builds `A` again through an erased
+	/// instantiator, a cycle, and receives `b` only if available, which the seam takes as a deferred parameter.
+	private static let typeBuiltOutsideCycleFiles = [
+		"""
+		@Instantiable(generateDependencyTree: true)
+		public final class Seam: Instantiable, Sendable {
+			public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
+				self.aBuilder = aBuilder
+				self.bBuilder = bBuilder
+			}
+
+			@Instantiated let aBuilder: SendableInstantiator<A>
+			@Instantiated let bBuilder: SendableInstantiator<B>
+		}
+		""",
+		"""
+		@Instantiable
+		public final class A: Instantiable, Sendable {
+			public init(b: B) {
+				self.b = b
+			}
+
+			@Instantiated let b: B
+		}
+
+		public final class AnyA: Sendable {
+			public init(_ value: A) {
+				self.value = value
+			}
+
+			public let value: A
+		}
+		""",
+		"""
+		@Instantiable
+		public final class B: Instantiable, Sendable {
+			public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, b: B?) {
+				self.anyABuilder = anyABuilder
+				self.b = b
+			}
+
+			@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) let anyABuilder: SendableErasedInstantiator<(), AnyA>
+			@Received(onlyIfAvailable: true) let b: B?
+		}
+		""",
+	]
 
 	/// `Seam` receives `tag` only if available from its caller, a deferred optional parameter, and builds `A` through an
 	/// instantiator. `A` builds `Reader`, which receives `tag` only if available, and `B` lazily. `B` builds `Impl`, which
