@@ -74,16 +74,14 @@ actor TypeFactsModuleSet {
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
-		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
-		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
+		/// The view of the world `scope` roots, built now. No root's world is built here twice: the step that makes a
+		/// root's records builds it and hands it to the root's later steps (`DependencyTreeGenerator.nodeRecordsLayout`), and
+		/// the tier omission check, which builds one too, runs only in a module with seams, whose roots the seam driver
+		/// builds outside the builder. `walk`, the walk of the world's declarations a step made to decide whether
 		/// to build it, is handed to the world rather than walked again. The builder holds a world it builds only where
 		/// `holds`, so that a world no later step reads dies with the step that built it.
 		@discardableResult
 		mutating func build(rootedAt scope: ConstructionScope, forMockGeneration: Bool, walk: TypeFactsWalk? = nil, holds: Bool = true) -> View {
-			let key = Key(scope: scope, forMockGeneration: forMockGeneration)
-			if let entry = viewsByRoot[key] {
-				return entry.view
-			}
 			let world = TypeFactsGraph(
 				walk: walk ?? TypeFactsWalk(root: scope),
 				forMockGeneration: forMockGeneration,
@@ -105,7 +103,7 @@ actor TypeFactsModuleSet {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
 			if holds {
-				viewsByRoot[key] = Entry(record: scope.identity, view: view)
+				viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)] = Entry(record: scope.identity, view: view)
 				TypeFactsModuleSetObservation.heldWorldsObserver?(viewsByRoot.count)
 			}
 			return view

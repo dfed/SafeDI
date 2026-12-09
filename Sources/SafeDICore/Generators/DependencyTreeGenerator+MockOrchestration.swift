@@ -420,6 +420,14 @@ extension DependencyTreeGenerator {
 						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
 						throw error
 					}
+					// A root whose world finds a `@Sendable` builder function that captures a wrapper that is not `Sendable` reports
+					// those captures, as its tree did where it built the function, folded from its world built whole as a root left
+					// unbuilt folds them. A public mock is left to the refusal: its captures read which of its tree's values it takes
+					// as a wrapper's instance (`instancesReadThroughWrapperParameters(of:promoted:flatParameterMockDefaults:)`),
+					// which only its tree's names give.
+					if foldsCaptures, promoted.instantiable.generateMock != .public, case let captures = Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], worldAnswers: nil, worldBuiltWhole: worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), callPlaces: &worldAnswersFold.callPlaces), !captures.isEmpty {
+						throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
+					}
 					// A mock root its world does not name, which the place tree named before it was deleted.
 					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
 				}

@@ -692,6 +692,45 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAppRoot_whenRootBuildsSeamUnderLabelItsTierOmits() async throws {
+		// `Root` builds `Library`'s `Panel` as `token`, the label of the `Token?` that `Panel`'s `public` tier omits. The
+		// call's read of its own label is answered by `Root`, which builds it, so the facts' check
+		// (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) has the root's world judged by the tier omission check,
+		// which finds no `Token` in `Root`'s tree to omit: the records lay the root out.
+		let forcersByRoot = try await treeForcersReported(byModules: [
+			ModuleFixture(
+				name: "Library",
+				packageName: "App",
+				swiftFileContent: [
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let badge: Badge"]),
+					"""
+					@Instantiable
+					public struct Badge: Instantiable {
+					    init(token: Token?) {
+					        self.token = token
+					    }
+
+					    @Received(onlyIfAvailable: true) let token: Token?
+					}
+					""",
+					"""
+					@Instantiable
+					struct Token: Instantiable {
+					    init() {}
+					}
+					""",
+				],
+				dependencies: [],
+			),
+			ModuleFixture(name: "Feature", packageName: "Other", swiftFileContent: [
+				"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: Panel"]),
+			], dependencies: ["Library"]),
+		])
+		#expect(forcersByRoot["Root"] == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenRenameOfSharedTypeIsFulfilledByValueOnFirstPathAndWrapperOnSecond() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.renameFulfilledByWrapperAndValue(lazyParentFirst: false))
 		// The same world with the root's properties swapped: which record each variant gets does not follow which parent is
