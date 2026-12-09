@@ -24,27 +24,18 @@ import SwiftSyntax
 // The mock kind `mockDefaultValuedParameter`: a node whose construction takes a parameter with a default value, which a
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
-	/// The site of each argument of `construction` a call a mock writes passes a value no record makes for, in the order of
-	/// the arguments, each site once. An argument a dependency of `dependencies` fulfills is that dependency's read, an
+	/// Whether a call a mock writes passes an argument of `construction` a value no record makes. An argument a dependency of `dependencies` fulfills is that dependency's read, an
 	/// argument a dependency's label names without fulfilling it is passed that dependency, as the mock's walk passes it
 	/// (`argumentsPassedDependencyOfTheirLabel(of:given:)`), one without a default no dependency's label names is passed
 	/// the value of its own name (`argumentsPassedTheirOwnName(of:given:)`), a default-valued one no dependency's label
 	/// names is a field of the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
-	/// (`Initializer.Argument.isLeftToItsDefault`), and the one other has a site: a `@Sendable` `@autoclosure`, which the
-	/// walk passes a local the node's parent reads the configuration into, a site the records lift where the node starts
-	/// an extraction of its own (`startsSendableAutoclosureExtraction(_:in:)`).
-	static func sitesOfValuesNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> [NodeRecordRefusalSite] {
-		var sites = [NodeRecordRefusalSite]()
-		for site in construction.arguments.compactMap({ site(ofValueNoRecordMakes: $0, given: dependencies) }) where !sites.contains(site) {
-			sites.append(site)
+	/// (`Initializer.Argument.isLeftToItsDefault`), and the one other is a `@Sendable` `@autoclosure`, which the walk passes
+	/// a local the node's parent reads the configuration into, and which the records lift where the node starts an
+	/// extraction of its own (`startsSendableAutoclosureExtraction(_:in:)`).
+	static func passesSendableAutoclosureNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> Bool {
+		construction.arguments.contains { argument in
+			MockLowering.dependency(passedTo: argument, among: dependencies) == nil && argument.hasDefaultValue && !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription)
 		}
-		return sites
-	}
-
-	/// The site of `argument` where a call passes it a value no record makes, and `nil` where a record makes its value.
-	private static func site(ofValueNoRecordMakes argument: Initializer.Argument, given dependencies: [Dependency]) -> NodeRecordRefusalSite? {
-		guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil, argument.hasDefaultValue else { return nil }
-		return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription) ? .sendableAutoclosureArgument : nil
 	}
 
 	/// The arguments of `construction`, the function that builds a node of a type with `dependencies` in a mock, that a

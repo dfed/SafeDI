@@ -24,12 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records refuse a mock root's world at several sites of `mockDefaultValuedParameter`, and name none where a
-/// mock root binds a builder before its nodes. Each test runs a shape one site refuses, with node records laying out mock roots (and
-/// making the records of filled calls, where a call's site is met only so), and pins every site that refuses each root,
-/// as `<root> <site id> <refusal> <file of the site>`
-/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`).
-struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
+/// Node records lay out a mock root whose `mock()` binds a value before its nodes the records bind there too, or whose
+/// public mock call's parents hold its overrides in both forms. Each test pins, for each mock root, whether the records
+/// laid it out (`NodeRecordsObservation`).
+struct SafeDIToolNodeRecordsMockBindingsTests: ~Copyable {
 	// MARK: Initialization
 
 	init() throws {
@@ -46,12 +44,12 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesNoSite_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
+	mutating func mock_laysOutRoot_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
 		// `Root`'s public mock calls `Screen`, another module's public mock, beneath `Middle`, built in a
 		// `SendableInstantiator`, and beneath `Other`, built by value, so the call's parents hold its overrides in both forms:
 		// each parent's body writes the call, `Middle`'s `@Sendable` function reading them made by the override closure its
 		// extraction binds a local of, `Other`'s reading its configuration's field, so the records lay the root out.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
 					feed: """
@@ -118,18 +116,18 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == [])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true", "Screen true"])
 	}
 
 	// MARK: Tests – builders bound before the nodes
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesNoSite_whenFillsTreeBindsBuildersLabel() async throws {
+	mutating func mock_laysOutRoot_whenFillsTreeBindsBuildersLabel() async throws {
 		// `Root`'s mock fills the place of `F`'s public mock with `Live`, and takes an optional builder for it, `apiBuilder`,
 		// which `Live` instantiates a property of, so `mock()` binds the builder apart before the nodes, under the name the
 		// call's record reads: the records lay the root out.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
 					feed: """
@@ -176,15 +174,15 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == [])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["F true", "Root true"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesNoSite_whenRootBuildsAnotherModulesPublicMockInlineWhosePlaceIsByValue() async throws {
+	mutating func mock_laysOutRoot_whenRootBuildsAnotherModulesPublicMockInlineWhosePlaceIsByValue() async throws {
 		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api` reads the builder `mock()` takes for
 		// its hole type: the records bind that place to the builder (`MockLowering.inlinePlaceBuilders`), so nothing refuses.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
 					feed: """
@@ -233,15 +231,15 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == [])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["F true", "G true", "Root true"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesNoSite_whenRootBindsAdapterOfBuilderAnotherCallsPlaceTakesPlain() async throws {
+	mutating func mock_laysOutRoot_whenRootBindsAdapterOfBuilderAnotherCallsPlaceTakesPlain() async throws {
 		// `First` holds `Gizmo` in an `Instantiator` and `Second` by value, so `Screen`'s mock takes one builder and binds
 		// an adapter of it for `First`'s call, which its records declare before their nodes.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
@@ -294,16 +292,16 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == [])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["First true", "Screen true", "Second true"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesNoSite_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
+	mutating func mock_laysOutRoot_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
 		// `Root` receives `holeBuilder`, the builder `Panel`'s call inside `Screen`'s `SendableInstantiator` passes up, which
 		// the mock binds again under its label from the `@Sendable` builder it takes, before the nodes its records lay out,
 		// which read that binding as a declaration of the root's level.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [
@@ -360,12 +358,38 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == [])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Panel true", "Root true"])
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Runs `body` with node records laying out mock roots, and making the records of filled calls where
+	/// `recordsFilledCalls` holds (`NodeRecordsObservation.recordsFilledCalls`), and returns its output with what the
+	/// records reported of each world. The `withValue` calls stay out of line and unoptimized, as
+	/// `FulfillmentFoldChecks.comparing(_:)` says why.
+	@inline(never) @_optimize(none)
+	private static func layingOutMockRoots<Output>(
+		recordsFilledCalls: Bool = false,
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> Output,
+	) async throws -> (Output, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls || NodeRecordsObservation.recordsFilledCalls) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
 
 	/// Module `Feed`, whose file is `feed`, and module `App`, which depends on it and whose file is `app` after the imports
 	/// of `Feed` and SafeDI.

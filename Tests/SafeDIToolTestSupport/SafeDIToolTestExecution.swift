@@ -680,12 +680,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Where a sweep names a report, each site at which node records refuse a mock root's world (`NodeRecordRefusalSiteChecks`).
-	observers.append { generate in
-		try await NodeRecordRefusalSiteChecks.sweeping {
-			try await generate()
-		}
-	}
 	// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
 	observers.append { generate in
 		try await MockHomeClaimsObservation.$observer.withValue(homeClaimsObserver) {
