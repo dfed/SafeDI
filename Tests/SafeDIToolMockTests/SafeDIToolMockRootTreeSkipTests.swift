@@ -1667,7 +1667,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			    @Instantiated let helper: Helper
 			}
-			
+
 			""",
 			app: """
 			@Instantiable(generateMock: true)
@@ -1712,7 +1712,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			public final class DefaultHelper: Helper, Instantiable {
 			    public init() {}
 			}
-			
+
 			""",
 		)
 		#expect(messages == [
@@ -1739,7 +1739,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			    @Instantiated let service: Service
 			}
-			
+
 			""",
 			app: """
 			@Instantiable(generateMock: true)
@@ -1800,7 +1800,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    @Instantiated let a: A
 			}
 
-			
+
 			""",
 		)
 		#expect(messages == [
