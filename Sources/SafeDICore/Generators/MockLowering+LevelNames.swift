@@ -252,45 +252,6 @@ extension MockLowering {
 		return RootBindings(renames: rootRenames, receiverBindingLines: rootReceiverBindingLines, receivesBoundAgain: rootReceivesBoundAgain)
 	}
 
-	/// Whether the mock root of `instantiable`, whose `mock()` takes `signature`, binds nothing before its nodes but what node
-	/// records bind there too, whatever names its level binds: beside the builders its calls pass up and the locals its
-	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the
-	/// overrides of what its tree receives only if available. `callsBindNothing`
-	/// says no place of another module's public mock that its tree builds inline reads a builder `mock()` takes
-	/// (as 2.4.6's tree walk did), which no record reads; a builder its calls' places read, bound apart
-	/// from its label, is a declaration the records read. A root in a module that calls no other module's public mock
-	/// reads none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
-	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
-		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).bindsOnlyNodes
-	}
-
-	/// The sites at which node records refuse the mock root of `instantiable` for what `mock()` binds before its nodes beside
-	/// names, by the terms of `bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`, which holds exactly where there
-	/// are none. Only a test that observes the sites asks (`NodeRecordRefusalSiteObservation`).
-	static func sitesOfBindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> [NodeRecordRefusalSite] {
-		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).sites
-	}
-
-	/// What `mock()` binds before its nodes beyond what node records bind there, term by term.
-	private struct BindingsBeforeNodes {
-		/// The values bound before the nodes are another count than the records bind there.
-		let countsDiffer: Bool
-		/// No place of another module's public mock built inline reads a builder `mock()` takes.
-		let callsBindNothing: Bool
-
-		var bindsOnlyNodes: Bool {
-			!countsDiffer && callsBindNothing
-		}
-
-		var sites: [NodeRecordRefusalSite] {
-			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
-				(!callsBindNothing, .callBindsBuilderBeforeNodes),
-				(countsDiffer, .bindingsBeforeNodesDifferFromRecords),
-			]
-			return terms.compactMap { $0.holds ? $0.site : nil }
-		}
-	}
-
 	/// The adapter of each builder a call passes up in a form that takes a value the builder does not take, in builder order,
 	/// each line, indented by `bodyIndent`, binding a function of the call's form that calls the builder and drops the value.
 	/// The records declare each before their nodes (`RootSignature.builderDeclarationsAndPlaceBindings`) and the calls read
@@ -314,42 +275,6 @@ extension MockLowering {
 			let declaration = Property(label: dependency.property.label, typeDescription: dependency.property.typeDescription.strippingEscaping)
 			return (declaration, "\(bodyIndent)let \(declaration.label): \(declaration.typeDescription.asSource) = \(name)")
 		}
-	}
-
-	/// What the mock root of `instantiable` binds before its nodes, term by term, as both questions above read it.
-	private static func bindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> BindingsBeforeNodes {
-		let mockedTypeUncoveredProperties = mockedTypeUncoveredProperties(of: instantiable, signature: signature)
-		// What `mock()` binds before its nodes beyond the builders its calls pass up and the overrides of what its tree receives
-		// only if available, as the walk binds it: the mocked type's receives of such a builder bound again under their
-		// labels, each `@Sendable` autoclosure read into a local, and each value of one the mocked type instantiates. An
-		// internal mock binds each override before its nodes, as its records do; a public mock takes each as a `T? = nil`
-		// parameter of `mock()` under the override's name, which declares it for the walk and the records alike.
-		let passedUpBuilderReceivesBoundAgain = passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature)
-		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure } + passedUpBuilderReceivesBoundAgain.count
-		let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
-		bindingsBeforeNodes += mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
-		// What node records bind there beside those overrides: each `@Sendable` autoclosure read into its local, the mocked
-		// type's own places of a seam's own mock, each bound from its builder, and its own dependencies taken as `@Sendable`
-		// autoclosures, each bound from its local.
-		let autoclosureLocalCount = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
-		// The mocked type's own receives of a builder its calls pass up, each bound again under its label from the name `mock()`
-		// takes it by, which the records declare before their nodes too (`passedUpBuilderReceivesBoundAgain(of:signature:)`).
-		let rootPlaceCount = autoclosureLocalCount + passedUpBuilderReceivesBoundAgain.count + mockedTypeUncoveredProperties.count { property in
-			signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || sendableAutoclosureBindings[property] != nil
-		}
-		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
-		// under its label (`NodeRecords.mockNamesReadApart(in:)`), and the mocked type's own receive of it is bound
-		// again before the nodes, as the walk binds it.
-		// A dependency the mock cannot build is a parameter of `mock()`, which the type that instantiates it reads by its
-		// name; one taken as a `@Sendable` autoclosure is read into a local before the nodes and bound again by that type.
-		// A lazy wrapper `mock()` makes of an instance it takes is bound before the nodes, which are passed it by name
-		// (`NodeRecords.mockNamesReadApart(in:)`).
-		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
-		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
-		return BindingsBeforeNodes(
-			countsDiffer: bindingsBeforeNodes != rootPlaceCount,
-			callsBindNothing: callsBindNothing,
-		)
 	}
 }
 

@@ -37,9 +37,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// node's label or function takes the local's name. Also an actor that is sent a value built by a function that is
 	/// handed the places the world's cycles enter (`NodeRecords+MockCycle.swift`).
 	case mockActor
-	/// A mock root binds a value that is no node of its world before its tree, or names one apart: a parameter of
-	/// `mock()`, an override of a value its tree receives only if available, a builder, a wrapper around an instance.
-	case mockRootBindsOtherThanNodes
 	/// The node is built in a `@Sendable` function of its own: a `SendableInstantiator`, erased or not, or a
 	/// `SendableLazilyInstantiated`, which `sendableClaim(of:in:)` discharges: its record is `NodeRecordKind.sendable`'s.
 	case sendable
@@ -2954,7 +2951,6 @@ struct NodeRecords: Sendable {
 			if let loopBindingsIndex {
 				// After the locals, the struct a loop of `@Sendable` members is handed is made of them (`NodeRecords+Loops.swift`).
 				let declaration = world.declaration(of: variant)
-				guard !Self.leavesOutSendableLoopMember(atLevel: declaration, in: world, levels: mockLoopLevels) else { throw NodeRecordRefusal.builderLoop }
 				// The root binds no local of a member it binds nowhere, but where it places the member's function and binds its
 				// override local ahead, and a level that takes the places entered binds none of its members': each such field
 				// reads the overrides the level hands its children.
@@ -2968,7 +2964,7 @@ struct NodeRecords: Sendable {
 				let fieldsReadOfOverrides = fieldsReadOfOverridesOrLocals.subtracting(labelsPlacedByRoot)
 				let overrides = Self.mockOverridesOfChildren(of: declaration, in: world, slots: enteredSlots)
 				loopBindings += Self.mockLoopSendableStructBindings(atLevel: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots, fieldsReadOfOverrides: fieldsReadOfOverrides).map { binding in
-					.indented(.place(PlacePlan(code: .empty, record: .built(fieldsReadOfOverrides.isEmpty ? binding : binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
+					.indented(.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation)
 				}
 				children.insert(contentsOf: loopBindings, at: loopBindingsIndex)
 			}
@@ -3666,14 +3662,9 @@ extension NodeRecords {
 			// from its local, before the node's children, which read it, and the member
 			// calls a `@Sendable` builder function makes on a route to a hole's place (`memberCallPlaces`) come first of all.
 			let builtChildren = children
-			// A member of a loop of builders that takes no level's overrides makes another member again with nothing handed
-			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), but a
-			// member whose function takes the places a mock's cycles entered must be handed them by every call, which such a
-			// rebinding has none of to hand: the world keeps the walk. A member only the mock root builds is handed what the
-			// root's body hands it, entered beneath the places entered above the rebinding.
-			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: loopsOfBuilders, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) && !NodeRecords.mockLoopMemberTakesNothing($0, in: world) }) {
-				throw NodeRecordRefusal.builderLoop
-			}
+			// A member of a loop of builders that makes again a member taking overrides takes its level's overrides
+			// (`mockLoopLevels(in:)` puts it in `takingLevel`), which `mockLoopLevelArgument` hands it, entered places included,
+			// so a member's rebinding never lacks the places a member it makes again takes.
 			// A fill that returns an instantiator's builder first calls each inner seam's function it is handed with the value the
 			// instantiator forwards, `()` where it forwards nothing, one value as itself, several as the labeled tuple it forwards,
 			// as the tree does.
@@ -3732,7 +3723,7 @@ extension NodeRecords {
 					// One record serves the four: what tells them apart, it reads of the node. A fill, or a node a fill's tree builds,
 					// passes `nil` for each receive only if available the world finds unavailable on its path, as the walk does
 					// (`fillOnlyIfAvailableDischarges`); every other node of these kinds that receives one is refused by its claim.
-					try .built(NodeRecords.readingInlinePlaceBuilder(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties.union(onlyIfAvailableAnswers.optionalWrappersInstancesRead(by: variant)), construction: fillTreeHandWrittenMock, argumentsOfOtherValues: NodeRecords.argumentsPassedTheirOwnName(of: fillTreeHandWrittenMock?.function, given: world.scope(of: declaration).instantiable.dependencies), typesDeclaredEscaping: escaping, children: children), of: declaration, in: world))
+					try .built(NodeRecords.readingInlinePlaceBuilder(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties.union(onlyIfAvailableAnswers.optionalWrappersInstancesRead(by: variant)), construction: fillTreeHandWrittenMock, argumentsOfOtherValues: NodeRecords.argumentsPassedTheirOwnName(of: fillTreeHandWrittenMock?.function, given: world.scope(of: declaration).instantiable.dependencies), typesDeclaredEscaping: escaping, children: children), of: declaration, variant: variant, in: world))
 				case .inlineSeam:
 					try .built(NodeRecords.inlineSeamRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .seamCall:
