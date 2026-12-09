@@ -2692,6 +2692,9 @@ struct NodeRecords: Sendable {
 			while frame >= 0 {
 				let declaration = world.declaration(of: frame)
 				guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+				// A receive the frame binds again under its label at the top of its builder function is the nearest declaration
+				// of the label there, which the call reads, as a call beneath the walk's rebinding reads it.
+				guard !mockNamesReadApart.receivesBoundAgain[Int(frame)].contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) else { return argument }
 				for (property, name) in Self.uncoveredArgumentNames(of: declaration, in: world) where property.label == argument.label && ScopeGenerator.provides(property, aFormReadBy: argument.property) {
 					return PlaceRead(argumentLabel: argument.argumentLabel, label: name, property: Property(label: name, typeDescription: argument.property.typeDescription), source: .binding(label: name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
