@@ -494,7 +494,6 @@ extension DependencyTreeGenerator {
 				memberValuesType: callRoute.memberValuesType,
 				handsFillLevelStruct: callRoute.handsFillLevelStruct,
 				reentersEnclosingFill: callRoute.reentersEnclosingFill,
-				callLevel: holesAndPlaces.callLevelBySitePath[callRoute.sitePath],
 			)
 		}
 
