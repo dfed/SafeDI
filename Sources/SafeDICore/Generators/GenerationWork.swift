@@ -61,6 +61,10 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Listing the variants of each declaration of a world, in variant order, for why node records leave each filled seam
+		/// call to the tree (`FilledCallRecordsMemo.variants(of:in:)`): one element per variant each time. A world lists them
+		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.
+		case listingVariantsOfFilledCalls
 		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
 		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
 		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
