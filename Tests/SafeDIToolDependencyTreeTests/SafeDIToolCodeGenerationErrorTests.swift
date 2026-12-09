@@ -4601,6 +4601,61 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_reportsRootsOwnErasedInstantiatorFirst_whenRootAndTypeItBuildsEachDeclareIncorrectFirstGeneric() async {
+		// `Root` and `S0`, which `Root` builds, each declare an erased builder whose first generic argument is wrong. The root's
+		// own body is laid out first, so its `yBuilder` is the error reported, whatever the types are named; 2.4.5 reported
+		// `S0`'s `xBuilder`. The person fixes both either way.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Root.swift"]):5:5: error: The first generic argument of `yBuilder: ErasedInstantiator<Int, AnyX>` on `Root` must be the @Forwarded properties of `Y`, which it builds. Declare it as `ErasedInstantiator<String, AnyX>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(s0Builder: Instantiator<S0>, yBuilder: ErasedInstantiator<Int, AnyX>) { self.s0Builder = s0Builder; self.yBuilder = yBuilder }
+					    @Instantiated let s0Builder: Instantiator<S0>
+					    @Instantiated(fulfilledByType: "Y", erasedToConcreteExistential: true) let yBuilder: ErasedInstantiator<Int, AnyX>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class S0: Instantiable {
+					    public init(s0Builder: Instantiator<S0>, xBuilder: ErasedInstantiator<Int, AnyX>) { self.s0Builder = s0Builder; self.xBuilder = xBuilder }
+					    @Instantiated let s0Builder: Instantiator<S0>
+					    @Instantiated(fulfilledByType: "X", erasedToConcreteExistential: true) let xBuilder: ErasedInstantiator<Int, AnyX>
+					}
+					""",
+					"""
+					public protocol XProtocol {}
+					public final class AnyX: XProtocol { public init(_ x: some XProtocol) {} }
+
+					@Instantiable
+					public final class X: XProtocol, Instantiable {
+					    public init(name: String) { self.name = name }
+					    @Forwarded let name: String
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Y: XProtocol, Instantiable {
+					    public init(name: String) { self.name = name }
+					    @Forwarded let name: String
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_onCodeWithManyRootsInCycles_throwsErrorOfEveryRootInSourceOrder() async {
 		// Every one of the 200 roots builds its own cycle. A set of roots iterates in an order
 		// that depends on the process's hash seed; every cycle is reported, in source order,
