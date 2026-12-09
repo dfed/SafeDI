@@ -128,12 +128,28 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		)
 	}
 
-	private static func mockOfS3046T1(in outcome: GraphFuzzerToolOutcome) -> String? {
-		switch outcome {
-		case let .accepted(generatedFiles, _):
-			generatedFiles.sorted { $0.key < $1.key }.first { $0.key.hasSuffix("+SafeDIMock.swift") && $0.value.contains("extension S3046_T1 {") }?.value
-		case .rejected:
-			nil
+	/// Seed 3046's graph is rejected, and each remedy its error states makes a graph whose `S3046_T3`, received only if
+	/// available `t5`, is built from `S3046_T0`'s mock both where the mock's override of `t5` is seen and beneath the
+	/// `S3046_T5` being built, where the walk passes `nil`. `S3046_T3`'s one function takes no parameter for `t5`, so it would
+	/// read the override at both calls: the world refuses the mock (`onlyIfAvailableAnsweredApart`) rather than lay out a
+	/// value the walk does not build.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_refusesWorld_whenFunctionReadingLabelHiddenAtOneCallTakesNoParameterForItInRemediedGraph() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 3_046)
+		guard case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
+			Issue.record("Seed 3046's graph is accepted, so no remedy is applied")
+			return
+		}
+		let remedies = GraphFuzzerRemedies.remedies(of: fixture, diagnostics: diagnostics)
+		#expect(remedies.map(\.kind) == [.removeReceive, .receiveOptionallyIfAvailable])
+		for remedy in remedies {
+			let outcome = try await GraphFuzzerOracle.toolOutcome(of: remedy.fixture)
+			guard case let .rejected(remedyDiagnostics) = outcome else {
+				Issue.record("\(remedy.kind): the remedied graph is accepted")
+				continue
+			}
+			#expect(remedyDiagnostics.contains("SafeDI cannot yet generate code for `S3046_T0`: mock built after records refused (onlyIfAvailableAnsweredApart)."), "\(remedy.kind): \(remedyDiagnostics)")
 		}
 	}
 

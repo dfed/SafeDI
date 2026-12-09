@@ -1775,6 +1775,28 @@ struct NodeRecords: Sendable {
 			let parameterLabels = Set(cycleParameters(of: variant).map(\.property.label)).union(mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { property, name in cycleParameters(of: variant).contains { $0.property.label == name } ? property.label : nil })
 			guard !isBuiltTwoWays, labels.isSubset(of: parameterLabels) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
 		}
+		// A label a scope being built around one call hides, which each call answers per call
+		// (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), reaches a function whose read the calls answer `nil` at some calls
+		// and the mock root's value at others only as an argument: a call that passes `nil` itself
+		// (`labelsPassedNil(byCallOf:from:in:amongLabels:)`), or a parameter of the function (`cycleParameters(of:)`, under
+		// the label or the name the mock root binds its wrapper apart). Where neither holds, the `nil` belongs to a call further
+		// up whose function hands on what it reads, and the function reads the mock root's binding at every call, where the
+		// walk passes `nil` at the hidden one (corpus seed 3046's remedied graphs: `T3`, built from the `T0` built again beneath
+		// the `T5` being built, would read `mock()`'s `t5`), so that world keeps the refusal.
+		for variant in 0..<VariantID(world.variantCount) where !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
+			let reads = world.reads(of: world.declaration(of: variant))
+			let outcomes = world.outcomes(of: variant)
+			for (offset, read) in reads.enumerated() where onlyIfAvailableAnswers.labelsAnsweredPerCall.contains(world.text(ofLabel: world.read(read).label)) && outcomes[outcomes.startIndex + offset] != .parameter && world.callAnswers(of: variant, at: offset).contains(.nilValue) && world.callAnswers(of: variant, at: offset) != .nilValue {
+				let label = world.text(ofLabel: world.read(read).label)
+				let names = [label] + mockNamesReadApart.wrapperArgumentNames[Int(variant)].compactMap { $0.key.label == label ? $0.value : nil }
+				let someCallPassesNil = (0..<VariantID(world.variantCount)).contains { caller in
+					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label]).contains(label)
+				}
+				guard someCallPassesNil || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
+					throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+				}
+			}
+		}
 		// Today's tree takes as a parameter each label its function's tree receives that a place between the function and a
 		// call that closes on it declares. The records join each the facts take no parameter for
 		// (`joiningLabelsNoCallAnswers(to:of:in:)`); a world where one is still not taken keeps its tree. A mock's world on a
