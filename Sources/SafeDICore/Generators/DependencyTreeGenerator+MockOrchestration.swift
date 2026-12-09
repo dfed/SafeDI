@@ -720,11 +720,19 @@ extension DependencyTreeGenerator {
 					}
 					let cleanWorld = { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }
 					var lowering = try Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: cleanWorld, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
+					// A root whose world the layout left out of the rows for a home of its own is one call of that home where the
+					// module's pass of rows spells it. Where the pass spells none, the home's row being laid out by no input of the
+					// pass (a mocked type built once plainly beneath a row that is no input, and again erased), the root has no
+					// home to call: it is named from its world, whose top graph is stood in for, and lowered as a named root.
+					let isNamedAfterLoweringWithoutNames = names == nil && lowering.result == nil
+					if isNamedAfterLoweringWithoutNames, let named = sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) {
+						lowering = try Self.lowering(of: named.root, of: instantiable, names: named.names, cleanWorld: cleanWorld, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
+					}
 					if names != nil, let dropped = try Self.loweringDroppingOverridesNoBodyReads(of: unbuilt, of: instantiable, lowered: lowering, flatParameterMockDefaults: flatParameterMockDefaults, prelaidRows: prelaidRows, context: context) {
 						lowering = dropped
 					}
 					// The oracle of a root lowered with no names, once its lowering has returned.
-					if names == nil, let cleanLoweringOracle, let cleanConfigurations = lowering.cleanConfigurations {
+					if names == nil, !isNamedAfterLoweringWithoutNames, let cleanLoweringOracle, let cleanConfigurations = lowering.cleanConfigurations {
 						lowering.cleanConfigurations = try Self.oracleOfLoweringWithoutNames(cleanConfigurations, of: instantiable, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: cleanWorld, prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
 					}
 					// What the world's own declarations need imported, read here where the imports read its top graph after

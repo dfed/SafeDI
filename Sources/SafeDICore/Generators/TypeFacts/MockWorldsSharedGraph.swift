@@ -674,8 +674,9 @@ struct MockWorldsSharedGraph: Sendable {
 
 	/// The top graph of the world at `index` where no round added it and no reader made it, made on the asking task and
 	/// kept by no one: counted in `GenerationWork.Step.standingInForTests` where a test's oracle or report asks it
-	/// (`standsInForTests`), and otherwise in `GenerationWork.Step.standingInForWorldsNotAdded`, which generation never
-	/// counts.
+	/// (`standsInForTests`), and otherwise in `GenerationWork.Step.standingInForWorldsNotAdded`, which generation counts
+	/// only for a root left out of the rows that has no home of its own to call
+	/// (`MockWorldsSharing.NamingLater.named(ofRootLeftOutOfRows:root:)`).
 	private func standInTopGraph(ofWorld index: Int) -> TypeFactsGraph {
 		GenerationWork.record(1, by: Self.standsInForTests ? .standingInForTests : .standingInForWorldsNotAdded)
 		return Self.builtTopGraph(ofWorld: index, from: topGraphInputs ?? rebuiltTopGraphInputs())
