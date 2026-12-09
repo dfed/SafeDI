@@ -18,7 +18,11 @@ Sources/SafeDI/Decorators/Received.swift: macro declarations only, which compile
 Sources/SafeDI/Decorators/SafeDIConfiguration.swift: macro declarations only, which compile to no executable code
 Sources/SafeDICore/Errors/DiagnosticError.swift: a protocol declaration only, which compiles to no executable code
 Sources/SafeDICore/Generators/Emission/Answer.swift: an enum of cases only, which compiles to no executable lines a coverage report records
+Sources/SafeDICore/Generators/Emission/FillCallerReads+MockRootRebindings.swift: an empty extension, which compiles to no executable code
+Sources/SafeDICore/Generators/Emission/FillInlining.swift: a struct of stored properties only, which compiles to no executable lines a coverage report records
+Sources/SafeDICore/Generators/MockLowering+CycleOverrides.swift: an extension holding a struct of stored properties only, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/NodeRecords/MockWorldSharingObservation.swift: an enum of a @TaskLocal declaration and structs of stored properties only, which compile to no executable lines a coverage report records
+Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuilderCallArgument.swift: an enum holding a struct of stored properties only, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuiltDeclaration.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/CodeGeneration.swift: an enum of cases only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/ConstructedType.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
