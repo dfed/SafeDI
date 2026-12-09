@@ -19,9 +19,9 @@
 // SOFTWARE.
 
 import Foundation
+import Testing
 @testable import SafeDICore
 @testable import SafeDIToolLibrary
-import Testing
 
 /// Census only (the everything copy): where `SAFEDI_FALLBACK_CENSUS` names a file, each run of `generate` a test makes is
 /// first made again as a build makes it, in a detached task that inherits no test's observer, and every fallback to the
