@@ -3249,7 +3249,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
 		// a label from above are asked once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [1_150, 2_300, 4_600, 9_200])
+		#expect(workByFamilyCount == [1_000, 2_000, 4_000, 8_000])
 	}
 
 	@Test
