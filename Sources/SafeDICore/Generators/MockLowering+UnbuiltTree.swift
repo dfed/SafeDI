@@ -774,12 +774,19 @@ extension ScopeGenerator {
 		// wherever one of its types is built inline beside a call that passes a builder up, as where the module calls none
 		// of them. A clean world's top graph ends at frontiers whose rows every world shares, in which no place may read one
 		// world's builder, so such a root is lowered from its world built whole; and a world that does not say which builder
-		// a place reads keeps its tree.
+		// a place reads is built again, reading it from above (`TypeFactsInlinePlaceBuilderReads`), with the names the root
+		// was named by: the reads it adds name nothing.
 		if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, readsPassedUpBuilderInline || !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
 			guard cleanWorld == nil else { return nil }
-			guard let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else {
-				refused(.inlinePlaceBuilderUnanswered)
-				return nil
+			var inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks)
+			if let reads = inlinePlaceBuilders.readsToBuildWorldWith {
+				var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.moduleRecordFacts)
+				let mockRootNames = world.mockRootNames
+				world = TypeFactsGraph(root: root.worldRoot.scope, forMockGeneration: true, inlinePlaceBuilderReads: reads, recordFacts: &recordFacts)
+				GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
+				world.mockRootNames = mockRootNames
+				world.publicMockCallParts = context.publicMockCallParts
+				inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks)
 			}
 			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders.byDeclaration
 			world.mockRootNames.inlinePlaceBuildersByVariant = inlinePlaceBuilders.byVariant
