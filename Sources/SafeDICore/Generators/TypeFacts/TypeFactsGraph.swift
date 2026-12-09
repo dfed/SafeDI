@@ -41,6 +41,9 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		/// Whether the declaration is a fill a call passes for a hole, which reads the fields of the case it fills, rather
 		/// than a child the record's type instantiates.
 		let isFill: Bool
+		/// Whether a fill's tree builds the declaration, beneath the fill: a node a body outside the fills builds too is
+		/// another declaration there, built as production builds it, reading no override.
+		let isBeneathFill: Bool
 		let leaf: Leaf
 		/// A leaf's position among its record's properties to generate, or -1.
 		let leafIndex: Int32
@@ -49,15 +52,15 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	/// - Parameters:
 	///   - moduleID: The declaration's module ID where the freeze gave one (`FrozenModuleDeclarations`), and -1 otherwise.
 	///   - baseRecordIndex: The position of `scope`'s record among its map's own records, or -1 for a record that is not one.
-	init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, erasedToConcreteExistential: Bool, isFill: Bool, moduleID: Int32 = -1, baseRecordIndex: Int32 = -1) {
+	init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, erasedToConcreteExistential: Bool, isFill: Bool, isBeneathFill: Bool = false, moduleID: Int32 = -1, baseRecordIndex: Int32 = -1) {
 		payload = Payload(scope: scope, property: property, propertyID: propertyID, alias: nil, isOnlyIfAvailableAlias: false, moduleID: moduleID, baseRecordIndex: baseRecordIndex)
-		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, leaf: .none, leafIndex: -1)
+		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, isBeneathFill: isBeneathFill, leaf: .none, leafIndex: -1)
 	}
 
 	/// A leaf `scope` declares: an alias of `fulfillingProperty`, or a hole where that is `nil`.
-	init(leafOf scope: ConstructionScope, property: Property, at index: Int, erasedToConcreteExistential: Bool, aliasOf fulfillingProperty: Property?, onlyIfAvailable: Bool, moduleID: Int32) {
+	init(leafOf scope: ConstructionScope, property: Property, at index: Int, erasedToConcreteExistential: Bool, aliasOf fulfillingProperty: Property?, onlyIfAvailable: Bool, isBeneathFill: Bool = false, moduleID: Int32) {
 		payload = Payload(scope: scope, property: property, propertyID: nil, alias: fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }, isOnlyIfAvailableAlias: onlyIfAvailable, moduleID: moduleID, baseRecordIndex: -1)
-		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
+		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, isBeneathFill: isBeneathFill, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
 	}
 
 	let key: Key

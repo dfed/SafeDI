@@ -42,6 +42,7 @@ extension TypeFactsDeclaration {
 		let moduleDeclarations = table.moduleDeclarations
 		let record = scope.identity
 		let baseRecordIndex = baseRecordIndex
+		let isBeneathFill = key.isFill || key.isBeneathFill
 		func slotID(_ slot: Int) -> Int32 {
 			baseRecordIndex < 0 ? -1 : moduleDeclarations.id(ofSlot: slot, ofRecord: baseRecordIndex)
 		}
@@ -64,13 +65,14 @@ extension TypeFactsDeclaration {
 					propertyID: propertyID,
 					erasedToConcreteExistential: erasedToConcreteExistential,
 					isFill: false,
+					isBeneathFill: isBeneathFill,
 					moduleID: childID(index, child: table.baseRecordIndex(of: id), propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false),
 					baseRecordIndex: table.baseRecordIndex(of: id),
 				)
 			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _):
-				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable, moduleID: slotID(index))
+				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable, isBeneathFill: isBeneathFill, moduleID: slotID(index))
 			case let .hole(property, erasedToConcreteExistential):
-				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false, moduleID: slotID(index))
+				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false, isBeneathFill: isBeneathFill, moduleID: slotID(index))
 			}
 			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil))
 		}
@@ -83,6 +85,7 @@ extension TypeFactsDeclaration {
 				propertyID: fillContext.propertyID,
 				erasedToConcreteExistential: hole.erasedToConcreteExistential,
 				isFill: true,
+				isBeneathFill: isBeneathFill,
 				moduleID: childID(fillSlotOffset + index, child: child, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true),
 				baseRecordIndex: child,
 			)
