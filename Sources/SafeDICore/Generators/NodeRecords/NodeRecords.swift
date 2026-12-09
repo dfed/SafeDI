@@ -739,9 +739,14 @@ struct NodeRecords: Sendable {
 		// (`SendableLoopStruct.Field.isNilWhereLeftOut`).
 		if let enteredSlots {
 			var optionalHomes = Set<DeclarationID>()
+			// A member of the mock root's own type has no configuration to enter left out with: `mock()` takes its overrides.
+			let rootType = world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable
+			let rootHomesMemberOfRootsType = mockLoopLevels.homeLevelByMember.contains { member, home in
+				home == world.rootDeclaration && world.scope(of: member).instantiable.concreteInstantiable == rootType
+			}
 			for (member, home) in mockLoopLevels.homeLevelByMember {
 				let mayBeEnteredLeftOut = home == world.rootDeclaration
-					? mockLoopLevels.plainStructByLevel[home] == nil && mockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
+					? !rootHomesMemberOfRootsType && mockLoopLevels.plainStructByLevel[home] == nil && mockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
 					: enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(home)]
 				if mayBeEnteredLeftOut {
 					optionalHomes.insert(home)
