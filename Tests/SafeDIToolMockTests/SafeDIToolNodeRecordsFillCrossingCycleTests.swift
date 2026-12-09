@@ -48,56 +48,56 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feed", packageName: "Feed", swiftFileContentByFilePath: ["FeedTypes.swift": """
-		import SafeDI
+				import SafeDI
 
-		@Instantiable
-		public final class Stage: Instantiable {
-		    public init() {}
-		}
+				@Instantiable
+				public final class Stage: Instantiable {
+				    public init() {}
+				}
 
-		@Instantiable(generateMock: .public)
-		public final class Panel: Instantiable {
-		    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
-		    @Instantiated public let stage: Stage
-		    @Instantiated public let hub: Hub
-		}
+				@Instantiable(generateMock: .public)
+				public final class Panel: Instantiable {
+				    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+				    @Instantiated public let stage: Stage
+				    @Instantiated public let hub: Hub
+				}
 
-		public protocol Navigator: AnyObject {}
+				public protocol Navigator: AnyObject {}
 
-		@Instantiable
-		public final class Hub: Instantiable {
-		    init(navigator: any Navigator) { self.navigator = navigator }
-		    @Instantiated public let navigator: any Navigator
-		}
-		"""]),
+				@Instantiable
+				public final class Hub: Instantiable {
+				    init(navigator: any Navigator) { self.navigator = navigator }
+				    @Instantiated public let navigator: any Navigator
+				}
+				"""]),
 				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
-		import Feed
-		import SafeDI
+				import Feed
+				import SafeDI
 
-		@Instantiable
-		final class Dial: Instantiable {
-		    init(rootBuilder: Instantiator<Root>) { self.rootBuilder = rootBuilder }
-		    @Instantiated let rootBuilder: Instantiator<Root>
-		}
+				@Instantiable
+				final class Dial: Instantiable {
+				    init(rootBuilder: Instantiator<Root>) { self.rootBuilder = rootBuilder }
+				    @Instantiated let rootBuilder: Instantiator<Root>
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
-		final class LiveNavigator: Navigator, Instantiable {
-		    init(dial: Dial) { self.dial = dial }
-		    @Instantiated let dial: Dial
-		}
+				@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+				final class LiveNavigator: Navigator, Instantiable {
+				    init(dial: Dial) { self.dial = dial }
+				    @Instantiated let dial: Dial
+				}
 
-		@Instantiable
-		final class Router: Instantiable {
-		    init(panel: Panel) { self.panel = panel }
-		    @Instantiated let panel: Panel
-		}
+				@Instantiable
+				final class Router: Instantiable {
+				    init(panel: Panel) { self.panel = panel }
+				    @Instantiated let panel: Panel
+				}
 
-		@Instantiable(generateMock: true)
-		final class Root: Instantiable {
-		    init(router: Router) { self.router = router }
-		    @Instantiated let router: Router
-		}
-		"""], dependencies: ["Feed"]),
+				@Instantiable(generateMock: true)
+				final class Root: Instantiable {
+				    init(router: Router) { self.router = router }
+				    @Instantiated let router: Router
+				}
+				"""], dependencies: ["Feed"]),
 			],
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
@@ -235,56 +235,56 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feed", packageName: "Feed", swiftFileContentByFilePath: ["FeedTypes.swift": """
-		import SafeDI
+				import SafeDI
 
-		@Instantiable
-		public final class Stage: Instantiable {
-		    public init() {}
-		}
+				@Instantiable
+				public final class Stage: Instantiable {
+				    public init() {}
+				}
 
-		@Instantiable(generateDependencyTree: true, generateMock: .public)
-		public final class Panel: Instantiable {
-		    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
-		    @Instantiated public let stage: Stage
-		    @Instantiated public let hub: Hub
-		}
+				@Instantiable(generateDependencyTree: true, generateMock: .public)
+				public final class Panel: Instantiable {
+				    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+				    @Instantiated public let stage: Stage
+				    @Instantiated public let hub: Hub
+				}
 
-		public protocol Navigator: AnyObject {}
+				public protocol Navigator: AnyObject {}
 
-		@Instantiable
-		public final class Hub: Instantiable {
-		    init(navigator: any Navigator) { self.navigator = navigator }
-		    @Instantiated public let navigator: any Navigator
-		}
-		"""]),
+				@Instantiable
+				public final class Hub: Instantiable {
+				    init(navigator: any Navigator) { self.navigator = navigator }
+				    @Instantiated public let navigator: any Navigator
+				}
+				"""]),
 				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
-		import Feed
-		import SafeDI
+				import Feed
+				import SafeDI
 
-		@Instantiable
-		final class Dial: Instantiable {
-		    init(rootBuilder: Instantiator<Root>) { self.rootBuilder = rootBuilder }
-		    @Instantiated let rootBuilder: Instantiator<Root>
-		}
+				@Instantiable
+				final class Dial: Instantiable {
+				    init(rootBuilder: Instantiator<Root>) { self.rootBuilder = rootBuilder }
+				    @Instantiated let rootBuilder: Instantiator<Root>
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
-		final class LiveNavigator: Navigator, Instantiable {
-		    init(dial: Dial) { self.dial = dial }
-		    @Instantiated let dial: Dial
-		}
+				@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+				final class LiveNavigator: Navigator, Instantiable {
+				    init(dial: Dial) { self.dial = dial }
+				    @Instantiated let dial: Dial
+				}
 
-		@Instantiable
-		final class Router: Instantiable {
-		    init(panel: Panel) { self.panel = panel }
-		    @Instantiated let panel: Panel
-		}
+				@Instantiable
+				final class Router: Instantiable {
+				    init(panel: Panel) { self.panel = panel }
+				    @Instantiated let panel: Panel
+				}
 
-		@Instantiable(isRoot: true, generateMock: true)
-		final class Root: Instantiable {
-		    init(router: Router) { self.router = router }
-		    @Instantiated let router: Router
-		}
-		"""], dependencies: ["Feed"]),
+				@Instantiable(isRoot: true, generateMock: true)
+				final class Root: Instantiable {
+				    init(router: Router) { self.router = router }
+				    @Instantiated let router: Router
+				}
+				"""], dependencies: ["Feed"]),
 			],
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
@@ -467,57 +467,57 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feed", packageName: "Feed", swiftFileContentByFilePath: ["FeedTypes.swift": """
-		import SafeDI
+				import SafeDI
 
-		@Instantiable
-		public final class Stage: Instantiable {
-		    public init() {}
-		}
+				@Instantiable
+				public final class Stage: Instantiable {
+				    public init() {}
+				}
 
-		@Instantiable(generateMock: .public)
-		public final class Panel: Instantiable {
-		    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
-		    @Instantiated public let stage: Stage
-		    @Instantiated public let hub: Hub
-		}
+				@Instantiable(generateMock: .public)
+				public final class Panel: Instantiable {
+				    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+				    @Instantiated public let stage: Stage
+				    @Instantiated public let hub: Hub
+				}
 
-		public protocol Navigator: AnyObject {}
+				public protocol Navigator: AnyObject {}
 
-		@Instantiable
-		public final class Hub: Instantiable {
-		    init(navigator: any Navigator) { self.navigator = navigator }
-		    @Instantiated public let navigator: any Navigator
-		}
-		"""]),
+				@Instantiable
+				public final class Hub: Instantiable {
+				    init(navigator: any Navigator) { self.navigator = navigator }
+				    @Instantiated public let navigator: any Navigator
+				}
+				"""]),
 				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
-		import Feed
-		import SafeDI
+				import Feed
+				import SafeDI
 
-		@Instantiable
-		final class Dial: Instantiable {
-		    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
-		    @Instantiated let routerBuilder: Instantiator<Router>
-		}
+				@Instantiable
+				final class Dial: Instantiable {
+				    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
+				    @Instantiated let routerBuilder: Instantiator<Router>
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
-		final class LiveNavigator: Navigator, Instantiable {
-		    init(dial: Dial) { self.dial = dial }
-		    @Instantiated let dial: Dial
-		}
+				@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+				final class LiveNavigator: Navigator, Instantiable {
+				    init(dial: Dial) { self.dial = dial }
+				    @Instantiated let dial: Dial
+				}
 
-		@Instantiable
-		final class Router: Instantiable {
-		    init(panel: Panel) { self.panel = panel }
-		    @Instantiated let panel: Panel
-		}
+				@Instantiable
+				final class Router: Instantiable {
+				    init(panel: Panel) { self.panel = panel }
+				    @Instantiated let panel: Panel
+				}
 
-		@Instantiable(generateMock: true)
-		final class Root: Instantiable {
-		    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
-		    @Instantiated let router: Router
-		    @Instantiated let dial: Dial
-		}
-		"""], dependencies: ["Feed"]),
+				@Instantiable(generateMock: true)
+				final class Root: Instantiable {
+				    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+				    @Instantiated let router: Router
+				    @Instantiated let dial: Dial
+				}
+				"""], dependencies: ["Feed"]),
 			],
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
@@ -698,57 +698,57 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feed", packageName: "Feed", swiftFileContentByFilePath: ["FeedTypes.swift": """
-		import SafeDI
+				import SafeDI
 
-		@Instantiable
-		public final class Stage: Instantiable {
-		    public init() {}
-		}
+				@Instantiable
+				public final class Stage: Instantiable {
+				    public init() {}
+				}
 
-		@Instantiable(generateDependencyTree: true, generateMock: .public)
-		public final class Panel: Instantiable {
-		    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
-		    @Instantiated public let stage: Stage
-		    @Instantiated public let hub: Hub
-		}
+				@Instantiable(generateDependencyTree: true, generateMock: .public)
+				public final class Panel: Instantiable {
+				    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+				    @Instantiated public let stage: Stage
+				    @Instantiated public let hub: Hub
+				}
 
-		public protocol Navigator: AnyObject {}
+				public protocol Navigator: AnyObject {}
 
-		@Instantiable
-		public final class Hub: Instantiable {
-		    init(navigator: any Navigator) { self.navigator = navigator }
-		    @Instantiated public let navigator: any Navigator
-		}
-		"""]),
+				@Instantiable
+				public final class Hub: Instantiable {
+				    init(navigator: any Navigator) { self.navigator = navigator }
+				    @Instantiated public let navigator: any Navigator
+				}
+				"""]),
 				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
-		import Feed
-		import SafeDI
+				import Feed
+				import SafeDI
 
-		@Instantiable
-		final class Dial: Instantiable {
-		    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
-		    @Instantiated let routerBuilder: Instantiator<Router>
-		}
+				@Instantiable
+				final class Dial: Instantiable {
+				    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
+				    @Instantiated let routerBuilder: Instantiator<Router>
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
-		final class LiveNavigator: Navigator, Instantiable {
-		    init(dial: Dial) { self.dial = dial }
-		    @Instantiated let dial: Dial
-		}
+				@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+				final class LiveNavigator: Navigator, Instantiable {
+				    init(dial: Dial) { self.dial = dial }
+				    @Instantiated let dial: Dial
+				}
 
-		@Instantiable
-		final class Router: Instantiable {
-		    init(panel: Panel) { self.panel = panel }
-		    @Instantiated let panel: Panel
-		}
+				@Instantiable
+				final class Router: Instantiable {
+				    init(panel: Panel) { self.panel = panel }
+				    @Instantiated let panel: Panel
+				}
 
-		@Instantiable(isRoot: true, generateMock: true)
-		final class Root: Instantiable {
-		    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
-		    @Instantiated let router: Router
-		    @Instantiated let dial: Dial
-		}
-		"""], dependencies: ["Feed"]),
+				@Instantiable(isRoot: true, generateMock: true)
+				final class Root: Instantiable {
+				    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+				    @Instantiated let router: Router
+				    @Instantiated let dial: Dial
+				}
+				"""], dependencies: ["Feed"]),
 			],
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
