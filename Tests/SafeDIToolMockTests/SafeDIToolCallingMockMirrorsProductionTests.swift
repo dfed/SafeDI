@@ -4302,9 +4302,11 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		var live2Assignments = [String]()
 		var live2Declarations = [String]()
 		if shape.fillReadsLogOnlyIfAvailable {
-			live2Parameters.append("log: Log?")
-			live2Assignments.append("self.log = log")
-			live2Declarations.append("@Received(onlyIfAvailable: true) public let log: Log?")
+			let live2Label = shape.fillReadsLogThroughAlias ? "renamedLog" : "log"
+			live2Parameters.append("\(live2Label): Log?")
+			live2Assignments.append("self.\(live2Label) = \(live2Label)")
+			let live2Receive = shape.fillReadsLogThroughAlias ? "@Received(fulfilledByDependencyNamed: \"log\", ofType: Log.self, onlyIfAvailable: true)" : "@Received(onlyIfAvailable: true)"
+			live2Declarations.append("\(live2Receive) public let \(live2Label): Log?")
 		}
 		if shape.reentry == .throughChild {
 			live2Parameters.append("nav: Nav")
@@ -4395,19 +4397,20 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 			"(\(outerLive2).builder.instantiate().ga.gapi as! LiveG).f"
 		}
 		var holders = [
-			("Live", "(root.f.a.api as! Live)"),
-			("the Live of F built again", "(\(builtAgain).a.api as! Live)"),
+			("Live", "(root.f.a.api as! Live).log"),
+			("the Live of F built again", "(\(builtAgain).a.api as! Live).log"),
 		]
 		if shape.fillReadsLogOnlyIfAvailable {
-			holders.append(("Live2", outerLive2))
-			holders.append(("the Live2 of F built again", "(\(builtAgain).b.api2 as! Live2)"))
+			let live2Label = shape.fillReadsLogThroughAlias ? "renamedLog" : "log"
+			holders.append(("Live2", "\(outerLive2).\(live2Label)"))
+			holders.append(("the Live2 of F built again", "(\(builtAgain).b.api2 as! Live2).\(live2Label)"))
 		}
 		var probes = [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")]
 		for (name, holder) in holders {
 			probes.append(DifferentialValueProbe(
 				name: "\(name) holds Root’s log",
-				expression: "{ let root = Root.mock(); return \(holder).log === \(rootInstance) }()",
-				knownRightExpression: "{ let root = Root(); return \(holder).log === \(rootInstance) }()",
+				expression: "{ let root = Root.mock(); return \(holder) === \(rootInstance) }()",
+				knownRightExpression: "{ let root = Root(); return \(holder) === \(rootInstance) }()",
 			))
 		}
 		return probes
@@ -8583,11 +8586,12 @@ struct CallerLazyValueForm: CustomTestStringConvertible, Sendable {
 /// only if available; how it builds the called type again, itself, through a child of its tree, or through another called
 /// type whose fill builds it; and the wrapper the caller holds `log` in, if any.
 struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
-	init(reentry: Reentry, fillReadsLogOnlyIfAvailable: Bool, rootWrapper: CallerLazyWrapper?, liveReadsLogOnlyIfAvailable: Bool = false) {
+	init(reentry: Reentry, fillReadsLogOnlyIfAvailable: Bool, rootWrapper: CallerLazyWrapper?, liveReadsLogOnlyIfAvailable: Bool = false, fillReadsLogThroughAlias: Bool = false) {
 		self.reentry = reentry
 		self.fillReadsLogOnlyIfAvailable = fillReadsLogOnlyIfAvailable
 		self.rootWrapper = rootWrapper
 		self.liveReadsLogOnlyIfAvailable = liveReadsLogOnlyIfAvailable
+		self.fillReadsLogThroughAlias = fillReadsLogThroughAlias
 	}
 
 	/// Each shape whose fill takes `log` only because the re-entered function takes it, so that it hands the function
@@ -8603,6 +8607,8 @@ struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
 			for rootWrapper in rootWrappers {
 				shapes.append(Self(reentry: reentry, fillReadsLogOnlyIfAvailable: true, rootWrapper: rootWrapper))
 			}
+			// `Live2` reads `log` only if available through a rename of it, which counts as its own read of `log`.
+			shapes.append(Self(reentry: reentry, fillReadsLogOnlyIfAvailable: true, rootWrapper: nil, fillReadsLogThroughAlias: true))
 		}
 		return shapes
 	}()
@@ -8632,6 +8638,8 @@ struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
 	let rootWrapper: CallerLazyWrapper?
 	/// Whether `Live` receives `log` only if available, as `Log?`, rather than by value.
 	let liveReadsLogOnlyIfAvailable: Bool
+	/// Whether `Live2` reads `log` through a rename of it, `renamedLog`, rather than under its label.
+	let fillReadsLogThroughAlias: Bool
 
 	/// The type of the caller’s `log`.
 	var rootLog: String {
@@ -8648,6 +8656,7 @@ struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
 			"built again through another call’s fill"
 		}
 		description += fillReadsLogOnlyIfAvailable ? ", read only if available" : ", not read"
+		description += fillReadsLogThroughAlias ? " through a rename" : ""
 		description += liveReadsLogOnlyIfAvailable ? ", Live reads it only if available" : ""
 		description += ", caller holds \(rootLog)"
 		return description
