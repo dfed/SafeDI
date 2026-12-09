@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`) or is handed those fields by each of its parents
 		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), or where a public mock builds the node with its type's construction
@@ -102,14 +102,8 @@ extension NodeRecords {
 		// `Sendable` form, is read into before it (`isBuiltInSendableFunction(_:in:)`), as the walk writes it.
 		// So is one of an internal mock whose configuration takes the `Sendable` form, as beneath an actor
 		// (`readsSendableFormOfItsConfiguration(_:in:)`): the autoclosure captures the configuration its function is handed.
-		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
-			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world))
-			}
-			if !sites.isEmpty {
-				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
-				refusals.append(.mockDefaultValuedParameter)
-			}
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesSendableAutoclosureNoRecordMakes(construction, given: instantiable.dependencies), !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world) || readsSendableFormOfItsConfiguration(declaration, in: world)) {
+			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
 		// the records make (`mockNamesReadApart(in:)`). No node holds two children of one label that are not both named

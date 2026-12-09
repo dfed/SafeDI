@@ -105,7 +105,7 @@ extension NodeRecords {
 	/// into a local before the node's function, which reads those locals, named as an extraction for an actor's argument
 	/// names them (`publicMockActorLocals(of:startedBy:in:)`), as each node beneath it does. Made for a configured constant with
 	/// one parent, outside a `@Sendable` function and an actor's argument, whose extraction of its own configuration the
-	/// walk starts there instead; any other such node keeps the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`),
+	/// walk starts there instead; any other such node keeps the walk (`passesSendableAutoclosureNoRecordMakes(_:given:)`),
 	/// and so does a world where such a node cannot read its locals (`checkSendableAutoclosureExtractions(in:slots:)`).
 	/// Never in a row of the mock worlds' shared graph, which has no root (`TypeFactsGraph.noRoot`): the walk names each
 	/// local by the path from its mock root, which two worlds sharing the row reach by different paths, so such a row

@@ -792,7 +792,6 @@ extension ScopeGenerator {
 			world: world,
 			levelNames: levelNames,
 			bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
-			sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 			rootBindings: rootBindings,
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 			outerDeclarations: outerDeclarations,
