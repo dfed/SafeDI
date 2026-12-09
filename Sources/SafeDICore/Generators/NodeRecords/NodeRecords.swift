@@ -2515,7 +2515,8 @@ struct NodeRecords: Sendable {
 		// between takes. A label the walk declares nowhere above the call is left to the layout, which finds what the
 		// root's own declarations around the walk hold of it, as a seam's world holds its fill's parameters.
 		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
-			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
+			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label] else { return argument }
+			guard argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			var frame = callingVariant
 			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
 				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
