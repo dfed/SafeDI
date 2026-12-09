@@ -40,18 +40,19 @@ extension MockLowering {
 	/// the places of each hole type and family its calls fill or pass up: a declaration whose nearest public mock of another module built inline above it, among
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
-	/// `nil` where the world does not say which builder a place reads: a declaration of a hole type `mock()` takes a builder
-	/// of, reached on two routes (or beneath one so reached) that differ in the public mock above it or in whether a
-	/// `@Sendable` function builds it, where the root is refused
+	/// A declaration reached on routes that differ only in whether a `@Sendable` function builds it reads, in each variant,
+	/// the builder of that variant's family. `nil` where the world does not say which builder a place reads: a declaration
+	/// of a hole type `mock()` takes a builder of, reached on two routes (or beneath one so reached) that differ in the
+	/// public mock above it, where the root is refused
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
 	static func inlinePlaceBuilders(
-		in world: some NodeRecordVariantFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordVariantCount & TypeFactsWorld,
 		builders filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
 		foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock],
-	) throws -> [DeclarationID: MockFilledCallBuilder]? {
-		guard !filledCallBuilders.isEmpty, !foreignPublicMocks.isEmpty else { return [:] }
+	) throws -> InlinePlaceBuilders? {
+		guard !filledCallBuilders.isEmpty, !foreignPublicMocks.isEmpty else { return InlinePlaceBuilders() }
 		let root = world.rootDeclaration
 		var aboveByDeclaration = [DeclarationID: Above]()
 		var instantiatedTypeByDeclaration = [DeclarationID: TypeDescription]()
@@ -122,29 +123,63 @@ extension MockLowering {
 		}
 		let holeTypesOfBuilders = Set(filledCallBuilders.keys.map(\.holeType))
 		var sight = ScopeGenerator.DeclaringModulesSight()
-		var builders = [DeclarationID: MockFilledCallBuilder]()
+		var builders = InlinePlaceBuilders()
+		var declarationsApartInSendableFunctions = Set<DeclarationID>()
 		for (declaration, above) in aboveByDeclaration.sorted(by: { $0.key < $1.key }) {
 			visits += 1
 			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration] else { continue }
-			guard apart[declaration] == nil else {
-				guard !holeTypesOfBuilders.contains(Self.holeType(of: property, instantiating: instantiatedType)) else { return nil }
+			// Routes that differ only in whether a `@Sendable` function builds the place reach it in bodies of two families,
+			// each a variant of its own whose function is `@Sendable` or not (`TypeFactsWorld.buildsInSendableFunction(_:)`), so
+			// each body reads the builder of its own family, as 2.4.5's walk reads `mock()`'s plain builder outside the
+			// `@Sendable` function only.
+			if let difference = apart[declaration] {
+				guard difference == .isInsideSendableFunction else {
+					guard !holeTypesOfBuilders.contains(Self.holeType(of: property, instantiating: instantiatedType)) else { return nil }
+					continue
+				}
+				declarationsApartInSendableFunctions.insert(declaration)
 				continue
 			}
-			guard let publicMockType = above.publicMockType,
-			      let publicMock = foreignPublicMocks[publicMockType],
-			      try !sight.sees(instantiatedType, declaredBesides: publicMock)
-			else { continue }
-			let family = MockFilledCallBuilder.Family(
-				holeType: Self.holeType(of: property, instantiating: instantiatedType),
-				isSendable: above.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
-			)
-			guard let builder = filledCallBuilders[family], Self.buildsItsValue(world.kind(of: declaration)) else { continue }
+			guard let builder = try builder(of: declaration, property: property, instantiatedType: instantiatedType, publicMockType: above.publicMockType, isInsideSendableFunction: above.isInsideSendableFunction) else { continue }
 			// A wrapper that forwards values hands them to the builder, which takes the forwarded values alone, so its function
 			// calls the builder with its construction's arguments of those values, whatever else the construction receives
-			// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`).
-			builders[declaration] = builder
+			// (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+			builders.byDeclaration[declaration] = builder
+		}
+		guard !declarationsApartInSendableFunctions.isEmpty else { return builders }
+		for variant in 0..<Int32(world.variantCount) where declarationsApartInSendableFunctions.contains(world.declaration(of: variant)) {
+			visits += 1
+			let declaration = world.declaration(of: variant)
+			guard let property = world.property(of: declaration), let instantiatedType = instantiatedTypeByDeclaration[declaration], let above = aboveByDeclaration[declaration] else { continue }
+			if let builder = try builder(of: declaration, property: property, instantiatedType: instantiatedType, publicMockType: above.publicMockType, isInsideSendableFunction: world.buildsInSendableFunction(variant)) {
+				builders.byVariant[variant] = builder
+			}
 		}
 		return builders
+
+		/// The builder `declaration`'s place reads beneath `publicMockType`, inside a `@Sendable` function or not, `nil`
+		/// where the module of that public mock sees the type the place instantiates, or `mock()` takes no builder of the
+		/// place's family, or the place builds nothing.
+		func builder(of declaration: DeclarationID, property: Property, instantiatedType: TypeDescription, publicMockType: TypeDescription?, isInsideSendableFunction: Bool) throws -> MockFilledCallBuilder? {
+			guard let publicMockType,
+			      let publicMock = foreignPublicMocks[publicMockType],
+			      try !sight.sees(instantiatedType, declaredBesides: publicMock)
+			else { return nil }
+			let family = MockFilledCallBuilder.Family(
+				holeType: Self.holeType(of: property, instantiating: instantiatedType),
+				isSendable: isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(declaration, in: world) || property.propertyType.isSendable,
+			)
+			guard let builder = filledCallBuilders[family], Self.buildsItsValue(world.kind(of: declaration)) else { return nil }
+			return builder
+		}
+	}
+
+	/// The builder `mock()` takes that each place of another module's public mock a world builds inline reads
+	/// (`inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): by declaration where every route to it reads one, and by
+	/// variant where routes differ only in whether a `@Sendable` function builds it.
+	struct InlinePlaceBuilders: Sendable {
+		var byDeclaration = [DeclarationID: MockFilledCallBuilder]()
+		var byVariant = [VariantID: MockFilledCallBuilder]()
 	}
 
 	/// The hole type of a place, `property`, that instantiates `instantiatedType`, as `mock()`'s builders are keyed.
@@ -153,7 +188,7 @@ extension MockLowering {
 	}
 
 	/// Whether a place of `kind` builds its value, and so reads the builder in its own function's construction
-	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`): a constant, and a wrapper, whose function its wrapper calls
+	/// (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`): a constant, and a wrapper, whose function its wrapper calls
 	/// each time it builds the value, so the wrapper built around that function hands out what the builder returns, as
 	/// the wrapper made of the builder itself would; a `Sendable` wrapper's function is `@Sendable`, and so is the builder
 	/// it reads, of the `@Sendable` family. An alias or a hole builds nothing: it reads the value of the place it names,

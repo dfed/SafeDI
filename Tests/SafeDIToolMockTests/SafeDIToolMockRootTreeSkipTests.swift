@@ -1630,6 +1630,186 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_refusesRoots_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
+		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
+		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world does not judge a cycle closed
+		// beside a call's fill yet (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so each root is refused;
+		// 2.4.5 reports the fill's own error here, which a later release restores.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			public protocol Helper {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(panel: Instantiator<Panel>, widget: Widget) {
+			        self.panel = panel
+			        self.widget = widget
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Instantiated let widget: Widget
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
+			public final class DefaultHelper: Helper, Instantiable {
+			    public init() {}
+			}
+
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
+	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainHoldsTwoCyclesOfInstantiators() async {
+		// The fill of `Screen`'s `service` builds `Screen` again through `screenBuilder` and holds two cycles of instantiators
+		// through `A`. The fold of what the calls inside the fill hide keeps one simple cycle only
+		// (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`), so each root is refused; 2.4.5 generates
+		// this graph, which a later release restores.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, a: A) {
+			        self.screenBuilder = screenBuilder
+			        self.a = a
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
 		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, whose call re-enters the outer call's
 		// level function: node records make both calls, and the world answers the roots' names, so every root is left
@@ -2053,6 +2233,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// Expects each root's outcome, by its name, where the module `App` declares `appDeclarations` and calls the public
 	/// mocks `feedDeclarations` declare in `Feed`, and that the module's mocks are the ones it generates with every tree
 	/// built.
+	/// The message of each error generating `Feed` and `App` reports, after its location, with no switch set.
+	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+	}
+
 	private mutating func expectFilledCallReports(_ outcomes: [String: String], sharesMockWorlds: Bool, whenFeedDeclares feedDeclarations: String, appDeclares appDeclarations: String) async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + feedDeclarations]),

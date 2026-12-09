@@ -431,10 +431,9 @@ extension DependencyTreeGenerator {
 	/// declarations, as its module computes it: the type's mock root is promoted as `generateMockCode` promotes it, and its
 	/// plan is read from its world (`publicMockOfWorld(of:unbuilt:builders:mockDefaults:publicMockContext:recordFacts:)`), as
 	/// `generateMockCode` reads the plan of a public mock it leaves with no tree, with the builders its facts shape for the
-	/// holes its tree holds (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). The
-	/// root's tree is built only where its world refuses the root (`UnbuiltMockRoot.Refusal`), whose tree's build then reports what the world refused, such as an
-	/// erased instantiator that forwards other properties. Each such root
-	/// is recorded as a tree fallback (`TreeFallback.publicMockPlanTree`). The checks of the module's mock roots together
+	/// holes its tree holds (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). `nil` where
+	/// its world does not name the root, which only a view of fewer declarations than the module's own run reads can find
+	/// (below). The checks of the module's mock roots together
 	/// (fills, `@Sendable` captures, cycle labels) are the declaring module's run's, which reports them, so no tree is kept
 	/// for them here. The module's own run reports what keeps its public mock from being generated.
 	/// - Parameters:
@@ -485,12 +484,17 @@ extension DependencyTreeGenerator {
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
 		let mockDefaults = mockScopes.flatParameterMockDefaults
-		let reason: PublicMockPlanTreeReason
 		// The root is named from its world, with the builders its facts shape. The world is built whole where the root's tree
 		// holds a hole, a call or a fill (`callsThatNeedTree`), for the builders' facts.
 		let builtWorld = promoted.scopeTreeChecks.callsThatNeedTree ? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts) : nil
 		var worldsBuiltWhole = 0
-		switch UnbuiltMockRoot.namedFromWorld(
+		// The module's own run names the root from its world as this does, also asking its world for its fills, and ends with
+		// an error where its world refuses it (`generateMockCode`'s `.keepsTree`), so its world names the root here, in
+		// whichever run computes the plan: one that compiles its mocks otherwise differs only in the fills, which this does not
+		// ask. Only the callers' view (`callersViewFinding`), which reads fewer declarations, can find a root its world does not
+		// name; the callers then have no plan, and the module reports the declaration they cannot see, as for a plan that
+		// differs.
+		guard case var .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(
 			promoted,
 			flatParameterMockDefaults: mockDefaults,
 			declaredTypeNames: declaredTypeNames,
@@ -501,24 +505,17 @@ extension DependencyTreeGenerator {
 			worldBuiltWhole: builtWorld,
 			worldsBuiltWhole: &worldsBuiltWhole,
 			recordFacts: &recordFacts,
-		) {
-		case var .leftUnbuilt(named):
-			// A root whose scopes hold a call omitting a parameter has its world asked which calls omit what, as the module's
-			// own run asks it, so the plan's parameters on no tier name the omissions callers report.
-			if promoted.scopeTreeChecks.holdsCallOmittingParameter {
-				named.omittingPublicMockCalls = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted)).omittingCalls
-			}
-			guard promoted.scopeTreeChecks.callsThatNeedTree else {
-				return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-			}
-			let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
-			return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-		case let .keepsTree(refusal, _):
-			reason = .refused(refusal)
+		) else { return nil }
+		// A root whose scopes hold a call omitting a parameter has its world asked which calls omit what, as the module's own
+		// run asks it, so the plan's parameters on no tier name the omissions callers report.
+		if promoted.scopeTreeChecks.holdsCallOmittingParameter {
+			named.omittingPublicMockCalls = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted)).omittingCalls
 		}
-		TreeFallbackObservation.record(.publicMockPlanTree(reason), root: instantiable.concreteInstantiable.asSource)
-		// A public mock whose plan its world does not give, which the place tree gave before it was deleted.
-		throw DependencyTreeGeneratorError.notLaidOut(.publicMockPlanTree(reason), root: instantiable)
+		guard promoted.scopeTreeChecks.callsThatNeedTree else {
+			return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
+		}
+		let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+		return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 	}
 
 	/// The whole plan of the public mock of one of this generator's own types, which the callers' view compares with the

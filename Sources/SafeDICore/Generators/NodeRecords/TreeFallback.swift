@@ -44,9 +44,6 @@ enum TreeFallback: Hashable, Sendable {
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
-	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
-	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
-	case publicMockPlanTree(PublicMockPlanTreeReason)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -71,8 +68,6 @@ enum TreeFallback: Hashable, Sendable {
 			"mock built after records refused"
 		case .drawnGraphTree:
 			"drawn graph tree"
-		case .publicMockPlanTree:
-			"public mock plan tree"
 		}
 	}
 
@@ -98,21 +93,6 @@ enum TreeFallback: Hashable, Sendable {
 			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
-		case let .publicMockPlanTree(reason):
-			reason.description
-		}
-	}
-}
-
-/// Why the plan of a public mock is computed from its mock root's tree (`TreeFallback.publicMockPlanTree`).
-enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// The mock's world refuses to name its root (`UnbuiltMockRoot.namedFromWorld`).
-	case refused(UnbuiltMockRoot.Refusal)
-
-	var description: String {
-		switch self {
-		case let .refused(refusal):
-			refusal.rawValue
 		}
 	}
 }
@@ -160,10 +140,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 /// `observer`.
 enum TreeFallbackObservation {
 	@TaskLocal static var observer: TaskLocalFunction<@Sendable (_ root: String, _ fallback: TreeFallback) -> Void>?
-
-	static func record(_ fallback: TreeFallback, root: String) {
-		observer?(root, fallback)
-	}
 }
 
 /// Each mock root a run generates, every one laid out from its records: the `mock root` lines of `--tree-forcers-output`.

@@ -66,12 +66,13 @@ extension NodeRecords {
 	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
 	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
 	/// the walk.
-	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordFillFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), filledCalls.readsNoOverrideBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		// A cycle inside a fill's tree closes as production's does where the world's every cycle is inside fills
-		// (`FilledCallRecordsMemo.holdsCyclesOnlyInsideFills(in:)`).
-		let cycleDischarges: Set<NodeRecordRefusal> = world.isOnCycle(declaration) && filledCalls.holdsCyclesOnlyInsideFills(in: world) ? [.cycle] : []
+		// A cycle inside a fill's tree closes as production's does where the world's every cycle is inside fills, but at a
+		// public mock call its fill's tree builds again, which re-enters the call's functions
+		// (`FilledCallRecordsMemo.closesCyclesOutsideFillsOnlyAtReenteredCalls(in:)`).
+		let cycleDischarges: Set<NodeRecordRefusal> = world.isOnCycle(declaration) && filledCalls.closesCyclesOutsideFillsOnlyAtReenteredCalls(in: world) ? [.cycle] : []
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges).union(cycleDischarges))
 	}
 
