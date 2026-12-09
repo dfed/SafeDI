@@ -356,10 +356,8 @@ extension DependencyTreeGenerator {
 				let rootEnum = SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: builderLabel, cases: cases)
 				let nestedByTypeEnums = byType.enums.filter { $0.rootTypeName != nil }
 				let reachedKeys = Self.enumKeysReached(from: key, in: Dictionary(([rootEnum] + nestedByTypeEnums).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
-				// The places the builder reaches: each case once, at the narrowest access over its places
-				// (`Places.Case.narrowestAccess`); a place of no case, one a call passes up or one of a seam whose graph was not
-				// built, by its own.
-				var reachedCaseIndices = Set<Int>()
+				// The places the builder reaches, each by its own access: no seam numbers a case of its own
+				// (`SeamBuilderParameters.HolesAndPlaces.caseIndexBySite` has no entry), so each place is a case of its own.
 				for reachedEnum in [rootEnum] + nestedByTypeEnums where reachedKeys.contains(reachedEnum.key) {
 					for enumCase in reachedEnum.cases {
 						let sites: [SeamSignature.Hole.Site] = switch enumCase.kind {
@@ -369,14 +367,8 @@ extension DependencyTreeGenerator {
 							[]
 						}
 						for site in sites {
-							let access: SeamSignature.Places.Case.Access
-							if let caseIndex = holesAndPlaces.caseIndexBySite[site], let caseAccess = holesAndPlaces.places.cases[caseIndex].narrowestAccess {
-								guard reachedCaseIndices.insert(caseIndex).inserted else { continue }
-								access = caseAccess
-							} else {
-								guard let hole = holesBySite[site] else { continue }
-								access = SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause)
-							}
+							guard let hole = holesBySite[site] else { continue }
+							let access = SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause)
 							if access.level < narrowest.level {
 								narrowest = (access.level, access.cause, nil)
 							}
