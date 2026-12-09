@@ -520,8 +520,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
 						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
-						// the parameter only hidden, behind a scope of the label being built around it, answers it with nothing, as the
-						// walk binds the rename `nil` there, so it passes `nil` as a call that sees no declaration does.
+						// the parameter only hidden, behind a scope of the label being built around it or one its caller builds after it,
+						// answers it with nothing, as the walk binds the rename `nil` there, so it passes `nil` as a call that sees no
+						// declaration does.
 						renamedLabelsAnsweredApart.allSatisfy { label in
 							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !Self.answersApartWithRootParameter(existingContext[label] ?? [], calleeContext[label] ?? [], rootParameterSet))
 						}
@@ -1015,17 +1016,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// Whether one of two calls that see `bindings` and `otherBindings` of a label answers it with one of the root's
-	/// parameters (`rootParameters`), seen and not only hidden behind a scope being built around it, while the other sees
-	/// another declaration of the label: a call that sees the label only hidden behind a scope being built around it
+	/// parameters (`rootParameters`), seen and not only hidden, while the other sees another declaration of the label: a
+	/// call that sees the label only hidden, behind a scope being built around it or a child its caller builds after it,
 	/// answers it with nothing, and passes `nil` (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`).
 	private static func answersApartWithRootParameter(_ bindings: [Binding], _ otherBindings: [Binding], _ rootParameters: Set<Property>) -> Bool {
 		func answersWithRootParameter(_ bindings: [Binding]) -> Bool {
 			bindings.contains { rootParameters.contains($0.property) && $0.state != .hiddenAvailable }
 		}
-		func isHiddenByScopeBeingBuilt(_ bindings: [Binding]) -> Bool {
-			bindings.allSatisfy { $0.state == .hiddenAvailable && $0.isHiddenByScopeBeingBuilt }
-		}
-		return (answersWithRootParameter(bindings) && !isHiddenByScopeBeingBuilt(otherBindings)) || (answersWithRootParameter(otherBindings) && !isHiddenByScopeBeingBuilt(bindings))
+		return (answersWithRootParameter(bindings) && !isHidden(otherBindings)) || (answersWithRootParameter(otherBindings) && !isHidden(bindings))
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
