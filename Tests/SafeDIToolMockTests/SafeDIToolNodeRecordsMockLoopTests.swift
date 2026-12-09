@@ -3041,6 +3041,94 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `T7`: mock built after records refused (builderLoop). Please file an issue with this graph."])
 	}
 
+	/// The loop `T3` → `T0` → `T4` → `T3` has its home at the root, whose configuration holds `t3Builder`. `T2`, a level of
+	/// another type, builds `T4` under `t4Builder` while `T0` builds it under `anyT4Builder`, so `T2` leaves out the member
+	/// the root's configuration holds, beside members whose functions take no entered places. Laid out, the loop's
+	/// functions would take the root's loop configuration their callers do not pass, which does not compile: the root is
+	/// refused rather than laid out.
+	@Test
+	mutating func mock_refusesLoop_whenLevelOfAnotherTypeLeavesOutMemberTheRootsConfigurationHolds() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: Instantiator<T5>, t2Builder: Instantiator<T2>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			        self.t2Builder = t2Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t5Builder: Instantiator<T5>
+			    @Instantiated let t2Builder: Instantiator<T2>
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable {
+			    public init(anyT4Builder: Instantiator<T4>) {
+			        self.anyT4Builder = anyT4Builder
+			    }
+			    @Instantiated let anyT4Builder: Instantiator<T4>
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+			        self.t3Builder = t3Builder
+			        self.t4Builder = t4Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t0Builder: Instantiator<T0>, t5Builder: Instantiator<T5>) {
+			        self.t0Builder = t0Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    @Received let t5Builder: Instantiator<T5>
+			}
+			""",
+			"T4.swift": """
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: Instantiator<T5>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let t5Builder: Instantiator<T5>
+			}
+			""",
+			"T5.swift": """
+			@Instantiable
+			public final class T5: Instantiable {
+			    public init(t3Builder: Instantiator<T3>?) {
+			        self.t3Builder = t3Builder
+			    }
+			    @Received(onlyIfAvailable: true) let t3Builder: Instantiator<T3>?
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
 	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.
 	@Test
 	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfSendableBuilders() async throws {
