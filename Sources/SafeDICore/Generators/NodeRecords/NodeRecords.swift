@@ -2713,7 +2713,7 @@ struct NodeRecords: Sendable {
 					)
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
-					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						call.passedArguments.append(level)
 						record = .closer(call)
 					}
@@ -2781,7 +2781,7 @@ struct NodeRecords: Sendable {
 					// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration], handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						record.passedArguments.append(level)
 						closer = .closer(record)
 					}

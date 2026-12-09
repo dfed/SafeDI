@@ -1339,15 +1339,24 @@ extension NodeRecords {
 				      carried[caller]?.parameterName != name
 				else { continue }
 				let handedOn = PassedArgument(parameterName: name, type: argument.type, value: .passedArgument(name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-				// Climb from the caller to the members that take the level, every path; any other end (the root, a level, a
-				// declaration carrying another level) leaves the chain out.
+				// Climb from the caller to the members that take the level, every path. A declaration the level itself builds,
+				// and nothing else, is handed the level's overrides there, as the level hands a member its own: a second
+				// builder of a member's type beside the member, whose cycle's variants the member's place shares. Any other
+				// end (the root, another level, a declaration carrying another level, a declaration the level builds beside
+				// another parent) leaves the chain out.
 				var chain = [caller]
 				var visited: Set<DeclarationID> = [caller]
+				var builtByLevel = Set<DeclarationID>()
 				var index = 0
 				while index < chain.count {
 					let declaration = chain[index]
 					index += 1
-					for parent in world.parents(of: declaration).map(\.parent) where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
+					let parents = world.parents(of: declaration).map(\.parent)
+					if !parents.isEmpty, parents.allSatisfy({ levels.parameterNameByLevel[$0] == name }) {
+						builtByLevel.insert(declaration)
+						continue
+					}
+					for parent in parents where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
 						chain.append(parent)
 					}
 				}
@@ -1355,11 +1364,22 @@ extension NodeRecords {
 				      !chain.dropFirst().contains(where: { levels.parameterNameByLevel[$0] != nil || carried[$0].map { $0.parameterName != name } == true })
 				else { continue }
 				for declaration in chain {
-					carried[declaration] = handedOn
+					carried[declaration] = builtByLevel.contains(declaration)
+						? PassedArgument(parameterName: name, type: argument.type, value: .handedToChildrenByPlacingBody, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						: handedOn
 				}
 			}
 		}
 		return carried
+	}
+
+	/// What a mock's call of a declaration that carries a level's overrides (`mockLoopLevelCarriers(entries:in:levels:slots:)`),
+	/// made in `caller`'s body, hands its function: the overrides `caller` hands its children where the level builds the
+	/// declaration, else the level `caller` was itself handed under the same name.
+	static func mockCarriedLevelArgument(_ carried: PassedArgument?, handedBy caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PassedArgument? {
+		carried.map { carried in
+			PassedArgument(parameterName: carried.parameterName, type: carried.type, value: carried.value.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)), staysOutsideSendableFunctions: carried.staysOutsideSendableFunctions)
+		}
 	}
 
 	/// Whether `declaration`'s function takes the level's overrides named `name` as a member of a loop of builders
