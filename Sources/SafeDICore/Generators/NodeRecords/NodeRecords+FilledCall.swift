@@ -1085,13 +1085,17 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// Whether `declaration` is built as production builds it, reading no override (`insideFillClaim(of:in:filledCalls:)`):
-	/// a fill's tree builds it, unless it is a leaf its initializer builds that a route outside the fills reaches too, as
-	/// the root builds a value of the label and type a node of the tree builds. Such a leaf reads its override outside the
+	/// a fill's tree builds it, unless a route outside the fills reaches it too and it is a leaf its initializer builds, as
+	/// the root builds a value of the label and type a node of the tree builds, or a node on a cycle, as where the root
+	/// builds a type the fill's tree builds again through an `Instantiator`. Such a leaf reads its override outside the
 	/// fills, and its place in a body only fills' trees write drops it
 	/// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+	/// Such a node on a cycle is a node of the mock's cycle, whose function the fill's place enters with no configuration,
+	/// as the walk builds the fill's tree reading no override (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 	mutating func readsNoOverrideBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		guard isBuiltBeneathFill(declaration, in: world) else { return false }
-		return !(world.edges(from: declaration).isEmpty && world.construction(of: declaration) == .initializer && declarationsReachedOutsideFills(in: world)[Int(declaration)])
+		guard declarationsReachedOutsideFills(in: world)[Int(declaration)] else { return true }
+		return !(world.isOnCycle(declaration) || world.edges(from: declaration).isEmpty && world.construction(of: declaration) == .initializer)
 	}
 
 	/// Whether a route from the root that enters no fill reaches each declaration of `world`, by declaration: found in one

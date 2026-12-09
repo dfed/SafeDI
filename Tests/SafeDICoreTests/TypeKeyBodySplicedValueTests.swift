@@ -231,11 +231,13 @@ struct TypeKeyBodySplicedValueTests {
 		source: .binding(label: "c"),
 	)
 
-	/// The argument a place's construction passes its builder, read at `builder`, which the spliced value replaces.
+	/// The argument a place's construction passes its builder, read at `builder`, which the spliced value replaces. The
+	/// builder is optional, so a place no spliced value replaces it at passes `nil`, as an optional read nothing
+	/// declares is spelled (a required one is a hand-written mock's argument passed the value of its own name).
 	private static let builderRead = PlaceRead(
 		argumentLabel: "builder",
 		label: "builder",
-		property: Property(label: "builder", typeDescription: .simple(name: "Builder")),
+		property: Property(label: "builder", typeDescription: .optional(.simple(name: "Builder"))),
 		source: .binding(label: "builder"),
 	)
 

@@ -981,12 +981,15 @@ extension MockWorldsRows {
 		case var (.retypesRowsFunction, .built(built)):
 			built.functionReturnType = .simple(name: "Never", generics: [])
 			return .built(built)
+		case var (.passesRowsArgumentsAgainToCycle, .built(built)):
+			built.callCycleArguments = built.arguments
+			return .built(built)
 		case (.makesRowsClosers, _):
 			return .closer(ClosingPlaceRecord(property: record.boundProperty, isErased: false, isExtension: false, closedOnFunctionName: "", forwardedProperties: [], cycleArguments: []))
 		case var (.bindsRowsRenameAgain, .alias(alias)):
 			alias.otherBindings.append(alias.property)
 			return .alias(alias)
-		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.bindsRowsRenameAgain, .built), (.bindsRowsRenameAgain, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
+		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.passesRowsArgumentsAgainToCycle, .alias), (.passesRowsArgumentsAgainToCycle, .closer), (.bindsRowsRenameAgain, .built), (.bindsRowsRenameAgain, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
 			return record
 		}
 	}
@@ -1126,6 +1129,8 @@ public enum MockWorldsOracleMutation: Sendable {
 	case retypesRowsFunction
 	/// Makes each row's record a closer.
 	case makesRowsClosers
+	/// Passes each row built by one its arguments again as the arguments of a call that closes a cycle.
+	case passesRowsArgumentsAgainToCycle
 	/// Adds the property of each row's rename to the values its record binds besides.
 	case bindsRowsRenameAgain
 	/// Drops the last row made after the roots are lowered.

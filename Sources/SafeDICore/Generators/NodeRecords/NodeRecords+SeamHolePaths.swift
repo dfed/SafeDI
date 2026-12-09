@@ -118,7 +118,7 @@ extension NodeRecords {
 		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
-		entered: (_ variant: VariantID, _ structsBoundAbove: [Property]) -> Void = { _, _ in },
+		entered: (_ variant: VariantID, _ structsBoundAbove: [Property]) -> Void,
 		rootBody: (_ childPlaces: [VariantID: PlaceOnPath]) throws -> RootBody,
 	) throws -> RootBody {
 		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.

@@ -231,7 +231,7 @@ struct MockEnteredSlots: Sendable {
 		// member from its level does: the member's place then is the one entered above, as the walk's rebinding closes on
 		// the enclosing builder. Each pass can add a member that makes another such member again.
 		let loopsOfBuilders = world.loopsOfBuilders
-		var pendingMembers = loopsOfBuilders.map { loops in declarations.filter { !loops.madeAgain(from: $0).isEmpty } } ?? []
+		var pendingMembers = loopsOfBuilders.map { loops in declarations.filter { !loops.madeAgainByAnyVariant(from: $0).isEmpty } } ?? []
 		var changed = !pendingMembers.isEmpty
 		while changed {
 			changed = false
@@ -239,7 +239,7 @@ struct MockEnteredSlots: Sendable {
 				walkStepCount += 1
 				guard !takes[Int(member)],
 				      world.parents(of: member).contains(where: { takes[Int($0.parent)] }),
-				      loopsOfBuilders?.madeAgain(from: member).contains(where: { takes[Int($0)] }) == true
+				      loopsOfBuilders?.madeAgainByAnyVariant(from: member).contains(where: { takes[Int($0)] }) == true
 				else { return !takes[Int(member)] }
 				takes[Int(member)] = true
 				changed = true

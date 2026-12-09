@@ -2560,6 +2560,20 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		])
 	}
 
+	/// A field of a built place's record is named as the observer of node records names it, then the values as the records
+	/// print them.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCycleArgumentsApart_whenOraclePassesRowsArgumentsAgainToCycle() async throws {
+		let differences = try await oracleDifferences(under: .passesRowsArgumentsAgainToCycle)
+		#expect(differences.map { $0.components(separatedBy: " is ").first ?? "" } == [
+			"AlphaScreen: row 0 (v0): callCycleArguments",
+			"AlphaScreen: row 1 (v1): callCycleArguments",
+			"BetaScreen: row 0 (v0): callCycleArguments",
+			"BetaScreen: row 1 (v1): callCycleArguments",
+		])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsRecordOfAnotherKind_whenOracleMakesRowsClosers() async throws {

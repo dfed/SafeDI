@@ -119,7 +119,7 @@ struct SafeDIToolNodeRecordsMockBindingsTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true", "Screen true"])
 	}
 
-	// MARK: Tests – values mock() binds before its nodes
+	// MARK: Tests – builders bound before the nodes
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

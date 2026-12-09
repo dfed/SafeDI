@@ -144,7 +144,7 @@ struct MockRootNames: Sendable {
 	/// The name of each value a public mock takes that its tree receives and cannot build, by its property unwrapped
 	/// (`MockLowering.RootSignature.flatReceivedParameters`), which a call of another module's public mock its tree builds
 	/// is handed for a receive only if available of the value's label and type
-	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:isInsideFillsOfTwoCalls:in:)`).
+	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:in:)`).
 	var publicMockReceivedParameterNames = [Property: String]()
 
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
@@ -160,6 +160,11 @@ struct MockRootNames: Sendable {
 	/// The builder `mock()` takes for each place of another module's public mock its world builds inline, by declaration
 	/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`); empty for every other world.
 	var inlinePlaceBuilders = [DeclarationID: MockFilledCallBuilder]()
+
+	/// The builder `mock()` takes for each place of another module's public mock its world builds inline whose routes
+	/// differ only in whether a `@Sendable` function builds it, by the variant of each body's family
+	/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`); empty for every other world.
+	var inlinePlaceBuildersByVariant = [VariantID: MockFilledCallBuilder]()
 
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
