@@ -1827,76 +1827,76 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 			appDeclares: """
-			@Instantiable(generateMock: true)
-			public final class Root0: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(generateMock: true)
-			public final class Root1: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, a: A) {
-			        self.screenBuilder = screenBuilder
-			        self.a = a
-			    }
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						    }
 
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    @Instantiated let a: A
-			}
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						}
 
-@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			        self.dBuilder = dBuilder
-			    }
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						        self.dBuilder = dBuilder
+						    }
 
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let cBuilder: Instantiator<C>
-			    @Instantiated let dBuilder: Instantiator<D>
-			}
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						    @Instantiated let dBuilder: Instantiator<D>
+						}
 
-@Instantiable
-			public final class B: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-@Instantiable
-			public final class C: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-@Instantiable
-			public final class D: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class D: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-""",
+			""",
 		)
 	}
 
@@ -1921,65 +1921,65 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 			appDeclares: """
-			@Instantiable(generateMock: true)
-			public final class Root0: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(generateMock: true)
-			public final class Root1: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, a: A) {
-			        self.screenBuilder = screenBuilder
-			        self.a = a
-			    }
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						    }
 
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    @Instantiated let a: A
-			}
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						}
 
-@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						    }
 
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let cBuilder: Instantiator<C>
-			}
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						}
 
-@Instantiable
-			public final class B: Instantiable {
-			    public init(c: C) {
-			        self.c = c
-			    }
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(c: C) {
+						        self.c = c
+						    }
 
-			    @Instantiated let c: C
-			}
+						    @Instantiated let c: C
+						}
 
-@Instantiable
-			public final class C: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-""",
+			""",
 		)
 	}
 
@@ -2003,67 +2003,67 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 			app: """
-			@Instantiable(generateMock: true)
-			public final class Root0: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root0: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(generateMock: true)
-			public final class Root1: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
+						@Instantiable(generateMock: true)
+						public final class Root1: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
 
-			    @Instantiated let screen: Screen
-			}
+						    @Instantiated let screen: Screen
+						}
 
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, a: A, bBuilder: Instantiator<B>) {
-			        self.screenBuilder = screenBuilder
-			        self.a = a
-			        self.bBuilder = bBuilder
-			    }
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class DefaultService: Service, Instantiable {
+						    public init(screenBuilder: Instantiator<Screen>, a: A, bBuilder: Instantiator<B>) {
+						        self.screenBuilder = screenBuilder
+						        self.a = a
+						        self.bBuilder = bBuilder
+						    }
 
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    @Instantiated let a: A
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    @Instantiated let a: A
+						    @Instantiated let bBuilder: Instantiator<B>
+						}
 
-@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
+			@Instantiable
+						public final class A: Instantiable {
+						    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+						        self.bBuilder = bBuilder
+						        self.cBuilder = cBuilder
+						    }
 
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let cBuilder: Instantiator<C>
-			}
+						    @Instantiated let bBuilder: Instantiator<B>
+						    @Instantiated let cBuilder: Instantiator<C>
+						}
 
-@Instantiable
-			public final class B: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class B: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-@Instantiable
-			public final class C: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
+			@Instantiable
+						public final class C: Instantiable {
+						    public init(a: A) {
+						        self.a = a
+						    }
 
-			    @Instantiated let a: A
-			}
+						    @Instantiated let a: A
+						}
 
-""",
+			""",
 		)
 	}
 
