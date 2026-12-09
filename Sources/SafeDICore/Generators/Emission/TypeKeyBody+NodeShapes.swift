@@ -178,16 +178,14 @@ extension TypeKeyLayout {
 						stack.append(.close(.close))
 						stack.append(.code(plan.code))
 					}
-				case let .rootFunction(_, inPlace):
+				// A record's children are its node's code, which holds no `.omittingRootFunctions`: only a root's hoisting wraps
+				// code in one, around the root's own body (`RootFunctionHoisting`), after its nodes are recorded.
+				case let .rootFunction(_, inPlace), let .omittingRootFunctions(inPlace, _):
 					pieces.append(.open("rootFunction"))
 					stack.append(.close(.close))
 					stack.append(.code(inPlace))
 				case let .sendableFunction(child):
 					pieces.append(.open("sendableFunction"))
-					stack.append(.close(.close))
-					stack.append(.code(child))
-				case let .omittingRootFunctions(child, names):
-					pieces.append(.open("omittingRootFunctions \(names.sorted())"))
 					stack.append(.close(.close))
 					stack.append(.code(child))
 				}

@@ -317,7 +317,9 @@ public enum RootFunctionHoisting {
 		var work = codes
 		while let code = work.popLast() {
 			switch code.node {
-			case .text:
+			// A fill's code and a shared body's statements are hosted as text until fills are planned (`emission-decisions.md`),
+			// so they hold no place: the names are those the code holds outside every place.
+			case .text, .place:
 				break
 			case let .sequence(pieces), let .lines(pieces):
 				work.append(contentsOf: pieces)
@@ -325,10 +327,6 @@ public enum RootFunctionHoisting {
 			     let .omittingRootFunctions(inner, _),
 			     let .sendableFunction(inner):
 				work.append(inner)
-			case let .place(plan) where plan.code.holdsRootFunction:
-				work.append(plan.code)
-			case .place:
-				break
 			case let .rootFunction(record, _):
 				names.insert(record.name)
 			}
