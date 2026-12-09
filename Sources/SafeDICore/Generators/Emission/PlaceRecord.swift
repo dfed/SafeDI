@@ -591,7 +591,7 @@ struct ConstructionAlternative: Sendable {
 	/// The name the closure is bound to where it is optional; `nil` where it is not, and is used as read.
 	let bindingName: String?
 	/// Values that must be `nil` for the closure to be used: a builder a public mock's caller hands a place built inline is
-	/// used only where the place's own override is not set (`NodeRecords.readingInlinePlaceBuilder(_:of:in:)`).
+	/// used only where the place's own override is not set (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
 	let requiresAbsent: [ValuePath]
 	/// How the closure gives the place's value.
 	let use: Use

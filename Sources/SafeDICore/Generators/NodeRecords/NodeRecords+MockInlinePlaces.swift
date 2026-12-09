@@ -25,9 +25,9 @@
 extension NodeRecords {
 	/// `record`, the record of a constant `mock()` builds as `declaration`, reading first the builder `mock()` takes for it
 	/// where it is a place of another module's public mock built inline (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`),
-	/// used where the place's own override, the closure the record tries first, is not set.
-	static func readingInlinePlaceBuilder(_ record: BuiltPlaceRecord, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> BuiltPlaceRecord {
-		guard let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] else { return record }
+	/// in the family of `variant`'s body, used where the place's own override, the closure the record tries first, is not set.
+	static func readingInlinePlaceBuilder(_ record: BuiltPlaceRecord, of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> BuiltPlaceRecord {
+		guard let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] ?? world.rootLevelNames.inlinePlaceBuildersByVariant[variant] else { return record }
 		var record = record
 		// The builder returns the place's type, as an erased node's override does, so the place's function returns that
 		// type too, its construction erased to it (`mockErasedDecoration(of:)`): a node a fill's tree builds by its
