@@ -592,6 +592,112 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A loop of builders whose home is the mock root `Root`, where `Screen` enters `Flow`, a level of another type, left
+	/// out: `Screen` receives `peerBuilder` only if available and leaves `flowBuilder` out of its configuration. Each member
+	/// `Flow` makes hands the level `nil` rather than a value made of the fields of `Flow`'s configuration, which would make
+	/// that configuration and the defaults of each configuration in it before the members, where 2.4.5 makes none: the
+	/// stamp each probe's value takes is made as many defaults after `mock()` begins as 2.4.5's (value kit, both modes).
+	@Test
+	mutating func mock_makesNoConfigurationOfLevelBeforeItsMembers_whenLevelOfAnotherTypeIsEnteredLeftOutBeneathMockRootHome() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			        serial = DefaultCount.value
+			    }
+			    public let serial: Int
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>, stamp: Stamp = Stamp()) {
+			        self.peerBuilder = peerBuilder
+			        self.flowBuilder = flowBuilder
+			        self.stamp = stamp
+			    }
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    let stamp: Stamp
+			}
+			""",
+			"Flow.swift": """
+			@Instantiable
+			public final class Flow: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.peerBuilder = peerBuilder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    let stamp: Stamp
+			}
+			""",
+			"Peer.swift": """
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, stamp: Stamp = Stamp()) {
+			        self.screenBuilder = screenBuilder
+			        self.stamp = stamp
+			    }
+			    @Received let screenBuilder: Instantiator<Screen>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".screenBuilder.instantiate().flowBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().screenBuilder.instantiate()",
+			".screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate().screenBuilder.instantiate().flowBuilder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.map { path in
+				DifferentialValueProbe(name: "defaults made by the stamp of \(path)", expression: "{ let before = DefaultCount.value; return Root.mock()\(path).stamp.serial - before }()")
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// Making `Flow`'s configuration in each member's call beneath it would make three defaults more before the stamp of
+		// each member `Flow` makes: 8 and 9.
+		#expect(description == """
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate()
+		Int 4
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate()
+		Int 5
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().screenBuilder.instantiate()
+		Int 2
+		probe defaults made by the stamp of .screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate().screenBuilder.instantiate().flowBuilder.instantiate()
+		Int 6
+
+		""")
+	}
+
 	/// A loop of plain builders whose home is the mock root `T7`, where `T9`, built by the root itself, leaves out its edge
 	/// back to `T7`, and every member takes a default with a side effect. No place of `t7Builder` is above `T9`, since `T7`
 	/// is the root's own type, so `T8`, which `T9` builds beside that edge, makes `T7` again from the field `T9` hands, as
