@@ -160,19 +160,6 @@ extension DependencyTreeGenerator {
 				for (seamType, seamRoot) in storedSeamRoots {
 					seamRoots[seamType] = seamRoot
 				}
-				// A stored place graph refers to the cases of the seams its own seams call and pass places up from
-				// (`SeamSignature.Places.CalledCase`). Such a seam's module is one this module's trees may not reach, so
-				// its stored signatures are read too, from the view the referring module was computed over, and never
-				// computed: a module without them leaves the reference unresolved. Only a file that stores a graph with
-				// such a reference reads another for it.
-				let referencedSeams = storedSeamRoots.flatMap { $0.seamRoot?.signature.places.cases.compactMap(\.passedUp) ?? [] }.filter { !$0.isPublicMock && seamRoots[$0.seamType] == nil }
-				if !referencedSeams.isEmpty {
-					let seamsSeen = seams.foreignDeclarations(seenByModuleNamed: module.moduleName).seams
-					let referencedModuleNames = Set(referencedSeams.compactMap { seamsSeen[$0.seamType]?.declaringModule.moduleName }).subtracting(computedModules)
-					modulesToCompute.append(contentsOf: foreignModulesByName.filter { referenced in
-						referencedModuleNames.contains(referenced.moduleName) && referenced.seams.allSatisfy { $0.seam.storedSignatures != nil }
-					}.sorted { $0.moduleName > $1.moduleName })
-				}
 				continue
 			}
 			// Resolved once per module, on its first visit.
@@ -467,7 +454,7 @@ extension DependencyTreeGenerator {
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)], rootsNotLaidOut: RootsNotLaidOut) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], rootsNotLaidOut: RootsNotLaidOut) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
@@ -554,7 +541,6 @@ extension DependencyTreeGenerator {
 		// them. What a scope of the seam world receives is collected apart from the validated scopes'.
 		var roots = [RootScopeInfo?]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
-		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
 		var rootsNotLaidOut = RootsNotLaidOut()
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
@@ -582,18 +568,13 @@ extension DependencyTreeGenerator {
 				))
 				continue
 			}
-			// A query reads the supplies of a root whose node records do not lay it out from its world, as in a module
-			// without seams (`rootTrees`).
-			if layout == nil, TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt {
-				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
-				continue
-			}
 			guard let layout else {
 				// A root whose node records do not lay it out, which the place tree laid out before it was deleted, reports
 				// what its tree reported before their refusal: an erased instantiator that does not forward the properties of
 				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
 				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
-				// every root find nothing (`RootsNotLaidOut`).
+				// every root find nothing (`RootsNotLaidOut`). A query reports it too: unlike a module without seams
+				// (`rootTrees`), it reads no supplies of such a root, which no graph of a module with seams reaches.
 				let world = layoutWorld ?? TypeFactsGraph(walk: Self.walkOfRootNotLaidOut(constructionScope), forMockGeneration: false)
 				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 					throw error
@@ -728,7 +709,7 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut, rootsNotLaidOut)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, rootsNotLaidOut)
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.
@@ -1259,12 +1240,13 @@ extension DependencyTreeGenerator {
 					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
 					factsRootRecords = rootRecords
 					let walk = Self.walkOfRootNotLaidOut(ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
-					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
+					// The seam reports one error, chosen in one throw: the mismatch at a place, else at a hole, else its refusal. No test
+					// or corpus graph reaches a seam the facts do not read without one of the mismatches, so the refusal is never
+					// chosen; it stays as the last choice because a seam with no signature to go on must not generate code. This is
+					// the one place a refusal is written this way.
+					let mismatch: (any Error)? = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
 						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
-					{
-						throw error
-					}
-					throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
+					throw mismatch ?? DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
 				} catch let error as DependencyTreeGeneratorError {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
