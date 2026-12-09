@@ -54,6 +54,9 @@ struct FillFacts: Sendable {
 	/// The labels the fill's tree reads that a field it declares holds in none of the forms it reads, which hides the
 	/// caller's declaration of the label from the tree, as the fill's generator declares every field it binds.
 	var labelsHiddenByFieldsOfOtherForms: Set<String> = []
+	/// The labels a hand-written mock in the fill's tree passes the value of its own name (`labelsPassedTheirOwnName(beneath:in:)`),
+	/// which no declaration above the fill need answer: the walk passes the bare name, in a build that compiles no generated mock.
+	var labelsPassedTheirOwnName: Set<String> = []
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -999,7 +1002,8 @@ struct FillFacts: Sendable {
 				break
 			}
 		}
-		readLabels.formUnion(labelsPassedTheirOwnName(beneath: node, in: world))
+		let labelsPassedTheirOwnName = labelsPassedTheirOwnName(beneath: node, in: world)
+		readLabels.formUnion(labelsPassedTheirOwnName)
 		// A deferred parameter's field whose label the fill's tree reads, where a call inside the tree builds the call's seam again
 		// beneath another declaration of it, is bound from the struct at the fill's top: the fill, one function, would read the
 		// caller's declaration for both calls, while the call inside hands its own (`fillDeferredLabelsHiddenByReenteringCalls`).
@@ -1083,6 +1087,7 @@ struct FillFacts: Sendable {
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
 		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
+		facts.labelsPassedTheirOwnName = labelsPassedTheirOwnName
 		let labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
@@ -1794,8 +1799,9 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			// Each route the call is reached on is spelled from its own records.
-			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
+			// passes by name, which is never spelled.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration && !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
 				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
 				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
 				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
