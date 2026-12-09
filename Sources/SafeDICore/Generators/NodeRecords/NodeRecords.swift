@@ -2070,8 +2070,11 @@ struct NodeRecords: Sendable {
 			// root's body does not hold, where its cycle reads the mate's label: it takes the mate as a parameter, which each call
 			// passes as its nearest declaration, so every variant of the cycle reads the one mate the function made, as the walk's
 			// functions nested in it capture it.
+			// A variant that declares the mate's label itself reads its own declaration, the nearer one, as the walk's function
+			// nested in it does: a loop of builders inside the cycle's body makes that mate again there.
 			if cycleVariantIndex[Int(variant)] != nil {
-				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) {
+				let declaredLabels = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
+				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) && !declaredLabels.contains(label) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
 			}
