@@ -1188,6 +1188,24 @@ struct FilledCallRecordsMemo {
 	/// where any does are the variants' callers found, which a world whose fills forward nothing never needs.
 	private var fillsCallingInnerScopesWithForwardedValueByCall = [VariantID: [FilledCallRecords.Fill]]()
 
+	/// The functions the records made so far declare for their calls' fills and dispatchers, and for the fills and level
+	/// functions of the calls of other modules' public mocks, which a call inside a fill refers to by name, so that no name
+	/// claimed beside them may hide one (`NodeRecords`' `_received` functions).
+	var fillAndDispatcherFunctionNames: Set<String> {
+		var names = Set<String>()
+		for case let .success(records) in recordsByVariant.values {
+			names.formUnion(records.fillNameByKey.values)
+			names.formUnion(records.dispatcherNames.values)
+			names.formUnion(records.fills.map(\.functionName))
+		}
+		for case let .success(records) in publicMockRecordsByVariant.values {
+			names.formUnion(records.fills.map(\.functionName))
+			names.formUnion(records.levelFunctions.functionNames)
+			names.formUnion(records.levelFunctions.fillNames.values)
+		}
+		return names
+	}
+
 	/// Keeps `records`, the records of a filled call reached as `variant`.
 	private mutating func store(_ records: Result<FilledCallRecords, NodeRecordRefusal>, of variant: VariantID) {
 		recordsByVariant[variant] = records

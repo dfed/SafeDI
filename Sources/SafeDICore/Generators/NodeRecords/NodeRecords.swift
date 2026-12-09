@@ -125,10 +125,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
-	/// A member of a loop of builders whose function takes cycle parameters, wrapped through a `__safeDI_<label>_received`
-	/// function its loop's parent declares, where one body reaches the member twice, where that function's name is one
-	/// the body keeps apart for another, or where the member's place is no construction these records build.
-	case builderLoopTakesCycleParameters
 	/// Making a node's arguments threw, which a valid initializer never does (`NodeRecords.builtByInitializerRecord`).
 	/// Never a reason to keep the tree: `NodeRecords.refusingWhatRecordsThrow(_:)` throws it on.
 	case recordsThrew
@@ -696,6 +692,9 @@ struct NodeRecords: Sendable {
 		kinds.reserveCapacity(declarationCount)
 		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree, publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
 		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
+		// Whether each declaration's record is `.built`, the one record a loop member wrapped through a `_received` function
+		// can have (`makesBuiltRecord(_:of:in:)`), so that no other is named for one.
+		let makesBuiltRecord = kinds.indices.map { Self.makesBuiltRecord(kinds[$0], of: DeclarationID($0), in: world) }
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		var mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
@@ -943,9 +942,9 @@ struct NodeRecords: Sendable {
 			)
 			// A member wrapped through a `_received` function declares only its builder function: the statement after it, which
 			// declares that function, binds the member's wrapper.
+			// Only a member whose record is `.built` is named for one (`makesBuiltRecord(_:of:in:)`).
 			var receivedFunctionPlace: GeneratedCode?
-			if let receivedFunction {
-				guard case var .built(built) = record else { throw NodeRecordRefusal.builderLoopTakesCycleParameters }
+			if let receivedFunction, case var .built(built) = record {
 				built.declaresOnlyItsFunction = true
 				record = .built(built)
 				func receivedFunctionPlacePassing(_ passedArguments: [PassedArgument]) -> GeneratedCode {
@@ -2371,14 +2370,14 @@ struct NodeRecords: Sendable {
 			}
 			return names
 		}
-		// A fill's function that a call inside the fill refers to by name is avoided too, which these records do not collect:
-		// in a world that holds a fill, a name the allocator moves at all keeps the tree.
-		let holdsFill = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill }
-		func claimName(_ base: String, inBodyOf body: VariantID) -> String? {
-			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: namesAvoided(inBodyOf: body))
+		// A fill's or dispatcher's function, which a call inside a fill refers to by name, is avoided too: every one the
+		// records of the world's filled calls declare, made before these names by the claim walk
+		// (`FilledCallRecordsMemo.fillAndDispatcherFunctionNames`), asked in turn rather than copied into each body's names.
+		let fillAndDispatcherFunctionNames = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill } ? filledCalls.fillAndDispatcherFunctionNames : []
+		func claimName(_ base: String, inBodyOf body: VariantID) -> String {
+			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: NamesConsultedInTurn([namesAvoided(inBodyOf: body), fillAndDispatcherFunctionNames]))
 			let name = names.claim(base)
 			namesByBody[body] = names
-			guard !holdsFill || name == base else { return nil }
 			return name
 		}
 		for parent in [world.rootVariant] + postOrder {
@@ -2395,13 +2394,12 @@ struct NodeRecords: Sendable {
 					// labels the function takes (`receivedFunctionRebindings(ofCloser:closingOn:inBodyOf:)`).
 					guard !isBuiltTwoWays,
 					      loopMembers.contains(closingDeclaration),
+					      makesBuiltRecord[Int(closingDeclaration)],
 					      !cycleParameters(of: callee).isEmpty,
 					      receivedFunctionNames[parent]?[closingDeclaration] == nil,
 					      let property = world.property(of: closingDeclaration)
 					else { continue }
-					guard let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent) else {
-						throw NodeRecordRefusal.builderLoopTakesCycleParameters
-					}
+					let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 					receivedFunctionNames[parent, default: [:]][closingDeclaration] = name
 					closersWrappedThroughReceivedFunctions.append((parent: parent, declaration: closingDeclaration, callee: callee))
 					continue
@@ -2411,17 +2409,15 @@ struct NodeRecords: Sendable {
 				let declaration = world.declaration(of: placed)
 				guard !variantsBetween[Int(placed)].isEmpty,
 				      loopMembers.contains(declaration),
+				      makesBuiltRecord[Int(declaration)],
 				      !cycleParameters(of: placed).isEmpty,
 				      let property = world.property(of: declaration)
 				else { continue }
-				// A member reached twice in one body keeps its tree. A world built two ways wraps its members below
-				// (`variantsWrappedThroughReceivedFunctions`).
-				guard !isBuiltTwoWays else { continue }
-				guard receivedFunctionNames[parent]?[declaration] == nil,
-				      let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
-				else {
-					throw NodeRecordRefusal.builderLoopTakesCycleParameters
-				}
+				// A world built two ways wraps its members below (`variantsWrappedThroughReceivedFunctions`). A body wraps a member
+				// through one `_received` function, which a call closing on it and its place share, as a closer named after its
+				// place does above.
+				guard !isBuiltTwoWays, receivedFunctionNames[parent]?[declaration] == nil else { continue }
+				let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
 		}
@@ -2583,8 +2579,9 @@ struct NodeRecords: Sendable {
 				guard let call = callsByDeclaration[declaration],
 				      let property = world.property(of: declaration),
 				      receivedFunctionNames[parent]?[declaration] == nil,
-				      let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
+				      makesBuiltRecord[Int(declaration)]
 				else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				let name = claimName(ReservedName.receivedBuilderFunctionName(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 				if let placed = call.placed {
 					parentByVariant[placed] = parent
@@ -3667,6 +3664,21 @@ enum NodeRecordKind: Sendable {
 }
 
 extension NodeRecords {
+	/// Whether a node of `kind` gets a `.built` record (`VariantRecordMaker.record(of:declaration:kind:…)`), the one record
+	/// that declares a builder function, which a loop member's `__safeDI_<label>_received` function calls. A kind that makes
+	/// an alias record, a call of another module's public mock that fills a place among them, declares none, so no such
+	/// function is named for it.
+	static func makesBuiltRecord(_ kind: NodeRecordKind, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		switch kind {
+		case .builtByInitializer, .inlineSeam, .receivesOnlyIfAvailable, .erased, .lazy, .sendable, .seamHole, .cycle, .mockConstruction:
+			true
+		case .seamCall, .unavailableDependency, .rename, .mockUnavailableDependency:
+			false
+		case .publicMockCall:
+			!fillsAPlace(declaration, in: world)
+		}
+	}
+
 	/// The types `declaration`'s function spells `@escaping`: those its initializer, its hand-written mock or its seam's
 	/// signature declares so, and `childrensEscaping`, its children's.
 	static func typesDeclaredEscaping(by declaration: DeclarationID, in world: some NodeRecordSources, besideChildrens childrensEscaping: Set<TypeDescription>) -> Set<TypeDescription> {
