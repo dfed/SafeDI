@@ -4254,6 +4254,246 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_exportsRootsThatAreNotLaidOut_whenCycleClosesApartOnPathsThatShareAVariant() async throws {
+		// `Page` and `Panel` build each other, and `Root` enters the cycle both at `page` and at `lazyPanel`, whose
+		// `SendableInstantiator<Page>` builds `Page` again inside a `@Sendable` function: the world shares a variant between
+		// paths whose cycles close apart (`TypeFactsWorld.dropsClosingOfVariantMetAgain`). Nothing fulfills
+		// `pageBuilderAlias`, so the root is not laid out from its records, and the fold of its captures closes cycles per
+		// path (`PathClosings`), asking of each callee on the cycle whether a closing call beneath it makes its function
+		// `@Sendable`. The export holds the unfulfilled receive and its error, and no capture.
+		let moduleDirectory = try temporaryDirectory().appendingPathComponent("App")
+		_ = try createSwiftFixtureFiles(atFilePaths: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(page: Page, lazyPanel: SendableLazilyInstantiated<Panel>) {
+			        self.page = page
+			        self.lazyPanel = lazyPanel
+			    }
+
+			    @Instantiated let page: Page
+			    @Instantiated let lazyPanel: SendableLazilyInstantiated<Panel>
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public final class Panel: Instantiable, Sendable {
+			    public init(pageBuilder: SendableInstantiator<Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+
+			    @Instantiated let pageBuilder: SendableInstantiator<Page>
+			}
+			""",
+			"Page.swift": """
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, pageBuilderAlias: SendableInstantiator<Page>) {
+			        self.panelBuilder = panelBuilder
+			        self.pageBuilderAlias = pageBuilderAlias
+			    }
+
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: SendableInstantiator<Page>.self) let pageBuilderAlias: SendableInstantiator<Page>
+			}
+			""",
+		], in: moduleDirectory, alongside: [])
+
+		let report = try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
+
+		let path = moduleDirectory.path
+		#expect(try report.json() == """
+		{
+		  "command" : "graph",
+		  "completeness" : "partialTrees",
+		  "declarations" : [
+		    {
+		      "constructedBy" : [
+		        {
+		          "declaredBy" : "App.Panel",
+		          "label" : "pageBuilder"
+		        },
+		        {
+		          "declaredBy" : "App.Root",
+		          "label" : "page"
+		        }
+		      ],
+		      "declarationKind" : "class",
+		      "dependencies" : [
+		        {
+		          "filePath" : "\(path)/Page.swift",
+		          "fulfilledBy" : "App.Panel",
+		          "isErased" : false,
+		          "isOnlyIfAvailable" : false,
+		          "label" : "panelBuilder",
+		          "lifetime" : "builder",
+		          "line" : 8,
+		          "plainType" : "Panel",
+		          "source" : "instantiated",
+		          "type" : "Instantiator<Panel>",
+		          "wrapper" : "Instantiator"
+		        },
+		        {
+		          "aliasOf" : {
+		            "label" : "pageBuilder",
+		            "plainType" : "Page",
+		            "type" : "SendableInstantiator<Page>"
+		          },
+		          "filePath" : "\(path)/Page.swift",
+		          "isErased" : false,
+		          "isOnlyIfAvailable" : false,
+		          "isUnfulfilled" : true,
+		          "label" : "pageBuilderAlias",
+		          "line" : 9,
+		          "plainType" : "Page",
+		          "provenance" : [
+		            {
+		              "declaredBy" : "App.Panel",
+		              "label" : "pageBuilder",
+		              "source" : "declaration"
+		            },
+		            {
+		              "message" : "Nothing provides the `pageBuilder` that `Page` renames `pageBuilderAlias`.",
+		              "source" : "unfulfilled"
+		            }
+		          ],
+		          "source" : "received",
+		          "type" : "SendableInstantiator<Page>",
+		          "wrapper" : "SendableInstantiator"
+		        }
+		      ],
+		      "filePath" : "\(path)/Page.swift",
+		      "fulfills" : [
+		        "Page"
+		      ],
+		      "generatesDependencyTree" : false,
+		      "id" : "App.Page",
+		      "isReachedByRoot" : true,
+		      "isRoot" : false,
+		      "line" : 1,
+		      "module" : "App",
+		      "typeName" : "Page"
+		    },
+		    {
+		      "constructedBy" : [
+		        {
+		          "declaredBy" : "App.Page",
+		          "label" : "panelBuilder"
+		        },
+		        {
+		          "declaredBy" : "App.Root",
+		          "label" : "lazyPanel"
+		        }
+		      ],
+		      "declarationKind" : "class",
+		      "dependencies" : [
+		        {
+		          "filePath" : "\(path)/Panel.swift",
+		          "fulfilledBy" : "App.Page",
+		          "isErased" : false,
+		          "isOnlyIfAvailable" : false,
+		          "label" : "pageBuilder",
+		          "lifetime" : "builder",
+		          "line" : 7,
+		          "plainType" : "Page",
+		          "source" : "instantiated",
+		          "type" : "SendableInstantiator<Page>",
+		          "wrapper" : "SendableInstantiator"
+		        }
+		      ],
+		      "filePath" : "\(path)/Panel.swift",
+		      "fulfills" : [
+		        "Panel"
+		      ],
+		      "generatesDependencyTree" : false,
+		      "id" : "App.Panel",
+		      "isReachedByRoot" : true,
+		      "isRoot" : false,
+		      "line" : 1,
+		      "module" : "App",
+		      "typeName" : "Panel"
+		    },
+		    {
+		      "constructedBy" : [
+
+		      ],
+		      "declarationKind" : "class",
+		      "dependencies" : [
+		        {
+		          "filePath" : "\(path)/Root.swift",
+		          "fulfilledBy" : "App.Page",
+		          "isErased" : false,
+		          "isOnlyIfAvailable" : false,
+		          "label" : "page",
+		          "lifetime" : "eager",
+		          "line" : 8,
+		          "plainType" : "Page",
+		          "source" : "instantiated",
+		          "type" : "Page"
+		        },
+		        {
+		          "filePath" : "\(path)/Root.swift",
+		          "fulfilledBy" : "App.Panel",
+		          "isErased" : false,
+		          "isOnlyIfAvailable" : false,
+		          "label" : "lazyPanel",
+		          "lifetime" : "lazy",
+		          "line" : 9,
+		          "plainType" : "Panel",
+		          "source" : "instantiated",
+		          "type" : "SendableLazilyInstantiated<Panel>",
+		          "wrapper" : "SendableLazilyInstantiated"
+		        }
+		      ],
+		      "filePath" : "\(path)/Root.swift",
+		      "fulfills" : [
+		        "Root"
+		      ],
+		      "generatesDependencyTree" : false,
+		      "id" : "App.Root",
+		      "isReachedByRoot" : true,
+		      "isRoot" : true,
+		      "line" : 1,
+		      "module" : "App",
+		      "typeName" : "Root"
+		    }
+		  ],
+		  "errors" : [
+		    {
+		      "filePath" : "\(path)/Page.swift",
+		      "line" : 9,
+		      "message" : "@Received property `pageBuilder: SendableInstantiator<Page>` is not @Instantiated or @Forwarded in chain: Root -> Page. Declare `@Instantiated let pageBuilder: SendableInstantiator<Page>` on `Root` or on another type in the chain to fix."
+		    }
+		  ],
+		  "formatVersion" : 0,
+		  "fulfillments" : [
+		    {
+		      "fulfilledBy" : "App.Page",
+		      "plainType" : "Page"
+		    },
+		    {
+		      "fulfilledBy" : "App.Panel",
+		      "plainType" : "Panel"
+		    },
+		    {
+		      "fulfilledBy" : "App.Root",
+		      "plainType" : "Root"
+		    }
+		  ],
+		  "modules" : [
+		    {
+		      "name" : "App",
+		      "paths" : [
+		        "\(path)"
+		      ]
+		    }
+		  ]
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
