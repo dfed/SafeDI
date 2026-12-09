@@ -1636,12 +1636,15 @@ struct NodeRecords: Sendable {
 			}
 		}
 		// A mock's constant with no children is built in its caller's body, unless its node is configured
-		// (`isConfigured(_:in:)`): it then passes its construction a field of its configuration and is built in one function,
-		// which every place of it calls, the mock root's body among them, so that function, not a caller's, answers what its
-		// calls see apart (corpus seed 4465's `S4465_T3`).
+		// (`isConfigured(_:in:)`) in a world with no cycle: it then passes its construction a field of its configuration and is
+		// built in one function, which every place of it calls, the mock root's body among them, so that function, not a
+		// caller's, answers what its calls see apart (corpus seed 4465's `S4465_T3`). In a world with a cycle a configured
+		// constant still reads what its calls see apart where its callers' functions answer it, as one that is not: the cycle's
+		// functions take the label as a parameter, which no function of the constant's own would be handed (corpus seed 757's
+		// `S757_Cycle4Reader`).
 		func isBuiltInCallersBody(_ variant: VariantID) -> Bool {
 			let declaration = world.declaration(of: variant)
-			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && Self.isConfigured(declaration, in: world))
+			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && world.cycleFacts == nil && Self.isConfigured(declaration, in: world))
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
