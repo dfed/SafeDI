@@ -796,8 +796,7 @@ struct FilledCallRecordsMemo {
 		} else {
 			let enclosing: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let enclosingCall = nearestEnclosingCall(of: variant, in: world) {
 				// The enclosing call's records are made beneath its own enclosing calls, whose refusal they hold first.
-				switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
-				case let .success(enclosingRecords):
+				records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world).flatMap { enclosingRecords in
 					self.enclosing(of: enclosingCall, in: world).map { aroundEnclosingCall in
 						aroundEnclosingCall.enclosing(
 							fillNameByKey: enclosingRecords.fillNameByKey,
@@ -806,8 +805,6 @@ struct FilledCallRecordsMemo {
 							sendableKeys: enclosingRecords.sendableKeys,
 						)
 					}
-				case let .failure(refusal):
-					.failure(refusal)
 				}
 			} else {
 				.success(EnclosingFilledCalls())
@@ -852,26 +849,20 @@ struct FilledCallRecordsMemo {
 	/// fill's call are not made.
 	mutating func innerScopesCalledWithForwardedValue(byFill variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [Property] {
 		let declaration = world.declaration(of: variant)
-		guard holdsFillCallingInnerScopesWithForwardedValue,
+		guard !fillsCallingInnerScopesWithForwardedValueByCall.isEmpty,
 		      world.construction(of: declaration) == .fill,
 		      let call = world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).caller(of: variant),
-		      let fills = fills(ofCallReachedAs: call),
-		      let fill = fills.first(where: { $0.facts.declaration == declaration }),
-		      fill.signature.callsInnerScopesWithForwardedValue
+		      let fill = fillsCallingInnerScopesWithForwardedValueByCall[call]?.first(where: { $0.facts.declaration == declaration })
 		else { return [] }
 		return fill.facts.innerScopeParameters.map(\.property)
 	}
 
-	/// The fills of the call reached as `variant` that generate code, a seam call's or a call of another module's public
-	/// mock's, whose records were made; `nil` where none were.
-	private func fills(ofCallReachedAs variant: VariantID) -> [FilledCallRecords.Fill]? {
-		if case let .success(records) = recordsByVariant[variant] {
-			records.fills
-		} else if case let .success(records) = publicMockRecordsByVariant[variant] {
-			records.fills
-		} else {
-			nil
-		}
+	/// Keeps those of `fills`, the fills of a filled call reached as `variant` whose records were made, that call their inner
+	/// seams' functions with the value their instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`).
+	private mutating func keepFillsCallingInnerScopesWithForwardedValue(_ fills: [FilledCallRecords.Fill], reachedAs variant: VariantID) {
+		let fills = fills.filter(\.signature.callsInnerScopesWithForwardedValue)
+		guard !fills.isEmpty else { return }
+		fillsCallingInnerScopesWithForwardedValueByCall[variant] = fills
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
@@ -980,8 +971,8 @@ struct FilledCallRecordsMemo {
 		} else {
 			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
-			if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
-				holdsFillCallingInnerScopesWithForwardedValue = true
+			if case let .success(records) = records {
+				keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
 			}
 			return records
 		}
@@ -1062,19 +1053,24 @@ struct FilledCallRecordsMemo {
 		return isReached
 	}
 
-	/// Whether every declaration of `world` on a cycle is built only inside fills' trees: the walk builds a fill's tree as
-	/// production builds it, so each cycle there closes as production's do, on the function of the declaration it closes
-	/// on, with no override and none of the places a mock's cycles enter (`MockEnteredSlots`). Found in one walk down from
-	/// the root that enters no fill, the first time it is asked. A world one of whose cycles is built outside a fill's
-	/// tree too keeps its refusal of a cycle inside one.
-	mutating func holdsCyclesOnlyInsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		if let holdsCyclesOnlyInsideFills {
-			return holdsCyclesOnlyInsideFills
+	/// Whether every declaration of `world` on a cycle that a route from the root entering no fill reaches is a call of
+	/// another module's public mock that its own fill's tree builds again, or a fill of one
+	/// (`NodeRecords.reenteredCallCycleDischarges(of:in:)`): every other node on a cycle is built only inside fills'
+	/// trees. The walk builds a fill's tree as production builds it, so each cycle there closes as production's do, on the
+	/// function of the declaration it closes on, with no override and none of the places a mock's cycles enter
+	/// (`MockEnteredSlots`), and a call built again in its fill's tree re-enters the functions the call declares, entering
+	/// no place either. Found in one walk down from the root that enters no fill, the first time it is asked. A world one of
+	/// whose other cycles is built outside a fill's tree keeps its refusal of a cycle inside one.
+	mutating func closesCyclesOutsideFillsOnlyAtReenteredCalls(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		if let closesCyclesOutsideFillsOnlyAtReenteredCalls {
+			return closesCyclesOutsideFillsOnlyAtReenteredCalls
 		} else {
 			let isReachedOutsideFills = declarationsReachedOutsideFills(in: world)
-			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
-			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
-			return holdsCyclesOnlyInsideFills
+			let closesCyclesOutsideFillsOnlyAtReenteredCalls = (0..<DeclarationID(world.declarationCount)).allSatisfy { declaration in
+				!world.isOnCycle(declaration) || !isReachedOutsideFills[Int(declaration)] || !NodeRecords.reenteredCallCycleDischarges(of: declaration, in: world).isEmpty
+			}
+			self.closesCyclesOutsideFillsOnlyAtReenteredCalls = closesCyclesOutsideFillsOnlyAtReenteredCalls
+			return closesCyclesOutsideFillsOnlyAtReenteredCalls
 		}
 	}
 
@@ -1174,7 +1170,7 @@ struct FilledCallRecordsMemo {
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
-	private var holdsCyclesOnlyInsideFills: Bool?
+	private var closesCyclesOutsideFillsOnlyAtReenteredCalls: Bool?
 	private var isReachedOutsideFillsByDeclaration: [Bool]?
 	/// Whether a route reaches each variant along no re-entered fill, empty where none is re-entered, found the first time
 	/// it is asked (`isReachedOnlyThroughReenteredFill(_:in:)`).
@@ -1187,16 +1183,16 @@ struct FilledCallRecordsMemo {
 	private var nearestEnclosingCallByVariant = [VariantID: VariantID?]()
 	/// What each variant's enclosing calls declare, made once per variant (`enclosing(of:in:)`).
 	private var enclosingByVariant = [VariantID: Result<EnclosingFilledCalls, NodeRecordRefusal>]()
-	/// Whether the records of any filled call hold a fill that calls its inner seams' functions with the value its
-	/// instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`): only then are the variants' callers found,
-	/// which a world whose fills forward nothing never needs.
-	private var holdsFillCallingInnerScopesWithForwardedValue = false
+	/// The fills of each filled call, by the variant it is reached as, whose records were made and that call their inner
+	/// seams' functions with the value their instantiator forwards (`innerScopesCalledWithForwardedValue(byFill:in:)`): only
+	/// where any does are the variants' callers found, which a world whose fills forward nothing never needs.
+	private var fillsCallingInnerScopesWithForwardedValueByCall = [VariantID: [FilledCallRecords.Fill]]()
 
 	/// Keeps `records`, the records of a filled call reached as `variant`.
 	private mutating func store(_ records: Result<FilledCallRecords, NodeRecordRefusal>, of variant: VariantID) {
 		recordsByVariant[variant] = records
-		if case let .success(records) = records, records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) {
-			holdsFillCallingInnerScopesWithForwardedValue = true
+		if case let .success(records) = records {
+			keepFillsCallingInnerScopesWithForwardedValue(records.fills, reachedAs: variant)
 		}
 	}
 

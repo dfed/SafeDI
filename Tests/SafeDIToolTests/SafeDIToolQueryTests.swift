@@ -4301,16 +4301,13 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_refusesToNameMockRootFromWorld_whenLabelDeclaredOnCycleReachesCreatorOnlyThroughDeclarationOnItsPath() async throws {
+	mutating func query_refusesToNameMockRootFromWorld_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
 		var messages = [String]()
 		do {
 			_ = try await executeSafeDIToolQuery(
 				typeName: "Root",
 				modules: [
 					QueryTestModule("CycleModule", [
-						"""
-						public final class Engine {}
-						""",
 						"""
 						@Instantiable
 						public final class Root: Instantiable {
@@ -4323,6 +4320,8 @@ struct SafeDIToolQueryTests: ~Copyable {
 						}
 						""",
 						"""
+						public final class Engine {}
+
 						@Instantiable
 						public final class One: Instantiable {
 						    public init(two: Instantiator<Two>, engine: Engine) {
@@ -4349,18 +4348,117 @@ struct SafeDIToolQueryTests: ~Copyable {
 						"""
 						@Instantiable
 						public final class Three: Instantiable {
-						    public init(one: Instantiator<One>, two: Instantiator<Two>) {
+						    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
 						        self.one = one
 						        self.two = two
+						        self.p1 = p1
 						    }
 						    @Instantiated let one: Instantiator<One>
 						    @Instantiated let two: Instantiator<Two>
+						    @Instantiated let p1: Instantiator<P1>
 						}
 						""",
 						"""
 						@Instantiable
 						public final class Toolbox: Instantiable {
 						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P1: Instantiable {
+						    public init(p2: Instantiator<P2>, three: Instantiator<Three>) {
+						        self.p2 = p2
+						        self.three = three
+						    }
+						    @Instantiated let p2: Instantiator<P2>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P2: Instantiable {
+						    public init(p3: Instantiator<P3>, three: Instantiator<Three>) {
+						        self.p3 = p3
+						        self.three = three
+						    }
+						    @Instantiated let p3: Instantiator<P3>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P3: Instantiable {
+						    public init(p4: Instantiator<P4>, three: Instantiator<Three>) {
+						        self.p4 = p4
+						        self.three = three
+						    }
+						    @Instantiated let p4: Instantiator<P4>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P4: Instantiable {
+						    public init(p5: Instantiator<P5>, three: Instantiator<Three>) {
+						        self.p5 = p5
+						        self.three = three
+						    }
+						    @Instantiated let p5: Instantiator<P5>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P5: Instantiable {
+						    public init(p6: Instantiator<P6>, three: Instantiator<Three>) {
+						        self.p6 = p6
+						        self.three = three
+						    }
+						    @Instantiated let p6: Instantiator<P6>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P6: Instantiable {
+						    public init(p7: Instantiator<P7>, three: Instantiator<Three>) {
+						        self.p7 = p7
+						        self.three = three
+						    }
+						    @Instantiated let p7: Instantiator<P7>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P7: Instantiable {
+						    public init(p8: Instantiator<P8>, three: Instantiator<Three>) {
+						        self.p8 = p8
+						        self.three = three
+						    }
+						    @Instantiated let p8: Instantiator<P8>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P8: Instantiable {
+						    public init(p9: Instantiator<P9>, three: Instantiator<Three>) {
+						        self.p9 = p9
+						        self.three = three
+						    }
+						    @Instantiated let p9: Instantiator<P9>
+						    @Instantiated let three: Instantiator<Three>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class P9: Instantiable {
+						    public init(three: Instantiator<Three>) {
+						        self.three = three
+						    }
+						    @Instantiated let three: Instantiator<Three>
 						}
 						""",
 					]),
@@ -4374,8 +4472,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 
 		// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
-		// under the same label that nothing fulfills: whether a builder function around `One` declares `engine` depends on the
-		// path to `One`, which the world bounds from below and above, and the bounds differ: the world refuses to name the
+		// under the same label that nothing fulfills, and `Three` builds a chain of nine types, each of which builds it again:
+		// whether a builder function around `One` declares `engine` depends on the path to `One`, the world's bounds differ,
+		// and the component, which no chain shortens, is larger than the world searches exactly, so it refuses to name the
 		// root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`).
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
 	}

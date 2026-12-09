@@ -7501,7 +7501,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x0D00EE3047820ABC
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xE592248B646B67BB
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7511,7 +7511,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x2EEFCEA4828C5A2E
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x2D8AE7374AD18F28
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7763,10 +7763,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_426,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x153BE2C9CBC7ECC8),
-		mirroredPairCount: 7_164,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xFE2EDEF3574FEC39),
+		rootPairCount: 6_436,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x4E9E7DEDF3763A79),
+		mirroredPairCount: 7_176,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x9C3120E7B662ED8D),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7778,30 +7778,30 @@ struct SafeDIToolGraphFuzzerTests {
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_911,
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 283,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
-			.onlyIfAvailableAliasOfPromotedDependency: 121,
-			.requiredAliasOfPromotedDependency: 401,
+			.onlyIfAvailableAliasOfPromotedDependency: 122,
+			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_076,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 952,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
-		mirroredPairsTakingSamplesCount: 969,
-		forwardedPropertiesSampleCount: 2_811,
-		overridePairCount: 9_239,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xCACD7FC227D4C346),
+		mirroredPairsTakingSamplesCount: 972,
+		forwardedPropertiesSampleCount: 2_815,
+		overridePairCount: 9_254,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x7D1D83452C67EB25),
 		overrideFieldKindCounts: [
-			.builder: 5_675,
-			.configuration: 3_564,
+			.builder: 5_686,
+			.configuration: 3_568,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_969,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x056CFB9913E28857),
-		everyDepthOverrideFieldCount: 28_704,
-		everyDepthOverrideNestedFieldCount: 9_616,
-		everyDepthOverrideInstantiatedFieldCount: 13_389,
+		everyDepthOverridePairCount: 7_981,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xC055C261C082B468),
+		everyDepthOverrideFieldCount: 28_735,
+		everyDepthOverrideNestedFieldCount: 9_620,
+		everyDepthOverrideInstantiatedFieldCount: 13_403,
 		everyDepthOverrideEveryLapFieldCount: 5_993,
-		everyDepthOverrideLeafPairCount: 4_543,
+		everyDepthOverrideLeafPairCount: 4_546,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -10119,6 +10119,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedySeamFillBuilderPassedOnReason = "A fill's error for a value a type receives beneath a builder that a type in the seam's tree passes on from its own caller advises receiving the value on the seam, or instantiating it outside the seam, which leaves that builder passed on, so the error stays (\"passes the builder … on from its own caller\", or, where the builder is `@Sendable`, \"would get another value\"; seed 614: `S614_HoleRelay` passes the builder for `S614_HoleStageOwner`’s `holeService` on from its own caller, and the error at `S614_HoleImpl` says to declare `@Received let holeLogger: S614_HoleLogger` on `S614_HoleSeam`)"
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
+	static let valueOracleMockLoopLeftOutFieldReason = "A root's mock that node records cannot yet lay out: in a loop of builders whose home is the root, a level of another type leaves out of its configuration a member the root's configuration holds, and a member's function takes no places entered, so it would need the root's loop configuration, which the level does not hand it (`NodeRecords.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in:slots:levels:)`); the tool refuses the root's mock, and production accepts the graph (seed 4738: `S4738_Root0` builds `t3Builder`, `t5Builder` and `t2Builder`, and `S4738_T3` builds `t0Builder: Instantiator<S4738_T0>`, whose `anyT4Builder` builds `S4738_T4`, which builds `t3Builder` again). The fix hands each such member the root's loop configuration"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
@@ -10380,6 +10381,11 @@ struct SafeDIToolGraphFuzzerTests {
 				.remedyLeavesErrorAtSite(.declareAsSendableWrapper, containing: "is hidden in chain"),
 			],
 			seeds: [1_436, 4_829],
+		),
+		GraphFuzzerKnownIssue(
+			reason: valueOracleMockLoopLeftOutFieldReason,
+			signatures: [.valueOracleFixtureRejected(containing: "mock built after records refused (builderLoop)")],
+			seeds: [4_738],
 		),
 		GraphFuzzerKnownIssue(
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
