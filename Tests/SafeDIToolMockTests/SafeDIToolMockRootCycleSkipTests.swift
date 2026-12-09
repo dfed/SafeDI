@@ -319,6 +319,24 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(work == [4: 36, 5: 53, 6: 73])
 	}
 
+	@Test
+	mutating func mock_refusesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
+		// The shape above with only `Root` generating a mock, at sixty-four levels: the walk of `Root`'s configurations
+		// orders its places once per path, a count that doubles with each level, so it is more than an `Int` holds. An
+		// order that wrapped would sort the constructions wrongly, so the mock is refused, where the tool trapped before.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.nestedCycles(levelCount: 64, everyTypeGeneratesMock: false))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
+	@Test
+	mutating func mock_refusesRoot_whenPlacesOfSixtyThreeLayersOfTypesThatEachBuildBothTypesOfTheNextCountMoreThanAnIntHolds() async throws {
+		// Sixty-three layers of two plain types that each generate a mock and build both types of the next layer: the mocks
+		// share the rows of their worlds, and the places each row's subtree enters double with each layer, so `Root`'s,
+		// above the first layer, are more than an `Int` holds, while each first-layer type's are just within it.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.doublingLayers(layerCount: 63))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
 	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
 	private static let ringSize = 5
 	/// The screens of a layer.
@@ -399,6 +417,30 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		return fixtures
 	}
 
+	/// The messages of the error `generate` throws for a module of `fixtures`, run as a build runs it. The test harness's
+	/// checks of a run walk each path through a mock's tree, and the graphs that need this have more paths than an `Int`
+	/// counts, so `generate` runs here under no observer, from a file of the fixtures `scan` would list.
+	private mutating func errorMessagesOfUnobservedGenerate(of fixtures: [String]) async throws -> [String] {
+		let directory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		filesToDelete.append(directory)
+		let sourceFile = directory.appendingPathComponent("Types.swift")
+		try ("import SafeDI\n\n" + fixtures.joined(separator: "\n\n") + "\n").write(to: sourceFile, atomically: true, encoding: .utf8)
+		let swiftFileCSV = directory.appendingPathComponent("Types.csv")
+		try sourceFile.path.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
+		do {
+			_ = try await Generate.parse([
+				swiftFileCSV.path,
+				"--combined-output", directory.appendingPathComponent("App.generated.swift").path,
+				"--module-name", "App",
+				"--active-compilation-conditions", "DEBUG",
+			]).generate()
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { $0.components(separatedBy: ": error: ").last ?? String($0) }
+		}
+	}
+
 	/// `levelCount` levels of an `Outer` and an `Inner`, which each generate a mock where `everyTypeGeneratesMock`: `Outer` builds its level's `Inner` and,
 	/// through instantiators, the next level's `Outer` and the level above's; `Inner` builds its level's `Outer` through an
 	/// instantiator and the next level's `Inner` through a `SendableInstantiator`. A root, which generates a mock, builds the first `Outer`.
@@ -417,6 +459,18 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			}
 			fixtures.append(declaration(attribute, named: "Outer\(level)", properties: outerProperties))
 			fixtures.append(declaration(attribute, named: "Inner\(level)", properties: innerProperties))
+		}
+		return fixtures
+	}
+
+	/// `layerCount` layers of an `A` and a `B`, which each generate a mock and, but in the last layer, build both types of
+	/// the next layer. A root, which generates a mock, builds both types of the first layer.
+	private static func doublingLayers(layerCount: Int) -> [String] {
+		var fixtures = [declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let a0: A0", "@Instantiated let b0: B0"])]
+		for layer in 0..<layerCount {
+			let properties = layer + 1 < layerCount ? ["@Instantiated let a\(layer + 1): A\(layer + 1)", "@Instantiated let b\(layer + 1): B\(layer + 1)"] : []
+			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "A\(layer)", properties: properties))
+			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "B\(layer)", properties: properties))
 		}
 		return fixtures
 	}

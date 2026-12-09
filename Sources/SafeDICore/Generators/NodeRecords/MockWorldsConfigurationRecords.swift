@@ -85,33 +85,38 @@ struct MockWorldsConfigurationRecords: Sendable {
 			isOverriddenByConfigurationByRow.append(NodeRecords.isOverriddenByConfiguration(world.declaration(of: row.sharedVariant), in: world))
 		}
 		// The places each row's subtree enters, the row's own included, callees first, on a stack, since a subtree can be as
-		// deep as the module has types.
+		// deep as the module has types; `nil` where they are more than an `Int` counts, and so for every row above.
 		var enteredCountByRow = [Int?](repeating: nil, count: rows.rows.count)
-		for start in rows.rows.indices where enteredCountByRow[start] == nil {
+		var isCounted = [Bool](repeating: false, count: rows.rows.count)
+		for start in rows.rows.indices where !isCounted[start] {
 			var stack = [(row: start, next: 0)]
 			while let top = stack.last {
 				let callees = enteredCalleesByRow[top.row]
 				if top.next < callees.count {
 					stack[stack.count - 1].next += 1
-					if enteredCountByRow[Int(callees[top.next])] == nil {
+					if !isCounted[Int(callees[top.next])] {
 						stack.append((Int(callees[top.next]), 0))
 					}
 					continue
 				}
 				stack.removeLast()
-				enteredCountByRow[top.row] = callees.reduce(1) { $0 + (enteredCountByRow[Int($1)] ?? 0) }
+				enteredCountByRow[top.row] = callees.reduce(Optional(1)) { count, callee in
+					count.flatMap { count in enteredCountByRow[Int(callee)].flatMap { NodeRecords.walkOrder(count, advancedBy: $0) } }
+				}
+				isCounted[top.row] = true
 			}
 		}
 		self.enteredCalleesByRow = enteredCalleesByRow
-		self.enteredCountByRow = enteredCountByRow.map { $0 ?? 0 }
+		self.enteredCountByRow = enteredCountByRow
 		self.isOverriddenByConfigurationByRow = isOverriddenByConfigurationByRow
 		readsByRow = [Reads?](repeating: nil, count: rows.rows.count)
 	}
 
 	/// Every entry made, by dense ID in the order they were made, callees before the entries that call them.
 	private(set) var entries = [Entry]()
-	/// The places each row's subtree enters, the row's own included, by row ID: what a walk's order counts for it.
-	let enteredCountByRow: [Int]
+	/// The places each row's subtree enters, the row's own included, by row ID: what a walk's order counts for it, `nil`
+	/// where they are more than an `Int` counts (`NodeRecords.walkOrder(_:advancedBy:)`).
+	let enteredCountByRow: [Int?]
 	/// Whether each row's node is overridden by its configuration, by row ID.
 	let isOverriddenByConfigurationByRow: [Bool]
 
@@ -131,10 +136,13 @@ struct MockWorldsConfigurationRecords: Sendable {
 			var callees = [Callee]()
 			var enteredCount = 1
 
-			/// Takes `entry` as the next callee, whose subtree enters `count` places.
-			mutating func append(_ entry: Int32, enteredCount count: Int) {
+			/// Takes `entry` as the next callee, whose subtree enters `count` places. A walk asks for the entry only of a row
+			/// it counted (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)` refuses a world
+			/// at a row whose count is `nil`), and every row beneath a counted row is counted, its count a part of that row's,
+			/// so `count` is never `nil` here and no sum passes the row's own count.
+			mutating func append(_ entry: Int32, enteredCount count: Int?) {
 				callees.append(Callee(entry: entry, walkOffset: enteredCount))
-				enteredCount += count
+				enteredCount += count ?? 0
 			}
 		}
 		func frame(of key: Key) -> Frame {
@@ -393,8 +401,10 @@ struct MockWorldsConfigurationRecords: Sendable {
 		var items = [NodeRecords.MockConfigurationItem]()
 		var walkOrder = 0
 		for callee in enteredCalleesByRow[Int(row)] {
+			// A callee whose places are more than an `Int` counts gives no surface, as the walk of a world refuses at it.
+			guard let calleeEnteredCount = enteredCountByRow[Int(callee)], let advancedWalkOrder = NodeRecords.walkOrder(walkOrder, advancedBy: calleeEnteredCount) else { return nil }
 			items.append(.frontier(row: callee, pair: Self.pair(ofCallee: callee, carriedInto: rootPair, in: rows, world: world), parentConcreteType: nil, walkOrder: walkOrder))
-			walkOrder += enteredCountByRow[Int(callee)]
+			walkOrder = advancedWalkOrder
 		}
 		let builtCallees = rowRecord.callees.map { Self.builtRecord(of: rows[Int($0)]) }
 		var surface = MockLowering.RootSurface(
