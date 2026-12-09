@@ -1581,6 +1581,71 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// `A` is on the cycle through `B`'s `SendableInstantiator`, whose component also holds `B`'s cycle through `C`, which
+	/// passes no `Sendable` wrapper. The mock root `Root` builds `A` outside every `@Sendable` function, but the cycle that
+	/// closes on `A` from inside `B`'s `@Sendable` function makes `A`'s builder function `@Sendable`, and `A` instantiates an
+	/// `Engine` nothing fulfills, whose name reads which: the world refuses to name the root
+	/// (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so the root keeps its tree, which the generator no longer builds.
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionInstantiatesUnfulfilledDependency() async throws {
+		let fixture = [
+			"Engine.swift": """
+			public final class Engine {}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: SendableInstantiator<B>, engine: Engine) {
+			        self.bBuilder = bBuilder
+			        self.engine = engine
+			    }
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
+			        self.aBuilder = aBuilder
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+	}
+
 	/// A mock root `A` builds the loop of `aBuilder` and `bBuilder`, the second of which it receives in production and builds
 	/// in `mock()`. `B` builds `A` again, a level of `A`'s configuration type rather than the root's overrides, whose
 	/// configuration leaves `aBuilder` out, and that `A` receives `bBuilder`, which only the root builds. The `A` that level

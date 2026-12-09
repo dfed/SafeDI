@@ -106,17 +106,11 @@ enum TreeFallback: Hashable, Sendable {
 
 /// Why the plan of a public mock is computed from its mock root's tree (`TreeFallback.publicMockPlanTree`).
 enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
-	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(in:holdings:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
-	/// per piece that declines, in piece order.
-	case declined([PublicMockBuilderDecline])
 	/// The mock's world refuses to name its root (`UnbuiltMockRoot.namedFromWorld`).
 	case refused(UnbuiltMockRoot.Refusal)
 
 	var description: String {
 		switch self {
-		case let .declined(declines):
-			declines.map(\.description).joined(separator: ", ")
 		case let .refused(refusal):
 			refusal.rawValue
 		}

@@ -40,13 +40,28 @@ extension NodeRecords {
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
-			// A wrapper's function is handed the value its wrapper forwards, which the builder takes alone: the construction's
-			// argument of the forwarded label, beside any value the construction receives.
-			use: record.forwardedProperties.isEmpty ? .calledWithNoArguments : .calledWithArguments(at: record.arguments.indices.filter { position in
-				record.forwardedProperties.contains { $0.label == record.arguments[position].label }
-			}),
+			use: builderUse(of: record),
 			resultWrapper: nil,
 		), at: 0)
 		return record
+	}
+
+	/// How the place `record` builds calls the builder `mock()` takes for it. A wrapper's function is handed the values its
+	/// wrapper forwards, which the builder takes alone, as its `ForwardedProperties`: the construction's argument of the
+	/// one forwarded label, or a tuple of the arguments of every forwarded label, in the sorted order of the tuple the
+	/// `@Instantiable` macro spells as `ForwardedProperties` (`asForwardedPropertiesTypeDescription`), beside any value the
+	/// construction receives.
+	private static func builderUse(of record: BuiltPlaceRecord) -> ConstructionAlternative.Use {
+		let positions = record.forwardedProperties.sorted().compactMap { forwarded in
+			record.arguments.indices.first { record.arguments[$0].label == forwarded.label }
+		}
+		switch positions.count {
+		case 0:
+			return .calledWithNoArguments
+		case 1:
+			return .calledWithArguments(at: positions)
+		default:
+			return .calledWithTupleOfArguments(at: positions)
+		}
 	}
 }

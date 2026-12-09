@@ -363,6 +363,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// Whether the edge at `edgeIndex` among `declaration`'s edges is a fill a call inside an enclosing call's fill passes by
 	/// name, which no record builds (`OrderedGraph.isReenteredFill`).
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
+	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
+	var holdsReenteredFill: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
 	/// `nil` where the world takes rows (`NodeRecordParentFacts.takesRows`): there the mark is the shared graph's, folded
 	/// over every world (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would
@@ -1087,6 +1089,11 @@ struct NodeRecords: Sendable {
 		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
+		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
+		// the walk first reaches a place on a cycle, of mates whose types are on no cycle: each is a declaration of that
+		// function's body, which the root's body does not hold, so a function of the per-type plan, declared in the root's
+		// body, takes it from its calls. A mate on a cycle is a member the cycle's own functions make again.
+		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
 		// otherwise than its first call does, or that only the later call sees: the function takes each as a parameter, which
@@ -1337,7 +1344,18 @@ struct NodeRecords: Sendable {
 						}
 						nearestInBody = nearestFollowedDeclarations(inBodyOf: callee, at: stack.count, seenByCall: top.nearestFollowedDeclarations)
 					}
-					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil ? stack.count : top.innermostSeamCall))
+					var matesAbove = top.matesMadeAgainAbove
+					if top.variant != world.rootVariant {
+						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where member != world.declaration(of: top.variant) && !world.isOnCycle(member) {
+							matesAbove[property.label] = property
+						}
+					}
+					if !matesAbove.isEmpty, world.isOnCycle(world.declaration(of: callee)) {
+						matesMadeAgainAbove[Int(callee)] = matesAbove
+					}
+					var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil ? stack.count : top.innermostSeamCall)
+					frame.matesMadeAgainAbove = matesAbove
+					stack.append(frame)
 				}
 				continue
 			}
@@ -1983,6 +2001,21 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
+		// The labels the variants of the per-type plan read, gathered once where `twoWaysParameters(of:)` first asks.
+		var labelsReadByCycleVariantsMemo: Set<String>?
+		func labelsReadByCycleVariants() -> Set<String> {
+			if let labelsReadByCycleVariantsMemo {
+				return labelsReadByCycleVariantsMemo
+			}
+			var labels = Set<String>()
+			for member in cycleVariants {
+				for read in world.reads(of: world.declaration(of: member)) {
+					labels.insert(world.text(ofLabel: world.read(read).label))
+				}
+			}
+			labelsReadByCycleVariantsMemo = labels
+			return labels
+		}
 		// The places outside the cycle a call closes on from beneath a declaration between of a label its tree reads, by the
 		// first member of their type, gathered once where `twoWaysParameters(of:)` first asks.
 		var outsidePlacesTakingLabelsByFirstMember: [VariantID: [VariantID]]?
@@ -2034,6 +2067,15 @@ struct NodeRecords: Sendable {
 			if cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
+					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
+			// A variant beneath a member's function that makes a loop mate again at its top reads that function's mate, which the
+			// root's body does not hold, where its cycle reads the mate's label: it takes the mate as a parameter, which each call
+			// passes as its nearest declaration, so every variant of the cycle reads the one mate the function made, as the walk's
+			// functions nested in it capture it.
+			if cycleVariantIndex[Int(variant)] != nil {
+				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
 			}
@@ -2505,21 +2547,17 @@ struct NodeRecords: Sendable {
 				of: cycleParameters(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
 			).map { argumentReadingNameSeen($0, byCallOf: variant, inBodyOf: callingVariant) }.map { world.isMockWorld && callingVariant >= 0 ? argumentReadingNameApart($0, inBodyOf: callingVariant) : $0 }
-			return arguments.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: callingVariant, parameters: cycleParameters(of:)) }
-		}
-		// Today's tree passes `nil` for a parameter whose label a receive only if available reads where the nearest
-		// declaration at the call is still being built or provides no form the receive reads, unless a function between
-		// holds the label as its parameter (`Scope.cycleArgumentBinding`): `parameters` are the parameters each function
-		// between takes. A label the walk declares nowhere above the call is left to the layout, which finds what the
-		// root's own declarations around the walk hold of it, as a seam's world holds its fill's parameters.
-		func argumentPassingNilWhereNothingIsAvailable(_ argument: PlaceRead, at call: CallIntoCycle, inBodyOf callingVariant: VariantID, parameters: (VariantID) -> [TypeFactsParameter]) -> PlaceRead {
-			guard let nearestDeclaration = nearestDeclarations[call]?[argument.label], argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
-			var frame = callingVariant
-			while frame >= 0, walkDepth[Int(frame)] > nearestDeclaration.depth {
-				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
-				frame = walkParent[Int(frame)]
+			guard let nearest = nearestDeclarations[call] else { return arguments }
+			return arguments.map { argument in
+				let nearestDeclaration = nearest[argument.label]
+				guard argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration?.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
+				var frame = callingVariant
+				while frame >= 0, walkDepth[Int(frame)] > (nearestDeclaration?.depth ?? -1) {
+					guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
+					frame = walkParent[Int(frame)]
+				}
+				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
-			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		// A call of a variant whose calls see the argument's label under different names apart
 		// (`MockNamesReadApart.labelsReadSeenApart`) passes the name apart the body it is made in sees for the parameter's
@@ -2665,17 +2703,14 @@ struct NodeRecords: Sendable {
 					}
 					// The call builds its own declaration's property, which a twin of the callee's declaration (one cycle identity built
 					// lazily and by value) binds in its own form, calling the variant's one function.
-					let (builtDeclaration, call): (DeclarationID, CallIntoCycle) = switch entry {
-					case let .place(placed): (world.declaration(of: placed), .firstCall(of: placed))
-					case let .closer(closingOn: _, building: declaration): (declaration, .closer(inBodyOf: variant, entry: entryIndex))
+					let builtDeclaration: DeclarationID = switch entry {
+					case let .place(placed): world.declaration(of: placed)
+					case let .closer(closingOn: _, building: declaration): declaration
 					}
-					// Each call passes `nil` where nothing is available to it, as a call of a function a cycle closes on passes
-					// (`argumentPassingNilWhereNothingIsAvailable(_:at:inBodyOf:parameters:)`), rather than a label its body would
-					// look up past the declaration still being built.
 					var record = try Self.callPlaceRecord(
 						callingVariant: index,
 						of: builtDeclaration,
-						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 }.map { argumentPassingNilWhereNothingIsAvailable($0, at: call, inBodyOf: variant, parameters: twoWaysParameters(of:)) },
+						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)).map { world.isMockWorld ? argumentReadingNameApart($0, inBodyOf: variant) : $0 },
 						from: variant,
 						in: world,
 						enteredSlots: enteredSlots,
@@ -3361,6 +3396,8 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
+		/// The loop mates the functions of the places above it, beneath the root's body, make again at their tops, by label.
+		var matesMadeAgainAbove = [String: Property]()
 		/// The position on the walk's path of the nearest seam call at or above the place, or -1 where none is.
 		var innermostSeamCall = -1
 	}

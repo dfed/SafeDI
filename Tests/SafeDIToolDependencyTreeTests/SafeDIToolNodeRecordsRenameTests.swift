@@ -586,6 +586,104 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTheRenameWhereTheSeamsParameterIsHiddenByTheLabelBuiltLater_whenAnotherCallSeesTheParameter() async throws {
+		// `Detail` renames `token` only if available. `Screen`'s `early` sees the seam's parameter `token`; `Left`'s `early` is
+		// built before `Left`'s `token`, whose `Token` receives it, so it sees the parameter only behind that `token`, built
+		// later, and its rename is `nil`. The two calls of `Early`'s one function answer the label apart: the call that sees
+		// the parameter only hidden passes `nil`, as 2.4.5 binds the rename there, not the parameter's name.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let early: Early", "@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+			"Screen.swift": seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?", "@Instantiated let early: Early", "@Instantiated let auth: Token", "@Instantiated let left: Left"]),
+			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let early: Early", "@Instantiated let token: Token"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Received let early: Early"]),
+			"Early.swift": seamFixtureType(named: "Early", isFinalClass: true, declarations: ["@Instantiated let detail: Detail"]),
+			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
+		]
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_early(token: Token?) -> Early {
+		            let detail: Detail = __safeDI_detail(token: token)
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail(token: Token?) -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        let early: Early = __safeDI_early(token: token)
+		        let auth = Token(early: early)
+		        @inline(never) func __safeDI_left() -> Left {
+		            let early: Early = __safeDI_early(token: nil)
+		            let token = Token(early: early)
+		            return Left(early: early, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, early: early, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree writes a function per call: the parameter beneath `Screen`, `nil` beneath `Left`'s `early`.
+		let treeScreenFile = generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token?) {
+		        @inline(never) func __safeDI_early() -> Early {
+		            let detail: Detail = __safeDI_detail()
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail() -> Detail {
+		            let auth: Token? = token // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        let early: Early = __safeDI_early()
+		        let auth = Token(early: early)
+		        @inline(never) func __safeDI_early_() -> Early {
+		            let detail: Detail = __safeDI_detail_()
+		            return Early(detail: detail)
+		        }
+		        @inline(never) func __safeDI_detail_() -> Detail {
+		            let auth: Token? = nil // Declared as Detail.auth
+		            return Detail(auth: auth)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let early: Early = __safeDI_early_()
+		            let token = Token(early: early)
+		            return Left(early: early, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(token: token, early: early, auth: auth, left: left)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_029593DA1BB2FBD5 {}
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Screen+SafeDI.swift": treeScreenFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().screen.early.detail.auth"),
+				DifferentialValueProbe("Root().screen.left.early.detail.auth"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNilToTheRenameWhereTheSeamsParameterIsHiddenByTheLabelBeingBuilt_whenAnotherCallSeesTheLabel() async throws {
 		// `Detail` renames `token` only if available. `Left` builds `token`, whose `Detail` sees the seam's parameter `token`
 		// only behind `Left`'s own `token`, still being built, so its rename is `nil`; `Left`'s `auth`, built after, sees

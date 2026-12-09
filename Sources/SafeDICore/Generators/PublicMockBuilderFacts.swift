@@ -24,198 +24,22 @@
 // `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holesAndPlaces:…)` shapes them from the holes the
 // tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
 //
-// Three pieces, each written by its own pull request against these types:
-// - holes: the public mock's own hole sites, read by the reader a seam's own sites are read by
-//   (`DependencyTreeGenerator.ownHolesFromFacts`), with the public mock's root level in place of a seam's parameters, and
-//   shaped over the facts' nodes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
-//   This reader gives the builders of the plan another module computes of the public mock
-//   (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
-// - calls: each call of another module's public mock (and of a seam) in the tree, with what it presents up, in the shape fact 2
-//   gives a call in a seam's tree (`SeamPlaceRow.Call.publicMockCall(Presentation)`, not on this line yet). Once fact 2 lands,
-//   `PublicMockCallPresentation` becomes that `Presentation` and `PublicMockFillRow` that `SeamFillRow`. It declines no root:
-//   the holes piece reads the places a call passes up beside the public mock's own sites (`holdsCallPassingUpPlaces(_:)`),
-//   and a call that passes none presents nothing.
-// - fills: each fill a call passes, and what its tree holds, in the shape of fact 2's fill row.
-//
-// The interface comes first, so that the pieces can be written against it at once. A piece that does not read a root
-// declines it, which keeps the root's plan on its tree, counted by piece (`PublicMockPlanTreeReason.declined`).
-
-/// One piece of a public mock's builder parameters, in the order the reader lists what declines.
-enum PublicMockBuilderPiece: String, CaseIterable, Hashable, Sendable {
-	/// The public mock's own hole sites (`ScopeRecord.PropertyToGenerate.hole`), anywhere in its tree, a fill's tree included.
-	case holes
-	/// The calls of other modules' public mocks and of seams in its tree (`ConstructionScope.publicMockCall`, `seamCall`).
-	case calls
-	/// The fills those calls pass (`ConstructionScope.HoleArgument.fill`).
-	case fills
-}
-
-/// Which pieces a public mock's tree holds, read from the scopes of its mock root's world built whole in one scan of its
-/// declarations, in the world's order: a piece the tree does not hold reads as empty without being asked.
-///
-/// Memory: five flags.
-struct PublicMockBuilderHoldings: Equatable, Sendable {
-	/// A hole's site anywhere in the tree, the root's own included.
-	var holdsOwnSite = false
-	/// A call of another module's public mock.
-	var holdsPublicMockCall = false
-	/// A call of a seam.
-	var holdsSeamCall = false
-	/// A call that passes a builder up (`ConstructionScope.HoleArgument.passUp`).
-	var holdsPassUp = false
-	/// A call that fills a builder (`ConstructionScope.HoleArgument.fill`).
-	var holdsFill = false
-
-	init(ofWorld world: TypeFactsGraph) {
-		for declaration in 0..<Int32(world.declarationCount) {
-			let scope = world.scope(of: declaration)
-			for propertyToGenerate in scope.propertiesToGenerate {
-				switch propertyToGenerate {
-				case .hole:
-					holdsOwnSite = true
-				case .instantiated, .aliased:
-					break
-				}
-			}
-			holdsPublicMockCall = holdsPublicMockCall || scope.publicMockCall != nil
-			holdsSeamCall = holdsSeamCall || scope.seamCall != nil
-			for argument in scope.holeArguments {
-				switch argument {
-				case .fill:
-					holdsFill = true
-				case .passUp:
-					holdsPassUp = true
-				}
-			}
-		}
-	}
-}
-
-/// What a call presents up of the called public mock's or seam's places: the shape of fact 2's
-/// `SeamPlaceRow.Presentation`, field for field, so that a call's presentation is one shape in a seam's tree and in a public
-/// mock's. Every list is in the order the call passes its builders (`ConstructionScope.holeArguments`).
-struct PublicMockCallPresentation: Sendable {
-	/// The called mock's holes the call passes up rather than fills: each a place of the caller's tree, reached through the
-	/// call along `routeThroughCall`, for which the caller's `mock()` takes a builder.
-	let passedUp: [PassedUpPlace]
-	/// The fills an enclosing call built that this call passes again by name, each with the called mock's hole it is passed
-	/// for (`SeamSignature.Hole.reenteringPlaceFields`).
-	let reenteredFills: [ReenteredFill]
-	/// What the call adds to a hole of the caller's own whose place it presents back
-	/// (`SeamSignature.Hole.reenteringCallDeclarations`).
-	let additionsToOwnSites: [SeamSignature.Hole.ReenteringCallDeclaration]
-
-	struct PassedUpPlace: Sendable {
-		let hole: SeamSignature.Hole
-		let routeThroughCall: [SeamSignature.Hole.DeclaredProperty]
-	}
-
-	struct ReenteredFill: Sendable {
-		let fill: PublicMockFillRowKey
-		let hole: SeamSignature.Hole
-	}
-}
-
-/// A call in a public mock's tree, read from its record: the builders the called mock takes, as its stored plan or its
-/// signature gives them (`ConstructionScope.calledBuilders`), and what the call presents up.
-struct PublicMockCallRow: Sendable {
-	/// The calling record's site path from the mock root, which orders the rows: the world's order.
-	let sitePath: [Property]
-	let calledBuilders: CalledBuilders?
-	let presentation: PublicMockCallPresentation
-}
-
-/// A fill of a call: the calling record, and the called mock's hole the fill is for. The shape of fact 2's `SeamFillRowKey`.
-struct PublicMockFillRowKey: Hashable, Sendable {
-	let callingRecord: ObjectIdentifier
-	let site: SeamSignature.Hole.Site
-}
-
-/// What one fill of a call holds: the shape of fact 2's `SeamFillRow`. A fill's own places are own sites, which the holes
-/// piece reads (the site walk enters fills); what a call inside the fill names of its enclosing call is `inside`.
-struct PublicMockFillRow: Sendable {
-	let key: PublicMockFillRowKey
-	let hole: SeamSignature.Hole
-	/// What the fill binds from its site's struct.
-	let boundFromScopeStruct: [Property]
-	let inside: Inside
-
-	enum Inside: Sendable {
-		/// The fill's tree holds no call.
-		case noCall
-		/// The calls inside the fill: the enclosing fills and dispatchers they name, the builder structs they read, and the
-		/// case payload labels they read.
-		case calls(namedFills: [PublicMockFillRowKey], namedDispatchers: [PublicMockFillRowKey], builderStructsRead: [TypeDescription], payloadLabelsRead: [String])
-	}
-}
-
-/// What one piece reads: its value, or why it declines.
-enum PublicMockBuilderReading<Value, Reason> {
-	case read(Value)
-	case declined(Reason)
-}
+// The public mock's own hole sites are read by the reader a seam's own sites are read by
+// (`DependencyTreeGenerator.ownHolesFromFacts`), with the public mock's root level in place of a seam's parameters, and shaped
+// over the facts' nodes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). This reader gives the
+// builders of the plan another module computes of the public mock
+// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`). A
+// call of another module's public mock or of a seam adds the places it passes up beside the public mock's own sites
+// (`holdsCallPassingUpPlaces(_:)`); a call that passes none adds nothing. A fill a call passes adds nothing either: its own
+// places are own sites of the public mock, which the site walk enters, and a call inside it is read as any other call.
 
 /// Why the holes piece declines a root.
 enum PublicMockHolesDecline: String, Hashable, Sendable {
-	/// Another piece the tree holds declines, so the root keeps its tree, which shapes every builder: the holes piece is not
-	/// asked.
-	case besideDeclinedPiece
 	/// The facts hold no contents for a site, or no declaration of its owner (`ownHolesFromFacts` returns `nil`).
 	case siteNotInFacts
 }
 
-/// Why the fills piece declines a root.
-enum PublicMockFillsDecline: String, Hashable, Sendable {
-	/// A fill whose tree holds a call, whose fills, and what it presents up, are read with the calls inside the fill
-	/// (`PublicMockFillRow.Inside.calls`), not yet. A fill inside another fill is passed by such a call.
-	case fillHoldsCall
-}
-
-/// Why the reader declines a root, by piece: the piece, then its reason (`holes: siteNotInFacts`), which the count of tree
-/// fallbacks reads (`PublicMockPlanTreeReason.declined`).
-enum PublicMockBuilderDecline: Hashable, Sendable, CustomStringConvertible {
-	case holes(PublicMockHolesDecline)
-	case fills(PublicMockFillsDecline)
-
-	var description: String {
-		switch self {
-		case let .holes(reason):
-			"\(PublicMockBuilderPiece.holes.rawValue): \(reason.rawValue)"
-		case let .fills(reason):
-			"\(PublicMockBuilderPiece.fills.rawValue): \(reason.rawValue)"
-		}
-	}
-}
-
-/// A public mock's builder parameters, read from facts: what `MockRootParameters.mockBuilders` holds where the tree's build
-/// shapes them.
-struct PublicMockBuilderParameters {
-	let holes: DependencyTreeGenerator.HolesAndPlaces
-	let calls: [PublicMockCallRow]
-	let fills: [PublicMockFillRow]
-	/// The builders `mock()` takes, shaped from the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, named apart from the
-	/// plan's other parameters.
-	let builders: DependencyTreeGenerator.ShapedBuilders
-}
-
 extension DependencyTreeGenerator {
-	/// Why the facts do not read the builder parameters of the public mock whose mock root is `promoted`, before its root is
-	/// named: one reason per piece its tree holds (`holdings`, read from its world) that declines, in piece order (`PublicMockBuilderPiece`), each piece asked
-	/// only where the tree holds it (`PublicMockBuilderHoldings`). The holes piece reads the root's names, so it is asked once
-	/// the root is named (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), and only
-	/// where no other piece declines: beside one that does, it declines too (`besideDeclinedPiece`), since the root keeps
-	/// its tree, which shapes every builder. Empty where the root is named from its world.
-	static func publicMockBuilderDeclines(in world: TypeFactsGraph, holdings: PublicMockBuilderHoldings) -> [PublicMockBuilderDecline] {
-		var declines = [PublicMockBuilderDecline]()
-		if holdings.holdsFill, case let .declined(reason) = publicMockFills(in: world) {
-			declines.append(.fills(reason))
-		}
-		if holdings.holdsOwnSite, !declines.isEmpty {
-			declines.insert(.holes(.besideDeclinedPiece), at: 0)
-		}
-		return declines
-	}
-
 	/// Throws where the mock of `instantiable`, whose root's world is `world`, binds a site of its own apart from its label
 	/// (`labelsBoundApart`): it cannot hand the builders `mock()` is passed the site's value under it. The module reports
 	/// it at the mocked type's first dependency of such a label, with a note at the first receive of the label in the
@@ -317,52 +141,5 @@ extension DependencyTreeGenerator {
 	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`).
 	private static func holdsCallPassingUpPlaces(_ world: TypeFactsGraph) -> Bool {
 		(0..<Int32(world.declarationCount)).contains { world.construction(of: $0) == .publicMockCall && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
-	}
-
-	/// The fills piece: each fill a call in the public mock's tree passes, in the world's order, with what its tree holds,
-	/// read from the root's world built whole. A fill's own places are own sites of the public mock, which the holes piece
-	/// reads (the site walk enters fills), so a fill that holds places reads as one that holds none. Declines where a fill's
-	/// tree holds a call (`fillHoldsCall`), the first the world's order meets. A fill whose tree holds a cycle, such as a loop
-	/// of builders, reads as any other: its walk meets each declaration once, and the holes piece reads the places the
-	/// cycle's functions build, as it reads any own site.
-	static func publicMockFills(in world: TypeFactsGraph) -> PublicMockBuilderReading<[PublicMockFillRow], PublicMockFillsDecline> {
-		var rows = [PublicMockFillRow]()
-		var visited = 0
-		defer { GenerationWork.record(visited, by: .promotingMockRoot) }
-		for call in 0..<Int32(world.declarationCount) {
-			let edges = world.edges(from: call)
-			let fillIndices = world.fillIndices(ofEdgesIn: edges.indices)
-			guard !fillIndices.isEmpty else { continue }
-			let scope = world.scope(of: call)
-			for fillIndex in fillIndices {
-				let worldFill = world.fill(fillIndex)
-				// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording
-				// its index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is among `edges`.
-				let hole = scope.hole(ofArgumentAt: Int(worldFill.holeIndex))
-				// The fill's tree, each declaration once: the declarations it builds along edges that are no fills.
-				var declarationsToVisit = [edges[Int(worldFill.edge)]]
-				var met: Set<DeclarationID> = [edges[Int(worldFill.edge)]]
-				while let declaration = declarationsToVisit.popLast() {
-					visited += 1
-					switch world.construction(of: declaration) {
-					case .seamCall, .publicMockCall:
-						return .declined(.fillHoldsCall)
-					case .initializer, .handWrittenMock, .constructionFunction, .fill:
-						break
-					}
-					// A declaration that is no call passes no fill, so these edges are the fill's tree.
-					for target in world.edges(from: declaration) where met.insert(target).inserted {
-						declarationsToVisit.append(target)
-					}
-				}
-				rows.append(PublicMockFillRow(
-					key: PublicMockFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site),
-					hole: hole,
-					boundFromScopeStruct: world.receives.boundFromScopeStruct(atEdge: Int(worldFill.edge)).map { world.propertyTable[Int($0)] },
-					inside: .noCall,
-				))
-			}
-		}
-		return .read(rows)
 	}
 }
