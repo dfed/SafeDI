@@ -120,6 +120,33 @@ struct SafeDIToolNodeRecordsFillReentryCycleTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenRootBuildsInstantiatorAboveCallWhoseFillBuildsItAgain() async {
+		// The root holds `helperBuilder` above its call of `F`, whose fill builds `helperBuilder` again beneath its own place:
+		// node records cannot lay that out yet, so the mock is refused with a message naming the mock root.
+		var modules = Self.modules
+		modules[1] = ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": Self.appTypes(rootDeclaration: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(helperBuilder: Instantiator<Helper>) {
+		        self.helperBuilder = helperBuilder
+		    }
+
+		    @Instantiated let helperBuilder: Instantiator<Helper>
+		}
+		""")], dependencies: ["Feat"])
+		var messages = [String]()
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (cycleVariantsPartitionApart). Please file an issue with this graph."])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -139,7 +166,22 @@ struct SafeDIToolNodeRecordsFillReentryCycleTests: ~Copyable {
 		    @Instantiated let api: any Api
 		}
 		"""]),
-		ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
+		ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": appTypes(rootDeclaration: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		}
+		""")], dependencies: ["Feat"]),
+	]
+
+	/// The app module's types beside `rootDeclaration`: `Live`, the fill of `F`'s `api`, builds `Helper` through an
+	/// instantiator, and `Helper` calls `F`'s public mock again.
+	private static func appTypes(rootDeclaration: String) -> String {
+		"""
 		import Feat
 		import SafeDI
 
@@ -161,14 +203,7 @@ struct SafeDIToolNodeRecordsFillReentryCycleTests: ~Copyable {
 		    @Instantiated let f: F
 		}
 
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(f: F) {
-		        self.f = f
-		    }
-
-		    @Instantiated let f: F
-		}
-		"""], dependencies: ["Feat"]),
-	]
+		\(rootDeclaration)
+		"""
+	}
 }
