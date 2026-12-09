@@ -2668,6 +2668,66 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesFilledSeamCallAsFill_whenTestTurnsOffRecordsOfFilledCalls() async throws {
+		// `App`'s root calls `Feature`'s seam `Screen` and fills its hole `api` with `LiveApi`. With records of filled calls
+		// off, which only the tests of what the walk observes turn off (`generatingMocksByTheWalk(_:)`), node records refuse
+		// the call as a `fill`, and generation reports that refusal of the seam world's root. The switch goes with the
+		// walk's mocks.
+		var messages = [String]()
+		do {
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
+				try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolMultiModuleTest(
+						modules: [
+							ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+								"""
+								public protocol Api {}
+
+								@Instantiable(generateDependencyTree: true)
+								public struct Screen: Instantiable {
+								    public init(api: any Api) {
+								        self.api = api
+								    }
+
+								    @Instantiated let api: any Api
+								}
+								""",
+							], dependencies: []),
+							ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+								"""
+								import Feature
+
+								@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+								public struct LiveApi: Api, Instantiable {
+								    public init() {}
+								}
+
+								@Instantiable(isRoot: true)
+								public struct Root: Instantiable {
+								    public init(screen: Screen) {
+								        self.screen = screen
+								    }
+
+								    @Instantiated let screen: Screen
+								}
+								""",
+							], dependencies: ["Feature"]),
+						],
+						integration: .moduleInfo,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fill). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_owesNoFactOfProductionFillOnCycle_whenTestRecordsFilledCalls() async throws {
 		// `Root` builds `A` again through `P1`, and `A` calls `Feature`'s seam `Service`, whose hole `userService` `App` fills
 		// with `DefaultUserService`, which builds `C` and so `A` again: the fill channel refuses that fill (`closer`) and owes
