@@ -1,0 +1,184 @@
+name: Repeat Seam Smoke on Xcode 26
+
+# Starts the graph fuzzer's seam smoke tests many times on Xcode 26, by hand,
+# and keeps the crash report of every start whose process a signal ended. It
+# answers one question: how often does the test process crash, and where.
+#
+# A "Build and Test on Xcode 26 (fuzzer-seam-smoke)" part once ended with
+# "Exited with unexpected signal code 10" six seconds after its tests started
+# (run 47976493222): a thread of the cooperative pool ran a job whose function
+# was not code, with no frame of SafeDI on it. Two other runs of the same
+# tests on Xcode 26 did not crash, and neither did runs under the thread and
+# address sanitizers with a newer compiler, so one report cannot say whether
+# the fault is the runtime's or reachable from code a release runs. Fifty
+# starts on the compiler that crashed can.
+#
+#   gh workflow run seam-smoke-repeat.yml -f commit=<full sha>
+#   gh workflow run seam-smoke-repeat.yml -f commit=<full sha> -f starts=200 -f seconds=30
+#
+# Each start is stopped after `seconds` (0 lets every start run to its end,
+# about twenty minutes each): the crash came in the first seconds, while the
+# five tests' first graphs ran side by side, so many short starts repeat that
+# moment more often than a few whole runs. A start that is stopped is not a
+# failure, and neither is a test that fails; only a signal is counted. The
+# step prints, for each start, how many lines of its log name a test starting
+# and the log's last line, and the summary counts the starts in which no test
+# started: a start stopped before its tests ran repeats nothing.
+#
+# It gates nothing and runs on no push: its summary gives the number of starts
+# a signal ended, and the artifact `seam-smoke-crash-reports` holds their
+# reports. It builds as "Build Tests on Xcode 26" and "Build SafeDITool for
+# the Xcode 26 Tests" of ci.yml build, with their arguments, in one job, so
+# that a run waits for a macOS runner once. Start it when no pull request or
+# release is waiting for a macOS runner: it holds one for the build (about
+# an hour) and then `starts` times `seconds`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Full sha of the commit to test (empty: the head of the branch the run is dispatched on)'
+        type: string
+        required: false
+        default: ''
+      starts:
+        description: 'How many times the tests are started'
+        type: string
+        required: false
+        default: '50'
+      seconds:
+        description: 'Seconds after which a start is stopped (0: every start runs to its end)'
+        type: string
+        required: false
+        default: '90'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seam-smoke-repeat-${{ inputs.commit || github.sha }}-${{ inputs.starts }}-${{ inputs.seconds }}
+  cancel-in-progress: true
+
+jobs:
+  repeat:
+    name: Repeat Seam Smoke on Xcode 26
+    # macOS: the crash was met only with Xcode 26.0's compiler and runtime,
+    # which no Linux runner has.
+    runs-on: macos-26
+    env:
+      # What ci.yml's "Build Tests on Xcode 26" passes `swift build
+      # --build-tests` and its parts pass `swift test --skip-build`: the
+      # crash was of a build with these arguments.
+      SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+      STARTS: ${{ inputs.starts }}
+      SECONDS_A_START: ${{ inputs.seconds }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - name: Check the Inputs
+        run: |
+          case "$STARTS" in ''|*[!0-9]*) echo "::error::starts is a whole number, not '$STARTS'"; exit 1 ;; esac
+          case "$SECONDS_A_START" in ''|*[!0-9]*) echo "::error::seconds is a whole number, not '$SECONDS_A_START'"; exit 1 ;; esac
+      - name: Select Xcode Version
+        run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      - name: Build Tests
+        run: |
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
+      # The tests run the tool's executable too; this builds it where the
+      # build of the tests did not.
+      - name: Build SafeDITool
+        run: |
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build --product SafeDITool $SWIFT_TEST_ARGUMENTS
+      - name: Start the Seam Smoke Tests Again and Again
+        id: starts
+        run: |
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          mkdir -p crash-reports logs
+          # Reports of the build's own processes are not this step's.
+          find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -delete 2>/dev/null || true
+          signalled=0
+          stopped=0
+          ended=0
+          silent=0
+          start=1
+          while [ "$start" -le "$STARTS" ]; do
+            # A selection is a regular expression, whose `?` and `*` are not
+            # for the shell to match against file names.
+            set -f
+            # shellcheck disable=SC2086 # The arguments are words to split.
+            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --filter '^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds' > "logs/start-$start.txt" 2>&1 &
+            tests=$!
+            set +f
+            waited=0
+            while kill -0 "$tests" 2>/dev/null; do
+              if [ "$SECONDS_A_START" -gt 0 ] && [ "$waited" -ge "$SECONDS_A_START" ]; then
+                break
+              fi
+              sleep 1
+              waited=$((waited + 1))
+            done
+            if kill -0 "$tests" 2>/dev/null; then
+              # Stopped on purpose. The test processes are `swift test`'s
+              # children, which outlive it.
+              kill "$tests" 2>/dev/null || true
+              pkill -f swiftpm-testing-helper 2>/dev/null || true
+              pkill -f 'SafeDIPackageTests.xctest' 2>/dev/null || true
+              wait "$tests" 2>/dev/null || true
+              stopped=$((stopped + 1))
+              outcome="stopped after $waited s"
+            else
+              wait "$tests" && status=0 || status=$?
+              ended=$((ended + 1))
+              outcome="ended by itself after $waited s, exit $status"
+            fi
+            # macOS writes a crashed process's report a few seconds after it
+            # dies. A start that is stopped is killed with a signal no report
+            # is written for.
+            sleep 5
+            # A test's own value probe ends in a trap where the test expects
+            # one, and macOS reports it as `probes-…`: not a crash to count.
+            find "$reports" -type f -name 'probes-*' -delete 2>/dev/null || true
+            if grep -q 'unexpected signal code' "logs/start-$start.txt" || find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | grep -q .; then
+              signalled=$((signalled + 1))
+              outcome="$outcome, A SIGNAL ENDED A PROCESS"
+              mkdir -p "crash-reports/start-$start"
+              find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -exec mv {} "crash-reports/start-$start/" \; 2>/dev/null || true
+              cp "logs/start-$start.txt" "crash-reports/start-$start/log.txt"
+            fi
+            # A start proves something only if its tests ran before it was
+            # stopped: the log names each test as it starts. Its last line
+            # shows how far the start came.
+            begun=$(grep -c -E 'Test .*started\.' "logs/start-$start.txt" || true)
+            if [ "$begun" -eq 0 ]; then
+              silent=$((silent + 1))
+            fi
+            last=$(tail -n 1 "logs/start-$start.txt" | cut -c 1-200)
+            echo "start $start of $STARTS: $outcome; $begun lines of a test starting; last line: $last"
+            start=$((start + 1))
+          done
+          {
+            echo "### Seam smoke on Xcode 26, started $STARTS times"
+            echo
+            echo "- Starts in which a signal ended a process: **$signalled**"
+            echo "- Starts stopped after $SECONDS_A_START s: $stopped"
+            echo "- Starts that ended by themselves: $ended"
+            echo "- Starts whose log shows no test starting (they prove nothing): $silent"
+            echo "- Compiler: $(xcrun swift --version 2>&1 | head -n 1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "signalled=$signalled" >> "$GITHUB_OUTPUT"
+      - name: Upload Crash Reports
+        if: ${{ always() && steps.starts.outputs.signalled != '' && steps.starts.outputs.signalled != '0' }}
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v7
+        with:
+          name: seam-smoke-crash-reports
+          path: crash-reports/
+          retention-days: 30
