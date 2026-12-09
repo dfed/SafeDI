@@ -213,7 +213,7 @@ extension NodeRecords {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
 			self.holdsCycle = holdsCycle
-			holdsHoleOrFill = holdsCycle && world.isMockWorld && (0..<DeclarationID(world.declarationCount)).contains { world.kind(of: $0) == .hole || world.construction(of: $0) == .fill }
+			holdsHole = holdsCycle && world.isMockWorld && (0..<DeclarationID(world.declarationCount)).contains { world.kind(of: $0) == .hole }
 		}
 
 		/// Whether `declaration` is a call of another module's public mock that its own fill's tree builds again, or a fill of
@@ -242,9 +242,11 @@ extension NodeRecords {
 		}
 
 		/// Whether `enter(_:)` refuses a place of `declaration` entered now: one of its places is on the path, in a mock's
-		/// world with a cycle that holds a hole or a fill, and the declaration re-enters no call of its own.
+		/// world with a cycle that holds a hole, and the declaration re-enters no call of its own. A fill of a call of another
+		/// module's public mock whose tree builds a place on the path again is laid out: the fill's tree takes no places entered
+		/// (`MockEnteredSlots`), and its closer hands the function it closes on the places that function's call was entered with.
 		func refusesEnteringAgain(_ declaration: DeclarationID) -> Bool {
-			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration)
+			placesOnPath[Int(declaration), default: 0] > 0 && holdsHole && !reentersItsOwnCall(declaration)
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
@@ -270,9 +272,8 @@ extension NodeRecords {
 
 		private let world: World
 		private let holdsCycle: Bool
-		/// Whether a mock's world with a cycle holds a hole or a fill, where `enter(_:)` refuses a place entered again beneath
-		/// its own.
-		private let holdsHoleOrFill: Bool
+		/// Whether a mock's world with a cycle holds a hole, where `enter(_:)` refuses a place entered again beneath its own.
+		private let holdsHole: Bool
 		/// By label and type, how many places of each form are on the path: a constant, a `LazilyInstantiated` and a
 		/// `SendableLazilyInstantiated`.
 		private var countsOnPath = [LabelAndType: [Int]]()
