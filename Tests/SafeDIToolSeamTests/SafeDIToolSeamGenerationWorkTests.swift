@@ -299,8 +299,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			work.append(count)
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
-		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
-		#expect(work == [438, 926, 1_902])
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once. The last fill builds one
+		// constant in line, which is spelled without a layout and read for none (`TypeKeyBody.statementBuiltInLineReadingNothing(_:)`).
+		#expect(work == [436, 924, 1_900])
 	}
 
 	@Test
@@ -348,7 +349,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(work == [1_902, 3_854, 7_758])
+		// As above, the last fill's one constant built in line is read for none.
+		#expect(work == [1_900, 3_852, 7_756])
 	}
 
 	// MARK: Private
