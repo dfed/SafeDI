@@ -387,14 +387,15 @@ extension NodeRecords {
 	/// The node above the last of `path` (`segments(above:through:in:)`) whose function binds `name`, a struct a member call
 	/// reads, or `nil` where none does.
 	private static func nodeBinding(_ name: String, along path: [(node: DeclarationID, segment: [Property])], seamHoles: SeamHoles) -> DeclarationID? {
+		// The site path grows by each property of each segment from the root down, and the first node whose segment reaches
+		// a property where `name` is bound is the one.
 		var sitePath = [Property]()
-		for (pathNode, segment) in path.dropFirst().reversed() {
-			for property in segment {
+		return path.dropFirst().reversed().first { _, segment in
+			segment.contains { property in
 				sitePath.append(property)
-				guard !seamHoles.memberCallsInsideFunction(at: sitePath).contains(where: { $0.bindingName == name }), !seamHoles.valuesBindings(at: sitePath).contains(where: { $0.bindingName == name }) else { return pathNode }
+				return seamHoles.memberCallsInsideFunction(at: sitePath).contains { $0.bindingName == name } || seamHoles.valuesBindings(at: sitePath).contains { $0.bindingName == name }
 			}
-		}
-		return nil
+		}?.node
 	}
 
 	/// Whether every path from the root of `world` to `declaration` passes through `node`.
