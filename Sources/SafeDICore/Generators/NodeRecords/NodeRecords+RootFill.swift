@@ -1282,17 +1282,11 @@ struct FillCallerSources {
 		}
 	}
 
-	/// Whether some caller read of `facts`, where `call` is reached as `variant`, is answered by no declaration from the call
-	/// up to the root: the read reaches the root as what its caller would hand it, or no scope that encloses the call
-	/// declares its label, and nothing the mock's body is declared inside declares a form it takes
+	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
+	/// declaration from the call up to the root: the read reaches the root as what its caller would hand it, or no scope that
+	/// encloses the call declares its label, and nothing the mock's body is declared inside declares a form it takes
 	/// (`MockRootNames.outerDeclarations`), as an override of what the mock receives only if available, which it binds in its
 	/// body, is not.
-	func readsAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
-		readsAnsweredAboveRoot(facts: facts, call: call, variant: variant).contains(true)
-	}
-
-	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
-	/// declaration from the call up to the root (`readsAboveRoot(facts:call:variant:)`).
 	func readsAnsweredAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Bool] {
 		let edges = world.edges(from: call)
 		let reads = Array(world.reads(of: facts.declaration))
