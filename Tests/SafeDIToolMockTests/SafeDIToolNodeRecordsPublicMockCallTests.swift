@@ -10780,10 +10780,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenOneCallIntoVariantPassesNilAndAnotherHandsDeclaration() async throws {
+	mutating func mock_passesEachCallersValueToSharedFunctionTakingItAsOptional_whenOneCallIntoVariantPassesNilAndAnotherHandsDeclaration() async throws {
 		// `First` builds `holder` before `middle`, while `Second`'s `holder` receives `middle` only if available, so `Second`
 		// builds `middle` first: the call of `Screen`'s mock in `Middle`'s one body would be handed `holder` under `First`
-		// and `nil` under `Second`, so the records refuse the call and the walk lays `Root` out.
+		// and `nil` under `Second`: `Middle`'s one function takes `holder` as an optional parameter, which `First` hands its
+		// `holder` and `Second` hands `nil`, the values the walk's two copies of the function read.
 		let (output, reports) = try await mockOfRoot(
 			feed: """
 			import SafeDI
@@ -10901,28 +10902,23 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_first() -> First {
-		            let holder: any Holder = if let safeDIBuilder = safeDIOverrides.first.holder { safeDIBuilder() } else { PlainHolder() }
-		            func __safeDI_middle() -> Middle {
-		                _ = Screen.__safeDI_Screen_mock_7DA295844564D49E.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                let screen = if let safeDIBuilder = safeDIOverrides.first.middle.screen { safeDIBuilder(holder) } else { Screen.__safeDI_mock(holder: holder) }
-		                return if let safeDIBuilder = safeDIOverrides.first.middle.safeDIBuilder { safeDIBuilder(screen) } else { Middle(screen: screen) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.first.safeDIBuilder { safeDIBuilder(holder, middle) } else { First(holder: holder, middle: middle) }
+		        func __safeDI_middle(holder: (any Holder)?, safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            _ = Screen.__safeDI_Screen_mock_7DA295844564D49E.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder(holder) } else { Screen.__safeDI_mock(holder: holder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen) } else { Middle(screen: screen) }
 		        }
-		        let first: First = __safeDI_first()
-		        func __safeDI_second() -> Second {
-		            func __safeDI_middle() -> Middle {
-		                _ = Screen.__safeDI_Screen_mock_7DA295844564D49E.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                let screen = if let safeDIBuilder = safeDIOverrides.second.middle.screen { safeDIBuilder(nil) } else { Screen.__safeDI_mock(holder: nil) }
-		                return if let safeDIBuilder = safeDIOverrides.second.middle.safeDIBuilder { safeDIBuilder(screen) } else { Middle(screen: screen) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            let holder: any Holder = if let safeDIBuilder = safeDIOverrides.second.holder { safeDIBuilder(middle) } else { WatchingHolder(middle: middle) }
-		            return if let safeDIBuilder = safeDIOverrides.second.safeDIBuilder { safeDIBuilder(holder, middle) } else { Second(holder: holder, middle: middle) }
+		        func __safeDI_first(safeDIOverrides: First.SafeDIMockConfiguration) -> First {
+		            let holder: any Holder = if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder() } else { PlainHolder() }
+		            let middle: Middle = __safeDI_middle(holder: holder, safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, middle) } else { First(holder: holder, middle: middle) }
 		        }
-		        let second: Second = __safeDI_second()
+		        let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		        func __safeDI_second(safeDIOverrides: Second.SafeDIMockConfiguration) -> Second {
+		            let middle: Middle = __safeDI_middle(holder: nil, safeDIOverrides: safeDIOverrides.middle)
+		            let holder: any Holder = if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(middle) } else { WatchingHolder(middle: middle) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, middle) } else { Second(holder: holder, middle: middle) }
+		        }
+		        let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		        return Root(first: first, second: second)
 		    }
 		}
@@ -11045,8 +11041,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
