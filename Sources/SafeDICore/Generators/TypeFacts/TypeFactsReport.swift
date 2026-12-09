@@ -25,7 +25,6 @@ public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, forMockGeneration: Bool) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
 		let unionFacts = graph.unionFacts()
-		unfoldedFromFacts = forMockGeneration ? nil : TypeFactsDOT(graph: graph).unfolded
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration
@@ -274,9 +273,6 @@ public struct TypeFactsReport: Sendable {
 	let graph: TypeFactsGraph
 	/// The concrete type of the world's root.
 	public let root: String
-	/// The text unfolded from columns read from the graph alone (`TypeFactsDOT.init(graph:)`), which a run that draws a
-	/// root with no tree writes: `nil` for a world that holds a fill or for mock generation, which no run draws so.
-	public let unfoldedFromFacts: String?
 	/// The 32-bit elements of the graph's columns, which grow with its nodes and edges.
 	public let columnElementCount: Int
 	public let edgeCount: Int
