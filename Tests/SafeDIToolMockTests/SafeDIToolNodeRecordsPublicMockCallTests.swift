@@ -13259,6 +13259,203 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsChildTheRootsOverrides_whenChildsTreeHoldsPublicMockCallWhoseFillsACycleReentersReadRootsValue() async throws {
+		// `Router`'s place holds `Panel`'s fill functions, which the root's body declares; its call reads `Router`'s
+		// configuration of the root's overrides, as every other place of a child of the root does.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol ApiService: AnyObject {}
+
+			@Instantiable
+			public final class Logger: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    init(apiServiceBuilder: ErasedInstantiator<Int, any ApiService>) { self.apiServiceBuilder = apiServiceBuilder }
+			    @Instantiated(fulfilledByType: "LiveApi") public let apiServiceBuilder: ErasedInstantiator<Int, any ApiService>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class LiveApi: ApiService, Instantiable {
+			    init(id: Int, logger: Logger) { self.id = id; self.logger = logger }
+			    @Forwarded let id: Int
+			    @Received let logger: Logger
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(logger: Logger, panelBuilder: Instantiator<Panel>) { self.logger = logger; self.panelBuilder = panelBuilder }
+			    @Instantiated let logger: Logger
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(logger: Logger, router: Router) { self.logger = logger; self.router = router }
+			    @Instantiated let logger: Logger
+			    @Instantiated let router: Router
+			}
+			""",
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            logger: (() -> Logger)? = nil,
+		            router: Router.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                logger: logger,
+		                router: router
+		            )
+		        }
+
+		        var logger: (() -> Logger)? { __safeDI_storage.logger }
+		        var router: Router.SafeDIMockConfiguration { __safeDI_storage.router }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                logger: (() -> Logger)?,
+		                router: Router.SafeDIMockConfiguration
+		            ) {
+		                self.logger = logger
+		                self.router = router
+		            }
+
+		            let logger: (() -> Logger)?
+		            let router: Router.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveApi_ApiServiceBuilder: ErasedInstantiator<Int, any ApiService>.Builder? = nil,
+		        navigatorBuilder: (() -> any Navigator)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
+		        func __safeDI_router(safeDIOverrides: Router.SafeDIMockConfiguration) -> Router {
+		            func __safeDI_panel() -> Panel {
+		                func __safeDI_liveApi_ApiServiceBuilder_Panel_Stage_Scope_apiServiceBuilder(logger: Logger) -> ErasedInstantiator<Int, any ApiService>.Builder {
+		                    func __safeDI_apiServiceBuilder(id: Int) -> LiveApi {
+		                        LiveApi(id: id, logger: logger)
+		                    }
+		                    return { forwarded in __safeDI_apiServiceBuilder(id: forwarded) }
+		                }
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(_ scope: Panel.SafeDIMockScope_Navigator.Hub_Scope.navigator_Values) -> any Navigator {
+		                    func __safeDI_navigator() -> LiveNavigator {
+		                        let logger = Logger()
+		                        func __safeDI_panelBuilder() -> Panel {
+		                            Panel.__safeDI_mock(liveApi_ApiServiceBuilder: liveApi_ApiServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiServiceBuilder_Panel(logger: logger), navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel())
+		                        }
+		                        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                        return LiveNavigator(logger: logger, panelBuilder: panelBuilder)
+		                    }
+		                    let navigator: any Navigator = __safeDI_navigator()
+		                    return navigator
+		                }
+		                func __safeDI_liveApi_ApiServiceBuilder_Panel(logger: Logger) -> Panel.SafeDIMockScope_LiveApi_ApiService.__safeDI_Builder<any ApiService> {
+		                    .init(stage: { _ in __safeDI_liveApi_ApiServiceBuilder_Panel_Stage_Scope(logger: logger) })
+		                }
+		                func __safeDI_liveApi_ApiServiceBuilder_Panel_Stage_Scope(logger: Logger) -> Panel.SafeDIMockScope_LiveApi_ApiService.Stage_Scope.__safeDI_Builder<any ApiService> {
+		                    .init(apiServiceBuilder: { _ in __safeDI_liveApi_ApiServiceBuilder_Panel_Stage_Scope_apiServiceBuilder(logger: logger) })
+		                }
+		                func __safeDI_navigatorBuilder_Panel() -> Panel.SafeDIMockScope_Navigator.__safeDI_Builder<any Navigator> {
+		                    .init(hub: { _ in __safeDI_navigatorBuilder_Panel_Hub_Scope() })
+		                }
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope() -> Panel.SafeDIMockScope_Navigator.Hub_Scope.__safeDI_Builder<any Navigator> {
+		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_1667AF15705F64FE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Panel.__safeDI_mock(liveApi_ApiServiceBuilder: liveApi_ApiServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiServiceBuilder_Panel(logger: logger), navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
+		            }
+		            let panel: Panel = __safeDI_panel()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
+		        }
+		        let router: Router = __safeDI_router(safeDIOverrides: safeDIOverrides.router)
+		        return Root(logger: logger, router: router)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Router {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panel: Panel.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Panel) -> Router)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIOverrides { __safeDI_storage.panel }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Panel) -> Router)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIOverrides,
+		                safeDIBuilder: ((Panel) -> Router)?
+		            ) {
+		                self.panel = panel
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: Panel.SafeDIOverrides
+		            let safeDIBuilder: ((Panel) -> Router)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (String?, [NodeRecordsReport]) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),

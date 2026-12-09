@@ -1019,8 +1019,9 @@ struct NodeRecords: Sendable {
 				}
 			case let .built(builtRecord) where builtRecord.children.contains(where: \.holdsRootFunction):
 				// A place whose tree holds a root function holds its children, so the root finds the function to declare once,
-				// inside a `@Sendable` function where the place's is one, as the tree's builder function holds them.
-				.place(PlacePlan(code: builtRecord.isSendable ? .sendableFunction(.sequence(builtRecord.children)) : .sequence(builtRecord.children), record: record))
+				// inside a `@Sendable` function where the place's is one, as the tree's builder function holds them. Its call
+				// reads the overrides its first parent hands it, as every other place's does.
+				.place(PlacePlan(code: builtRecord.isSendable ? .sendableFunction(.sequence(builtRecord.children)) : .sequence(builtRecord.children), record: placedRecord))
 			case .built, .closer:
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
