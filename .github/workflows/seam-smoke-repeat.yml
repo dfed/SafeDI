@@ -39,7 +39,36 @@ permissions:
   actions: read
 
 jobs:
+  build:
+    name: Build Tests on Xcode 26
+    if: ${{ inputs.build_run == 'build' }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      - run: .github/scripts/stamp-source-times.sh
+      - uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      - run: |
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || true
+          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
+          xcrun swift build --product SafeDITool $SWIFT_TEST_ARGUMENTS
+          xcrun swift --version > .build/built-with-compiler.txt 2>&1
+          tar -cf - .build | zstd -T0 -3 -q -o xcode-test-build.tar.zst
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcode-test-build
+          path: xcode-test-build.tar.zst
+          retention-days: 3
   repeat:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
     name: Repeat seam-smoke-and-other-targets (${{ matrix.runner }})
     runs-on: macos-26
     timeout-minutes: 100
@@ -68,7 +97,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-build
-          run-id: ${{ inputs.build_run }}
+          run-id: ${{ inputs.build_run == 'build' && github.run_id || inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Unpack Test Build
         run: |
@@ -85,7 +114,7 @@ jobs:
         with:
           name: xcode-test-tool
           path: ${{ runner.temp }}/xcode-test-tool
-          run-id: ${{ inputs.build_run }}
+          run-id: ${{ inputs.build_run == 'build' && github.run_id || inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Put SafeDITool Beside the Test Build
         if: ${{ inputs.ref == '' }}
