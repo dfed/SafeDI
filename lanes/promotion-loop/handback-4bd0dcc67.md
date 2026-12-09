@@ -6,7 +6,7 @@ coverage: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: the getter and its 3 unexecu
 values: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: no generated text changes.
 speed: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: no hot path touched (one scan of the root's uncovered parameters in place of building a dictionary).
 removes: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: none: no tree declaration; it deletes a dead getter of the records path.
-mt200f16: pending (no generation loop changed; rows to follow from rows-246.sh)
-H1200: pending (no generation loop changed; rows to follow from rows-246.sh)
+mt200f16: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: pending (no generation loop changed; rows to follow from rows-246.sh)
+H1200: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: pending (no generation loop changed; rows to follow from rows-246.sh)
 work: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: nothing new per seam or per mock.
 next: stack-frame budget on batch 260 (Check Async Frame Sizes red by 552 bytes), head by 09:30Z.

@@ -6,7 +6,7 @@ coverage: 07f4f194a76a231267e62fd4bfb1471d498f6a40: not measured; each changed l
 values: 07f4f194a76a231267e62fd4bfb1471d498f6a40: no generated text changes.
 speed: 07f4f194a76a231267e62fd4bfb1471d498f6a40: no hot path touched (one non-inlined call per task-local scope, at test-observer and oracle sites).
 removes: 07f4f194a76a231267e62fd4bfb1471d498f6a40: none: no tree declaration touched; the head changes how task-local scopes are set, not the tree path.
-mt200f16: pending (no generation loop changed; rows to follow from rows-246.sh)
-H1200: pending (no generation loop changed; rows to follow from rows-246.sh)
+mt200f16: 07f4f194a76a231267e62fd4bfb1471d498f6a40: pending (no generation loop changed; rows to follow from rows-246.sh)
+H1200: 07f4f194a76a231267e62fd4bfb1471d498f6a40: pending (no generation loop changed; rows to follow from rows-246.sh)
 work: 07f4f194a76a231267e62fd4bfb1471d498f6a40: nothing new per seam or per mock.
 next: stack-frame budget on batch 260 (Check Async Frame Sizes red by 552 bytes), head by 09:30Z.
