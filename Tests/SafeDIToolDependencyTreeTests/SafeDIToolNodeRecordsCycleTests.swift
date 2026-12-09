@@ -4083,4 +4083,151 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
+
+	/// `Hub`, which `Left` and `Right` each build on the cycle back to `Top`, builds `Leaf` before `Holder`, so its call passes
+	/// `holder` `nil`, and `Looper` builds `Leaf` again from the `holder` its own function takes and only hands on. The plan
+	/// types `Looper`'s parameter after `Leaf`'s calls are read, so it reads them again, and `Leaf`'s function takes
+	/// `holder` optionally, as 2.4.5 writes the root.
+	@Test
+	mutating func generate_laysOutRootFromNodeRecords_whenSharedFunctionTakesLabelOneCallPassesNilAndAnotherHandsOnFromItsOwnParameter() async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Top: Instantiable {
+					    public init(left: Left, right: Right) {
+					        self.left = left
+					        self.right = right
+					    }
+
+					    @Instantiated let left: Left
+					    @Instantiated let right: Right
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Left: Instantiable {
+					    public init(hub: Hub, topBuilder: Instantiator<Top>) {
+					        self.hub = hub
+					        self.topBuilder = topBuilder
+					    }
+
+					    @Instantiated let hub: Hub
+					    @Instantiated let topBuilder: Instantiator<Top>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Right: Instantiable {
+					    public init(hub: Hub, topBuilder: Instantiator<Top>) {
+					        self.hub = hub
+					        self.topBuilder = topBuilder
+					    }
+
+					    @Instantiated let hub: Hub
+					    @Instantiated let topBuilder: Instantiator<Top>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hub: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>, holder: Holder, looperBuilder: Instantiator<Looper>) {
+					        self.leafBuilder = leafBuilder
+					        self.holder = holder
+					        self.looperBuilder = looperBuilder
+					    }
+
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
+					    @Instantiated let holder: Holder
+					    @Instantiated let looperBuilder: Instantiator<Looper>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Holder: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>) {
+					        self.leafBuilder = leafBuilder
+					    }
+
+					    @Received let leafBuilder: Instantiator<Leaf>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Looper: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>, looperBuilder: Instantiator<Looper>) {
+					        self.leafBuilder = leafBuilder
+					        self.looperBuilder = looperBuilder
+					    }
+
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
+					    @Instantiated let looperBuilder: Instantiator<Looper>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(holder: Holder?) {
+					        self.holder = holder
+					    }
+
+					    @Received(onlyIfAvailable: true) let holder: Holder?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Top+SafeDI.swift": generatedFileHeader + """
+			extension Top {
+			    public convenience init() {
+			        func __safeDI_left() -> Left {
+			            let hub: Hub = __safeDI_hub()
+			            let topBuilder = Instantiator<Top>(__safeDI_topBuilder)
+			            return Left(hub: hub, topBuilder: topBuilder)
+			        }
+			        func __safeDI_topBuilder() -> Top {
+			            let left: Left = __safeDI_left()
+			            let right: Right = __safeDI_right()
+			            return Top(left: left, right: right)
+			        }
+			        func __safeDI_right() -> Right {
+			            let hub: Hub = __safeDI_hub()
+			            let topBuilder = Instantiator<Top>(__safeDI_topBuilder)
+			            return Right(hub: hub, topBuilder: topBuilder)
+			        }
+			        func __safeDI_hub() -> Hub {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(holder: nil)
+			            }
+			            let holder = Holder(leafBuilder: leafBuilder)
+			            let looperBuilder = Instantiator<Looper> {
+			                __safeDI_looperBuilder(holder: holder)
+			            }
+			            return Hub(leafBuilder: leafBuilder, holder: holder, looperBuilder: looperBuilder)
+			        }
+			        func __safeDI_leafBuilder(holder: Holder?) -> Leaf {
+			            Leaf(holder: holder)
+			        }
+			        func __safeDI_looperBuilder(holder: Holder?) -> Looper {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(holder: holder)
+			            }
+			            let looperBuilder = Instantiator<Looper> {
+			                __safeDI_looperBuilder(holder: holder)
+			            }
+			            return Looper(leafBuilder: leafBuilder, looperBuilder: looperBuilder)
+			        }
+			        let left: Left = __safeDI_left()
+			        let right: Right = __safeDI_right()
+			        self.init(left: left, right: right)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
 }
