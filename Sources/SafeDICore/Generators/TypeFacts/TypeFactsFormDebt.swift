@@ -66,7 +66,7 @@ extension TypeFactsGraph {
 	/// The form debt that tells two keys of one read apart, or `nil` where a parameter carries their difference or a
 	/// difference of another kind (a family, a carrier) keys them.
 	private func formDebt(between key: AnswerID, and other: AnswerID) -> TypeFactsFormDebt? {
-		let optionalKeys: Set = [Self.optionalParameterKey, Self.optionalLazilyInstantiatedParameterKey, Self.optionalSendableLazilyInstantiatedParameterKey]
+		let optionalKeys: Set = [Self.optionalParameterKey, Self.optionalParameterKeyFillingCall, Self.optionalLazilyInstantiatedParameterKey, Self.optionalSendableLazilyInstantiatedParameterKey]
 		if optionalKeys.contains(key), optionalKeys.contains(other) {
 			// Rule 1's keys are one per wrapper kind of the answer: a value or `nil`, and each kind of lazy wrapper.
 			return .wrapperKind

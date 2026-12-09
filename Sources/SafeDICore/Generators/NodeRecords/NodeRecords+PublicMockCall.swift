@@ -468,7 +468,8 @@ extension NodeRecords {
 		// Where some calls into the variants pass `nil` and others hand a declaration, a mock's variant outside every fill's tree
 		// takes the label as an optional parameter of its one function, which each caller hands its own value or `nil`, as the
 		// walk's copies of the function read on each route. Inside a fill's tree the fill's function reads the label by name,
-		// which cannot differ by route, so it is left to the walk.
+		// which cannot differ by route, so it is left to the walk: filled calls the label reaches apart key apart
+		// (`TypeFactsGraph.optionalParameterKeyFillingCall`), so the routes meet only beneath one filled call.
 		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
 		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells, inside
