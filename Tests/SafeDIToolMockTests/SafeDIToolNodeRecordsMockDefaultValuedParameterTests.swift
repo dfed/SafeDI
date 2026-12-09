@@ -724,6 +724,60 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEveryFieldItsParentReadsIntoLocals_whenSendableWrapperBuildsTypeWithSendableAutoclosureDefault() async throws {
+		// `Extension`'s configuration takes the `Sendable` form beneath `Root`'s `SendableErasedInstantiator`, not beneath an
+		// actor: its parent reads its fields into locals before its `@Sendable` function, which the function must read, or
+		// the locals compile with a warning that they are never used.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>) {
+			        self.anyScreenBuilder = anyScreenBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(poller: Poller) {
+			        self.poller = poller
+			    }
+
+			    @Instantiated let poller: Poller
+			}
+
+			public final class AnyScreen: Sendable {
+			    public init(_ value: Screen) {
+			        self.value = value
+			    }
+
+			    public let value: Screen
+			}
+			""",
+			"""
+			public final class Poller: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			extension Poller: Instantiable {
+			    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {
+			        Poller()
+			    }
+			}
+			""",
+		]
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
