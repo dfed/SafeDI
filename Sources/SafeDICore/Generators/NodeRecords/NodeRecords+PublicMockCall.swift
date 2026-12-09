@@ -156,37 +156,13 @@ extension NodeRecords {
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(labelsOfEnclosingCallsPlaces).subtracting(labelsPassedOnlyAsTheirOwnName(inTreeOf: fill.facts.declaration, in: world)).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
 			}
 		}
 		return nil
-	}
-
-	/// The labels a hand-written mock that the tree of the fill building `fill` builds a node with is passed as the value of
-	/// its own name, and that no node of that tree receives: an argument without a default that no dependency of the type
-	/// takes, which only a build that compiles no generated mock accepts (`argumentsPassedTheirOwnName(of:given:)`). The
-	/// walk reads such a label as the fill's, from no declaration around the call, and the records write the same
-	/// argument, so no declaration around the call need bind it. A walk of the fill's tree that stops at a fill of an
-	/// enclosing call, each node once.
-	private static func labelsPassedOnlyAsTheirOwnName(inTreeOf fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<String> {
-		var passedTheirOwnName = Set<String>()
-		var received = Set<String>()
-		var visited = Set<DeclarationID>()
-		var pending = [fill]
-		while let node = pending.popLast() {
-			guard visited.insert(node).inserted else { continue }
-			let dependencies = world.scope(of: node).instantiable.dependencies
-			for dependency in dependencies where dependency.source.isReceived {
-				received.insert(dependency.property.label)
-			}
-			passedTheirOwnName.formUnion(argumentsPassedTheirOwnName(of: fillTreeHandWrittenMock(of: node, in: world)?.function, given: dependencies).map(\.argument.innerLabel))
-			guard node == fill || world.construction(of: node) != .fill else { continue }
-			pending.append(contentsOf: world.edges(from: node))
-		}
-		return passedTheirOwnName.subtracting(received)
 	}
 
 	/// The calls of other modules' public mocks above `declaration` on any route from the root, each once, in declaration
@@ -410,6 +386,7 @@ extension NodeRecords {
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
 		let isPassedNil = world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
+		let isPropertyTheCallBuilds = world.property(of: declaration)?.asUnwrappedProperty == dependency.property.asUnwrappedProperty
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
@@ -449,7 +426,9 @@ extension NodeRecords {
 						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
 						handsDeclaration = true
 					case .none:
-						guard !passesBuilder else { throw .onlyIfAvailable }
+						// A receive of the value the call builds is answered by nothing while it is built, which the walk
+						// passes `nil`, as the records do.
+						guard !passesBuilder || isPropertyTheCallBuilds else { throw .onlyIfAvailable }
 						passesNil = true
 					}
 					isCalled = true
