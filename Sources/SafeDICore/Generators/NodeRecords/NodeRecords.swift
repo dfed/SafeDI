@@ -2521,6 +2521,9 @@ struct NodeRecords: Sendable {
 				guard !parameters(frame).contains(where: { $0.property.label == argument.label }) else { return argument }
 				frame = walkParent[Int(frame)]
 			}
+			// A builder's function makes its own builder again, so a call inside it of a builder label still being built is
+			// handed that builder, as the tree hands it.
+			guard frame < 0 || walkDepth[Int(frame)] < nearestDeclaration.depth || !(world.property(of: world.declaration(of: frame)).map { $0.label == argument.label && ($0.propertyType.isInstantiator || $0.propertyType.isErasedInstantiator) && ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 		}
 		// A call of a variant whose calls see the argument's label under different names apart
