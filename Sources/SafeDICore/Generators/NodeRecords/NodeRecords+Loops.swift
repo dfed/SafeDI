@@ -153,7 +153,7 @@ extension NodeRecords {
 				guard sendableMembers == 0 else { return true }
 				let reached = reachedAvoidingPlacesByMember[member] ?? mockLoopDeclarationsReached(avoidingPlacesOf: member, component: component, in: world)
 				reachedAvoidingPlacesByMember[member] = reached
-				return reached.contains(level)
+				return reached.contains(level) && !mockLoopLevelIsOfTypeOfEveryChild(of: member, level: level, component: component, in: world)
 			}
 		}
 		// A loop of `@Sendable` members is handed a struct of the members' fields alone at every level
@@ -663,6 +663,20 @@ extension NodeRecords {
 	/// level's own configuration, the nearest of its type.
 	private static func mockLoopLevelIsOfTypeOf(_ member: DeclarationID, level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		world.scope(of: level).instantiable.concreteInstantiable == world.scope(of: member).instantiable.concreteInstantiable
+	}
+
+	/// Whether `level`, which leaves `member` out of its configuration, is of the type of every child `member` builds but
+	/// the members of its loop under its own label. The member made beneath such a level is made with no configuration, its
+	/// defaults evaluated on each construction, as the walk makes it beneath the edge left out; and each child it builds
+	/// finds `level`'s own place the nearest of its type entered above, and reads `level`'s configuration, the one the
+	/// walk's closes on, evaluated once by `mock()`. So the empty configurations made for the member and for its children
+	/// beneath the edge are never read, and no default is evaluated again. A member with a child of another type would
+	/// make that child's configuration again, so its loop keeps the walk. Linear in the member's children.
+	private static func mockLoopLevelIsOfTypeOfEveryChild(of member: DeclarationID, level: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		let label = world.property(of: member)?.label
+		return world.edges(from: member).allSatisfy { child in
+			(component.contains(child) && world.property(of: child)?.label == label) || mockLoopLevelIsOfTypeOf(child, level: level, in: world)
+		}
 	}
 
 	/// The declarations of the mock root's world one walk from the root reaches without entering a place of the loop
