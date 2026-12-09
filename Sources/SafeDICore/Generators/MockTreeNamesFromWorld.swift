@@ -1276,7 +1276,7 @@ extension MockTreeNamesFromWorld {
 		let forwardedProperties = leavesOutReceivesBoundNowhere ? Set(world.scope(of: declaration).instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil }) : []
 		// What the fills of the root's calls read from above it that no other edge reads: the tree's root receives it, as it
 		// receives what its children read and a call's fills are among the call's children, so `mock()` takes it and binds it
-		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAboveRoot`).
+		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAnsweredAboveRoot`).
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
