@@ -129,8 +129,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
 	/// A member of a loop of builders whose function takes cycle parameters, wrapped through a `__safeDI_<label>_received`
-	/// function its loop's parent declares, where one body reaches the member twice, or where the member's place is no
-	/// construction these records build.
+	/// function its loop's parent declares, where the member's place is no construction these records build.
 	case builderLoopTakesCycleParameters
 	/// Making a node's arguments threw, which a valid initializer never does (`NodeRecords.builtByInitializerRecord`).
 	/// Never a reason to keep the tree: `NodeRecords.refusingWhatRecordsThrow(_:)` throws it on.
@@ -2315,10 +2314,10 @@ struct NodeRecords: Sendable {
 				      !cycleParameters(of: placed).isEmpty,
 				      let property = world.property(of: declaration)
 				else { continue }
-				// A member reached twice in one body keeps its tree. A world built two ways wraps its members below
-				// (`variantsWrappedThroughReceivedFunctions`).
-				guard !isBuiltTwoWays else { continue }
-				guard receivedFunctionNames[parent]?[declaration] == nil else { throw NodeRecordRefusal.builderLoopTakesCycleParameters }
+				// A world built two ways wraps its members below (`variantsWrappedThroughReceivedFunctions`). A body wraps a member
+				// through one `_received` function, which a call closing on it and its place share, as a closer named after its
+				// place does above.
+				guard !isBuiltTwoWays, receivedFunctionNames[parent]?[declaration] == nil else { continue }
 				let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
