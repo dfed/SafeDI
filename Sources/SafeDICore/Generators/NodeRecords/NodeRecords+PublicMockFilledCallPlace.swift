@@ -253,13 +253,12 @@ extension NodeRecords {
 			}
 			guard let spelled = TypeKeyLayout.spelledRead(read, declaredAs: receive.property.typeDescription.strippingEscaping) else { throw NodeRecordRefusal.publicMockCallFills }
 			var argumentValues = record.argumentValues
-			switch argumentValues[position] {
-			case nil:
-				argumentValues[position] = .spliced([.text(spelled)])
-			case let .implicitMemberCall(name, arguments: builders)? where builders.map(\.label) == [receive.property.label] && builders.map(\.argumentLabel) == [ReservedName.noScopeArgumentLabel]:
+			// The binding answers the receive whatever value the call held for it: a builder the call passes up is handed its
+			// struct made of the binding, every other argument the binding itself.
+			if case let .implicitMemberCall(name, arguments: _)? = argumentValues[position] {
 				argumentValues[position] = .spliced([.text(".\(name)(\(ReservedName.noScopeArgumentLabel): \(spelled))")])
-			case .rootDeclaration?, .read?, .passedArgument?, .memberRead?, .call?, .implicitMemberCall?, .emptyInitialization?, .spliced?:
-				throw NodeRecordRefusal.publicMockCallFills
+			} else {
+				argumentValues[position] = .spliced([.text(spelled)])
 			}
 			record.argumentValues = argumentValues
 			if let nameApart = receive.nameApart {
