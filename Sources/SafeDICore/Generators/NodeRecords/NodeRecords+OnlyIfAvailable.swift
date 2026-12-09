@@ -482,9 +482,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// caller's function it is called in, or, where the calls of the callee answer each read of the label `nil`
 						// or a value (`answersPerCall(_:_:in:)`), by every function that reads it so, which each call passes its
 						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
-						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`);
+						// nor does it for a callee whose calls answer every read of the label `nil` alone, which its function
+						// writes as `nil` wherever it is written (`answersNilAtEveryCall(_:_:in:)`): a required receive of the
+						// label in a form the read cannot read pins it beneath one call, and the scope being built hides it at the
+						// other.
 						if holdsCycle {
-							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) {
+							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
 								guard Self.answersPerCall(label, callee, in: world) else {
 									throw .onlyIfAvailableAnsweredApart
 								}
@@ -750,8 +754,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// answers, and reads what its nearest declaration binds. `false` where no read only if available of the label has
 	/// call answers, or one is answered `nil` alone.
 	private static func answersPerCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
-		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
+		let answers = callAnswersOfReads(of: label, variant, in: world)
 		return !answers.isEmpty && answers.allSatisfy { $0.contains(.nilValue) && $0 != .nilValue }
+	}
+
+	/// Whether the calls into `variant` answer each read only if available of `label` its function makes `nil` alone
+	/// (`TypeFactsCallAnswers.nilValue`), so that the function writes `nil` for each, which no call passes and no
+	/// declaration above where the function is written changes. `false` where no read only if available of the label has
+	/// call answers.
+	private static func answersNilAtEveryCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
+		let answers = callAnswersOfReads(of: label, variant, in: world)
+		return !answers.isEmpty && answers.allSatisfy { $0 == .nilValue }
+	}
+
+	/// What the calls into `variant` answer each read of `label` its function makes that has call answers: the reads only
+	/// if available, in the order of the variant's reads.
+	private static func callAnswersOfReads(of label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> [TypeFactsCallAnswers] {
+		world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
 	}
 
 	/// Whether anything the function of `variant` builds reads `label` from above the variant.
