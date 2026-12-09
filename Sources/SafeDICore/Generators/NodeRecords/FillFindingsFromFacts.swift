@@ -855,8 +855,16 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is above every scope beneath it.
 		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill))] } ?? []
 		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
-		// closed beside it is not modeled yet.
-		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
+		// closed beneath such a fill's node is not modeled yet. One closed beside it, by a scope no path from this fill's
+		// node reaches through a call's fill node, closes as it would with no call there.
+		// The walk meets each scope after the one that builds it, so one pass in its order marks every scope beneath a node.
+		var beneathFillNode = Set<DeclarationID>()
+		for scope in scopes where declaredByFillNode[scope] != nil || parentByScope[scope].map(beneathFillNode.contains) == true {
+			beneathFillNode.insert(scope)
+		}
+		for (_, source, _) in closers where beneathFillNode.contains(source) {
+			return .declined(.fillOfRouteBuiltScopeHoldsCycle)
+		}
 		// The scopes each received property reaches from the fill's node with no declaration that provides it above them,
 		// and those among them that provide it, whose own alias of it reads their own.
 		var reachedByProperty = [Property: (above: Set<DeclarationID>, providing: Set<DeclarationID>)]()

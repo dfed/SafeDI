@@ -1630,11 +1630,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
+	mutating func mock_throwsFillClosingCycleOnPath_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
 		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
-		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world does not judge a cycle closed
-		// beside a call's fill yet (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so each root is refused;
-		// 2.4.5 reports the fill's own error here, which a later release restores.
+		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world judges a cycle closed beside
+		// a call's fill, as it would with no call there, so each root reports the fill's error, as 2.4.5 does.
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}
@@ -1716,8 +1715,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
+			"note: `Screen` instantiates `panel: Instantiator<Panel>` here.",
 		])
 	}
 
@@ -2245,8 +2244,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
+			// Each error is read without its location, and each note as `note:` and its text, since a note's location
+			// names the test's own run directory.
 			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				let notes = line.components(separatedBy: ": note: ")
+				if notes.count > 1, let note = notes.last {
+					return "note: " + note
+				} else {
+					return line.components(separatedBy: ": error: ").last ?? String(line)
+				}
 			}
 		}
 	}
