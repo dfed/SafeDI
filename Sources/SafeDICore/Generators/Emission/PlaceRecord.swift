@@ -61,6 +61,16 @@ struct PlaceRead: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function, so that no function sharing puts its read in one
 	/// captures it.
 	var staysOutsideSendableFunctions = false
+	/// The name the mock root's body reads the value by, where each body that builds the place reads its own name of the
+	/// label and the root's body sees it under the name the mock binds apart (`NodeRecords.labelsReadInRootBody`).
+	var rootBodyLabel: String?
+
+	/// The read as the mock root's body makes it: of `rootBodyLabel`, where the root's body reads the label by a name of its
+	/// own.
+	var readInRootBody: PlaceRead {
+		guard let rootBodyLabel else { return self }
+		return PlaceRead(argumentLabel: argumentLabel, label: rootBodyLabel, property: Property(label: rootBodyLabel, typeDescription: property.typeDescription), source: .binding(label: rootBodyLabel), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
+	}
 }
 
 /// A place that builds `property`.
@@ -604,6 +614,10 @@ struct ConstructionAlternative: Sendable {
 		case calledWithNoArguments
 		/// Called with the values of the construction's arguments at these positions alone, in this order.
 		case calledWithArguments(at: [Int])
+		/// Called with one tuple of the values of the construction's arguments at these positions, in this order, each
+		/// labeled as its argument: a builder of a wrapper whose built type forwards more than one value takes them as one
+		/// tuple, its `ForwardedProperties`.
+		case calledWithTupleOfArguments(at: [Int])
 		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.

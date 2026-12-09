@@ -84,46 +84,10 @@ extension NodeRecords {
 		if let fillRefusal {
 			refusals.append(fillRefusal)
 		}
-		// A builder the call passes up is `mock()`'s, which the record reads under the name `mock()` binds it apart by
-		// (`MockRootNames.passedUpBuilderName(of:)`); one `mock()` takes no builder for is left to the walk.
-		// An override closure is handed a builder the call passes up as it is, where the call passes the called mock a struct
-		// made of it.
-		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes:
-		// only a builder whose routes reach a place the call does not fill is passed up (`PublicMockCall.passedUpBuilders`),
-		// whether or not the records make the call's fills.
-		// The builders the call passes up are found only where it passes the called mock a builder: finding them walks the
-		// called mock's routes, which a call that passes no builder would do once per mock root for nothing.
-		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
-		if !passedBuilders.isEmpty {
-			// A call the module's roots share passes up the same builders in every root: the first root to claim it finds
-			// them, and every other root reads them.
-			let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
-			let passedUpLabels: Set<String>
-			if let sharedCall, let stored = world.publicMockCallParts.passedUpBuilderLabels(of: sharedCall) {
-				passedUpLabels = stored
-			} else {
-				GenerationWork.record(1, by: .findingBuildersCallPassesUp)
-				passedUpLabels = Set(call.passedUpBuilders.map(\.label))
-				if let sharedCall {
-					SpelledFillRecording.continuation?.yield(.passedUpBuilderLabels(sharedCall, labels: passedUpLabels))
-				}
-			}
-			// A public mock root passes up the member of its own struct for the call (`PassedUpMember`), which the record finds on
-			// the call's route, or refuses where it finds none.
-			if world.mockRootNames.publicMock == nil, passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
-				refusals.append(.publicMockCallPassesUp)
-			}
-		}
 		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
 		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
-		// (`callReadingOverrides(of:declaration:placedBy:in:)`). A
-		// public mock reads a call's overrides into the locals of an extraction, in one form, so a call whose overrides one
-		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
-		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
-			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
-			refusals.append(.mockOverrideNotParentField)
-		}
+		// (`callReadingOverrides(of:declaration:placedBy:in:)`). In a public mock, a parent's `@Sendable` function reads
+		// that closure from the local its extraction binds (`publicMockOverrideLocalOfNodeBuiltAgain`), made the same way.
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
@@ -192,7 +156,7 @@ extension NodeRecords {
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
@@ -422,6 +386,7 @@ extension NodeRecords {
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
 		let isPassedNil = world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
+		let isPropertyTheCallBuilds = world.property(of: declaration)?.asUnwrappedProperty == dependency.property.asUnwrappedProperty
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
@@ -461,7 +426,9 @@ extension NodeRecords {
 						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
 						handsDeclaration = true
 					case .none:
-						guard !passesBuilder else { throw .onlyIfAvailable }
+						// A receive of the value the call builds is answered by nothing while it is built, which the walk
+						// passes `nil`, as the records do.
+						guard !passesBuilder || isPropertyTheCallBuilds else { throw .onlyIfAvailable }
 						passesNil = true
 					}
 					isCalled = true
@@ -590,6 +557,11 @@ extension NodeRecords {
 				// it, whatever the callers hand the variant.
 				wrapperNameByArgument[calledArgument.innerLabel] = name
 			} else if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
+				// A builder the call passes up is `mock()`'s, read under the name `mock()` binds it by. An internal mock's world
+				// names every one: every call that passes a builder up is in the mock's own tree, since no row of the shared graph
+				// holds a call (`MockWorldsTable`) and a fill whose tree calls a mock that passes a builder up is passed up whole
+				// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), and `mock()` takes a builder
+				// for each property such a call receives one as (`MockLowering.RootSignature.passedUpBuilderNames`).
 				passedUpBuilderLabels.insert(dependency.property.label)
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
