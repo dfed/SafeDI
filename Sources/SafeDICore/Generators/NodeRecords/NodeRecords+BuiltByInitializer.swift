@@ -70,7 +70,7 @@ extension NodeRecords {
 			}
 		}
 		// A mock root's own receive only if available is no node's: `mock()` binds its override before the nodes, which the
-		// root's lowering judges (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
+		// root's lowering judges (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 		let receivesOnlyIfAvailableOfANode = declaration != world.rootDeclaration || !world.isMockWorld
 		for dependency in scope.instantiable.dependencies where receivesOnlyIfAvailableOfANode && dependency.source == .received(onlyIfAvailable: true) {
 			refusals.append(.onlyIfAvailable)
