@@ -7501,7 +7501,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xE592248B646B67BB
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xD97E71FE6B0794D8
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7511,7 +7511,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x2D8AE7374AD18F28
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xBF8BD7F9D3523E9F
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -10121,6 +10121,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
 	static let valueOracleMockLoopLeftOutFieldReason = "A root's mock that node records cannot yet lay out: in a loop of builders whose home is the root, a level of another type leaves out of its configuration a member the root's configuration holds, and a member's function takes no places entered, so it would need the root's loop configuration, which the level does not hand it (`NodeRecords.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in:slots:levels:)`); the tool refuses the root's mock, and production accepts the graph (seed 4738: `S4738_Root0` builds `t3Builder`, `t5Builder` and `t2Builder`, and `S4738_T3` builds `t0Builder: Instantiator<S4738_T0>`, whose `anyT4Builder` builds `S4738_T4`, which builds `t3Builder` again). The fix hands each such member the root's loop configuration"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
+	static let valueOracleLoopMemberBuiltAgainUnderAnotherLabelReason = "A root that holds two builders of one type that is a member of a loop of received builders generates in production, where the two builders are one shared body (instantiator identity accepted: the second chain holds a fresh `Instantiator` where 2.4.5 holds the one above, with the same values), so the `query graph` export, which is right, names a supplier the shared body’s code does not spell; and the root’s mock is refused as not laid out, so the fixture that calls the mock beside production is rejected (Refused for now, owner scaling; seed 2675: `S2675_Root0` holds `t1Builder: Instantiator<S2675_T1>` and two builders of `S2675_T3`; `S2675_T3` receives `t1Builder` and builds `S2675_T0`, which builds `S2675_T3` again, and `S2675_T1` receives `t3Builder`)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
@@ -10391,6 +10392,11 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
+		),
+		GraphFuzzerKnownIssue(
+			reason: valueOracleLoopMemberBuiltAgainUnderAnotherLabelReason,
+			signatures: [.valueOracleFixtureRejected(containing: "mock built after records refused (notLaidOut)"), .querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder")],
+			seeds: [2_675],
 		),
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
