@@ -156,7 +156,7 @@ extension NodeRecords {
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
@@ -378,6 +378,7 @@ extension NodeRecords {
 		passesBuilder: Bool,
 		isBuiltInSendableFunction: Bool,
 		isInsideFillTree: Bool,
+		isInsideFillsOfTwoCalls: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -386,6 +387,7 @@ extension NodeRecords {
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
 		let isPassedNil = world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
+		let isPropertyTheCallBuilds = world.property(of: declaration)?.asUnwrappedProperty == dependency.property.asUnwrappedProperty
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
@@ -425,7 +427,9 @@ extension NodeRecords {
 						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
 						handsDeclaration = true
 					case .none:
-						guard !passesBuilder else { throw .onlyIfAvailable }
+						// A receive of the value the call builds is answered by nothing while it is built, which the walk
+						// passes `nil`, as the records do.
+						guard !passesBuilder || isPropertyTheCallBuilds else { throw .onlyIfAvailable }
 						passesNil = true
 					}
 					isCalled = true
@@ -462,11 +466,33 @@ extension NodeRecords {
 				}
 			}
 		}
-		guard isPassedNil || !(passesNil && handsDeclaration) else { throw .onlyIfAvailable }
+		// Where some calls into the variants pass `nil` and others hand a declaration, a mock's variant outside every fill's tree
+		// takes the label as an optional parameter of its one function, which each caller hands its own value or `nil`, as the
+		// walk's copies of the function read on each route. Inside a fill's tree the fill's function reads the label by name,
+		// which cannot differ by route, so it is left to the walk.
+		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
-		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which no binding spells.
-		guard isPassedNil || !isInsideFillTree || !passesNil else { throw .onlyIfAvailable }
-		return rootPassesNilOfAnotherType ? .nil : .binding(label: dependency.property.label)
+		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells. A
+		// call inside fills of two calls is left to the walk: the enclosing call, inside a fill of its own, then lays out with
+		// its fills, whose guard 2.4.6 writes only for some such calls.
+		guard isPassedNil || !isInsideFillTree || !passesNil || !isInsideFillsOfTwoCalls else { throw .onlyIfAvailable }
+		return rootPassesNilOfAnotherType || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
+	}
+
+	/// Whether two fills lie above `declaration` on some path from the root: it is built inside a fill of a call that is
+	/// itself inside a fill.
+	private static func isInsideFillsOfTwoCalls(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		var fills = Set<DeclarationID>()
+		var visited = Set<DeclarationID>()
+		var pending = world.parents(of: declaration).map(\.parent)
+		while let ancestor = pending.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			if world.construction(of: ancestor) == .fill {
+				fills.insert(ancestor)
+			}
+			pending.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return fills.count > 1
 	}
 
 	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
@@ -563,7 +589,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				if case .nil = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), isInsideFillTree: isInsideFillTree, in: world) {
+				if case .nil = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), isInsideFillTree: isInsideFillTree, isInsideFillsOfTwoCalls: isInsideFillTree && isInsideFillsOfTwoCalls(declaration, in: world), in: world) {
 					labelsPassedNil.insert(calledArgument.innerLabel)
 				}
 			}
@@ -919,7 +945,7 @@ struct PublicMockCallInputs: Sendable {
 	let wrapperNameByArgument: [String: String]
 	/// The inner labels of the called arguments the call passes `nil`, receives only if available that every caller passes
 	/// `nil` though `mock()` takes a value of the label of another type
-	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:in:)`).
+	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:isInsideFillsOfTwoCalls:in:)`).
 	let labelsPassedNil: Set<String>
 	/// What a public mock root passes up of its own struct for each builder the call passes up, by the builder's label.
 	let passedUpMembers: [String: PassedUpMember]

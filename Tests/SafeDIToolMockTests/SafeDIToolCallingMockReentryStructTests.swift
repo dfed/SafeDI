@@ -1241,6 +1241,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Book() -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope) })
 			                        }
+			                        _ = Book.__safeDI_Book_mock_07F50A152F8D05E1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
 			                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(), storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book())
 			                    }
 			                    let book: Book = __safeDI_book()
@@ -1328,6 +1329,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { _ in __safeDI_storeBuilder_Chapter_store() })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter())
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -1415,6 +1417,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter() -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { _ in __safeDI_storeBuilder_Chapter_store() })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter())
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -1872,6 +1875,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope, __safeDI_book_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Book.__safeDI_Book_mock_07F50A152F8D05E1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
 			                        return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book(up: __safeDI_analyticsBuilder_book_storeBuilder))
 			                    }
 			                    let book: Book = __safeDI_book()
@@ -2013,6 +2017,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -2153,6 +2158,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -3378,7 +3384,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
 			                    let __safeDI_analyticsSendableBuilder_book_storeBuilder = __safeDI_page_serviceBuilder.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values())
 			                    func __safeDI_book() -> Book {
-			                        func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let analytics: any Analytics = __safeDI_book_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
 			                                return DefaultStore(analytics: analytics)
@@ -3389,9 +3395,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
 			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
 			                        }
-			                        func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope, __safeDI_book_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Book.__safeDI_Book_mock_2B1CDD7A4DD23EFB.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
 			                        return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder), storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_storeBuilder))
 			                    }
 			                    let book: Book = __safeDI_book()
@@ -3518,7 +3525,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
 			                                func __safeDI_book() -> Book {
@@ -3534,9 +3541,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()
@@ -3663,7 +3671,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                func __safeDI_service() -> DefaultService {
 			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
 			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
 			                            func __safeDI_store() -> DefaultStore {
 			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
 			                                func __safeDI_book() -> Book {
@@ -3678,9 +3686,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                            let store: any Store = __safeDI_store()
 			                            return store
 			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
 			                        }
+			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
 			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
 			                    }
 			                    let chapter: Chapter = __safeDI_chapter()

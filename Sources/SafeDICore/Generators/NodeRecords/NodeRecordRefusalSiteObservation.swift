@@ -22,12 +22,6 @@
 /// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kind each reports (`NodeRecordRefusal`) says what the
 /// records lack; the site says which shape lacks it.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
-	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
-	case callBindsBuilderBeforeNodes = "B3"
-	/// A root that binds before its nodes another count of values than its records bind there
-	/// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`). The mocked type's receive of a builder a
-	/// call passes up, bound again under its label, both bind (`MockLowering.passedUpBuilderReceivesBoundAgain(of:signature:bodyIndent:)`).
-	case bindingsBeforeNodesDifferFromRecords = "B5"
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).
 	case sendableAutoclosureArgument = "C1a"

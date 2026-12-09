@@ -561,6 +561,98 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBuiltOutsideCycleReadsForwardedValueItsCycleMemberReadsAsNil() async throws {
+		// `B` receives `b` only if available. Built by `bBuilder`, it reads the `b` that `Host` forwards; built again as `A`'s
+		// `b` around the cycle through the erased `anyABuilder`, it reads `nil`, since `b` is being built. Its two places are
+		// two functions: the cycle's member takes no parameter for `b`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(hostBuilder: Instantiator<Host>) {
+			        self.hostBuilder = hostBuilder
+			    }
+			    @Instantiated let hostBuilder: Instantiator<Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Host: Instantiable {
+			    public init(b: B?, aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.b = b
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Forwarded let b: B?
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(b: B) {
+			        self.b = b
+			    }
+			    @Instantiated let b: B
+			}
+
+			public final class AnyA: Sendable {
+			    public init(_ value: A) {
+			        self.value = value
+			    }
+			    public let value: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, b: B?) {
+			        self.anyABuilder = anyABuilder
+			        self.b = b
+			    }
+			    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) let anyABuilder: SendableErasedInstantiator<(), AnyA>
+			    @Received(onlyIfAvailable: true) let b: B?
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+		            let b: B = __safeDI_b()
+		            return A(b: b)
+		        }
+		        @Sendable nonisolated func __safeDI_b() -> B {
+		            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+		                AnyA(__safeDI_aBuilder())
+		            }
+		            return B(anyABuilder: anyABuilder, b: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder(b: B?) -> B {
+		            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
+		                AnyA(__safeDI_aBuilder())
+		            }
+		            return B(anyABuilder: anyABuilder, b: b)
+		        }
+		        func __safeDI_hostBuilder(b: B?) -> Host {
+		            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+		            let bBuilder = SendableInstantiator<B> {
+		                __safeDI_bBuilder(b: b)
+		            }
+		            return Host(b: b, aBuilder: aBuilder, bBuilder: bBuilder)
+		        }
+		        let hostBuilder = Instantiator<Host> {
+		            __safeDI_hostBuilder(b: $0)
+		        }
+		        self.init(hostBuilder: hostBuilder)
+		    }
+		}
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
