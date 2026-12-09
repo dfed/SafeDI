@@ -1062,19 +1062,24 @@ struct FilledCallRecordsMemo {
 		return isReached
 	}
 
-	/// Whether every declaration of `world` on a cycle is built only inside fills' trees: the walk builds a fill's tree as
-	/// production builds it, so each cycle there closes as production's do, on the function of the declaration it closes
-	/// on, with no override and none of the places a mock's cycles enter (`MockEnteredSlots`). Found in one walk down from
-	/// the root that enters no fill, the first time it is asked. A world one of whose cycles is built outside a fill's
-	/// tree too keeps its refusal of a cycle inside one.
-	mutating func holdsCyclesOnlyInsideFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		if let holdsCyclesOnlyInsideFills {
-			return holdsCyclesOnlyInsideFills
+	/// Whether every declaration of `world` on a cycle that a route from the root entering no fill reaches is a call of
+	/// another module's public mock that its own fill's tree builds again, or a fill of one
+	/// (`NodeRecords.reenteredCallCycleDischarges(of:in:)`): every other node on a cycle is built only inside fills'
+	/// trees. The walk builds a fill's tree as production builds it, so each cycle there closes as production's do, on the
+	/// function of the declaration it closes on, with no override and none of the places a mock's cycles enter
+	/// (`MockEnteredSlots`), and a call built again in its fill's tree re-enters the functions the call declares, entering
+	/// no place either. Found in one walk down from the root that enters no fill, the first time it is asked. A world one of
+	/// whose other cycles is built outside a fill's tree keeps its refusal of a cycle inside one.
+	mutating func closesCyclesOutsideFillsOnlyAtReenteredCalls(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		if let closesCyclesOutsideFillsOnlyAtReenteredCalls {
+			return closesCyclesOutsideFillsOnlyAtReenteredCalls
 		} else {
 			let isReachedOutsideFills = declarationsReachedOutsideFills(in: world)
-			let holdsCyclesOnlyInsideFills = (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !isReachedOutsideFills[Int($0)] }
-			self.holdsCyclesOnlyInsideFills = holdsCyclesOnlyInsideFills
-			return holdsCyclesOnlyInsideFills
+			let closesCyclesOutsideFillsOnlyAtReenteredCalls = (0..<DeclarationID(world.declarationCount)).allSatisfy { declaration in
+				!world.isOnCycle(declaration) || !isReachedOutsideFills[Int(declaration)] || !NodeRecords.reenteredCallCycleDischarges(of: declaration, in: world).isEmpty
+			}
+			self.closesCyclesOutsideFillsOnlyAtReenteredCalls = closesCyclesOutsideFillsOnlyAtReenteredCalls
+			return closesCyclesOutsideFillsOnlyAtReenteredCalls
 		}
 	}
 
@@ -1174,7 +1179,7 @@ struct FilledCallRecordsMemo {
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
-	private var holdsCyclesOnlyInsideFills: Bool?
+	private var closesCyclesOutsideFillsOnlyAtReenteredCalls: Bool?
 	private var isReachedOutsideFillsByDeclaration: [Bool]?
 	/// Whether a route reaches each variant along no re-entered fill, empty where none is re-entered, found the first time
 	/// it is asked (`isReachedOnlyThroughReenteredFill(_:in:)`).
