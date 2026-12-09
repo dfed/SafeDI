@@ -378,7 +378,6 @@ extension NodeRecords {
 		passesBuilder: Bool,
 		isBuiltInSendableFunction: Bool,
 		isInsideFillTree: Bool,
-		isInsideFillsOfTwoCalls: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -472,27 +471,9 @@ extension NodeRecords {
 		// which cannot differ by route, so it is left to the walk.
 		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
-		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells. A
-		// call inside fills of two calls is left to the walk: the enclosing call, inside a fill of its own, then lays out with
-		// its fills, whose guard 2.4.6 writes only for some such calls.
-		guard isPassedNil || !isInsideFillTree || !passesNil || !isInsideFillsOfTwoCalls else { throw .onlyIfAvailable }
+		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells, inside
+		// fills of two calls too.
 		return rootPassesNilOfAnotherType || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
-	}
-
-	/// Whether two fills lie above `declaration` on some path from the root: it is built inside a fill of a call that is
-	/// itself inside a fill.
-	private static func isInsideFillsOfTwoCalls(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		var fills = Set<DeclarationID>()
-		var visited = Set<DeclarationID>()
-		var pending = world.parents(of: declaration).map(\.parent)
-		while let ancestor = pending.popLast() {
-			guard visited.insert(ancestor).inserted else { continue }
-			if world.construction(of: ancestor) == .fill {
-				fills.insert(ancestor)
-			}
-			pending.append(contentsOf: world.parents(of: ancestor).map(\.parent))
-		}
-		return fills.count > 1
 	}
 
 	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
@@ -589,7 +570,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				if case .nil = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), isInsideFillTree: isInsideFillTree, isInsideFillsOfTwoCalls: isInsideFillTree && isInsideFillsOfTwoCalls(declaration, in: world), in: world) {
+				if case .nil = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), isInsideFillTree: isInsideFillTree, in: world) {
 					labelsPassedNil.insert(calledArgument.innerLabel)
 				}
 			}
@@ -945,7 +926,7 @@ struct PublicMockCallInputs: Sendable {
 	let wrapperNameByArgument: [String: String]
 	/// The inner labels of the called arguments the call passes `nil`, receives only if available that every caller passes
 	/// `nil` though `mock()` takes a value of the label of another type
-	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:isInsideFillsOfTwoCalls:in:)`).
+	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:in:)`).
 	let labelsPassedNil: Set<String>
 	/// What a public mock root passes up of its own struct for each builder the call passes up, by the builder's label.
 	let passedUpMembers: [String: PassedUpMember]
