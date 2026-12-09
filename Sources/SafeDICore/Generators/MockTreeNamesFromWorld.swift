@@ -554,14 +554,13 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// Whether the world of the internal mock root of `instantiable` answers its tree's reach, read before any name is: the
-	/// reach of its built edges from the root (`reach(of:world:visits:)`) meets no call or place, twin, or `Sendable`
-	/// wrapper on a cycle, so that the names, read later, refuse the root only for an uncovered dependency a declaration on
+	/// reach of its built edges from the root (`reach(of:world:visits:)`) meets no twin or `Sendable` wrapper on a cycle,
+	/// so that the names, read later, refuse the root only for an uncovered dependency a declaration on
 	/// a cycle may hide (`Refusal.hiddenOnCycle`) or a received property with no spelling (`Refusal.spelling`), neither of
 	/// which a root whose tree instantiates nothing it does not build, and that receives nothing, can meet. The mock
 	/// worlds' pre-pass reads it to leave a candidate's naming until its world is laid out (`MockWorldsTopGraphNaming`),
-	/// counting the reach in `GenerationWork.Step.readingMockTreeNamesReach`. No candidate is known to meet a refusal
-	/// here: the table shares nothing reaching a twin, and a world that calls is built whole; the check keeps a root that
-	/// would from being left unnamed.
+	/// counting the reach in `GenerationWork.Step.readingMockTreeNamesReach`. No candidate is known to meet either: the
+	/// table shares nothing reaching a twin; the check keeps a root that would from being left unnamed.
 	/// `world` is the graph the root's tree is reached in from `start`: the mock worlds' rows graph, from the declaration of
 	/// the root's type that builds its children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
 	static func reachesBeforeNames(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID) -> Bool {
@@ -570,7 +569,7 @@ enum MockTreeNamesFromWorld {
 		defer {
 			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
 		}
-		guard case let .reached(reach) = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits) else { return false }
+		let reach = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits)
 		return !reach.holdsSendableWrapperOnCycle && !reach.holdsTwin
 	}
 
