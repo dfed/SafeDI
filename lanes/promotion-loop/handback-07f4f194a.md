@@ -6,3 +6,7 @@ coverage: not measured; each changed line under Sources is an existing call rena
 values: no generated text changes.
 speed: no hot path touched (one non-inlined call per task-local scope, at test-observer and oracle sites).
 removes: none: no tree declaration touched; the head changes how task-local scopes are set, not the tree path.
+mt200f16: not measured; the change under Sources only routes each existing synchronous task-local scope through one non-inlined call, and no generation loop changes.
+H1200: not measured, for the same reason as mt200f16.
+work: nothing new per seam or per mock.
+next: stack-frame budget on batch 260 (Check Async Frame Sizes red by 552 bytes), head by 09:30Z.
