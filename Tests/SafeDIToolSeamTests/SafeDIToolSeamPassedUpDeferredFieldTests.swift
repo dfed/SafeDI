@@ -7577,6 +7577,40 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsSendableWrapperReadBesidePlainMemo_whenTreeReadsSendableWrapperThroughAliasInsideSendableInstantiator() async {
+		// As `…whenTreeReadsSendableWrapperInsideSendableInstantiator`, with `WrapperReader` receiving the wrapper through its
+		// alias `token`: inside the `@Sendable` function the alias reads `chainToken` as the receive does, and the error names
+		// the property it renames.
+		let thingImpl = """
+		@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
+		public final class ThingImpl: Instantiable, ThingService {
+			public init(chainToken: ChainToken, readerHolder: SendableInstantiator<WrapperReader>) {
+				self.chainToken = chainToken
+				self.readerHolder = readerHolder
+			}
+			@Received let chainToken: ChainToken
+			@Instantiated let readerHolder: SendableInstantiator<WrapperReader>
+		}
+
+		@Instantiable
+		public final class WrapperReader: Instantiable, Sendable {
+			public init(token: SendableLazilyInstantiated<ChainToken>) { self.token = token }
+			@Received(fulfilledByDependencyNamed: "chainToken", ofType: SendableLazilyInstantiated<ChainToken>.self) let token: SendableLazilyInstantiated<ChainToken>
+		}
+		"""
+		await assertThrowsMultiModuleError(inModule: "Top", diagnostics: { fixtures in
+			"""
+			\(fixtures["Top"]!["ThingImpl.swift"]):19:2: error: `WrapperReader` receives `chainToken: SendableLazilyInstantiated<ChainToken>`, which SafeDI hands the builder for `Worker`’s `thing: any ThingService` (`thing` of `thingServiceBuilder`) only as `chainToken: LazilyInstantiated<ChainToken>`, since `Seam`’s tree reads `chainToken` outside a `@Sendable` function and `ThingImpl` receives its instance, `chainToken: ChainToken`. Receive `chainToken: SendableLazilyInstantiated<ChainToken>` wherever that builder’s tree receives `chainToken: ChainToken`.
+			\(fixtures["Top"]!["ThingImpl.swift"]):12:2: note: `ThingImpl` receives `chainToken: ChainToken` here.
+			\(fixtures["Core"]!["ChainToken.swift"]):13:2: note: `ChainLeaf` receives `chainToken: ChainToken` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.chainTokenModules(thingImpl: thingImpl, topChainToken: Self.rootSendableChainToken), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsSendableWrapperReadBesidePlainMemo_whenTreeReadsSendableWrapperInsideSendableLazilyInstantiated() async {
 		// As above, with `WrapperReader` built in a `SendableLazilyInstantiated`.
 		await assertThrowsMultiModuleError(inModule: "Top", diagnostics: { fixtures in
