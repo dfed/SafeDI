@@ -39,6 +39,84 @@ permissions:
   actions: read
 
 jobs:
+  tool-build:
+    name: Build SafeDITool as a Release Is Built
+    if: ${{ inputs.tool_runs != '0' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - run: sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+      - run: |
+          build=(xcrun swift build -c release --product SafeDITool --arch arm64 -Xswiftc -Xfrontend -Xswiftc -internalize-at-link -Xlinker -dead_strip)
+          "${build[@]}"
+          tool="$("${build[@]}" --show-bin-path)/SafeDITool"
+          strip -rSTx "$tool"
+          minimum=$(vtool -show-build "$tool" | awk '$1 == "minos" { print $2; exit }')
+          vtool -set-build-version macos "$minimum" "$(xcrun --sdk macosx --show-sdk-version)" -replace -output SafeDITool "$tool"
+          codesign --force --sign - SafeDITool
+          xcrun swift --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-tool
+          path: SafeDITool
+  tool-run:
+    name: Run the Release SafeDITool on macOS 26
+    needs: tool-build
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      TOOL_RUNS: ${{ inputs.tool_runs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-tool
+          path: ${{ runner.temp }}/release-tool
+      - name: Run SafeDITool Again and Again
+        run: |
+          cat > tool-runs.py <<'PY'
+          import importlib.util,os,sys,subprocess,collections,time
+          tool,runs=os.path.abspath(sys.argv[1]),int(sys.argv[2])
+          s=importlib.util.spec_from_file_location('gtc','Scripts/generate-time-check.py'); g=importlib.util.module_from_spec(s); sys.modules['gtc']=g; s.loader.exec_module(g)
+          T=[]
+          for shape in ('H1200-seam','M80x80-calling-mocks','S12-mocks','C1500-mock-chain'):
+              if shape not in g.SHAPES: print('no shape',shape); continue
+              mods=g.SHAPES[shape](); D=os.path.abspath('tool-runs/'+shape); os.makedirs(D,exist_ok=True); deps={m[0]:list(m[1]) for m in mods}
+              def clo(m,seen):
+                  for d in deps[m]:
+                      if d not in seen: seen.append(d); clo(d,seen)
+                  return seen
+              for m in mods:
+                  n,src=m[0],m[2]; w=lambda e,t: open(f'{D}/{n}.{e}','w').write(t)
+                  w('swift',src); w('csv',f'{D}/{n}.swift'); w('d',','.join(f'{D}/{x}.safedi' for x in deps[n])); w('t',','.join(f'{D}/{x}.safedi' for x in clo(n,[])))
+                  a=[tool,'generate',f'{D}/{n}.csv','--combined-output',f'{D}/{n}.out.swift','--module-info-output',f'{D}/{n}.safedi','--module-name',n,'--package-name','Bench','--active-compilation-conditions','DEBUG']
+                  if deps[n]: a+=['--dependent-module-info-file-path',f'{D}/{n}.d','--transitive-module-info-file-path',f'{D}/{n}.t']
+                  T.append((shape+' '+n,a))
+          C=collections.defaultdict(collections.Counter)
+          for k in range(runs):
+              for t,a in T:
+                  r=subprocess.run(a,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE); C[t][r.returncode]+=1
+                  if r.returncode: print(t,k,r.returncode,r.stderr.decode(errors='replace')[-300:],flush=True)
+              if k%50==0: print('round',k,dict(C),flush=True)
+          print('TOOL TOTAL',sum(sum(c.values()) for c in C.values()),'by signal',sum(v for c in C.values() for x,v in c.items() if x<0),'other',sum(v for c in C.values() for x,v in c.items() if x>0))
+          PY
+          sw_vers
+          chmod +x "$RUNNER_TEMP/release-tool/SafeDITool"
+          python3 tool-runs.py "$RUNNER_TEMP/release-tool/SafeDITool" "$TOOL_RUNS"
+          sleep 60
+          mkdir crash-reports
+          find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'SafeDITool*' -exec cp {} crash-reports/ \;
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tool-crash-reports
+          path: crash-reports/
+          if-no-files-found: ignore
   build:
     name: Build Tests on Xcode 26
     if: ${{ inputs.build_run == 'build' }}
@@ -68,7 +146,7 @@ jobs:
           retention-days: 3
   repeat:
     needs: build
-    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.build.result != 'failure' && inputs.tool_runs == '0' }}
     name: Repeat seam-smoke-and-other-targets (${{ matrix.runner }})
     runs-on: macos-26
     timeout-minutes: 100
@@ -132,41 +210,6 @@ jobs:
           key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-none
           restore-keys: |
             compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-
-      - name: Run SafeDITool Again and Again
-        if: ${{ inputs.tool_runs != '0' }}
-        run: |
-          cat > tool-runs.py <<'PY'
-          import importlib.util,os,sys,subprocess,collections,time
-          tool,runs=os.path.abspath(sys.argv[1]),int(sys.argv[2])
-          s=importlib.util.spec_from_file_location('gtc','Scripts/generate-time-check.py'); g=importlib.util.module_from_spec(s); sys.modules['gtc']=g; s.loader.exec_module(g)
-          T=[]
-          for shape in ('H1200-seam','M80x80-calling-mocks','S12-mocks','C1500-mock-chain'):
-              if shape not in g.SHAPES: print('no shape',shape); continue
-              mods=g.SHAPES[shape](); D=os.path.abspath('tool-runs/'+shape); os.makedirs(D,exist_ok=True); deps={m[0]:list(m[1]) for m in mods}
-              def clo(m,seen):
-                  for d in deps[m]:
-                      if d not in seen: seen.append(d); clo(d,seen)
-                  return seen
-              for m in mods:
-                  n,src=m[0],m[2]; w=lambda e,t: open(f'{D}/{n}.{e}','w').write(t)
-                  w('swift',src); w('csv',f'{D}/{n}.swift'); w('d',','.join(f'{D}/{x}.safedi' for x in deps[n])); w('t',','.join(f'{D}/{x}.safedi' for x in clo(n,[])))
-                  a=[tool,'generate',f'{D}/{n}.csv','--combined-output',f'{D}/{n}.out.swift','--module-info-output',f'{D}/{n}.safedi','--module-name',n,'--package-name','Bench','--active-compilation-conditions','DEBUG']
-                  if deps[n]: a+=['--dependent-module-info-file-path',f'{D}/{n}.d','--transitive-module-info-file-path',f'{D}/{n}.t']
-                  T.append((shape+' '+n,a))
-          C=collections.defaultdict(collections.Counter)
-          for k in range(runs):
-              for t,a in T:
-                  r=subprocess.run(a,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE); C[t][r.returncode]+=1
-                  if r.returncode: print(t,k,r.returncode,r.stderr.decode(errors='replace')[-300:],flush=True)
-              if k%50==0: print('round',k,dict(C),flush=True)
-          print('TOOL TOTAL',sum(sum(c.values()) for c in C.values()),'by signal',sum(v for c in C.values() for x,v in c.items() if x<0),'other',sum(v for c in C.values() for x,v in c.items() if x>0))
-          PY
-          sw_vers
-          export LLVM_PROFILE_FILE=/dev/null
-          python3 tool-runs.py "$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)/SafeDITool" "$TOOL_RUNS"
-          mkdir -p crash-reports
-          sleep 60
-          find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'SafeDITool*.ips' -exec cp {} crash-reports/ \;
       - name: Start the Tests Again and Again
         id: starts
         if: ${{ inputs.tool_runs == '0' }}
