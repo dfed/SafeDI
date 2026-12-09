@@ -367,7 +367,7 @@ public actor DependencyTreeGenerator {
 		// The report of what forced each tree names what node records refuse of each root, whose records a forced root
 		// then makes too (`seamWorldRootLayout`).
 		let trees = try await buildsDependencyTrees
-			? RootScopeInfo.$keepsRootScopes.withValue(request.namesNodeRecordRefusals) {
+			? RootScopeInfo.$keepsRootScopes.withValueInItsOwnFrame(request.namesNodeRecordRefusals) {
 				try await dependencyTrees(
 					unreadTypeComment: seamsUnreadTypeComment,
 					ownAccessProof: ownAccessProof,

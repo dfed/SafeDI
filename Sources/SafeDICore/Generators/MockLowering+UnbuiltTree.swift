@@ -951,8 +951,8 @@ extension DependencyTreeGenerator {
 			// The oracle lowers the root named, no work of generation's, and hands on its world built whole, which the module's
 			// configuration step compares the lowering with no names with.
 			let oracles = try clean.flatMap { _ in oracle }.flatMap { _ in
-				try MockWorldsSharedGraph.$standsInForTests.withValue(true) {
-					try GenerationWork.$observer.withValue(nil) { nameRoot() }.flatMap { try Self.lowering(of: $0.root, of: instantiable, names: $0.names, nameRoot: nameRoot, cleanWorld: cleanWorldOfRoot, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: oracle).cleanConfigurations }
+				try MockWorldsSharedGraph.$standsInForTests.withValueInItsOwnFrame(true) {
+					try GenerationWork.$observer.withValueInItsOwnFrame(nil) { nameRoot() }.flatMap { try Self.lowering(of: $0.root, of: instantiable, names: $0.names, nameRoot: nameRoot, cleanWorld: cleanWorldOfRoot, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: oracle).cleanConfigurations }
 				}
 			}
 			return UnbuiltMockRootLowering(result: clean?.result, path: clean == nil ? .worldBuiltWhole : .cleanWorld, oracleDifference: nil, cleanConfigurations: clean.map { .init(walk: $0.cleanConfigurationWalk, oraclesLowering: oracles?.oraclesLowering, codeWithoutHomes: oracles?.codeWithoutHomes) })
@@ -970,8 +970,8 @@ extension DependencyTreeGenerator {
 		let clean = try ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows)
 		// The oracle's world built whole is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		let oraclesWorldBuiltWhole = try oracle.map { oracle in
-			try GenerationWork.$observer.withValue(nil) {
-				try MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(oracle.recordsWorldBuiltWhole) { try lowerWorldBuiltWhole() }
+			try GenerationWork.$observer.withValueInItsOwnFrame(nil) {
+				try MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValueInItsOwnFrame(oracle.recordsWorldBuiltWhole) { try lowerWorldBuiltWhole() }
 			}
 		}
 		let oraclesLowering: MockLowering.Result?? = oraclesWorldBuiltWhole.map(\.result)

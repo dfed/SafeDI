@@ -380,7 +380,7 @@ extension DependencyTreeGenerator {
 	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
 		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treeForcers: [])
 		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
-		report.placesDraftDifferences = GenerationWork.$observer.withValue(nil) {
+		report.placesDraftDifferences = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			return [drafts.namingReport()] + assembly.caseReport(of: drafts)
@@ -457,7 +457,7 @@ extension DependencyTreeGenerator {
 	/// out from `nodeRecords`, its own root's records, or `nil` where the engine cannot lay out every statement of it.
 	static func laidOutSeamRootCode(of instantiable: Instantiable, seamRoot: ScopeGenerator.SeamRoot, nodeRecords: NodeRecords) throws -> GeneratedCode? {
 		// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
-		try LocalFunctionInlining.$isNeverInlined.withValue(true) { () throws -> GeneratedCode? in
+		try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) { () throws -> GeneratedCode? in
 			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)
 			let hoisting = RootFunctionHoisting.hoisting(ofNodeRecordsBody: nodeRecords.rootBody)
 			// A root whose cycle members are called by index is laid out from the per-type plan of its cycles, as a root's is
