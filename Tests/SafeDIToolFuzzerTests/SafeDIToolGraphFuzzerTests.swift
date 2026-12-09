@@ -7763,10 +7763,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_426,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x153BE2C9CBC7ECC8),
-		mirroredPairCount: 7_164,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xFE2EDEF3574FEC39),
+		rootPairCount: 6_436,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x4E9E7DEDF3763A79),
+		mirroredPairCount: 7_176,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x9C3120E7B662ED8D),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7778,30 +7778,30 @@ struct SafeDIToolGraphFuzzerTests {
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_911,
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 283,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
-			.onlyIfAvailableAliasOfPromotedDependency: 121,
-			.requiredAliasOfPromotedDependency: 401,
+			.onlyIfAvailableAliasOfPromotedDependency: 122,
+			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_076,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 952,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
-		mirroredPairsTakingSamplesCount: 969,
-		forwardedPropertiesSampleCount: 2_811,
-		overridePairCount: 9_239,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xCACD7FC227D4C346),
+		mirroredPairsTakingSamplesCount: 972,
+		forwardedPropertiesSampleCount: 2_815,
+		overridePairCount: 9_254,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x7D1D83452C67EB25),
 		overrideFieldKindCounts: [
-			.builder: 5_675,
-			.configuration: 3_564,
+			.builder: 5_686,
+			.configuration: 3_568,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_969,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x056CFB9913E28857),
-		everyDepthOverrideFieldCount: 28_704,
-		everyDepthOverrideNestedFieldCount: 9_616,
-		everyDepthOverrideInstantiatedFieldCount: 13_389,
+		everyDepthOverridePairCount: 7_981,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xC055C261C082B468),
+		everyDepthOverrideFieldCount: 28_735,
+		everyDepthOverrideNestedFieldCount: 9_620,
+		everyDepthOverrideInstantiatedFieldCount: 13_403,
 		everyDepthOverrideEveryLapFieldCount: 5_993,
-		everyDepthOverrideLeafPairCount: 4_543,
+		everyDepthOverrideLeafPairCount: 4_546,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -7896,7 +7896,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let cleanSubtreeSkipOffGraphFloor = 10
 
 	/// What the retention oracle judges over the seam corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let seamCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 111, judgedDrawingRetentionShape: 108, judgedThroughHandWrittenBuilder: 69, unpairedExperiments: 0, judgedHoldingForwardingWrapper: ["ErasedInstantiator": 77, "SendableErasedInstantiator": 22, "Instantiator": 73, "SendableInstantiator": 21])
+	static let seamCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 112, judgedDrawingRetentionShape: 108, judgedThroughHandWrittenBuilder: 69, unpairedExperiments: 0, judgedHoldingForwardingWrapper: ["ErasedInstantiator": 77, "SendableErasedInstantiator": 22, "Instantiator": 73, "SendableInstantiator": 21])
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
@@ -7915,7 +7915,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
 	/// oracle compares.
-	static let seamCorpusValueOracleInspectedGraphCount = 476
+	static let seamCorpusValueOracleInspectedGraphCount = 477
 	/// How many of the seam corpus's graphs the tool rejects because a caller holds a value the tier it calls omits.
 	static let seamCorpusOmittedValueGraphCount = 0
 	/// The errors of a cycle's label in a seam's tree whose rejections the seam corpus pins, which
