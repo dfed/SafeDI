@@ -185,15 +185,18 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration`, a node of an internal mock's world, reads a configuration of the `Sendable` form, as a type built
-	/// beneath an actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a
-	/// `@Sendable` `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds
-	/// the actor's overrides into does. A public mock's node is built by its type's construction function
-	/// (`isBuiltByPublicConstructionFunction(_:in:)`).
+	/// Whether `declaration`, a node of an internal mock's world sent to an actor the mock builds with its initializer
+	/// (`NodeRecordParentFacts.isSentToActor(_:)`), reads a configuration of the `Sendable` form, as a type built beneath an
+	/// actor does (`TypeFactsSendableConfigurations`): its function is handed that configuration, which a `@Sendable`
+	/// `@autoclosure` of a field read of it may capture, as the walk's read of the field of the local it binds the actor's
+	/// overrides into does. A node of that form beneath a `Sendable` wrapper rather than an actor is built in a `@Sendable`
+	/// function whose parent reads the fields into locals the function does not read, so it keeps the walk. A public mock's
+	/// node is built by its type's construction function (`isBuiltByPublicConstructionFunction(_:in:)`).
 	static func readsSendableFormOfItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		world.isMockWorld
 			&& world.mockRootNames.publicMock == nil
 			&& world.construction(of: declaration) != .publicMockCall
+			&& world.isSentToActor(declaration)
 			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
 	}
 

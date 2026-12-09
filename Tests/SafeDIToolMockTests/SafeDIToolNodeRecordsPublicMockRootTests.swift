@@ -3344,6 +3344,80 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithWalksValues_whenSendableFunctionSharesPlaceWithPlainParent() async throws {
+		// `Hub`'s public mock builds `Model` in the `@Sendable` function of its `modelBuilder`, and again in the plain
+		// function of `Page`'s `Instantiator`, which is built inside `pageBuilder`'s `@Sendable` function. Each `Model` takes a
+		// default-valued `timeout`, so its `@Sendable` function captures the local its override is read into. Both build
+		// `api`, a place nothing fulfills, from the builder of its level, which reads no field of `Model`'s configuration,
+		// so the records lay the root out as the walk does.
+		let fixture = [
+			"""
+			public protocol Api: AnyObject {}
+
+			public final class LiveApi: Api {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Hub: Instantiable, @unchecked Sendable {
+			    public init(pageBuilder: SendableInstantiator<Page>, modelBuilder: SendableInstantiator<Model>) {
+			        self.pageBuilder = pageBuilder
+			        self.modelBuilder = modelBuilder
+			    }
+
+			    @Instantiated let pageBuilder: SendableInstantiator<Page>
+			    @Instantiated let modelBuilder: SendableInstantiator<Model>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Page: Instantiable, @unchecked Sendable {
+			    public init(modelBuilder: Instantiator<Model>, timeout: Int = 30) {
+			        self.modelBuilder = modelBuilder
+			        self.timeout = timeout
+			    }
+
+			    @Instantiated let modelBuilder: Instantiator<Model>
+			    let timeout: Int
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Model: Instantiable, @unchecked Sendable {
+			    public init(api: any Api, timeout: Int = 30) {
+			        self.api = api
+			        self.timeout = timeout
+			    }
+
+			    @Instantiated let api: any Api
+			    let timeout: Int
+			}
+			""",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Api.swift", "Hub.swift", "Page.swift", "Model.swift"], fixture))
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Hub.mock(apiSendableBuilder: { LiveApi() })"),
+				DifferentialValueProbe(name: "sendable", expression: "Hub.mock(apiSendableBuilder: { LiveApi() }).modelBuilder.instantiate()"),
+				DifferentialValueProbe(name: "plain", expression: "Hub.mock(apiSendableBuilder: { LiveApi() }).pageBuilder.instantiate().modelBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockWithWalksValues_whenSendableFunctionTakingEnteredPlacesSharesChildWithCycle() async throws {
 		// `Shelf`'s public mock builds `widget` inside the `@Sendable` function of a `SendableLazilyInstantiated`, and
 		// `Widget` builds itself again through `Step`'s `Instantiator`, a cycle whose places that function takes, so it reads
