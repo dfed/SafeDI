@@ -2239,6 +2239,82 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
 	}
 
+	/// The graph above, with `Root` and `B` receiving `items: Instantiator<Value>`, which nothing builds: `B` is built in
+	/// `S`’s `SendableInstantiator`, so its `@Sendable` builder function captures `items`. `Root`’s world does not name its
+	/// tree, and its world built whole still finds the capture, which is the error, as its tree reported it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsCaptureError_whenRootItsWorldDoesNotNameBuildsTypeReceivingInstantiatorInSendableFunction() async throws {
+		let fixture = [
+			"Token.swift": """
+			public final class Token {}
+			""",
+			"Value.swift": """
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>, sBuilder: Instantiator<S>, items: Instantiator<Value>) {
+			        self.aBuilder = aBuilder
+			        self.sBuilder = sBuilder
+			        self.items = items
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Received let items: Instantiator<Value>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(sBuilder: Instantiator<S>, token: Token?) {
+			        self.sBuilder = sBuilder
+			        self.token = token
+			    }
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Instantiated(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"S.swift": """
+			@Instantiable
+			public final class S: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(sBuilder: Instantiator<S>, items: Instantiator<Value>) {
+			        self.sBuilder = sBuilder
+			        self.items = items
+			    }
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Received let items: Instantiator<Value>
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `sBuilder: Instantiator<S>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S` builds it again), which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
+	}
+
 	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
 	/// under the same label that nothing fulfills. The world's bounds of whether a path from the root through `Two` reaches
 	/// `One` repeating no declaration differ, and the component is small, so the world searches it: every path from `Two`

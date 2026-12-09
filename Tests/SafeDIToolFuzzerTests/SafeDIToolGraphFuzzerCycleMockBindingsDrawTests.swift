@@ -35,7 +35,7 @@ struct SafeDIToolGraphFuzzerCycleMockBindingsDrawTests {
 		// The draw is deterministic, so a change in its share is a reviewed diff.
 		var drawn = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.$drawsRootDeclaringWhatCycleMockBinds.withValue(true) {
+			let source = GraphFuzzerGenerator.$drawsRootDeclaringWhatCycleMockBinds.withValueInItsOwnFrame(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			}
 			guard source.contains("_FoldRoot") else { continue }
@@ -48,7 +48,7 @@ struct SafeDIToolGraphFuzzerCycleMockBindingsDrawTests {
 	func generate_acceptsFoldRootAndCompiles_whenCycleEnteredAtTwoIdentitiesBeneathRootDeclaringWhatMockBinds(seed: UInt64) async throws {
 		// The tool accepts `FoldRoot`, as 2.4.5 does, and its code and every mock compile. A fold that walks the cycle one
 		// round too many refuses `FoldRoot`, and the generation throws.
-		let fixture = GraphFuzzerGenerator.$drawsRootDeclaringWhatCycleMockBinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		let fixture = GraphFuzzerGenerator.$drawsRootDeclaringWhatCycleMockBinds.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_FoldRoot"))
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {

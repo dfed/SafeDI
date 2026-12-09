@@ -763,7 +763,7 @@ public enum MockHomeClaimsObservation {
 	static func recorded(_ claims: () -> MockHomeClaims?) -> MockHomeClaims? {
 		guard recordsClaims else { return nil }
 		guard observer == nil else { return claims() }
-		return GenerationWork.$observer.withValue(nil) { claims() }
+		return GenerationWork.$observer.withValueInItsOwnFrame(nil) { claims() }
 	}
 }
 

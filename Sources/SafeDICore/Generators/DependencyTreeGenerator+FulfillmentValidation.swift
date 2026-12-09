@@ -877,7 +877,7 @@ extension DependencyTreeGenerator {
 		// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
 		// the two.
 		if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
-			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValue(nil) {
+			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				FulfillmentFold(
 					rootScopes: rootScopes,
 					additionalMockRootScopes: additionalMockRootScopes,

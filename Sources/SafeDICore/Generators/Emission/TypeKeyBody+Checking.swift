@@ -347,21 +347,13 @@ extension TypeKeyLayout {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
-				if bodies[place].cycleParameterLabels.contains(label) {
-					// A closer that makes a loop member again, passing no cycle argument of the label, calls the `_received`
-					// function declared beside its sibling's statement (`CallingFunction.rebindings`), which passes the label as
-					// that statement's body reads it there: the call is checked where what it would read is that value, at every
-					// place.
-					guard closer?.rebindsLoopMember == true, closer?.cycleArguments.contains(where: { $0.label == label }) == false else { return false }
-					for pair in siblingEdges where actual != normalized(lookUp(label, inBody: pair.sibling.parent, before: pair.sibling.position)) {
-						return false
-					}
-				} else {
-					let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
-					for pair in siblingEdges {
-						let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
-						guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
-					}
+				// A label the sibling's function takes as a cycle parameter is refused: no graph was found where a closer that
+				// makes a loop member again passes it that way, so the records refuse such a call.
+				guard !bodies[place].cycleParameterLabels.contains(label) else { return false }
+				let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
+				for pair in siblingEdges {
+					let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
+					guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
 				}
 			} else if closer == nil {
 				// The call is an edge of the place: it passes what the place resolves the label to there.

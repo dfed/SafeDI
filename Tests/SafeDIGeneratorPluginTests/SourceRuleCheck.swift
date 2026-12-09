@@ -157,9 +157,9 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("TuistPlugins/")
 		case .testableImport:
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
-		case .uncheckedConcurrency, .taskGroupTupleElement, .syncTaskLocalScopeInAsync:
+		case .uncheckedConcurrency, .taskGroupTupleElement:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
-		case .taskLocalFunction:
+		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .engineFeatureName:
 			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
@@ -458,9 +458,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
 		   memberAccess.declName.baseName.text == "withValue",
 		   !Self.isAwaited(node),
-		   Self.enclosingFunctionIsAsync(node)
+		   !Self.enclosingFunctionIsSynchronousAndNeverInlined(node)
 		{
-			record(.syncTaskLocalScopeInAsync, at: memberAccess.declName.baseName, "a synchronous `withValue` inlined into an async function aborts Swift 6.2’s release builds on Linux (“freed pointer was not the last allocation”): call it from a synchronous function marked `@inline(never)`")
+			record(.syncTaskLocalScopeInAsync, at: memberAccess.declName.baseName, "a synchronous `withValue` the compiler can inline into an async function corrupts the task’s memory in Swift 6.2 (“freed pointer was not the last allocation”, or a bad job later): call `withValueInItsOwnFrame`, or set it in a synchronous function marked `@inline(never)`")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
@@ -489,21 +489,31 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		return first.is(AwaitExprSyntax.self) || first.as(TryExprSyntax.self)?.expression.is(AwaitExprSyntax.self) == true
 	}
 
-	/// Whether the function, initializer or accessor whose body holds `call`, through any closures, is `async`.
-	private static func enclosingFunctionIsAsync(_ call: FunctionCallExprSyntax) -> Bool {
+	/// Whether the function whose body holds `call`, through any closures, is synchronous and marked `@inline(never)`: the
+	/// only place a synchronous scope of a task-local value keeps a frame of its own, since any other synchronous function
+	/// can be inlined into an async caller.
+	private static func enclosingFunctionIsSynchronousAndNeverInlined(_ call: FunctionCallExprSyntax) -> Bool {
 		var node = call.parent
 		while let current = node {
 			if let function = current.as(FunctionDeclSyntax.self) {
-				return function.signature.effectSpecifiers?.asyncSpecifier != nil
+				return function.signature.effectSpecifiers?.asyncSpecifier == nil && isNeverInlined(function.attributes)
 			} else if let initializer = current.as(InitializerDeclSyntax.self) {
-				return initializer.signature.effectSpecifiers?.asyncSpecifier != nil
-			} else if let accessor = current.as(AccessorDeclSyntax.self) {
-				return accessor.effectSpecifiers?.asyncSpecifier != nil
+				return initializer.signature.effectSpecifiers?.asyncSpecifier == nil && isNeverInlined(initializer.attributes)
+			} else if current.is(AccessorDeclSyntax.self) {
+				return false
 			} else {
 				node = current.parent
 			}
 		}
 		return false
+	}
+
+	/// Whether `attributes` hold `@inline(never)`.
+	private static func isNeverInlined(_ attributes: AttributeListSyntax) -> Bool {
+		attributes.contains { element in
+			guard let attribute = element.as(AttributeSyntax.self), attribute.attributeName.trimmedDescription == "inline" else { return false }
+			return attribute.arguments?.trimmedDescription == "never"
+		}
 	}
 
 	/// Whether `memberAccess` is called on a string's UTF-8 view (`code.utf8.split(separator: UInt8(ascii: "\n"))`), which

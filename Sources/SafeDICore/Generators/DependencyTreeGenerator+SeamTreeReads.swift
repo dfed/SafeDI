@@ -64,7 +64,7 @@ extension DependencyTreeGenerator {
 			typesDeclaredEscaping = facts.typesDeclaredEscapingOfRoot
 			receivers = facts.receiversOfRoot(instantiables: instantiables)
 			makeParameterReads = {
-				GenerationWork.$observer.withValue(workObserver) {
+				GenerationWork.$observer.withValueInItsOwnFrame(workObserver) {
 					facts.parameterReadsOfRoot
 				}
 			}

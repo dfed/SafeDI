@@ -449,6 +449,6 @@ public enum TypeFactsReportObservation {
 	/// Hands the observer, where a test set one, the report of the world rooted at `root`.
 	static func observe(root: ConstructionScope, forMockGeneration: Bool) {
 		guard let observer else { return }
-		observer(GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: root, forMockGeneration: forMockGeneration) })
+		observer(GenerationWork.$observer.withValueInItsOwnFrame(nil) { TypeFactsReport(root: root, forMockGeneration: forMockGeneration) })
 	}
 }

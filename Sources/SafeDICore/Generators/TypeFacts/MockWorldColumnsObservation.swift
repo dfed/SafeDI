@@ -44,7 +44,7 @@ public enum MockWorldColumnsObservation {
 			guard let root = comparedRoots[world.mockedType], let join = graph.join(ofMockedType: world.mockedType) else { continue }
 			worldsCompared += 1
 			let name = world.mockedType.asSource
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				var recordFacts = TypeFactsRecordFacts.ByRecord()
 				let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
 				differences += difference(of: name, "inputs", joined: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: join.topGraph, spelledAs: root.received)), builtWhole: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: whole, spelledAs: root.received)))
