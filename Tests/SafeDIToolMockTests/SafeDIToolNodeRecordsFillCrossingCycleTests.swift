@@ -178,7 +178,7 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
 		                }
 		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel())
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
 		            }
 		            let panel: Panel = __safeDI_panel()
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
@@ -410,7 +410,7 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
 		                }
 		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel())
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
 		            }
 		            let panel: Panel = __safeDI_panel()
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
@@ -600,7 +600,7 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
 		                }
 		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel())
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
 		            }
 		            let panel: Panel = __safeDI_panel()
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
@@ -880,7 +880,7 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
 		                }
 		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel())
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
 		            }
 		            let panel: Panel = __safeDI_panel()
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }

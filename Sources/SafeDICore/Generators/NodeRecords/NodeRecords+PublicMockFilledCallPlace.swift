@@ -126,10 +126,12 @@ extension NodeRecords {
 		// that declares neither a level function nor a fill of its own hands each builder a level function of the enclosing
 		// call it re-enters. Beneath the root of that call, it tries no builder `mock()` takes before it, as 2.4.6 writes such
 		// a call; re-entering the root level of an outermost call of its type, it tries it, as that call does.
-		// A call reached through no fill too reads its own override where its fills build it again by no call of their own, as
-		// 2.4.5 writes it: inside them, it is re-entered, reading none (`makesReenteredCallOnly`).
+		// In a world holding copies beneath a fill, a call reached through no fill too, whose mock takes its overrides as an
+		// argument, reads them, as 2.4.5 writes it: built again inside the fills, it passes none (the argument of a body that
+		// holds no configuration is left out). A call whose override is a builder its caller's configuration holds reads none
+		// anywhere, as on the line: inside the fills, that builder is not in reach.
 		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
-			&& (!world.holdsFillCopies || !FillInnerScopes.isReachedThroughNoFill(declaration, in: world) || FillInnerScopes.isBeneath(declaration, anyOf: Set(records.fills.map(\.facts.declaration)), in: world))
+			&& (!world.holdsFillCopies || !call.takesOverrides || !FillInnerScopes.isReachedThroughNoFill(declaration, in: world))
 		let fillVariants = world.wholeWorld.map { Self.fillVariantsByCaseKey(of: declaration, variant: variant, in: $0) } ?? [:]
 		let handsEnclosingFunctionsOnly = isInsideFillTree
 			&& records.levelFunctions.functionNames.isEmpty
