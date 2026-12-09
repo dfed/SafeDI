@@ -266,7 +266,11 @@ struct GeneratedCode: Sendable {
 			}
 			slot = DeferredReleaseSlot(codes)
 			recordSlot = DeferredReleaseSlot(record.map { [$0] } ?? [])
-			builtNode = if case let .built(built) = record { built.node } else { nil }
+			builtNode = if case let .built(built) = record {
+				built.node
+			} else {
+				nil
+			}
 		}
 
 		let kind: Kind
