@@ -189,9 +189,421 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Holder`’s mock function builds `Screen` beneath `Owner`, which builds its own `value`, and beneath `Plain`, which sees
+	/// the mock root’s: the `Screen` beneath `Owner` reads `Owner`’s `value`, in either declaration order, as 2.4.5
+	/// builds it, where the records’ layout before it read the mock root’s there (corpus seed 938, in reverse declaration order).
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsValueItsCallerBuilds_whenOneFunctionBuildsTypeBeneathCallerThatBuildsValueAndBeneathMockRoot(declaresInReverse: Bool) async throws {
+		let files = ["Fixture.swift": declaresInReverse ? Self.callerBuildsValueBesideMockRootsInReverse : Self.callerBuildsValueBesideMockRoots]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init(),
+		            value: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.value = value
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+		        let value: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        flag: Int = 0,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        let value: Value? = safeDIOverrides.value
+		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
+		        func __safeDI_reader(safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value_sendableLazilyInstantiated, safeDIOverrides.flag) } else { Reader(value: value_sendableLazilyInstantiated, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, value_sendableLazilyInstantiated, safeDIOverrides.flag) } else { Screen(reader: reader, value: value_sendableLazilyInstantiated, flag: safeDIOverrides.flag) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Holder(screen: screen, flag: flag)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init(),
+		            flag: Int = 0,
+		            _ safeDIBuilder: ((Screen, Int) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                flag: flag,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+		        var flag: Int { __safeDI_storage.flag }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, Int) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration,
+		                flag: Int,
+		                safeDIBuilder: ((Screen, Int) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.flag = flag
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		            let flag: Int
+		            let safeDIBuilder: ((Screen, Int) -> Holder)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            plain: Plain.SafeDIMockConfiguration = .init(),
+		            owner: Owner.SafeDIMockConfiguration = .init(),
+		            value: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                plain: plain,
+		                owner: owner
+		            )
+		            self.value = value
+		        }
+
+		        var plain: Plain.SafeDIMockConfiguration { __safeDI_storage.plain }
+		        var owner: Owner.SafeDIMockConfiguration { __safeDI_storage.owner }
+		        let value: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                plain: Plain.SafeDIMockConfiguration,
+		                owner: Owner.SafeDIMockConfiguration
+		            ) {
+		                self.plain = plain
+		                self.owner = owner
+		            }
+
+		            let plain: Plain.SafeDIMockConfiguration
+		            let owner: Owner.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        flag: Int = 0,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let value: Value? = safeDIOverrides.value
+		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
+		        func __safeDI_holder(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let screen: Screen = __safeDI_screen(value: value, safeDIOverrides: safeDIOverrides.screen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen, safeDIOverrides.flag) } else { Holder(screen: screen, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_screen(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let reader: Reader = __safeDI_reader(value: value, safeDIOverrides: safeDIOverrides.reader)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, value, safeDIOverrides.flag) } else { Screen(reader: reader, value: value, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_reader(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value, safeDIOverrides.flag) } else { Reader(value: value, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_lazyHolder(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: LazyHolder.SafeDIMockConfiguration) -> LazyHolder {
+		            let screen = LazilyInstantiated<Screen> {
+		                __safeDI_screen_(value: value, safeDIOverrides: safeDIOverrides.screen)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen, safeDIOverrides.flag) } else { LazyHolder(screen: screen, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_screen_(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let reader: Reader = __safeDI_reader(value: value, safeDIOverrides: safeDIOverrides.reader)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, value_sendableLazilyInstantiated, safeDIOverrides.flag) } else { Screen(reader: reader, value: value_sendableLazilyInstantiated, flag: safeDIOverrides.flag) }
+		        }
+		        func __safeDI_plain(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: Plain.SafeDIMockConfiguration) -> Plain {
+		            let holder: Holder = __safeDI_holder(value: value, safeDIOverrides: safeDIOverrides.holder)
+		            let lazyHolder: LazyHolder = __safeDI_lazyHolder(value: value, safeDIOverrides: safeDIOverrides.lazyHolder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, lazyHolder, safeDIOverrides.flag) } else { Plain(holder: holder, lazyHolder: lazyHolder, flag: safeDIOverrides.flag) }
+		        }
+		        let plain: Plain = __safeDI_plain(value: value_sendableLazilyInstantiated, safeDIOverrides: safeDIOverrides.plain)
+		        @Sendable nonisolated func __safeDI_value(safeDIOverrides: Value.SafeDIMockConfiguration) -> Value {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.flag()) } else { Value(flag: safeDIOverrides.flag()) }
+		        }
+		        func __safeDI_owner(safeDIOverrides: Owner.SafeDIMockConfiguration) -> Owner {
+		            let __safeDI_value__overrides = safeDIOverrides.value
+		            let value = SendableLazilyInstantiated<Value> {
+		                __safeDI_value(safeDIOverrides: __safeDI_value__overrides)
+		            }
+		            let holder: Holder = __safeDI_holder(value: value, safeDIOverrides: safeDIOverrides.holder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, value, safeDIOverrides.flag) } else { Owner(holder: holder, value: value, flag: safeDIOverrides.flag) }
+		        }
+		        let owner: Owner = __safeDI_owner(safeDIOverrides: safeDIOverrides.owner)
+		        return Root(plain: plain, owner: owner, flag: flag)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            reader: Reader.SafeDIMockConfiguration = .init(),
+		            value: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                reader: reader
+		            )
+		            self.value = value
+		        }
+
+		        var reader: Reader.SafeDIMockConfiguration { __safeDI_storage.reader }
+		        let value: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                reader: Reader.SafeDIMockConfiguration
+		            ) {
+		                self.reader = reader
+		            }
+
+		            let reader: Reader.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        flag: Int = 0,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let value: Value? = safeDIOverrides.value
+		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
+		        func __safeDI_reader() -> Reader {
+		            return if let safeDIBuilder = safeDIOverrides.reader.safeDIBuilder { safeDIBuilder(value_sendableLazilyInstantiated, safeDIOverrides.reader.flag) } else { Reader(value: value_sendableLazilyInstantiated, flag: safeDIOverrides.reader.flag) }
+		        }
+		        let reader: Reader = __safeDI_reader()
+		        return Screen(reader: reader, value: value_sendableLazilyInstantiated, flag: flag)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            reader: Reader.SafeDIMockConfiguration = .init(),
+		            flag: Int = 0,
+		            _ safeDIBuilder: ((Reader, SendableLazilyInstantiated<Value>?, Int) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                reader: reader,
+		                flag: flag,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var reader: Reader.SafeDIMockConfiguration { __safeDI_storage.reader }
+		        var flag: Int { __safeDI_storage.flag }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Reader, SendableLazilyInstantiated<Value>?, Int) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                reader: Reader.SafeDIMockConfiguration,
+		                flag: Int,
+		                safeDIBuilder: ((Reader, SendableLazilyInstantiated<Value>?, Int) -> Screen)?
+		            ) {
+		                self.reader = reader
+		                self.flag = flag
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let reader: Reader.SafeDIMockConfiguration
+		            let flag: Int
+		            let safeDIBuilder: ((Reader, SendableLazilyInstantiated<Value>?, Int) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Root.mock().owner")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Root.mock().owner
+		<1> Owner
+		  holder: <2> Holder
+		    screen: <3> Screen
+		      reader: <4> Reader
+		        value: <5> SendableLazilyInstantiated<Value> (instance read last)
+		      value: <6> SendableLazilyInstantiated<Value> (instance read last)
+		  value: <7> SendableLazilyInstantiated<Value> (instance read last)
+		<5>.instance: <8> Value
+		<6>.instance: <8> Value (seen)
+		<7>.instance: <8> Value (seen)
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The types of `mock_readsValueItsCallerBuilds_…`, `Value` declared first.
+	private static let callerBuildsValueBesideMockRoots = """
+	import SafeDI
+
+	@Instantiable
+	public final class Value: Instantiable, Sendable {
+		public init(flag: Int = 0) {}
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable, Sendable {
+		public init(value: SendableLazilyInstantiated<Value>?, flag: Int = 0) { self.value = value }
+		@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+		public init(reader: Reader, value: SendableLazilyInstantiated<Value>?, flag: Int = 0) { self.reader = reader; self.value = value }
+		@Instantiated let reader: Reader
+		@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Holder: Instantiable, Sendable {
+		public init(screen: Screen, flag: Int = 0) { self.screen = screen }
+		@Instantiated let screen: Screen
+	}
+
+	@Instantiable
+	public final class LazyHolder: Instantiable {
+		public init(screen: LazilyInstantiated<Screen>, flag: Int = 0) { self.screen = screen }
+		@Instantiated let screen: LazilyInstantiated<Screen>
+	}
+
+	@Instantiable
+	public final class Owner: Instantiable, Sendable {
+		public init(holder: Holder, value: SendableLazilyInstantiated<Value>, flag: Int = 0) { self.holder = holder; self.value = value }
+		@Instantiated let holder: Holder
+		@Instantiated let value: SendableLazilyInstantiated<Value>
+	}
+
+	@Instantiable
+	public final class Plain: Instantiable {
+		public init(holder: Holder, lazyHolder: LazyHolder, flag: Int = 0) { self.holder = holder; self.lazyHolder = lazyHolder }
+		@Instantiated let holder: Holder
+		@Instantiated let lazyHolder: LazyHolder
+	}
+
+	@Instantiable(isRoot: true, generateMock: true)
+	public final class Root: Instantiable {
+		public init(plain: Plain, owner: Owner, flag: Int = 0) { self.plain = plain; self.owner = owner }
+		@Instantiated let plain: Plain
+		@Instantiated let owner: Owner
+	}
+	"""
+
+	/// The types of `callerBuildsValueBesideMockRoots`, declared in reverse order, as the corpus seed declares them.
+	private static let callerBuildsValueBesideMockRootsInReverse = """
+	import SafeDI
+
+	@Instantiable(isRoot: true, generateMock: true)
+	public final class Root: Instantiable {
+		public init(plain: Plain, owner: Owner, flag: Int = 0) { self.plain = plain; self.owner = owner }
+		@Instantiated let plain: Plain
+		@Instantiated let owner: Owner
+	}
+
+	@Instantiable
+	public final class Plain: Instantiable {
+		public init(holder: Holder, lazyHolder: LazyHolder, flag: Int = 0) { self.holder = holder; self.lazyHolder = lazyHolder }
+		@Instantiated let holder: Holder
+		@Instantiated let lazyHolder: LazyHolder
+	}
+
+	@Instantiable
+	public final class Owner: Instantiable, Sendable {
+		public init(holder: Holder, value: SendableLazilyInstantiated<Value>, flag: Int = 0) { self.holder = holder; self.value = value }
+		@Instantiated let holder: Holder
+		@Instantiated let value: SendableLazilyInstantiated<Value>
+	}
+
+	@Instantiable
+	public final class LazyHolder: Instantiable {
+		public init(screen: LazilyInstantiated<Screen>, flag: Int = 0) { self.screen = screen }
+		@Instantiated let screen: LazilyInstantiated<Screen>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Holder: Instantiable, Sendable {
+		public init(screen: Screen, flag: Int = 0) { self.screen = screen }
+		@Instantiated let screen: Screen
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+		public init(reader: Reader, value: SendableLazilyInstantiated<Value>?, flag: Int = 0) { self.reader = reader; self.value = value }
+		@Instantiated let reader: Reader
+		@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable, Sendable {
+		public init(value: SendableLazilyInstantiated<Value>?, flag: Int = 0) { self.value = value }
+		@Received(onlyIfAvailable: true) let value: SendableLazilyInstantiated<Value>?
+	}
+
+	@Instantiable
+	public final class Value: Instantiable, Sendable {
+		public init(flag: Int = 0) {}
+	}
+	"""
 
 	/// The mocked type’s required receive pins its own `Leaf`, and the `Leaf` beneath the promoted `Source` reads the
 	/// token `Reader` requires.
