@@ -716,11 +716,10 @@ struct NodeRecords: Sendable {
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
 		let order: NodeBuildOrder? = holdsCycle ? nil : try NodeBuildOrder(world: world)
 		// A mock root's functions on a cycle are handed the places entered above them (`NodeRecords+MockCycle.swift`), except
-		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`), or
-		// is a public mock call that a fill's tree builds again, which re-enters the call's functions and enters no place
+		// where every cycle is inside fills' trees, which production's way builds (`insideFillClaim(of:in:filledCalls:)`), but
+		// at a public mock call that a fill's tree builds again, which re-enters the call's functions and enters no place
 		// (`reenteredCallCycleDischarges(of:in:)`).
-		let everyCycleReentersPublicMockCall = holdsCycle && (0..<DeclarationID(world.declarationCount)).allSatisfy { !world.isOnCycle($0) || !Self.reenteredCallCycleDischarges(of: $0, in: world).isEmpty }
-		var madeEnteredSlots = holdsCycle && world.isMockWorld && !everyCycleReentersPublicMockCall && !filledCalls.holdsCyclesOnlyInsideFills(in: world) ? MockEnteredSlots(world: world) : nil
+		var madeEnteredSlots = holdsCycle && world.isMockWorld && !filledCalls.closesCyclesOutsideFillsOnlyAtReenteredCalls(in: world) ? MockEnteredSlots(world: world) : nil
 		// A public mock's function that more than one parent enters by its own route to a hole is handed each route's struct.
 		if let seamHoles, let slots = madeEnteredSlots {
 			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
@@ -3379,7 +3378,7 @@ struct NodeRecords: Sendable {
 				// holds no fill.
 				?? world.wholeWorld.flatMap { fillClaim(of: declaration, in: $0) }
 				// So is each node only a fill's tree builds (`insideFillClaim(of:in:filledCalls:)`).
-				?? insideFillClaim(of: declaration, in: world, filledCalls: &filledCalls)
+				?? world.wholeWorld.flatMap { insideFillClaim(of: declaration, in: $0, filledCalls: &filledCalls) }
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.
 				?? mockConstructionClaim(of: declaration, in: world, filledCalls: &filledCalls)
 		}
