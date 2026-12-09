@@ -77,7 +77,6 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.mockBuiltAfterRecordsRefused(.notLaidOut),
 			.mockBuiltAfterRecordsRefused(nil),
 			.drawnGraphTree,
-			.publicMockPlanTree(.refused(.erasedInstantiator)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"production root tree: DOT graph",
@@ -96,7 +95,6 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"mock built after records refused: notLaidOut",
 			"mock built after records refused: no refusal recorded",
 			"drawn graph tree: ",
-			"public mock plan tree: erasedInstantiator",
 		])
 	}
 

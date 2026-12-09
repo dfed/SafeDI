@@ -83,7 +83,7 @@ struct RowSkeleton: Sendable {
 	let children: [PlaceRecord]
 	let positionsByLabel: [String: [Int]]
 	let positionsByDeclaredFunction: [String: [Int]]
-	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction]
+	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction?]
 	let reads: [String]
 	let requiredReads: Set<String>
 	let structuralKey: String

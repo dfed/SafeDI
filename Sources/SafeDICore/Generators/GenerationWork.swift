@@ -239,6 +239,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the uncovered dependencies of a mock root's world that a builder function around their creators hides:
 		/// each node each walk of `MockTreeNamesFromWorld`'s hidden-dependency search visits.
 		case readingMockTreeNamesHidden
+		/// Settling exactly, on a component of at most `MockTreeNamesFromWorld.exactSearchComponentLimit` declarations, whether
+		/// a declaration on a cycle hides an uncovered dependency where the hidden-dependency search's bounds differ: each state
+		/// the search visits and each node its walk to the creator visits.
+		case searchingMockTreeNamesHiddenOnCycle
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
