@@ -135,6 +135,87 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsFillAboveCycleFunctionInItsPlace_whenCallBeneathClosesOnMemberAboveTheFill() async throws {
+		// `Root` builds `Hub` through `hubBuilder`, and `App` fills `A`'s `api` with `LiveApi`, which opens `Join`; `Join` and
+		// `Join2` open each other, and `B`, beneath `Join`, builds `hubBuilder` again, so the fill is on the cycle through
+		// `Hub`. `LiveApi` receives `tag` only if available, which `Hub` hands the fill, so `B`'s call of `Hub`'s function
+		// passes nothing, as that function takes nothing.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Tag", declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received public let tag: Tag"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Join", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Join2", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let aBuilder: Instantiator<A>"]),
+		]
+		let app = [
+			seamFixtureType(named: "LiveApi", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?", "@Instantiated public let joinBuilder: Instantiator<Join>"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		var filesToDelete = filesToDelete
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		self.filesToDelete = filesToDelete
+		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder_Hub_A_Scope_api(_ scope_reader: Reader, tag: Tag) -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_joinBuilder(tag: Tag) -> Join {
+		                    let reader = Reader(tag: tag)
+		                    func __safeDI_join2Builder() -> Join2 {
+		                        let tag = Tag()
+		                        let joinBuilder = Instantiator<Join> {
+		                            __safeDI_joinBuilder(tag: tag)
+		                        }
+		                        return Join2(tag: tag, joinBuilder: joinBuilder)
+		                    }
+		                    let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
+		                    func __safeDI_bBuilder() -> B {
+		                        let tag = Tag()
+		                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		                        return B(tag: tag, hubBuilder: hubBuilder)
+		                    }
+		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		                    return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
+		                }
+		                let joinBuilder = Instantiator<Join> {
+		                    __safeDI_joinBuilder(tag: tag)
+		                }
+		                return LiveApi(tag: tag, joinBuilder: joinBuilder)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
+		            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope(tag: values_tag) })
+		        }
+		        func __safeDI_apiBuilder_Hub_A_Scope(tag: Tag) -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_A_Scope_api(scope_reader, tag: tag) })
+		        }
+		        func __safeDI_hubBuilder() -> Hub {
+		            _ = Hub.__safeDI_Hub_84AE041B6B074FE1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		        }
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		        self.init(hubBuilder: hubBuilder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
 		// `A` builds `left` and `right`, the two builders of the first layer, and each builder of a layer builds both of the
 		// next, the last building `B`, which builds `A` again: every layer is inside the function the cycle closes on, and

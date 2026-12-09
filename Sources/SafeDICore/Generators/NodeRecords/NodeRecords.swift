@@ -1469,6 +1469,9 @@ struct NodeRecords: Sendable {
 		// or forwards is one: inside the function its own declaration is the nearest.
 		func labelsTodaysFunctionTakesOnlyIfAvailable(of variant: VariantID) -> Set<String> {
 			let declaration = world.declaration(of: variant)
+			// A call of another module's seam takes none: its record's function declares no parameter (`seamCallRecord`), and
+			// what the fills beneath it receive is answered by the seam's own values, which its builders hand them.
+			guard kinds[Int(declaration)] != .seamCall else { return [] }
 			let received = followedLabelsReceived[Int(variant)]
 			var labels = labelsDeclaredBetween[Int(variant)].filter { label in
 				received[label].map { !$0.isDisjoint(with: followedFormsDeclaredBetween[Int(variant)]) } ?? false
