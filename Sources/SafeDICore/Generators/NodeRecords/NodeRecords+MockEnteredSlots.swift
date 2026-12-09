@@ -264,6 +264,9 @@ struct MockEnteredSlots: Sendable {
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
 		handsPlacesToSendableFunction = takesPlacesInsideSendableFunction
+		placesMustBeSendable = takesPlacesInsideSendableFunction || declarations.contains { declaration in
+			takesEnteredPlaces[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
+		}
 		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [], walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
 		let isHandedSendablePlaces = isHandedSendablePlacesBesidePlainByDeclaration
@@ -310,6 +313,11 @@ struct MockEnteredSlots: Sendable {
 	/// captures `mock()`'s own, so `mock()` declares them in their `Sendable` form
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	let handsPlacesToSendableFunction: Bool
+	/// Whether `mock()` declares the places in their `Sendable` form: a `@Sendable` function is handed them
+	/// (`handsPlacesToSendableFunction`), or an actor built with its initializer is sent a value a function that takes
+	/// them builds, which the places' region must not share with the overrides
+	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
+	let placesMustBeSendable: Bool
 	/// By declaration: whether its function is handed the `Sendable` twin of the places
 	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`). Empty where `mock()` declares one form of the places: every
 	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being
@@ -364,7 +372,7 @@ struct MockEnteredSlots: Sendable {
 	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], walkStepCount: inout Int) -> [Bool] {
 		var groupByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
 		var groupMustBeSendable = [Bool]()
-		let splitsAtSendableFunctions = splitsGroupsAtSendableFunctions(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction)
+		let splitsAtSendableFunctions = splitsGroupsAtSendableFunctions(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction, walkStepCount: &walkStepCount)
 		// The function inside, where an edge crosses into a `@Sendable` function: one on a cycle opens the `@Sendable` cycle,
 		// and a `Sendable` wrapper's own node off every cycle is called by its parent's closure alone.
 		func opensSendableGroup(_ inside: DeclarationID) -> Bool {
@@ -404,13 +412,31 @@ struct MockEnteredSlots: Sendable {
 	/// function's configuration need not be `Sendable`, as the walk's plain function reads the `Sendable` function's
 	/// overrides into a local before it. No function inside reaches a place entered outside: a function a `@Sendable` one
 	/// calls is `@Sendable` too, so no path inside closes on one outside, and the groups part only where no declaration
-	/// inside builds a concrete type a function outside that takes the places builds, which it would look up as the
-	/// nearest of its type. Otherwise the groups stay joined, and every configuration handed in them is `Sendable`.
-	private static func splitsGroupsAtSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool]) -> Bool {
+	/// inside builds a concrete type that a function outside that takes the places, and builds it above, builds too,
+	/// which it would look up as the nearest of its type: the places a call hands hold only the functions above it. A
+	/// type built inside and outside where no function outside that builds it is above one inside, as a cycle entered
+	/// both inside a `@Sendable` function and beside it, parts them. Otherwise the groups stay joined, and every
+	/// configuration handed in them is `Sendable`.
+	///
+	/// Cost: one walk down from the functions outside that build a type built inside too, following each edge once
+	/// (`walkStepCount`).
+	private static func splitsGroupsAtSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], walkStepCount: inout Int) -> Bool {
 		guard !isInsideSendableFunction.isEmpty else { return false }
 		let declarations = 0..<Int32(world.declarationCount)
-		let concreteTypesOutside = Set(declarations.filter { takesEnteredPlaces[Int($0)] && !isInsideSendableFunction[Int($0)] }.map { world.scope(of: $0).instantiable.concreteInstantiable })
-		return !declarations.contains { isInsideSendableFunction[Int($0)] && concreteTypesOutside.contains(world.scope(of: $0).instantiable.concreteInstantiable) }
+		let concreteTypesInside = Set(declarations.filter { isInsideSendableFunction[Int($0)] }.map { world.scope(of: $0).instantiable.concreteInstantiable })
+		// The functions outside that take the places and build a type built inside too, and every declaration beneath one.
+		let sharedOutside = declarations.filter { takesEnteredPlaces[Int($0)] && !isInsideSendableFunction[Int($0)] && concreteTypesInside.contains(world.scope(of: $0).instantiable.concreteInstantiable) }
+		let sharedConcreteTypes = Set(sharedOutside.map { world.scope(of: $0).instantiable.concreteInstantiable })
+		var isBeneathSharedOutside = [Bool](repeating: false, count: world.declarationCount)
+		var pending = Array(sharedOutside)
+		while let declaration = pending.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !isBeneathSharedOutside[Int(child)] {
+				isBeneathSharedOutside[Int(child)] = true
+				pending.append(child)
+			}
+		}
+		return !declarations.contains { isInsideSendableFunction[Int($0)] && isBeneathSharedOutside[Int($0)] && sharedConcreteTypes.contains(world.scope(of: $0).instantiable.concreteInstantiable) }
 	}
 
 	/// Whether a cycle of the world builds one concrete type as two types, such as a type and a protocol it fulfills. The

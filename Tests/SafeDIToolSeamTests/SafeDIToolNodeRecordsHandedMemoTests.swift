@@ -846,6 +846,208 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTheFillOfTheCaseHandingNothing_whenAnotherCaseOfTheFillHandsTheValuesMemo() async throws {
+		// `HoleImpl` fills `holeService` of both `HoleOwner`, whose case hands `holeTangleMark`'s memo, and `HoleStageOwner`,
+		// whose case hands nothing, and `HoleTrackerImpl` beneath it calls `HoleSeam`, which reads `holeTangleMark` only if
+		// available. `Root0` declares no `holeTangleMark`: `HoleStageOwner`'s fill passes `nil`, `HoleOwner`'s the memo's
+		// instance (graph fuzzer seed 4686).
+		let (output, reports) = try await Self.layingOutRoots(Self.fillOfCaseHandingNothingModules, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root0 {
+		    public convenience init() {
+		        func __safeDI_holeTangleServiceBuilder_HoleOuter() -> HoleOuter.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
+		            .init(holeSeam: __safeDI_holeTangleServiceBuilder_HoleSeam())
+		        }
+		        @Sendable nonisolated func __safeDI_holeTangleServiceBuilder_HoleSeam() -> HoleSeam.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
+		            .init(holeTangleTValue: { values_holeTangleMark, values_holeStagerBuilder, values_holeOwnerBuilder in __safeDI_holeTangleServiceBuilder_HoleSeam_HoleTangleT_Scope() })
+		        }
+		        @Sendable nonisolated func __safeDI_holeTangleServiceBuilder_HoleSeam_HoleTangleT_Scope() -> HoleSeam.__safeDI_HoleTangleServiceCarrier_HoleTangleT<any HoleTangleService> {
+		            .init(
+		                holeTangleC: { values_holeTangleReader in __safeDI_holeTangleServiceBuilder_HoleSeam_HoleTangleC_Scope() },
+		                holeTangleService: { scope_holeTangleReader, scope_holeTangleC in
+		                    let holeTangleService: any HoleTangleService = HoleTangleImpl()
+		                    return holeTangleService
+		                }
+		            )
+		        }
+		        @Sendable nonisolated func __safeDI_holeTangleServiceBuilder_HoleSeam_HoleTangleC_Scope() -> HoleSeam.__safeDI_HoleTangleServiceCarrier_HoleTangleC<any HoleTangleService> {
+		            .init(holeTangleT: { __safeDI_holeTangleServiceBuilder_HoleSeam_HoleTangleT_Scope() })
+		        }
+		        func __safeDI_holeOuter() -> HoleOuter {
+		            _ = HoleOuter.__safeDI_HoleOuter_CDAE8A11D8D487F7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @Sendable nonisolated func __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope_holeService(holeTangleMark: LazilyInstantiated<HoleTangleMark?>) -> any HoleService {
+		                func __safeDI_holeService() -> HoleImpl {
+		                    func __safeDI_holeInner2() -> HoleInner2 {
+		                        _ = HoleInner2.__safeDI_HoleInner2_7AA5BC363B9463A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() -> any HoleTrackerService {
+		                            func __safeDI_holeService() -> HoleTrackerImpl {
+		                                func __safeDI_holeSeamBuilder() -> HoleSeam {
+		                                    _ = HoleSeam.__safeDI_HoleSeam_BA37263247B6CA3C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                    return HoleSeam(__safeDI_holeTangleMark: holeTangleMark.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleSeam(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_HoleSeam(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_HoleSeam())
+		                                }
+		                                let holeSeamBuilder = Instantiator<HoleSeam>(__safeDI_holeSeamBuilder)
+		                                return HoleTrackerImpl(holeSeamBuilder: holeSeamBuilder)
+		                            }
+		                            let holeService: any HoleTrackerService = __safeDI_holeService()
+		                            return holeService
+		                        }
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier<any HoleTrackerService> {
+		                            .init(holeBadgeBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope())
+		                        }
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier_HoleBadge<any HoleTrackerService> {
+		                            .init(holeService: { __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() })
+		                        }
+		                        return HoleInner2(__safeDI_holeTrackerServiceBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2())
+		                    }
+		                    let holeInner2: HoleInner2 = __safeDI_holeInner2()
+		                    return HoleImpl(holeInner2: holeInner2)
+		                }
+		                let holeService: any HoleService = __safeDI_holeService()
+		                return holeService
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceSendableBuilder_HoleStager_HoleStageOwner_Scope_holeService() -> any HoleService {
+		                func __safeDI_holeService() -> HoleImpl {
+		                    func __safeDI_holeInner2() -> HoleInner2 {
+		                        _ = HoleInner2.__safeDI_HoleInner2_7AA5BC363B9463A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() -> any HoleTrackerService {
+		                            func __safeDI_holeService() -> HoleTrackerImpl {
+		                                func __safeDI_holeSeamBuilder() -> HoleSeam {
+		                                    _ = HoleSeam.__safeDI_HoleSeam_BA37263247B6CA3C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                    return HoleSeam(__safeDI_holeTangleMark: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleSeam(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_HoleSeam(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_HoleSeam())
+		                                }
+		                                let holeSeamBuilder = Instantiator<HoleSeam>(__safeDI_holeSeamBuilder)
+		                                return HoleTrackerImpl(holeSeamBuilder: holeSeamBuilder)
+		                            }
+		                            let holeService: any HoleTrackerService = __safeDI_holeService()
+		                            return holeService
+		                        }
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier<any HoleTrackerService> {
+		                            .init(holeBadgeBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope())
+		                        }
+		                        func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier_HoleBadge<any HoleTrackerService> {
+		                            .init(holeService: { __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() })
+		                        }
+		                        return HoleInner2(__safeDI_holeTrackerServiceBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2())
+		                    }
+		                    let holeInner2: HoleInner2 = __safeDI_holeInner2()
+		                    return HoleImpl(holeInner2: holeInner2)
+		                }
+		                let holeService: any HoleService = __safeDI_holeService()
+		                return holeService
+		            }
+		            func __safeDI_holeServiceBuilder_HoleOuter() -> HoleOuter.__safeDI_HoleServiceCarrier<any HoleService> {
+		                .init(holeSeam: __safeDI_holeServiceBuilder_HoleSeam())
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceBuilder_HoleSeam() -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
+		                .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope(holeTangleMark: values_holeTangleMark) })
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope(holeTangleMark: LazilyInstantiated<HoleTangleMark?>) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
+		                .init(holeService: { __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope_holeService(holeTangleMark: holeTangleMark) })
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceSendableBuilder_HoleOuter() -> HoleOuter.__safeDI_HoleServiceSendableCarrier<any HoleService> {
+		                .init(holeSeam_Sendable: __safeDI_holeServiceSendableBuilder_HoleSeam())
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceSendableBuilder_HoleSeam() -> HoleSeam.__safeDI_HoleServiceSendableCarrier<any HoleService> {
+		                .init(holeStagerBuilder_Sendable: __safeDI_holeServiceSendableBuilder_HoleStager())
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceSendableBuilder_HoleStager() -> HoleStager.__safeDI_HoleServiceSendableCarrier<any HoleService> {
+		                .init(holeStageOwnerBuilder: { __safeDI_holeServiceBuilder_HoleStager_HoleStageOwner_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_holeServiceBuilder_HoleStager_HoleStageOwner_Scope() -> HoleStager.__safeDI_HoleServiceCarrier_HoleStageOwner<any HoleService> {
+		                .init(holeService: { __safeDI_holeServiceSendableBuilder_HoleStager_HoleStageOwner_Scope_holeService() })
+		            }
+		            return HoleOuter(__safeDI_holeTangleMark: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleOuter(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_HoleOuter(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_HoleOuter())
+		        }
+		        let holeOuter: HoleOuter = __safeDI_holeOuter()
+		        self.init(holeOuter: holeOuter)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Root0")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsTheValueOfAMemoItsTreeReadsInsideASendableFunction_whenACallBeneathTheFillFillsAPlace() async throws {
+		// `HoleOwner`'s case hands `holeLogger`'s memo, deferred plainly by `HoleSeam`. `HoleImpl`'s fill reads it inside
+		// `holeLoggerReaderBuilder`, a `SendableInstantiator`, and beneath `HoleInner2`'s call, which fills a place: the fill
+		// takes the value, which the dispatcher reads of the memo, as 2.4.6 does, so no `@Sendable` function captures the
+		// memo (graph fuzzer seed 4686).
+		let (output, reports) = try await Self.layingOutRoots(Self.fillReadingMemoInsideSendableBuilderModules, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root0 {
+		    public convenience init() {
+		        func __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope_holeService(holeLogger: HoleLogger?) -> any HoleService {
+		            func __safeDI_holeService() -> HoleImpl {
+		                func __safeDI_holeInner2() -> HoleInner2 {
+		                    _ = HoleInner2.__safeDI_HoleInner2_7AA5BC363B9463A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() -> any HoleTrackerService {
+		                        func __safeDI_holeService() -> HoleTrackerImpl {
+		                            func __safeDI_holeSeamBuilder() -> HoleSeam {
+		                                _ = HoleSeam.__safeDI_HoleSeam_BD13A511403204F4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                                return HoleSeam(__safeDI_holeLogger: holeLogger, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleSeam())
+		                            }
+		                            let holeSeamBuilder = Instantiator<HoleSeam>(__safeDI_holeSeamBuilder)
+		                            return HoleTrackerImpl(holeSeamBuilder: holeSeamBuilder)
+		                        }
+		                        let holeService: any HoleTrackerService = __safeDI_holeService()
+		                        return holeService
+		                    }
+		                    func __safeDI_holeTrackerServiceBuilder_HoleInner2() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier<any HoleTrackerService> {
+		                        .init(holeBadgeBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope())
+		                    }
+		                    func __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope() -> HoleInner2.__safeDI_HoleTrackerServiceCarrier_HoleBadge<any HoleTrackerService> {
+		                        .init(holeService: { __safeDI_holeTrackerServiceBuilder_HoleInner2_HoleBadge_Scope_holeService() })
+		                    }
+		                    return HoleInner2(__safeDI_holeTrackerServiceBuilder: __safeDI_holeTrackerServiceBuilder_HoleInner2())
+		                }
+		                let holeInner2: HoleInner2 = __safeDI_holeInner2()
+		                @Sendable nonisolated func __safeDI_holeLoggerReaderBuilder() -> HoleLoggerReader {
+		                    HoleLoggerReader(holeLogger: holeLogger)
+		                }
+		                let holeLoggerReaderBuilder = SendableInstantiator<HoleLoggerReader>(__safeDI_holeLoggerReaderBuilder)
+		                return HoleImpl(holeInner2: holeInner2, holeLoggerReaderBuilder: holeLoggerReaderBuilder)
+		            }
+		            let holeService: any HoleService = __safeDI_holeService()
+		            return holeService
+		        }
+		        func __safeDI_holeServiceBuilder_HoleOuter() -> HoleOuter.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeSeam: __safeDI_holeServiceBuilder_HoleSeam())
+		        }
+		        func __safeDI_holeServiceBuilder_HoleSeam() -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeOwnerBuilder: { values_holeLogger in __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope(holeLogger: values_holeLogger.instance) })
+		        }
+		        func __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope(holeLogger: HoleLogger?) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
+		            .init(holeService: { __safeDI_holeServiceBuilder_HoleSeam_HoleOwner_Scope_holeService(holeLogger: holeLogger) })
+		        }
+		        func __safeDI_holeOuter() -> HoleOuter {
+		            _ = HoleOuter.__safeDI_HoleOuter_B0BF9FBDD363C267.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return HoleOuter(__safeDI_holeLogger: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_HoleOuter())
+		        }
+		        let holeOuter: HoleOuter = __safeDI_holeOuter()
+		        self.init(holeOuter: holeOuter)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Root0")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -858,6 +1060,335 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]], sourceLocation: sourceLocation)
 		#expect(outcomes.map(\.approvedEntries) == [[]], sourceLocation: sourceLocation)
+	}
+
+	/// `HoleSeam`, whose `HoleOwner` case hands its deferred `holeTangleMark` and whose `HoleStager` route to `HoleStageOwner`
+	/// hands nothing, both filled by `HoleImpl`, and `Root0`, which builds `HoleOuter` and declares no `holeTangleMark`.
+	private static var fillOfCaseHandingNothingModules: [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: [
+				"HoleBadge.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleBadge: Instantiable, @unchecked Sendable {
+					public init(holeService: any HoleTrackerService) {
+						self.holeService = holeService
+					}
+
+					@Instantiated let holeService: any HoleTrackerService
+				}
+				""",
+				"HoleInner2.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleInner2: Instantiable, @unchecked Sendable {
+					public init(holeBadgeBuilder: Instantiator<HoleBadge>) {
+						self.holeBadgeBuilder = holeBadgeBuilder
+					}
+
+					@Instantiated let holeBadgeBuilder: Instantiator<HoleBadge>
+				}
+				""",
+				"HoleOuter.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleOuter: Instantiable, @unchecked Sendable {
+					public init(holeSeam: HoleSeam) {
+						self.holeSeam = holeSeam
+					}
+
+					@Instantiated let holeSeam: HoleSeam
+				}
+				""",
+				"HoleOwner.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleOwner: Instantiable, @unchecked Sendable {
+					public init(holeService: any HoleService) {
+						self.holeService = holeService
+					}
+
+					@Instantiated let holeService: any HoleService
+				}
+				""",
+				"HoleSeam.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleSeam: Instantiable, @unchecked Sendable {
+					public init(holeOwnerBuilder: Instantiator<HoleOwner>, holeStagerBuilder: SendableInstantiator<HoleStager>, holeTangleTValue: HoleTangleT) {
+						self.holeOwnerBuilder = holeOwnerBuilder
+						self.holeStagerBuilder = holeStagerBuilder
+						self.holeTangleTValue = holeTangleTValue
+					}
+
+					@Instantiated let holeOwnerBuilder: Instantiator<HoleOwner>
+					@Instantiated let holeStagerBuilder: SendableInstantiator<HoleStager>
+					@Instantiated let holeTangleTValue: HoleTangleT
+				}
+
+				public protocol HoleService: Sendable {}
+
+				public protocol HoleTrackerService: Sendable {}
+
+				#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+				""",
+				"HoleStageOwner.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleStageOwner: Instantiable, @unchecked Sendable {
+					public init(holeService: any HoleService) {
+						self.holeService = holeService
+					}
+
+					@Instantiated let holeService: any HoleService
+				}
+				""",
+				"HoleStager.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleStager: Instantiable, @unchecked Sendable {
+					public init(holeStageOwnerBuilder: SendableInstantiator<HoleStageOwner>) {
+						self.holeStageOwnerBuilder = holeStageOwnerBuilder
+					}
+
+					@Instantiated let holeStageOwnerBuilder: SendableInstantiator<HoleStageOwner>
+				}
+				""",
+				"HoleTangleC.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleTangleC: Instantiable, @unchecked Sendable {
+					public init(holeTangleT: Instantiator<HoleTangleT>) {
+						self.holeTangleT = holeTangleT
+					}
+
+					@Instantiated let holeTangleT: Instantiator<HoleTangleT>
+				}
+				""",
+				"HoleTangleMark.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleTangleMark: Instantiable, @unchecked Sendable {
+					public init() {}
+				}
+				""",
+				"HoleTangleReader.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleTangleReader: Instantiable, @unchecked Sendable {
+					public init(holeTangleMark: HoleTangleMark?) {
+						self.holeTangleMark = holeTangleMark
+					}
+
+					@Received(onlyIfAvailable: true) let holeTangleMark: HoleTangleMark?
+				}
+				""",
+				"HoleTangleT.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleTangleT: Instantiable, @unchecked Sendable {
+					public init(holeTangleReader: HoleTangleReader, holeTangleC: Instantiator<HoleTangleC>, holeTangleService: any HoleTangleService) {
+						self.holeTangleReader = holeTangleReader
+						self.holeTangleC = holeTangleC
+						self.holeTangleService = holeTangleService
+					}
+
+					@Instantiated let holeTangleReader: HoleTangleReader
+					@Instantiated let holeTangleC: Instantiator<HoleTangleC>
+					@Instantiated let holeTangleService: any HoleTangleService
+				}
+
+				public protocol HoleTangleService: Sendable {}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: [
+				"HoleImpl.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
+				public final class HoleImpl: Instantiable, @unchecked Sendable, HoleService {
+					package init(holeInner2: HoleInner2) {
+						self.holeInner2 = holeInner2
+					}
+
+					@Instantiated let holeInner2: HoleInner2
+				}
+				""",
+				"HoleTangleImpl.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleTangleService.self])
+				public final class HoleTangleImpl: Instantiable, @unchecked Sendable, HoleTangleService {
+					public init() {
+					}
+
+				}
+				""",
+				"HoleTrackerImpl.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleTrackerService.self])
+				public final class HoleTrackerImpl: Instantiable, @unchecked Sendable, HoleTrackerService {
+					public init(holeSeamBuilder: Instantiator<HoleSeam>) {
+						self.holeSeamBuilder = holeSeamBuilder
+					}
+
+					@Instantiated let holeSeamBuilder: Instantiator<HoleSeam>
+				}
+				""",
+				"Root0.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(isRoot: true)
+				public final class Root0: Instantiable {
+					init(holeOuter: HoleOuter) {
+						self.holeOuter = holeOuter
+					}
+
+					@Instantiated let holeOuter: HoleOuter
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+	}
+
+	/// `HoleSeam`, whose `HoleOwner` case hands its deferred `holeLogger`, filled by `HoleImpl`, which builds `HoleLoggerReader`,
+	/// a reader of `holeLogger`, in a `SendableInstantiator` and calls `HoleSeam` again beneath `HoleInner2`'s fill.
+	private static var fillReadingMemoInsideSendableBuilderModules: [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: [
+				"HoleBadge.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleBadge: Instantiable, @unchecked Sendable {
+					public init(holeService: any HoleTrackerService) {
+						self.holeService = holeService
+					}
+
+					@Instantiated let holeService: any HoleTrackerService
+				}
+				""",
+				"HoleInner2.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleInner2: Instantiable, @unchecked Sendable {
+					public init(holeBadgeBuilder: Instantiator<HoleBadge>) {
+						self.holeBadgeBuilder = holeBadgeBuilder
+					}
+
+					@Instantiated let holeBadgeBuilder: Instantiator<HoleBadge>
+				}
+				""",
+				"HoleLogger.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleLogger: Instantiable, @unchecked Sendable {
+					public init() {}
+				}
+				""",
+				"HoleOuter.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleOuter: Instantiable, @unchecked Sendable {
+					public init(holeSeam: HoleSeam) {
+						self.holeSeam = holeSeam
+					}
+
+					@Instantiated let holeSeam: HoleSeam
+				}
+				""",
+				"HoleOwner.swift": """
+				import SafeDI
+				@Instantiable
+				public final class HoleOwner: Instantiable, @unchecked Sendable {
+					public init(holeLogger: HoleLogger?, holeService: any HoleService) {
+						self.holeLogger = holeLogger
+						self.holeService = holeService
+					}
+
+					@Received(onlyIfAvailable: true) let holeLogger: HoleLogger?
+					@Instantiated let holeService: any HoleService
+				}
+				""",
+				"HoleSeam.swift": """
+				import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class HoleSeam: Instantiable, @unchecked Sendable {
+					public init(holeOwnerBuilder: Instantiator<HoleOwner>) {
+						self.holeOwnerBuilder = holeOwnerBuilder
+					}
+
+					@Instantiated let holeOwnerBuilder: Instantiator<HoleOwner>
+				}
+
+				public protocol HoleService: Sendable {}
+
+				public protocol HoleTrackerService: Sendable {}
+
+				#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: [
+				"HoleImpl.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
+				public final class HoleImpl: Instantiable, @unchecked Sendable, HoleService {
+					package init(holeInner2: HoleInner2, holeLoggerReaderBuilder: SendableInstantiator<HoleLoggerReader>) {
+						self.holeInner2 = holeInner2
+						self.holeLoggerReaderBuilder = holeLoggerReaderBuilder
+					}
+
+					@Instantiated let holeInner2: HoleInner2
+					@Instantiated let holeLoggerReaderBuilder: SendableInstantiator<HoleLoggerReader>
+				}
+				""",
+				"HoleLoggerReader.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable
+				public final class HoleLoggerReader: Instantiable, @unchecked Sendable {
+					public init(holeLogger: HoleLogger?) {
+						self.holeLogger = holeLogger
+					}
+
+					@Received(onlyIfAvailable: true) let holeLogger: HoleLogger?
+				}
+				""",
+				"HoleTrackerImpl.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleTrackerService.self])
+				public final class HoleTrackerImpl: Instantiable, @unchecked Sendable, HoleTrackerService {
+					public init(holeSeamBuilder: Instantiator<HoleSeam>) {
+						self.holeSeamBuilder = holeSeamBuilder
+					}
+
+					@Instantiated let holeSeamBuilder: Instantiator<HoleSeam>
+				}
+				""",
+				"Root0.swift": """
+				import SafeDI
+				import Feature
+
+				@Instantiable(isRoot: true)
+				public final class Root0: Instantiable {
+					init(holeOuter: HoleOuter) {
+						self.holeOuter = holeOuter
+					}
+
+					@Instantiated let holeOuter: HoleOuter
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
 	}
 
 	/// `SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)`, with `Inner` building `Reader` in a

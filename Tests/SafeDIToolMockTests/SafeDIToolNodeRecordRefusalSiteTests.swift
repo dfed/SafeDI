@@ -24,10 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records refuse a mock root's world at several sites for each of three refusals, `mockOverrideNotParentField`,
-/// `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node
-/// records laying out mock roots (and making the records of filled calls, where a call's site is met only so), and pins
-/// every site that refuses each root, as `<root> <site id> <refusal> <file of the site>`
+/// Node records refuse a mock root's world at several sites for each of two refusals, `mockRootBindsOtherThanNodes` and
+/// `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node records laying out mock roots (and
+/// making the records of filled calls, where a call's site is met only so), and pins every site that refuses each root,
+/// as `<root> <site id> <refusal> <file of the site>`
 /// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`).
 struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 	// MARK: Initialization
@@ -42,14 +42,15 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 	}
 
-	// MARK: Tests – mockOverrideNotParentField
+	// MARK: Tests – overrides of a public mock call held in both forms
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallReadingOverridesOfBothFormsSite_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
+	mutating func mock_namesNoSite_whenPublicMockCallsMockWhoseParentsConfigurationsHoldOverridesInBothForms() async throws {
 		// `Root`'s public mock calls `Screen`, another module's public mock, beneath `Middle`, built in a
-		// `SendableInstantiator`, and beneath `Other`, built by value, so the call's parents hold its overrides in both forms,
-		// which a public mock reads into the locals of one extraction.
+		// `SendableInstantiator`, and beneath `Other`, built by value, so the call's parents hold its overrides in both forms:
+		// each parent's body writes the call, `Middle`'s `@Sendable` function reading them made by the override closure its
+		// extraction binds a local of, `Other`'s reading its configuration's field, so the records lay the root out.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -117,7 +118,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Root A5 mockOverrideNotParentField NodeRecords/NodeRecords+PublicMockCall.swift"])
+		#expect(sites == [])
 	}
 
 	// MARK: Tests – mockRootBindsOtherThanNodes
@@ -360,55 +361,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == [])
-	}
-
-	// MARK: Tests – mockDefaultValuedParameter
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenActorIsHandedTypeTakingSendableAutoclosureDefault() async throws {
-		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose `@Sendable` `@autoclosure` field the walk reads of the local it
-		// binds the actor's overrides into, which no record reads yet.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public actor Root: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
-
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"""
-					@Instantiable
-					public actor Worker: Instantiable {
-					    public init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
-
-					    @Instantiated let leaf: Leaf
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-					        self.tag = tag
-					    }
-
-					    let tag: @Sendable () -> String
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root C1a mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
 	}
 
 	// MARK: Private

@@ -360,7 +360,7 @@ extension TypeKeyLayout {
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
 							// A call that passes `nil` for the label (`labelsPassedNilByCall`) holds no value of it, whatever its
 							// nearest declaration is: that declaration provides no form the function reads.
-							if labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true {
+							if everyMemberPassesNil(label, inClass: site.owner, at: site.index) {
 								types.append(nil)
 								continue
 							}
@@ -403,7 +403,7 @@ extension TypeKeyLayout {
 						parameterTypes[owner][label] = cycleParameter.typeDescription
 						typesCycleParameter = true
 					} else if callSitesByClass[owner].allSatisfy({ site in
-						labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true
+						everyMemberPassesNil(label, inClass: site.owner, at: site.index)
 							|| typeLookUp(nameRead(label, byCallInClass: site.owner, at: site.index), inClass: site.owner, before: site.index) == .none
 					}) {
 						outcomes[owner][label] = ReadOutcome.none
@@ -480,5 +480,13 @@ extension TypeKeyLayout {
 				return first
 			}
 		}
+	}
+
+	/// Whether the call at `index` of `owner`'s body passes `nil` for `label` at every member of the class
+	/// (`labelsPassedNilByCall`). Where only some members' calls pass it, the class's own function takes the label, and its
+	/// members whose calls pass `nil` are handed `nil` for it themselves, so the call passes what the function was handed.
+	func everyMemberPassesNil(_ label: String, inClass owner: Int, at index: Int) -> Bool {
+		let members = owner == 0 ? [0] : membersByClass[owner]
+		return members.allSatisfy { labelsPassedNilByCall[[$0, index]]?.contains(label) == true }
 	}
 }

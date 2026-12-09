@@ -163,19 +163,18 @@ extension TypeKeyLayout {
 					stack.append(.close(.close))
 					stack.append(.code(child))
 				case let .place(plan):
-					if case let .built(built) = plan.record {
+					// A place built by a function of its own is taken by its number. A cycle-closing scope or a place written as text:
+					// its record and its code say all it builds. A closer's code is spelled from its record where it is laid out, so
+					// the record is read too.
+					switch plan.record {
+					case let .built(built):
 						pieces.append(.place(shapeNumbersByNode[built.node] ?? -1))
-					} else {
-						// A cycle-closing scope or a place written as text: its record and its code say all it builds. A closer's code
-						// is spelled from its record where it is laid out, so the record is read too.
-						switch plan.record {
-						case let .closer(closer):
-							pieces.append(.closer(ClosingShape(closer)))
-						case let .alias(alias):
-							pieces.append(.alias(AliasShape(alias)))
-						case .built, .none:
-							pieces.append(.open("place"))
-						}
+					case let .closer(closer):
+						pieces.append(.closer(ClosingShape(closer)))
+						stack.append(.close(.close))
+						stack.append(.code(plan.code))
+					case let .alias(alias):
+						pieces.append(.alias(AliasShape(alias)))
 						stack.append(.close(.close))
 						stack.append(.code(plan.code))
 					}

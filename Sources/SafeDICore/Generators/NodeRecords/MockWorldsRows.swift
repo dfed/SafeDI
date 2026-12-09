@@ -827,11 +827,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parents(of: declaration)
 	}
 
-	/// The shared graph’s, whose parents a row answers.
-	func callsOnCycle(_ child: DeclarationID, from parent: DeclarationID) -> Bool {
-		graph.callsOnCycle(child, from: parent)
-	}
-
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
 		graph.reads(of: declaration)
 	}
@@ -988,7 +983,10 @@ extension MockWorldsRows {
 			return .built(built)
 		case (.makesRowsClosers, _):
 			return .closer(ClosingPlaceRecord(property: record.boundProperty, isErased: false, isExtension: false, closedOnFunctionName: "", forwardedProperties: [], cycleArguments: []))
-		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
+		case var (.bindsRowsRenameAgain, .alias(alias)):
+			alias.otherBindings.append(alias.property)
+			return .alias(alias)
+		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.bindsRowsRenameAgain, .built), (.bindsRowsRenameAgain, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
 			return record
 		}
 	}
@@ -1128,6 +1126,8 @@ public enum MockWorldsOracleMutation: Sendable {
 	case retypesRowsFunction
 	/// Makes each row's record a closer.
 	case makesRowsClosers
+	/// Adds the property of each row's rename to the values its record binds besides.
+	case bindsRowsRenameAgain
 	/// Drops the last row made after the roots are lowered.
 	case dropsLastRowAfterLowering
 	/// Drops the code of each clean lowering the oracle compares.

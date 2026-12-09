@@ -289,11 +289,6 @@ extension DependencyTreeGenerator {
 		}
 		let solvedCycleFunctionParameters = holdsCycle ? solvedCycleFunctionParameters(of: world()) : nil
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
-		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
-		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
-		// nor the records of each call (`makingRecordsOfAFilledCall`).
-		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		// A root that a reader forces is built from its tree whatever its records say, so only a run that names what they
 		// refuse builds its records: one that a test observes, or that reports what forced each tree. Any other run would
 		// pay for them and then for the tree.
@@ -425,6 +420,22 @@ extension DependencyTreeGenerator {
 		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
 		guard world.cycleFacts == nil else { return nil }
 		return FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+	}
+
+	/// What a seam's own root whose records refuse a fill for a finding they do not answer reads where it cannot be laid out:
+	/// a type beneath a fill that receives a `SendableLazilyInstantiated` the fill holds only as a plain memo
+	/// (`FillFindingFacts.readerOfSendableWrapperBesidePlainMemo(in:)`), or `nil`.
+	static func ownSeamRootFillNote(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope) -> SourceDiagnostic? {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
+		return FillFindingFacts.readerOfSendableWrapperBesidePlainMemo(in: world).map { read in
+			let memo = Property(label: read.memo.property.label, typeDescription: read.memo.memoType ?? read.memo.property.typeDescription)
+			return SourceDiagnostic(
+				severity: .note,
+				location: read.reader.declarationLocation,
+				message: "`\(read.reader.concreteInstantiable.asSource)` receives `\(read.property.asSource)` inside the `\(read.hole.property.asSource)` that `\(seam.concreteInstantiable.asSource)` builds for `\(read.hole.scopeSeamType.asSource)`, but `\(read.hole.scopeSeamType.asSource)` hands that builder `\(read.memo.property.label)` only as `\(memo.typeDescription.asSource)`, which is not a `SendableLazilyInstantiated`.",
+			)
+		}
 	}
 
 	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world

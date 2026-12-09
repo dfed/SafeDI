@@ -61,6 +61,16 @@ struct PlaceRead: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function, so that no function sharing puts its read in one
 	/// captures it.
 	var staysOutsideSendableFunctions = false
+	/// The name the mock root's body reads the value by, where each body that builds the place reads its own name of the
+	/// label and the root's body sees it under the name the mock binds apart (`NodeRecords.labelsReadInRootBody`).
+	var rootBodyLabel: String?
+
+	/// The read as the mock root's body makes it: of `rootBodyLabel`, where the root's body reads the label by a name of its
+	/// own.
+	var readInRootBody: PlaceRead {
+		guard let rootBodyLabel else { return self }
+		return PlaceRead(argumentLabel: argumentLabel, label: rootBodyLabel, property: Property(label: rootBodyLabel, typeDescription: property.typeDescription), source: .binding(label: rootBodyLabel), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
+	}
 }
 
 /// A place that builds `property`.
@@ -318,6 +328,11 @@ struct AliasPlaceRecord: Sendable {
 	/// (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`). The type key writes it where the class that holds the place is
 	/// `@Sendable` (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other place.
 	var textInsideSendableFunctions: String?
+	/// The text of a rename that reads a lazy wrapper's instance through the optional parameter a function takes from its
+	/// calls (`x?.instance ?? nil`), reading it from a non-optional wrapper (`x.instance`), for a place where the type key's
+	/// look-up finds the label declared non-optional: a `@Sendable` copy of the function that only calls handing the wrapper
+	/// reach takes it non-optional (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
+	var textReadingNonOptionalWrapper: String?
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

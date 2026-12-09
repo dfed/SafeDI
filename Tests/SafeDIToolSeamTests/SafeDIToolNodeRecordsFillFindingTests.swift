@@ -57,6 +57,132 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 		#expect(outcomes.map(\.approvedEntries) == [[]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsRefusalWithNoteNamingReaderAndSeam_whenFillReadsSendableWrapperOfLabelSeamHandsOnlyAsPlainMemo() async {
+		// `Shelf` defers `token`, because its `Instantiator<Leaf>` is not `Sendable`, so the builder of `service` that
+		// `Screen` fills through `Outer` is handed `token` only as a `LazilyInstantiated`. `Reader`, beneath the fill, reads
+		// it as a `SendableLazilyInstantiated`, which no code can make of that memo, so the root is refused with a note at
+		// `Reader`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):4:1: error: SafeDI cannot yet generate code for `Screen`: seam own root tree (fillFinding). Please file an issue with this graph.
+			\(fixtures["App"]!["Reader.swift"]):4:1: note: `Reader` receives `token: SendableLazilyInstantiated<Token>` inside the `service: any Service` that `Screen` builds for `Shelf`, but `Shelf` hands that builder `token` only as `LazilyInstantiated<Token>`, which is not a `SendableLazilyInstantiated`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(
+						name: "Session",
+						packageName: "Shop",
+						swiftFileContentByFilePath: [
+							"Token.swift": """
+							import SafeDI
+
+							@Instantiable
+							public final class Token: Instantiable, Sendable {
+								public init() {}
+							}
+							""",
+							"Leaf.swift": """
+							import SafeDI
+
+							@Instantiable
+							public final class Leaf: Instantiable {
+								public init(token: Token) {
+									self.token = token
+								}
+
+								@Received let token: Token
+							}
+							""",
+							"Service.swift": """
+							public protocol Service {}
+							""",
+							"Shelf.swift": """
+							import SafeDI
+
+							@Instantiable(generateDependencyTree: true)
+							public final class Shelf: Instantiable {
+								public init(leafBuilder: Instantiator<Leaf>, service: any Service) {
+									self.leafBuilder = leafBuilder
+									self.service = service
+								}
+
+								@Instantiated let leafBuilder: Instantiator<Leaf>
+								@Instantiated let service: any Service
+							}
+							""",
+							"Outer.swift": """
+							import SafeDI
+
+							@Instantiable(generateDependencyTree: true)
+							public final class Outer: Instantiable {
+								public init(shelf: Shelf) {
+									self.shelf = shelf
+								}
+
+								@Instantiated let shelf: Shelf
+							}
+							""",
+						],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Shop",
+						swiftFileContentByFilePath: [
+							"ServiceImpl.swift": """
+							import SafeDI
+							import Session
+
+							@Instantiable(fulfillingAdditionalTypes: [Service.self])
+							public final class ServiceImpl: Instantiable, Service {
+								public init(token: Token, reader: Reader) {
+									self.token = token
+									self.reader = reader
+								}
+
+								@Received let token: Token
+								@Instantiated let reader: Reader
+							}
+							""",
+							"Reader.swift": """
+							import SafeDI
+							import Session
+
+							@Instantiable
+							public final class Reader: Instantiable {
+								public init(token: SendableLazilyInstantiated<Token>) {
+									self.token = token
+								}
+
+								@Received let token: SendableLazilyInstantiated<Token>
+							}
+							""",
+							"Screen.swift": """
+							import SafeDI
+							import Session
+
+							@Instantiable(generateDependencyTree: true)
+							public final class Screen: Instantiable {
+								public init(outer: Outer) {
+									self.outer = outer
+								}
+
+								@Instantiated let outer: Outer
+							}
+							""",
+						],
+						dependencies: ["Session"],
+					),
+				],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -164,7 +164,10 @@ extension TypeKeyLayout {
 					for position in record.listedReads.indices where !isNil[position] {
 						let read = record.listedReads[position]
 						let expected = normalized(pathValue(of: read, inBody: body, before: index))
-						let declaration = typeLookUp(read.label, inClass: owner, before: index)
+						// A read of the statement's own label is its own initializer's, which its declaration does not hide: a text
+						// place that builds the root's type again and hands it the label's declaration above it reads that one, as
+						// the path key's look-up climbs past the statement.
+						let declaration = typeLookUp(read.label, inClass: owner, before: index, readByStatementsOwnInitializer: read.label == record.property.label)
 						guard normalized(evaluate(declaration, inBody: body)) == expected else { return false }
 						// The values are equal, so a receiver that declares the read optional reads a declaration of its optional
 						// type as the path key's code reads the value, or `nil` where that code has no declaration.

@@ -83,16 +83,10 @@ struct FilledCallRecords: Sendable {
 	/// decisions make so, and those the root declares at its top that a `@Sendable` function calls. A place its case's fill
 	/// fills beside the place that fill's facts are keyed by (`fillNameByKey`) names the same function, and so is `@Sendable`
 	/// where that function is: a call inside a `@Sendable` function that names it (graph fuzzer seed 883) passes that function.
-	/// Where a `@Sendable` fill of the call binds a memo deferred as not `@Sendable`, a call inside it that re-enters the call
-	/// would capture that memo (graph fuzzer seed 272), so the call's other places stay plain and such a call keeps the tree.
 	var sendableKeys: Set<String> {
 		let keys = decisions.sendableKeys
 			.union(dispatchers.filter(\.isSendable).map(\.key))
 			.union(fills.filter(\.signature.isSendable).map(\.facts.key))
-		let sendableFillBindsNonSendableMemo = fills.contains { fill in
-			fill.signature.isSendable && fill.facts.memberParameters.contains { $0.bindsMemo && $0.deferral == .deferred(isSendable: false) }
-		}
-		guard !sendableFillBindsNonSendableMemo else { return keys }
 		let sendableFillNames = Set(fillNameByKey.filter { keys.contains($0.key) }.map(\.value))
 		return keys.union(fillNameByKey.filter { sendableFillNames.contains($0.value) }.map(\.key))
 	}
@@ -252,6 +246,7 @@ struct FilledCallRecords: Sendable {
 					call: call,
 					fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: []) },
 					dispatchers: levels.dispatchers.map(\.dispatcher),
+					enclosingKeys: Set(enclosing.functionNameByKey.keys),
 					in: world,
 					memo: &fillReferences,
 				)
@@ -916,6 +911,9 @@ struct FilledCallRecordsMemo {
 		// The structs the seam tree's calls pass their builders up in are made by the first call of a run that passes one up,
 		// as the walk makes them, and read by each call of that run after it.
 		let seamCallRoutes = memo.seamCallRoutes
+		// The calls that re-enter an enclosing call are found here, once for every task: a task that found them itself would
+		// walk every call's ancestors again, at the same time as every other task, over the objects they all share.
+		let reenteringCalls = FilledCallRecords.reenteringCalls(in: world, memo: &memo.fillReferences)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' records are made at once; each is read by its route, in no completion order.
 		let width = NodeRecordsObservation.observer == nil ? NodeRecordsObservation.filledCallRecordsWidth ?? ProcessInfo.processInfo.activeProcessorCount : 1
 		// Calls are made in runs of neighbors, about four runs per processor, so a world of many small calls starts few
@@ -930,6 +928,7 @@ struct FilledCallRecordsMemo {
 			var (taskCallerSources, taskSeamCallRoutes, taskFindingRoutes): (FillCallerSources?, SeamCallRoutes?, FillFindingsFromFacts.Routes?) = (callerSources, seamCallRoutes, findingRoutes)
 			// What the walks of the run's calls find for the calls inside their fills, whose records the walk makes after.
 			var taskFillReferences = FillReferencesMemo()
+			taskFillReferences.reenteringCalls = reenteringCalls
 			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
 			for deferredCall in run {
 				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)
@@ -971,6 +970,14 @@ struct FilledCallRecordsMemo {
 			}
 			return records
 		}
+	}
+
+	/// The records of `call`, reached as `variant`, as a call inside `reenteringFill`, a fill of another call, re-enters its
+	/// root level functions: each read of a label the fill binds reads the fill's field
+	/// (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:reenteredFrom:)`). Made
+	/// for each re-entering fill and kept by none, since the records of the call itself are another's.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		world.publicMockFilledCallRecords(of: call, variant: variant, reenteredFrom: reenteringFill, seamTree: seamTree, mockRootHoles: publicMockRootHoles, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 	}
 
 	/// The variants `declaration` is reached as, in variant order, from the sources of the world's fills' caller reads,

@@ -662,10 +662,8 @@ extension TypeKeyLayout {
 
 	/// Whether the type key can lay out a place recorded as `record` and every place beneath it, from what each statement
 	/// of its function's body recorded when it was built.
-	static func laysOut(placeRecordedAs record: PlaceRecord?) -> Bool {
+	static func laysOut(placeRecordedAs record: PlaceRecord) -> Bool {
 		switch record {
-		case nil:
-			false
 		case let .built(built):
 			built.children.allSatisfy(\.statementsAreLaidOutByTypeKey)
 		case .closer:
@@ -679,13 +677,6 @@ extension TypeKeyLayout {
 	/// (`keptRootFunctionNames`).
 	func holdsKeptRootFunction(_ code: GeneratedCode) -> Bool {
 		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.names(in: [code]).contains { keptRootFunctionNames.contains($0) }
-	}
-
-	/// The text of a statement of the root's body without the indentation the root gives it, which the type key's spelling
-	/// gives it again.
-	static func unindentedText(of code: GeneratedCode, omittingRootFunctionsNamed names: Set<String>) -> String? {
-		guard case let .indented(inner, _) = code.node else { return nil }
-		return GeneratedCode.omittingRootFunctions(inner, named: names).spelled()
 	}
 
 	/// The statements of a body whose children are `codes`: each child, or each place of a child that is places one after
@@ -779,7 +770,6 @@ extension TypeKeyLayout {
 		     .forwardedSpread,
 		     .wrapper,
 		     .optionalWrapper,
-		     .builderArgument,
 		     .spelledArgument:
 			lookUp(read.label, inBody: body, before: index)
 		}

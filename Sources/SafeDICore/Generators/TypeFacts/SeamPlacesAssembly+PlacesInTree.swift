@@ -24,8 +24,9 @@
 
 extension SeamPlacesCaseAssembly {
 	/// The cases of the places in the tree of each edge's child, by the edge's level and the family its variant's body is
-	/// built in there: the edge's own hole, the places its call passes up, and the cases beneath a child it builds in line,
-	/// each case once. A passed-up place is listed under the first case presenting it. The variants a loop of in-line calls
+	/// built in there: the edge's own hole and the cases beneath a child it builds in line, each case once. A called seam's
+	/// stored graph numbers no case of its own (`TypeFactsPassUp.calledCaseIndex` is always `-1`), so no place a call
+	/// passes up is a case here. The variants a loop of in-line calls
 	/// joins (where one variant's call builds in line on some routes and closes a cycle on others) reach the same places,
 	/// so each strongly connected set of them is folded once, after the sets it reaches.
 	struct PlacesInTreeFold {
@@ -54,8 +55,7 @@ extension SeamPlacesCaseAssembly {
 			return (local + cases(in: successor)).uniqued()
 		}
 
-		/// The cases of the edge of `level` itself, its hole and the places its call passes up, and the body it builds in
-		/// line, if any.
+		/// The cases of the edge of `level` itself, its hole, and the body it builds in line, if any.
 		private func edge(_ level: SeamPlacesLevelID, isSendable: Bool) -> (cases: [Int], successor: VariantKey?) {
 			let world = drafts.world
 			let declaration = world.declaration(of: level.variant)
@@ -65,18 +65,6 @@ extension SeamPlacesCaseAssembly {
 			let childIsSendable = isSendable || edgeFacts[edgeFacts.startIndex + Int(level.edge)].opens.opensSendableFunction
 			let node = world.graph.nodes[Int(target)]
 			var found = [Int]()
-			if node.scope.calledBuilders != nil {
-				for passUp in world.passUps(of: Int(target)) where passUp.calledCaseIndex >= 0 {
-					let calledCase = SeamSignature.Places.CalledCase(
-						seamType: world.typeTable[Int(world.builtTypes[Int(target)])],
-						isPublicMock: world.constructions[Int(target)] == .publicMockCall,
-						caseIndex: Int(passUp.calledCaseIndex),
-					)
-					if let index = cases.passedUpCaseByKey[PassedUpKey(owner: level, isSendable: childIsSendable, calledCase: calledCase)] {
-						found.append(cases.cases[index].firstCasePresentingSamePlaces ?? index)
-					}
-				}
-			}
 			switch node.key.leaf {
 			case .hole:
 				let isSendableHole = node.property?.propertyType.isSendable ?? false

@@ -71,7 +71,7 @@ struct GeneratedCodeTests {
 
 	@Test
 	func spelled_writesPlaceCodeAsItIs_whenPlanHoldsPlace() {
-		let place = PlacePlan(code: .text("x\ny"))
+		let place = PlacePlan(code: .text("x\ny"), record: Self.placeRecord)
 		#expect(GeneratedCode.indented(.place(place), by: "\t").spelled() == "\tx\n\ty")
 	}
 
@@ -112,6 +112,9 @@ struct GeneratedCodeTests {
 		}
 	}
 
+	/// A place's record: the writer reads only the place's code, so any record serves.
+	private static let placeRecord = PlaceRecord.alias(AliasPlaceRecord(property: Property(label: "x", typeDescription: .simple(name: "X")), fulfillingProperty: nil, text: ""))
+
 	private static func randomCode(depth: Int, using generator: inout SeededGenerator) -> GeneratedCode {
 		let tokens = ["x", "\n", "\r", "é", "\u{301}", " ", "\n\n", "\r\n"]
 		let kind = depth == 0 ? 0 : Int(generator.next() % 5)
@@ -126,7 +129,7 @@ struct GeneratedCodeTests {
 			let indentations = ["", "\t", "    ", "\r"]
 			return .indented(randomCode(depth: depth - 1, using: &generator), by: indentations[Int(generator.next() % UInt64(indentations.count))])
 		default:
-			return .place(PlacePlan(code: randomCode(depth: depth - 1, using: &generator)))
+			return .place(PlacePlan(code: randomCode(depth: depth - 1, using: &generator), record: placeRecord))
 		}
 	}
 }

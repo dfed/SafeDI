@@ -60,6 +60,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.uncoveredValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOnCycleBackToMockedType,
 		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
+		Self.uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType,
 		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
 		Self.nearestFunctionAboveRendererTakesRootsName,
 		Self.nearestFunctionAboveRenameReaderTakesRootsName,
@@ -108,6 +109,82 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		<1> Token
 		probe Screen.mock().drawer.pane.instance.reader.instance.token?.instance
 		<1> Token
+
+		""")
+	}
+
+	/// `Cache` receives `session` only if available, by value, and is built before `Feed`, whose lazy `session` the mock
+	/// root names apart from `Entry`’s `session` of another type. The walk passes `Cache` `nil`, since no `session` is
+	/// declared where it is built, so its builder function binds no wrapper under the label: the records lay the root out
+	/// and pass `nil`, as 2.4.5 does (public corpus seed 591).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenLazyWrapperRootNamesApartIsDeclaredAfterIt() async throws {
+		let files = [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(cache: Cache, feed: Feed) {
+			        self.cache = cache
+			        self.feed = feed
+			    }
+			    @Instantiated let cache: Cache
+			    @Instantiated let feed: Feed
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(session: Session?, entry: Entry) {
+			        self.session = session
+			        self.entry = entry
+			    }
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let entry: Entry
+			}
+
+			@Instantiable
+			public final class Entry: Instantiable {
+			    public init(session: Mark) {
+			        self.session = session
+			    }
+			    @Received let session: Mark
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+			    @Received let session: LazilyInstantiated<Session>
+			}
+
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Screen.mock().cache.session"), DifferentialValueProbe("Screen.mock().feed.session.instance")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock().cache.session
+		nil
+		probe Screen.mock().feed.session.instance
+		<1> Session
 
 		""")
 	}
@@ -1520,6 +1597,64 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			    }
 
 			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		],
+	)
+
+	/// The mocked type declares `token`, which the mock cannot build, so `mock()` takes it, and makes a lazy wrapper of it
+	/// apart for the promoted `Helper`, which receives the wrapper; the mocked type opens a cycle back to itself, and
+	/// `Detail`, built from the root and on the cycle, receives `token` by value. The mocked type built again on the cycle
+	/// declares `token` by value, which hides the wrapper from what it builds, but nothing beneath reads the wrapper, so
+	/// both calls of `Detail` read `token` alike and its one function serves them.
+	private static let uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
+		name: "uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(token: Token())",
+		laterProbes: [
+			"Screen.mock(token: Token()).detailBuilder.instantiate()",
+			"Screen.mock(token: Token()).screenBuilder.instantiate().detailBuilder.instantiate()",
+		],
+		files: [
+			"Token.swift": """
+			public final class Token: Sendable {
+			    public init() {}
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, detailBuilder: Instantiator<Detail>, token: Token, helper: Helper) {
+			        self.screenBuilder = screenBuilder
+			        self.detailBuilder = detailBuilder
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let token: Token
+			    @Received let helper: Helper
+			}
+			""",
+			"Helper.swift": """
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(token: LazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received let token: LazilyInstantiated<Token>
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
 			}
 			""",
 		],

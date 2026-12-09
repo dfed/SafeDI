@@ -429,6 +429,13 @@ extension TypeKeyLayout {
 			if let textInsideSendableFunctions = record.textInsideSendableFunctions, isDecorated[owner] {
 				return textInsideSendableFunctions
 			}
+			// A rename that reads a wrapper's instance through an optional parameter reads it from the wrapper itself where the
+			// class's look-up finds the label declared non-optional.
+			if let textReadingNonOptionalWrapper = record.textReadingNonOptionalWrapper, let fulfillingProperty = record.fulfillingProperty,
+			   let type = type(of: typeLookUp(fulfillingProperty.label, inClass: owner, before: index), label: fulfillingProperty.label), !type.isOptional
+			{
+				return textReadingNonOptionalWrapper
+			}
 			// A rename only if available whose fulfilling label the class's look-up finds no declaration of, or only one that
 			// provides no form the rename reads, is bound to `nil`.
 			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty {
@@ -785,7 +792,7 @@ extension TypeKeyLayout {
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []
+		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
@@ -953,6 +960,7 @@ extension TypeKeyLayout {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		for (position, read) in reads.enumerated() {
+			let read = owner == 0 ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its

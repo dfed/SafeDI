@@ -70,6 +70,65 @@ extension NodeRecords {
 		}
 	}
 
+	/// By declaration, whether it is on a cycle of `world`'s graph that passes through no fill edge: a strongly connected
+	/// component of more than one declaration, or one with an edge to itself, of the graph without its fill edges. One pass
+	/// over the declarations and their edges (Tarjan's walk, on an explicit stack).
+	static func declarationsOnCycleWithoutFills(in world: some NodeRecordEdgeFacts & NodeRecordWorldCounts) -> [Bool] {
+		let count = world.declarationCount
+		let successors = (0..<Int32(count)).map { declaration in
+			world.edgeFacts(from: declaration).filter { !$0.isFill }.map { Int($0.child) }
+		}
+		var index = [Int](repeating: -1, count: count)
+		var lowLink = [Int](repeating: 0, count: count)
+		var isOnStack = [Bool](repeating: false, count: count)
+		var componentStack = [Int]()
+		var isOnCycle = [Bool](repeating: false, count: count)
+		var nextIndex = 0
+		for start in 0..<count where index[start] < 0 {
+			var walk = [(node: start, next: 0)]
+			index[start] = nextIndex
+			lowLink[start] = nextIndex
+			nextIndex += 1
+			componentStack.append(start)
+			isOnStack[start] = true
+			while let (node, next) = walk.last {
+				if next < successors[node].count {
+					walk[walk.count - 1].next += 1
+					let target = successors[node][next]
+					if index[target] < 0 {
+						index[target] = nextIndex
+						lowLink[target] = nextIndex
+						nextIndex += 1
+						componentStack.append(target)
+						isOnStack[target] = true
+						walk.append((node: target, next: 0))
+					} else if isOnStack[target] {
+						lowLink[node] = min(lowLink[node], index[target])
+					}
+					continue
+				}
+				walk.removeLast()
+				if let parent = walk.last?.node {
+					lowLink[parent] = min(lowLink[parent], lowLink[node])
+				}
+				guard lowLink[node] == index[node] else { continue }
+				var component = [Int]()
+				while let member = componentStack.popLast() {
+					isOnStack[member] = false
+					component.append(member)
+					if member == node {
+						break
+					}
+				}
+				let isCycle = component.count > 1 || successors[node].contains(node)
+				for member in component {
+					isOnCycle[member] = isCycle
+				}
+			}
+		}
+		return isOnCycle
+	}
+
 	/// The record of the place at which a call closes a cycle on `declaration`, whose place is being built above the call:
 	/// a call of the function that place declares, named `functionName` where the bodies between rename it
 	/// (`CycleFunctionNames`), which forwards what that place's wrapper forwards, and passes the function's parameters
@@ -172,7 +231,7 @@ extension NodeRecords {
 		///   builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 || !holdsHoleOrFill || reentersItsOwnCall(declaration) else { throw .cycleVariantsPartitionApart }
+			guard !refusesEnteringAgain(declaration) else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
@@ -180,6 +239,12 @@ extension NodeRecords {
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
+		}
+
+		/// Whether `enter(_:)` refuses a place of `declaration` entered now: one of its places is on the path, in a mock's
+		/// world with a cycle that holds a hole or a fill, and the declaration re-enters no call of its own.
+		func refusesEnteringAgain(_ declaration: DeclarationID) -> Bool {
+			placesOnPath[Int(declaration), default: 0] > 0 && holdsHoleOrFill && !reentersItsOwnCall(declaration)
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
@@ -321,6 +386,11 @@ extension NodeRecords {
 			}
 			// The mock's variants that took a name apart that only some of the bodies that hold their places give them.
 			var variantsNamedApartByOnlySomeBodies = Set<VariantID>()
+			// The variants a call closes a cycle on, which a call refers to by name.
+			let variantsClosedOnAnywhere = variantsClosedOn.reduce(into: Set<VariantID>()) { $0.formUnion($1) }
+			// The variants no call refers to by name that two bodies name apart differently: each takes one name apart that
+			// meets nothing in any body that holds its place, which only the function's own declaration spells.
+			var variantsNamedApartTwoWays = Set<VariantID>()
 			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
@@ -365,10 +435,13 @@ extension NodeRecords {
 						// body that gives no name apart calls the function its shared generator declares under the name apart,
 						// so the two write the same code (`NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName`).
 						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
-						guard functionNames[Int(child)] == functionName || takesNameApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
+						let takesOneOfTwoNamesApart = functionNames[Int(child)] != functionName && !takesNameApart && !variantsClosedOnAnywhere.contains(child)
+						guard functionNames[Int(child)] == functionName || takesNameApart || takesOneOfTwoNamesApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
 							throw .cycleBuilderNameShared
 						}
-						if takesNameApart {
+						if takesOneOfTwoNamesApart {
+							variantsNamedApartTwoWays.insert(child)
+						} else if takesNameApart {
 							functionNames[Int(child)] = functionNames[Int(child)] ?? functionName
 							variantsNamedApartByOnlySomeBodies.insert(child)
 						}
@@ -404,9 +477,9 @@ extension NodeRecords {
 				}
 				return .none
 			}
-			var renamedAgain = Set<VariantID>()
-			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
-				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+			// A name apart that no body gives and every body leaves free: the first name apart, with `_` appended until it
+			// meets no function any body declares or refers to.
+			func nameApartNoBodyTakes(from oldName: String) -> String {
 				var takenNames = Set<String>()
 				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
 					takenNames.formUnion(variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)]).keys)
@@ -417,6 +490,17 @@ extension NodeRecords {
 				while takenNames.contains(name) {
 					name += "_"
 				}
+				return name
+			}
+			for child in variantsNamedApartTwoWays.sorted() {
+				if let oldName = functionNames[Int(child)] {
+					functionNames[Int(child)] = nameApartNoBodyTakes(from: oldName)
+				}
+			}
+			var renamedAgain = Set<VariantID>()
+			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
+				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+				let name = nameApartNoBodyTakes(from: oldName)
 				functionNames[Int(child)] = name
 				for variant in 0..<world.variantCount where enclosingFunctionNames[variant][child] == oldName {
 					enclosingFunctionNames[variant][child] = name

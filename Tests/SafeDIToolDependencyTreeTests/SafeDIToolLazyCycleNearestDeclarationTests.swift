@@ -95,6 +95,68 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTypeBuiltTwoWays_whenItsCallIsMadeBeneathTheLabelStillBeingBuilt() async throws {
+		// `Panel` is built two ways: beneath the app's `screenBuilder`, and beneath `Step`'s `screen`, which it closes the
+		// cycle back onto. `Detail` receives `screen` only if available, and the only `screen` is `Step`'s, still being built
+		// above every `Panel`: each call of `Panel`'s function passes `nil`, as the tree passes it.
+		let fixture = [
+			seamFixtureType(named: "App", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let flow: Flow"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+			seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let screen: Screen?"]),
+		]
+		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_screenBuilder() -> Screen {
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panelBuilder(screen: nil)
+		            }
+		            return Screen(panelBuilder: panelBuilder)
+		        }
+		        func __safeDI_panelBuilder(screen: Screen?) -> Panel {
+		            let flow: Flow = __safeDI_flow()
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Panel(flow: flow, detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_flow() -> Flow {
+		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+		            return Flow(stepBuilder: stepBuilder)
+		        }
+		        func __safeDI_stepBuilder() -> Step {
+		            let screen: Screen = __safeDI_screenBuilder()
+		            return Step(screen: screen)
+		        }
+		        func __safeDI_detailBuilder() -> Detail {
+		            Detail(screen: nil)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        let flow: Flow = __safeDI_flow()
+		        self.init(screenBuilder: screenBuilder, flow: flow)
+		    }
+		}
+		""" }, buildsTheSameValuesAs: """
+		extension App {
+		    public convenience init() {
+		        func flow() -> Flow {
+		            Flow(stepBuilder: Instantiator<Step> { Step(screen: screen()) })
+		        }
+		        func screen() -> Screen {
+		            Screen(panelBuilder: Instantiator<Panel> { Panel(flow: flow(), detailBuilder: Instantiator<Detail> { Detail(screen: nil) }) })
+		        }
+		        self.init(screenBuilder: Instantiator<Screen> { screen() }, flow: flow())
+		    }
+		}
+		""", probes: [
+			DifferentialValueProbe("App().screenBuilder.instantiate().panelBuilder.instantiate().detailBuilder.instantiate().screen"),
+			DifferentialValueProbe("App().flow.stepBuilder.instantiate().screen.panelBuilder.instantiate().detailBuilder.instantiate().screen"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNearestInstantiator_whenScopeBetweenCycleClosingScopeAndClosedOnScopeDeclaresIt() async throws {
 		try await expectGeneratedTree(of: Self.instantiatorCycleFixture(t0Declares: "@Instantiated let t1Builder: Instantiator<T1>"), root: "Root", equals: """
 		extension Root {
@@ -3998,27 +4060,18 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            return A(renamed: renamed, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder() -> Mid {
-		            let source: X = __safeDI_source()
-		            let renamed: X = __safeDI_renamed(source: source)
+		            let source: X = __safeDI_source(source: nil)
+		            let renamed: X = __safeDI_source(source: source)
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(renamed: renamed)
 		            }
 		            return Mid(source: source, renamed: renamed, aBuilder: aBuilder)
 		        }
-		        func __safeDI_source() -> X {
-		            let leaf: Leaf = __safeDI_leaf()
+		        func __safeDI_source(source: X?) -> X {
+		            let leaf: Leaf = __safeDI_leaf(source: source)
 		            return X(leaf: leaf)
 		        }
-		        func __safeDI_leaf() -> Leaf {
-		            let renamed: X? = nil // Declared as Leaf.renamed
-		            let leaf2 = Leaf2(renamed: renamed)
-		            return Leaf(renamed: renamed, leaf2: leaf2)
-		        }
-		        func __safeDI_renamed(source: X) -> X {
-		            let leaf: Leaf = __safeDI_leaf_(source: source)
-		            return X(leaf: leaf)
-		        }
-		        func __safeDI_leaf_(source: X) -> Leaf {
+		        func __safeDI_leaf(source: X?) -> Leaf {
 		            let renamed: X? = source // Declared as Leaf.renamed
 		            let leaf2 = Leaf2(renamed: renamed)
 		            return Leaf(renamed: renamed, leaf2: leaf2)
@@ -4064,38 +4117,30 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let renamed: X? = safeDIOverrides.renamed
-		        func __safeDI_aBuilder(renamed: X?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		                func __safeDI_source() -> X {
-		                    func __safeDI_leaf() -> Leaf {
-		                        let renamed: X? = nil // Declared as Leaf.renamed
-		                        let leaf2 = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.leaf.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
-		                        return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.leaf.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
-		                    }
-		                    let leaf: Leaf = __safeDI_leaf()
-		                    return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
-		                }
-		                let source: X = __safeDI_source()
-		                func __safeDI_renamed() -> X {
-		                    func __safeDI_leaf() -> Leaf {
-		                        let renamed: X? = source // Declared as Leaf.renamed
-		                        let leaf2 = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.leaf.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
-		                        return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.leaf.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
-		                    }
-		                    let leaf: Leaf = __safeDI_leaf()
-		                    return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
-		                }
-		                let renamed: X = __safeDI_renamed()
-		                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(renamed: renamed)
-		                }
-		                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(source, renamed, aBuilder) } else { Mid(source: source, renamed: renamed, aBuilder: aBuilder) }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_aBuilder(renamed: X?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(renamed, midBuilder) } else { A(renamed: renamed, midBuilder: midBuilder) }
+		        }
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+		            let source: X = __safeDI_source(source: nil, safeDIOverrides: __safeDI_entered.configuration.source)
+		            let renamed: X = __safeDI_source(source: source, safeDIOverrides: __safeDI_entered.configuration.renamed)
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(renamed, midBuilder) } else { A(renamed: renamed, midBuilder: midBuilder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(source, renamed, aBuilder) } else { Mid(source: source, renamed: renamed, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_source(source: X?, safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+		            let leaf: Leaf = __safeDI_leaf(source: source, safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
+		        }
+		        func __safeDI_leaf(source: X?, safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let renamed: X? = source // Declared as Leaf.renamed
+		            let leaf2 = if let safeDIBuilder = safeDIOverrides.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(renamed: renamed)
+		            __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
 		        }
 		        return Root(aBuilder: aBuilder)
 		    }
