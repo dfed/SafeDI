@@ -957,7 +957,14 @@ extension NodeRecords {
 			}
 			let configurationType = mockConfigurationType(of: world.scope(of: member).instantiable, in: world)
 			let field: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
-			let optionalHome = levels.homeLevelByMember[member].map { levels.optionalHomes.contains($0) } ?? false
+			// The level's overrides are optional where its home may be entered left out, but never the struct a loop of
+			// `@Sendable` members is handed, which a level binds of its own locals.
+			let levelIsOptional = if case .optional = level.type {
+				true
+			} else {
+				false
+			}
+			let optionalHome = levelIsOptional && (levels.homeLevelByMember[member].map { levels.optionalHomes.contains($0) } ?? false)
 			if !leavesOut, let home = levels.homeLevelByMember[member], optionalHome || levels.plainStructByLevel[home]?.fields.contains(where: { $0.member == member && $0.isNilWhereLeftOut }) == true {
 				// The struct's field is `nil` where the level that made it leaves the member out
 				// (`SendableLoopStruct.Field.isNilWhereLeftOut`): the member is then entered left out, as a call along the edge left
