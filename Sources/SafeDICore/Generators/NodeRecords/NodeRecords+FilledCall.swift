@@ -145,8 +145,8 @@ struct FilledCallRecords: Sendable {
 	///     (`RootScopeInfo.SeamTree.namesBoundForBuilders`), which no function of the call takes: none for a root's call.
 	///   - enclosing: What the filled calls whose fills hold the call declare, which it names rather than declares again,
 	///     and whose names no function of the call takes: nothing for a call no fill holds.
-	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:)`), and of
-	///   one whose inner scope levels they do not make.
+	/// - Throws: The refusal of a call whose records node records do not make, such as one whose inner scope levels they
+	///   do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
 	///   - seamCallRoutes: The structs `seamTree`'s calls pass their builders up in (`SeamCallRoutes`), made the first time a

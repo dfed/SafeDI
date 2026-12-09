@@ -1067,7 +1067,6 @@ struct SeamHoles: Sendable {
 		seamType = nil
 		routeCases = []
 		routeCaseIndexByCall = [:]
-		routeCaseIndexByCallCase = [:]
 		sitesByPath = [:]
 		sitePathsInWalkOrder = []
 		routeMembersByPath = [:]
@@ -1112,7 +1111,6 @@ struct SeamHoles: Sendable {
 		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
-		var routeCaseIndexByCallCase = [CallCase: Int]()
 		let builderByEnum = Dictionary(builders.map { ($0.enumKey, $0) }, uniquingKeysWith: { first, _ in first })
 		// The payload of each case that wraps another on the way to a place or a call nested by type, bound just before the
 		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries none. A call's
@@ -1199,10 +1197,6 @@ struct SeamHoles: Sendable {
 				member.map { $0.spelled(on: parentStep?.innerScope?.name ?? parentMember?.bindingName ?? builderName, caseName: callRoute.caseName) }
 			}
 			routeCaseIndexByCall[RouteCall(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey)] = routeCases.count
-			// Each call case has one call route (`CallCase`), whose route case a reader finds by its call or by its case.
-			if let callLevel = callRoute.callLevel {
-				routeCaseIndexByCallCase[CallCase(callLevel: callLevel, rootKey: callRoute.rootKey, innerKey: callRoute.innerKey)] = routeCases.count
-			}
 			routeCases.append(RouteCase(
 				memberCall: memberCall,
 				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member) } },
@@ -1211,7 +1205,6 @@ struct SeamHoles: Sendable {
 		}
 		self.routeCases = routeCases
 		self.routeCaseIndexByCall = routeCaseIndexByCall
-		self.routeCaseIndexByCallCase = routeCaseIndexByCallCase
 		var sitesByPath = [[Property]: SeamSignature.Hole]()
 		var routeMembersByPath = [[Property]: [SeamSignature.Hole.RouteStep.Member?]]()
 		var passedUpHolesBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
@@ -1633,20 +1626,9 @@ struct SeamHoles: Sendable {
 	/// The seam whose tree is generated, or `nil` for a tree that is no seam's.
 	private let seamType: TypeDescription?
 
-	/// A call case of the seam's place graph: the level its case is in (`CallRoute.callLevel`), the family whose builder
-	/// reaches it, and the builder it calls. Each call case has one call route: over the seam corpus no two call routes
-	/// share a case, and grouped by the facts' call level every route agrees on its case, steps, members and names.
-	private struct CallCase: Hashable {
-		let callLevel: Int
-		let rootKey: SeamSignature.ScopeEnum.Key
-		let innerKey: SeamSignature.ScopeEnum.Key
-	}
-
-	/// Each call case's route case, once, which `routeCaseIndexByCall` gives by call and `routeCaseIndexByCallCase` by case
-	/// (where the seam's facts are built), for a reader that walks the place graph by level.
+	/// Each call's route case, once, which `routeCaseIndexByCall` gives by call.
 	private let routeCases: [RouteCase]
 	private let routeCaseIndexByCall: [RouteCall: Int]
-	private let routeCaseIndexByCallCase: [CallCase: Int]
 	private let sitesByPath: [[Property]: SeamSignature.Hole]
 	/// The path of each own site, in the order the seam's tree reaches them, as the site walk numbers them (`SeamSiteWalk`):
 	/// a site's key (`SeamSiteID`) is its position (`ScopeGenerator.SeamRoot.sitePathsInWalkOrder`). Empty when the seam's

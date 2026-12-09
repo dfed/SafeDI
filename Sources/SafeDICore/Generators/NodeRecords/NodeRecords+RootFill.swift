@@ -128,51 +128,6 @@ struct FillFacts: Sendable {
 		}
 	}
 
-	/// The facts as text, which two makings of them compare by. The stem is left out: the tree's fill keeps the hole of its
-	/// first place, which a nested seam's levels route again after the name is claimed, so `FillNamesObservation` checks
-	/// the names claimed from the stems instead.
-	var projection: String {
-		[
-			"bound: \(bound.joined(separator: ", "))",
-			"parameters: \(parametersTaken.map(\.property.asSource).joined(separator: ", "))",
-			"member parameters: \(memberParameters.map(\.property.asSource).joined(separator: ", ")), takes payload fields: \(takesPayloadFields), carrier use: \(carrierUse.map { "\($0)" } ?? "none")",
-			"bound labels: \(boundLabels.joined(separator: ", "))",
-			"caller reads: \(callerReads.map { "\($0.label)\($0.isRequired ? "" : "?")" }.joined(separator: ", "))",
-			"reads: \(readLabels.joined(separator: ", "))",
-			"reads or declares: \(labelsReadOrDeclared.joined(separator: ", "))",
-			"declares function: \(declaresFunction), returns bound value: \(returnsBoundValue), reads inner scopes: \(readsInnerScopes)",
-		].joined(separator: "; ")
-	}
-
-	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
-	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
-	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
-	/// (`FilledCallRecordsMemo.records(of:variant:in:)`).
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts & NodeRecordFillFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
-		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
-		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		// A call on a cycle is laid out as any other, but where it reads the instance of the seam's own deferred parameter,
-		// which a function a lazy cycle closes on can take by value (`seamCallRecord`'s guard). A fill holding a call that
-		// re-enters an enclosing call's levels is laid out whatever the nodes between are, lazily built or other wrappers
-		// included: the call inside names the enclosing call's functions as `EnclosingFilledCalls` hands them.
-		if fillNodeCallsPublicMock(call, in: world) {
-			.fillHoldsCall
-		} else {
-			nil
-		}
-	}
-
-	/// Whether a fill `call` passes is itself a call of a public mock: the fill's node is then a filled call whose builders
-	/// read the levels the fill is handed, which no record makes yet. A fill's node that calls a seam is built as that call
-	/// (`NodeRecords.callsSeam(_:in:)`), whose own fills are its claim's, and a call beneath a fill's node is its own claim's,
-	/// made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
-	static func fillNodeCallsPublicMock(_ call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		world.edges(from: call).contains { fillNode in
-			world.construction(of: fillNode) == .fill && world.scope(of: fillNode).publicMockCall != nil
-		}
-	}
-
 	/// These facts of the same fill where its node is `declaration`: the fill of a call another world made the facts in, met
 	/// in this world at the call of the same key (`MockWorldsCallParts`).
 	func at(_ declaration: DeclarationID) -> FillFacts {
@@ -1767,8 +1722,10 @@ extension NodeRecords {
 	/// The claim of `declaration` as `seamCall` where it calls another module's seam and fills a place of it, in a production
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
 	/// does, a receive only if available among them, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds
-	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:)`),
-	/// or `fill` where no reason holds, until the call's record is assembled.
+	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why its records do not assemble, or
+	/// `fill` where a test turns off records of filled calls. A production world holds no call of a public mock, which only
+	/// a mock root's world builds (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`),
+	/// so no fill the call passes is one.
 	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
@@ -1786,13 +1743,10 @@ extension NodeRecords {
 		)
 	}
 
-	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:)`
-	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
-	/// why the call's records do not assemble.
+	/// Why node records leave `declaration`, a filled seam call, to the tree: `fill` where a test turns off records of
+	/// filled calls (`NodeRecordsObservation.recordsFilledCalls`), else why the call's records do not assemble.
 	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
-		if let refusal = FillFacts.refusal(ofCall: declaration, in: world) {
-			[refusal]
-		} else if NodeRecordsObservation.recordsFilledCalls {
+		if NodeRecordsObservation.recordsFilledCalls {
 			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
 			// passes by name, which is never spelled.
 			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration && !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
