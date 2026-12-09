@@ -1240,12 +1240,13 @@ extension DependencyTreeGenerator {
 					let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
 					factsRootRecords = rootRecords
 					let walk = Self.walkOfRootNotLaidOut(ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex]))
-					if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
+					// The seam reports one error, chosen in one throw: the mismatch at a place, else at a hole, else its refusal. No test
+					// or corpus graph reaches a seam the facts do not read without one of the mismatches, so the refusal is never
+					// chosen; it stays as the last choice because a seam with no signature to go on must not generate code. This is
+					// the one place a refusal is written this way.
+					let mismatch: (any Error)? = Self.erasedInstantiatorForwardedPropertiesMismatch(in: TypeFactsGraph(walk: walk, forMockGeneration: false), declaredTypeNames: declaredTypeNames)
 						?? Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames)
-					{
-						throw error
-					}
-					throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
+					throw mismatch ?? DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(treeFallback), root: seam)
 				} catch let error as DependencyTreeGeneratorError {
 					// A seam with an error keeps the signature it had, so the others' errors are found too.
 					passErrors.append(error)
