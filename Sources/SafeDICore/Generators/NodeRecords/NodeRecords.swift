@@ -730,10 +730,28 @@ struct NodeRecords: Sendable {
 			madeEnteredSlots?.routeParametersByDeclaration = Self.mockRouteParameters(in: world, slots: slots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 		}
 		let enteredSlots = madeEnteredSlots
-		// A loop's home other than the mock root that may be entered left out hands its overrides optionally
-		// (`MockLoopLevels.optionalHomes`).
+		// A loop's home other than the mock root that may be entered left out hands its overrides optionally, and so does
+		// the mock root where a level of the loop of another type may be entered left out, which then hands `nil` rather
+		// than a value made of the fields of its configuration: making that configuration makes its defaults, which 2.4.5's
+		// walk does not (`MockLoopLevels.optionalHomes`). A home handing its members a struct of their fields makes no
+		// configuration there: the struct's field is `nil` where the level leaves the member out
+		// (`SendableLoopStruct.Field.isNilWhereLeftOut`).
 		if let enteredSlots {
-			mockLoopLevels.optionalHomes = Set(mockLoopLevels.homeLevelByMember.values.filter { $0 != world.rootDeclaration && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] })
+			var optionalHomes = Set<DeclarationID>()
+			// A member of the mock root's own type has no configuration to enter left out with: `mock()` takes its overrides.
+			let rootType = world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable
+			let rootHomesMemberOfRootsType = mockLoopLevels.homeLevelByMember.contains { member, home in
+				home == world.rootDeclaration && world.scope(of: member).instantiable.concreteInstantiable == rootType
+			}
+			for (member, home) in mockLoopLevels.homeLevelByMember {
+				let mayBeEnteredLeftOut = home == world.rootDeclaration
+					? !rootHomesMemberOfRootsType && mockLoopLevels.plainStructByLevel[home] == nil && mockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
+					: enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(home)]
+				if mayBeEnteredLeftOut {
+					optionalHomes.insert(home)
+				}
+			}
+			mockLoopLevels.optionalHomes = optionalHomes
 		}
 		// A body only fills' trees write hands its children no override (`insideFillClaim(of:in:filledCalls:)`): a leaf the
 		// root's own tree builds too reads its override there, and is built inside the fill as production builds it.
