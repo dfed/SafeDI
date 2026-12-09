@@ -104,9 +104,6 @@ extension DependencyTreeGenerator {
 		/// The path of each own site, in the order the tree's walk reaches them, which the facts site walk reaches them in too,
 		/// not the signature's order of holes: a site's key (`SeamSiteID`) is its position here.
 		var sitePathsInWalkOrder = [[Property]]()
-		/// The level of the place graph each call's case is in, by the call's site path, where the seam's facts are built
-		/// (`SeamSiteWalk.callLevelsBySitePath(of:view:)`), which the builders' call routes carry (`CallRoute.callLevel`).
-		var callLevelBySitePath = [[Property]: Int]()
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
 		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {

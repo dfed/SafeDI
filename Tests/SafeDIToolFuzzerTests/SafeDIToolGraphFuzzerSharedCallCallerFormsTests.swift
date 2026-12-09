@@ -48,7 +48,7 @@ struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 		var drawn = 0
 		var valueRootFirst = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.publicMockCorpusSeedCount) {
-			let source = GraphFuzzerPublicMockDraw.$drawsCallerValueFormsOfSharedCall.withValue(true) {
+			let source = GraphFuzzerPublicMockDraw.$drawsCallerValueFormsOfSharedCall.withValueInItsOwnFrame(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]).swiftFileContent.joined(separator: "\n")
 			}
 			guard let valueRoot = source.range(of: "_ShareValueRoot:"), let lazyRoot = source.range(of: "_ShareLazyRoot:") else { continue }
@@ -67,7 +67,7 @@ struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 		// Seeds 134, 408 and 485 fail with the part of `ShareCall`'s call made in one root's world and read in the
 		// other's: the lazy root's fill is handed the wrapper where it takes the value, or the value root's the wrapper's
 		// instance, and the feature's code does not compile. Seed 826 draws the `SendableLazilyInstantiated` form.
-		let fixture = GraphFuzzerPublicMockDraw.$drawsCallerValueFormsOfSharedCall.withValue(true) {
+		let fixture = GraphFuzzerPublicMockDraw.$drawsCallerValueFormsOfSharedCall.withValueInItsOwnFrame(true) {
 			GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic], storingEveryParameter: true)
 		}
 		let fileModules = try #require(fixture.modules)

@@ -969,7 +969,6 @@ public actor DependencyTreeGenerator {
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
-				suppliesOfRootsNotLaidOut = seamWorldRoots.suppliesOfRootsNotLaidOut
 				rootsNotLaidOut = seamWorldRoots.rootsNotLaidOut
 			}
 		}
@@ -1108,7 +1107,8 @@ public actor DependencyTreeGenerator {
 			}
 			guard nodeRecordsLayout == nil else { continue }
 			// A query reads the supplies of a root whose node records do not lay it out, such as one built around a receive
-			// nothing provides, from its world: it needs no code.
+			// nothing provides, from its world: it needs no code. A module with seams reads none, and reports such a root
+			// (`seamWorldRootScopeGenerators`), since no graph of one reaches it.
 			guard !TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt else {
 				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
 				continue

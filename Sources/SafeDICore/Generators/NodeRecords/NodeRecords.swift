@@ -671,7 +671,7 @@ struct NodeRecords: Sendable {
 	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?, filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// The code a seam's own tree declares inside a filled call is spelled as the tree spells it, every local function
 		// `@inline(never)` (`LocalFunctionInlining`), where the records make it: a fill's function and its body.
-		self = try LocalFunctionInlining.$isNeverInlined.withValue(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
+		self = try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
 			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 		}
 	}
@@ -2173,8 +2173,11 @@ struct NodeRecords: Sendable {
 			// root's body does not hold, where its cycle reads the mate's label: it takes the mate as a parameter, which each call
 			// passes as its nearest declaration, so every variant of the cycle reads the one mate the function made, as the walk's
 			// functions nested in it capture it.
+			// A variant that declares the mate's label itself reads its own declaration, the nearer one, as the walk's function
+			// nested in it does: a loop of builders inside the cycle's body makes that mate again there.
 			if cycleVariantIndex[Int(variant)] != nil {
-				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) {
+				let declaredLabels = Set(Self.labelsDeclared(by: world.declaration(of: variant), in: world))
+				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) && !declaredLabels.contains(label) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
 			}

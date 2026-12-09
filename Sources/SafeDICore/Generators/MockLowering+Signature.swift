@@ -261,22 +261,6 @@ extension MockLowering {
 		/// `label: Type = default` text) listed among the flat received parameters as the emitter lists a seam's own mock's
 		/// builders: each before the first flat received parameter whose property's label sorts after the builder's, the rest
 		/// after the last, before the uncovered parameters.
-		// The `@Sendable` autoclosure parameters, by the property each stands for.
-		// Also each place a builder builds, which the type that instantiates it binds from the builder
-		// (`ScopeGenerator.SendableAutoclosureParameter.binding`).
-		var sendableAutoclosureBindings: [Property: ScopeGenerator.SendableAutoclosureParameter] {
-			var bindings = [Property: ScopeGenerator.SendableAutoclosureParameter]()
-			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
-				bindings[parameter.property] = ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: MockLowering.sendableAutoclosureLocalName(of: parameter.label))
-			}
-			for builder in passedUpBuilders {
-				for place in builder.places {
-					bindings[place.property] = ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription)
-				}
-			}
-			return bindings
-		}
-
 		/// The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, by its property, as the type that
 		/// instantiates it binds it at the top of its function from the local `mock()` reads the parameter into
 		/// (`autoclosureLocals`), which node records read as a rename of that local.

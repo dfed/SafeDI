@@ -35,7 +35,7 @@ final class SeamFactsNode: SeamShapingNode {
 	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamFactsNode {
 		// One cycle fold per seam world gives each place's function its parameters. The nodes are built only where a test
 		// compares them with the tree's, so the tests that count a run's work count none of it.
-		let cycleParameters = solvedCycleParameters ?? GenerationWork.$observer.withValue(nil) {
+		let cycleParameters = solvedCycleParameters ?? GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
 		}
 		var nodes = KeyedNodes(walk: walk ?? SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)

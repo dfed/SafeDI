@@ -88,7 +88,7 @@ extension MockWorldsSharing {
 		for (index, (world, pins)) in zip(worlds, pinsByWorld()).enumerated() {
 			// The oracle's world built whole makes its records' facts apart from every other world, counting no step, as the
 			// other oracles' worlds built whole count none.
-			let whole = GenerationWork.$observer.withValue(nil) {
+			let whole = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				var recordFacts = TypeFactsRecordFacts.ByRecord()
 				return UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
 			}

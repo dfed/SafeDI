@@ -386,7 +386,7 @@ extension MockRootNamesFromFactsReport {
 			case .topGraph, nil: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
 			}
 			let today = namedWhole.flatMap { root in root.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames).map { MockRootNamesProjection(namesOf: root, names: $0) } }
-			let importsToday = GenerationWork.$observer.withValue(nil) {
+			let importsToday = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
 			}
 			// Only a world the pre-pass decides clean has rows to read the facts from.
@@ -431,7 +431,7 @@ extension MockRootNamesFromFactsReport {
 	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
 	/// (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), as the oracle's today, or `nil` where that world refuses its tree names.
 	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
-		GenerationWork.$observer.withValue(nil) {
+		GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			var declarationVisits = 0
 			var noNameListReader: MockWorldsTreeNameListReader?
 			var recordFacts = TypeFactsRecordFacts.ByRecord()

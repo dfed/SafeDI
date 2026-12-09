@@ -225,7 +225,7 @@ extension DependencyTreeGenerator {
 				let reads = readsFromAboveFold.readsFromAbove(of: record, rows: rows)
 				frontierReadsByRecord[nextIndex] = reads
 				if let comparison = ValidationWalkObservation.readsFromAboveComparison {
-					let walked = GenerationWork.$observer.withValue(nil) { walkedReadsFromAbove(of: record, rows: rows) }
+					let walked = GenerationWork.$observer.withValueInItsOwnFrame(nil) { walkedReadsFromAbove(of: record, rows: rows) }
 					comparison(ReadsFromAboveComparison(
 						type: record.instantiable.concreteInstantiable.asSource,
 						folded: reads.map(\.description).sorted(),

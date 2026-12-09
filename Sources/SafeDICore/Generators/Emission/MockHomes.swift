@@ -182,7 +182,7 @@ struct MockHomes: Sendable {
 		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
 		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
 		guard signature.unavailableDependencyOverrideNames.isEmpty else { return .failure(.unavailableDependencyOverride) }
-		guard signature.sendableAutoclosureBindings.isEmpty else { return .failure(.sendableAutoclosure) }
+		guard !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure) else { return .failure(.sendableAutoclosure) }
 		// The values `mock()` binds from its signature, by label and type: each is one of the home's captures.
 		var nameByCapture = [String: [TypeDescription: String]]()
 		for parameter in signature.flatReceivedParameters + signature.uncoveredParameters {
@@ -763,7 +763,7 @@ public enum MockHomeClaimsObservation {
 	static func recorded(_ claims: () -> MockHomeClaims?) -> MockHomeClaims? {
 		guard recordsClaims else { return nil }
 		guard observer == nil else { return claims() }
-		return GenerationWork.$observer.withValue(nil) { claims() }
+		return GenerationWork.$observer.withValueInItsOwnFrame(nil) { claims() }
 	}
 }
 
