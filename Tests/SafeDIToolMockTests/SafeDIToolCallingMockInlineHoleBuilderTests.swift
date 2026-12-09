@@ -247,6 +247,26 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 	@Test(arguments: Self.inlineBuildingRootAttributes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesInlinePlaceBuilderUnanswered_whenPlaceOfFilledHoleTypeIsBuiltBeneathInlinePublicMockAndBesideNone(rootAttribute: String) async {
+		// `X`'s place of `api` reads `mock()`'s builder beneath `H` and is fulfilled by `Live` beside it, and the world says
+		// no builder per route, so the records refuse the root, which the inline walk builds (2.4.8 lays it out per route).
+		let modules = Self.placeReachedApartAboveModules(rootAttribute: rootAttribute)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let messages: [String]
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			messages = []
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (inlinePlaceBuilderUnanswered). Please file an issue with this graph."])
+	}
+
+	@Test(arguments: Self.inlineBuildingRootAttributes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenTypeAboveThePublicMockIsBuiltInsideAndOutsideSendableFunction(rootAttribute: String) async throws {
 		let modules = Self.reachedApartInSendableFunctionModules(rootAttribute: rootAttribute)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -658,6 +678,82 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				    }
 
 				    @Instantiated public let g: G
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class H: Instantiable {
+				    public init(x: X) {
+				        self.x = x
+				    }
+
+				    @Instantiated public let x: X
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Feat
+				import SafeDI
+
+				@Instantiable
+				public final class Live: Api, Instantiable {
+				    public init(id: Int) {
+				        self.id = id
+				    }
+
+				    @Forwarded public let id: Int
+				}
+
+				public final class Fake: Api {
+				    public init(id: Int) {}
+				}
+
+				\(rootAttribute)
+				public final class Root: Instantiable {
+				    public init(f: F, x: X, h: H) {
+				        self.f = f
+				        self.x = x
+				        self.h = h
+				    }
+
+				    @Instantiated public let f: F
+				    @Instantiated public let x: X
+				    @Instantiated public let h: H
+				}
+				""",
+			], dependencies: ["Feat"]),
+		]
+	}
+
+	/// `Root`, in module `App`, instantiates `F`, `X` and `H` of module `Feat`, and `H` instantiates `X` too. `F` and `X` each
+	/// hold an `ErasedInstantiator` of `any Api` that only `App`'s `Live` fulfills. `F`'s initializer is internal, so `Root`'s
+	/// mock calls `F`'s mock and fills `api`, taking the builder of its hole type; `H`'s is public, so the mock builds `H`
+	/// inline, and `X`'s place of `api` is reached beneath that public mock and beside none, where `Root`'s own module
+	/// fulfills it.
+	private static func placeReachedApartAboveModules(rootAttribute: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class F: Instantiable {
+				    init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
+				}
+
+				@Instantiable
+				public final class X: Instantiable {
+				    public init(api: ErasedInstantiator<Int, any Api>) {
+				        self.api = api
+				    }
+
+				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
 				}
 
 				@Instantiable(generateMock: .public)
