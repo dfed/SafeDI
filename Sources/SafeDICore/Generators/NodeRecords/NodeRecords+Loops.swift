@@ -153,7 +153,7 @@ extension NodeRecords {
 				guard sendableMembers == 0 else { return true }
 				let reached = reachedAvoidingPlacesByMember[member] ?? mockLoopDeclarationsReached(avoidingPlacesOf: member, component: component, in: world)
 				reachedAvoidingPlacesByMember[member] = reached
-				return reached.contains(level)
+				return reached.contains(level) && !mockLoopLevelIsOfTypeOfEveryChild(of: member, level: level, component: component, in: world)
 			}
 		}
 		// A loop of `@Sendable` members is handed a struct of the members' fields alone at every level
@@ -663,6 +663,20 @@ extension NodeRecords {
 	/// level's own configuration, the nearest of its type.
 	private static func mockLoopLevelIsOfTypeOf(_ member: DeclarationID, level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		world.scope(of: level).instantiable.concreteInstantiable == world.scope(of: member).instantiable.concreteInstantiable
+	}
+
+	/// Whether `level`, which leaves `member` out of its configuration, is of the type of every child `member` builds but
+	/// the members of its loop under its own label. The member made beneath such a level is made with no configuration, its
+	/// defaults evaluated on each construction, as the walk makes it beneath the edge left out; and each child it builds
+	/// finds `level`'s own place the nearest of its type entered above, and reads `level`'s configuration, the one the
+	/// walk's closes on, evaluated once by `mock()`. So the empty configurations made for the member and for its children
+	/// beneath the edge are never read, and no default is evaluated again. A member with a child of another type would
+	/// make that child's configuration again, so its loop keeps the walk. Linear in the member's children.
+	private static func mockLoopLevelIsOfTypeOfEveryChild(of member: DeclarationID, level: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		let label = world.property(of: member)?.label
+		return world.edges(from: member).allSatisfy { child in
+			(component.contains(child) && world.property(of: child)?.label == label) || mockLoopLevelIsOfTypeOf(child, level: level, in: world)
+		}
 	}
 
 	/// The declarations of the mock root's world one walk from the root reaches without entering a place of the loop
@@ -1339,15 +1353,24 @@ extension NodeRecords {
 				      carried[caller]?.parameterName != name
 				else { continue }
 				let handedOn = PassedArgument(parameterName: name, type: argument.type, value: .passedArgument(name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-				// Climb from the caller to the members that take the level, every path; any other end (the root, a level, a
-				// declaration carrying another level) leaves the chain out.
+				// Climb from the caller to the members that take the level, every path. A declaration the level itself builds,
+				// and nothing else, is handed the level's overrides there, as the level hands a member its own: a second
+				// builder of a member's type beside the member, whose cycle's variants the member's place shares. Any other
+				// end (the root, another level, a declaration carrying another level, a declaration the level builds beside
+				// another parent) leaves the chain out.
 				var chain = [caller]
 				var visited: Set<DeclarationID> = [caller]
+				var builtByLevel = Set<DeclarationID>()
 				var index = 0
 				while index < chain.count {
 					let declaration = chain[index]
 					index += 1
-					for parent in world.parents(of: declaration).map(\.parent) where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
+					let parents = world.parents(of: declaration).map(\.parent)
+					if !parents.isEmpty, parents.allSatisfy({ levels.parameterNameByLevel[$0] == name }) {
+						builtByLevel.insert(declaration)
+						continue
+					}
+					for parent in parents where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
 						chain.append(parent)
 					}
 				}
@@ -1355,11 +1378,22 @@ extension NodeRecords {
 				      !chain.dropFirst().contains(where: { levels.parameterNameByLevel[$0] != nil || carried[$0].map { $0.parameterName != name } == true })
 				else { continue }
 				for declaration in chain {
-					carried[declaration] = handedOn
+					carried[declaration] = builtByLevel.contains(declaration)
+						? PassedArgument(parameterName: name, type: argument.type, value: .handedToChildrenByPlacingBody, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						: handedOn
 				}
 			}
 		}
 		return carried
+	}
+
+	/// What a mock's call of a declaration that carries a level's overrides (`mockLoopLevelCarriers(entries:in:levels:slots:)`),
+	/// made in `caller`'s body, hands its function: the overrides `caller` hands its children where the level builds the
+	/// declaration, else the level `caller` was itself handed under the same name.
+	static func mockCarriedLevelArgument(_ carried: PassedArgument?, handedBy caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PassedArgument? {
+		carried.map { carried in
+			PassedArgument(parameterName: carried.parameterName, type: carried.type, value: carried.value.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)), staysOutsideSendableFunctions: carried.staysOutsideSendableFunctions)
+		}
 	}
 
 	/// Whether `declaration`'s function takes the level's overrides named `name` as a member of a loop of builders

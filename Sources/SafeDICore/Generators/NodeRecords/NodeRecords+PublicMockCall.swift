@@ -134,7 +134,7 @@ extension NodeRecords {
 	/// find declared by a type around the call, a value of the caller's scope included, which the call's place declares and
 	/// hands each fill that reads it (`PublicMockFilledCallRecords.callerReadDeclarations`), or by what the mock's body is
 	/// declared inside, such as a parameter of `mock()` (`MockRootNames.outerDeclarations`; a value the facts build after the
-	/// call's route, or one no declaration answers, is left to the walk: `FillCallerSources.readsAboveRoot`). A receive only
+	/// call's route, or one no declaration answers, is left to the walk: `FillCallerSources.readsAnsweredAboveRoot`). A receive only
 	/// if available of the property the fill builds reads nothing above it (`FillFacts.labelsReceived`): the walk and the
 	/// records both pass it `nil`, since that property is still being built. So does a receive only if available of a label
 	/// a field of the fill holds in another form (`FillFacts.labelsHiddenByFieldsOfOtherForms`), which hides the caller's

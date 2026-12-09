@@ -1035,8 +1035,9 @@ struct NodeRecords: Sendable {
 				}
 			case let .built(builtRecord) where builtRecord.children.contains(where: \.holdsRootFunction):
 				// A place whose tree holds a root function holds its children, so the root finds the function to declare once,
-				// inside a `@Sendable` function where the place's is one, as the tree's builder function holds them.
-				.place(PlacePlan(code: builtRecord.isSendable ? .sendableFunction(.sequence(builtRecord.children)) : .sequence(builtRecord.children), record: record))
+				// inside a `@Sendable` function where the place's is one, as the tree's builder function holds them. Its call
+				// reads the overrides its first parent hands it, as every other place's does.
+				.place(PlacePlan(code: builtRecord.isSendable ? .sendableFunction(.sequence(builtRecord.children)) : .sequence(builtRecord.children), record: placedRecord))
 			case .built, .closer:
 				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
@@ -1656,12 +1657,15 @@ struct NodeRecords: Sendable {
 			}
 		}
 		// A mock's constant with no children is built in its caller's body, unless its node is configured
-		// (`isConfigured(_:in:)`): it then passes its construction a field of its configuration and is built in one function,
-		// which every place of it calls, the mock root's body among them, so that function, not a caller's, answers what its
-		// calls see apart (corpus seed 4465's `S4465_T3`).
+		// (`isConfigured(_:in:)`) in a world with no cycle: it then passes its construction a field of its configuration and is
+		// built in one function, which every place of it calls, the mock root's body among them, so that function, not a
+		// caller's, answers what its calls see apart (corpus seed 4465's `S4465_T3`). In a world with a cycle a configured
+		// constant still reads what its calls see apart where its callers' functions answer it, as one that is not: the cycle's
+		// functions take the label as a parameter, which no function of the constant's own would be handed (corpus seed 757's
+		// `S757_Cycle4Reader`).
 		func isBuiltInCallersBody(_ variant: VariantID) -> Bool {
 			let declaration = world.declaration(of: variant)
-			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && Self.isConfigured(declaration, in: world))
+			return world.kind(of: declaration) == .constant && world.calls(of: variant).isEmpty && !(world.isMockWorld && world.cycleFacts == nil && Self.isConfigured(declaration, in: world))
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
@@ -2810,7 +2814,7 @@ struct NodeRecords: Sendable {
 					)
 					// A mock's call of a member of a loop of builders hands the member's function its level's overrides, as a call
 					// that closes a cycle on it does.
-					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(call) = record, let level = Self.mockCloserLevelArgument(closingOn: world.declaration(of: callee), variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						call.passedArguments.append(level)
 						record = .closer(call)
 					}
@@ -2878,7 +2882,7 @@ struct NodeRecords: Sendable {
 					// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration], handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						record.passedArguments.append(level)
 						closer = .closer(record)
 					}
