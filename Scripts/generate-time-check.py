@@ -316,6 +316,14 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
                                module `App` fulfills, so every leaf is a place of the seam's hole, reached again
                                beneath every link up.
+  SHR-seam-hole-routes         module `Feature`: a seam over layers of two screens, each receiving `service` and
+                               holding `Instantiator`s of both screens of the next layer; each last-layer screen
+                               instantiates `any Tracker`, which only module `App` fulfills, so the routes to each
+                               place double with each layer while the types grow by two. It compares eight layers with
+                               twelve.
+  SHR2-seam-hole-routes-passed-up
+                               SHR's module `Feature`, opened by a seam in module `Mid` that passes its places up, which
+                               `App` fills. It compares eight layers with eleven.
   LST-layered-screens-opening-screen-above-over-twin-cycle
                                one module: LS's layers of two screens over a cycle whose member is declared twice,
                                lazily and by value, beneath every last-layer screen. It compares four layers with six.
@@ -1468,6 +1476,33 @@ def shape_seam_screens_opening_screen_above(layers, width=2):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_seam_hole_routes(layers, passed_up=False, width=2):
+    """Module `Feature`: `Entry`, a seam that receives `service` and holds `Instantiator`s of the first layer, over
+    `layers` layers of `width` screens, each receiving `service` and holding `Instantiator`s of every screen of the next
+    layer; each last-layer screen instantiates `any Tracker`, which no type of the module fulfills, so width^(layers - 1)
+    routes reach each place of the seam's hole while the types grow by `width` a layer. Module `App`: the root, `service`
+    and the only `Tracker`. With `passed_up`, module `Mid` holds `MidEntry`, a seam that opens `Entry` and passes its
+    places up, and the root opens `MidEntry` instead (the growth census's `seam2` layout)."""
+    feature = "import SafeDI\n\npublic protocol Tracker {}\n\n" + declaration("@Instantiable", "Service", [])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Received", "service", "Service")]
+            if layer + 1 < layers:
+                properties += [("@Instantiated", f"screen{layer + 1}x{child}Builder", f"Instantiator<Screen{layer + 1}x{child}>") for child in range(width)]
+            else:
+                properties.append(("@Instantiated", "tracker", "any Tracker"))
+            feature += declaration("@Instantiable", f"Screen{layer}x{position}", properties)
+    first = [("@Instantiated", f"screen0x{child}Builder", f"Instantiator<Screen0x{child}>") for child in range(width)]
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Entry", [("@Received", "service", "Service")] + first)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])", "LiveTracker", [], conformances="Instantiable, Tracker")
+    if not passed_up:
+        app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "entryBuilder", "Instantiator<Entry>")])
+        return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+    middle = declaration("@Instantiable(generateDependencyTree: true)", "MidEntry", [("@Received", "service", "Service"), ("@Instantiated", "entryBuilder", "Instantiator<Entry>")])
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "midBuilder", "Instantiator<MidEntry>")])
+    return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1767,6 +1802,16 @@ GROWTH_ROWS = {
     # five (31.3), all code 79,025 and 3,078,308 bytes (39.0). Each limit is that tool's with room; the change that lays
     # the seam's own root out from one function per screen deletes them and moves the row to more layers.
     "LSH-seam-layered-screens-opening-screen-above-hole-at-leaves": (lambda layers: shape_seam_screens_opening_screen_above(layers), 3, {"time": 26.0, "memory": 4.5, "size": 38.0, "code": 47.0}),
+    # SHR's routes to each place double with each layer while its types grow by two, and a seam stores a hole for each
+    # route to a place, not one for each case of its scope enumeration: 2.4.6 and today's tool both write a `.safedi`
+    # that grows with the routes. On a four-core Linux machine, release builds, three alternating runs, eight and twelve
+    # layers: 0.304 s and 4.38 s (14.4 and 14.8 in two runs), 55 MB and 224 MB (4.06), 276,139 and 6,657,802 bytes of
+    # `.safedi` (24.1), 32,679 and 48,629 bytes of code (1.49). SHR2 at eight and eleven layers (twelve takes 24 s):
+    # 0.495 s and 5.51 s (11.1 and 12.1), 58 MB and 176 MB (3.03), 741,725 and 9,814,618 bytes of `.safedi` (13.2),
+    # 34,784 and 46,698 bytes of code (1.34). Each limit is that tool's with room; storing one hole per case deletes
+    # them.
+    "SHR-seam-hole-routes": (lambda layers: shape_seam_hole_routes(layers), (8, 12), {"time": 19.0, "memory": 5.0, "size": 30.0}),
+    "SHR2-seam-hole-routes-passed-up": (lambda layers: shape_seam_hole_routes(layers, passed_up=True), (8, 11), {"time": 16.0, "memory": 4.0, "size": 16.5}),
     "O-only-if-available-at-every-screen": (lambda layers: shape_census(layers, "only-if-available"), 6, {}),
     "R-received-instantiator-at-every-screen": (lambda layers: shape_census(layers, "received-instantiator"), 6, {}),
     "N-rename-at-every-screen": (lambda layers: shape_census(layers, "rename"), 8, {}),
