@@ -469,11 +469,20 @@ extension TypeFactsGraph {
 					firstPositionByLabelByRun[key] = firstPositions
 					return firstPositions
 				}()
-				let hiddenLabels = Set(receives.hiddenFromCaller(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] })
-				let callerReadLabels = Set(receives.boundFromScopeStruct(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] }).subtracting(hiddenLabels)
+				// The labels are gathered only once a property's label lies past the placement's prefix: a call's fills whose trees
+				// read nothing from above would otherwise gather the call's labels once per fill.
+				var callerReadLabels: Set<Int32>?
+				func callerReads(_ label: Int32) -> Bool {
+					let labels = callerReadLabels ?? {
+						let hiddenLabels = Set(receives.hiddenFromCaller(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] })
+						return Set(receives.boundFromScopeStruct(atEdge: Int(edge)).map { propertyFactsOfNodes.labels[Int($0)] }).subtracting(hiddenLabels)
+					}()
+					callerReadLabels = labels
+					return labels.contains(label)
+				}
 				func readsCaller(_ property: Int32) -> Bool {
 					let label = propertyFactsOfNodes.labels[Int(property)]
-					return (firstPositions[label] ?? Int.max) >= placement.count || callerReadLabels.contains(label)
+					return (firstPositions[label] ?? Int.max) >= placement.count || callerReads(label)
 				}
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
 					fillCallerRequired[source].append(property)
