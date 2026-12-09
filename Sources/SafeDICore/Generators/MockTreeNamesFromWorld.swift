@@ -333,12 +333,11 @@ enum MockTreeNamesFromWorld {
 			let labels = childrenOf(declaration).labels
 			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
 		}
-		/// Whether a name of the tree reads whether `declaration` is built inside a `@Sendable` builder function: it binds a
-		/// property to `nil`, instantiates an uncovered dependency, is a frontier, whose subtree may do either, or is a call
-		/// that fills or passes up builders.
-		func readsWhetherInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
+		/// Whether a name of the tree reads whether `declaration` is built inside a `@Sendable` builder function, other than
+		/// through the uncovered dependencies it instantiates: it binds a property to `nil`, is a frontier, whose subtree may
+		/// do either or instantiate one, or is a call that fills or passes up builders.
+		func readsWhetherInsideSendableFunctionBesideUncoveredDependencies(_ declaration: DeclarationID) -> Bool {
 			!childrenOf(declaration).unavailable.isEmpty
-				|| !uncoveredDependencies(of: declaration).isEmpty
 				|| world.frontierTreeNames(of: declaration) != nil
 				|| Self.isCallThatFillsEveryBuilder(declaration, in: world)
 				|| Self.isCallThatPassesUpEveryBuilder(declaration, in: world)
@@ -381,8 +380,11 @@ enum MockTreeNamesFromWorld {
 		// that passes none, and beneath one: a cycle-closing node there can make a builder function on the path `@Sendable`
 		// that the walk counts outside (`Reach.isOnMixedSendableCycle`). A visit inside one is inside on the tree too, which
 		// only adds `@Sendable` functions. So the names are refused only where an uncertain visit reads whether it is inside
-		// one (`readsWhetherInsideSendableFunction`).
+		// one (`readsWhetherInsideSendableFunctionBesideUncoveredDependencies`), or instantiates an uncovered dependency
+		// whose flat parameter is `@Sendable` only where it is: that parameter is `@Sendable` where any visit of its creator
+		// is inside one, so the uncertain visit decides nothing where the walk also visits the declaration inside one.
 		var visitedOutsideUncertain = [Bool](repeating: false, count: declarationCount)
+		var uncertainCreators = [DeclarationID]()
 		var visits = rootChildren.built.reversed().map { child in
 			let isInside = child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)]
 			return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && reach.isOnMixedSendableCycle[Int(child.declaration)])
@@ -395,8 +397,11 @@ enum MockTreeNamesFromWorld {
 			} else if visit.isUncertain {
 				guard !visitedOutsideUncertain[index] else { continue }
 				visitedOutsideUncertain[index] = true
-				guard !readsWhetherInsideSendableFunction(visit.declaration) else {
+				guard !readsWhetherInsideSendableFunctionBesideUncoveredDependencies(visit.declaration) else {
 					return .refused(.sendableCycle)
+				}
+				if !uncoveredDependencies(of: visit.declaration).isEmpty {
+					uncertainCreators.append(visit.declaration)
 				}
 				// What remains of an outside visit is the same on every path: the declaration binds nothing to `nil`.
 				visitedOutside[index] = true
@@ -458,6 +463,9 @@ enum MockTreeNamesFromWorld {
 				return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && (visit.isUncertain || reach.isOnMixedSendableCycle[Int(child.declaration)]))
 			})
 		}
+
+		// An uncertain creator no visit met inside a `@Sendable` function may be inside one on the tree only.
+		guard uncertainCreators.allSatisfy({ visitedInside[Int($0)] }) else { return .refused(.sendableCycle) }
 
 		if let namesBeneathFrontiers = nameListReader?.namesRead() {
 			builderFunctionNames.formUnion(namesBeneathFrontiers.builderFunctionNames)
