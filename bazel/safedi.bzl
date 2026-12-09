@@ -150,7 +150,8 @@ modules beneath it to read.""",
 each file of `transitive_module_infos` (`<name>.safedi_projection`): what
 another module can name of that module's declarations, which a module above
 reads in place of the `.safedi` of a module its dependencies' views refer to,
-so an edit to an internal declaration reruns no module above the next.""",
+so that, where the modules above it declare seams too, an edit to an internal
+declaration reruns no module above the next.""",
     },
 )
 
