@@ -118,8 +118,10 @@ struct UnbuiltMockRoot: Sendable {
 	/// and for the oracles that compare a clean root with its world built whole.
 	/// Its records' facts are read from, and made into, `recordFacts`: the driver's store for the module's mock graphs, or
 	/// one that reads it frozen (`TypeFactsRecordFacts.ByRecord`).
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
-		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
+	/// A world whose places of one hole type are read apart by the public mock built inline above them is built again with
+	/// `inlinePlaceBuilderReads` (`TypeFactsInlinePlaceBuilderReads`).
+	static func worldBuiltWhole(of worldRoot: ConstructionScope, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
+		TypeFactsGraph(root: worldRoot, forMockGeneration: true, inlinePlaceBuilderReads: inlinePlaceBuilderReads, recordFacts: &recordFacts)
 	}
 
 	/// The root's world built whole, as `worldBuiltWhole(recordFacts:)` gives it, outside the driver's serial phase: the
@@ -782,7 +784,7 @@ extension ScopeGenerator {
 			if let reads = inlinePlaceBuilders.readsToBuildWorldWith {
 				var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.moduleRecordFacts)
 				let mockRootNames = world.mockRootNames
-				world = TypeFactsGraph(root: root.worldRoot.scope, forMockGeneration: true, inlinePlaceBuilderReads: reads, recordFacts: &recordFacts)
+				world = UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope, inlinePlaceBuilderReads: reads, recordFacts: &recordFacts)
 				GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 				world.mockRootNames = mockRootNames
 				world.publicMockCallParts = context.publicMockCallParts

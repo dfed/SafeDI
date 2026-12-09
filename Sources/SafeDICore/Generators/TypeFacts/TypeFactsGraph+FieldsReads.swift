@@ -141,6 +141,9 @@ extension TypeFactsGraph {
 				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
 					readsByLabel[label]?.forEach(insert)
 				}
+				// A public mock that binds its places' builders hides their reads from beneath it only: a node's own reads are
+				// never masked by its own hidden row (`ReadsFromAbove`), so a binder that reads the label itself takes its
+				// parent's answer, as its binding is at its own edges alone (`AnswerTable.inlinePlaceBuilderBinding(at:of:)`).
 				for label in inlinePlaceBuilderAnswersByBinder[Int32(index)]?.keys ?? [:].keys {
 					readsByLabel[label]?.forEach(insert)
 				}
