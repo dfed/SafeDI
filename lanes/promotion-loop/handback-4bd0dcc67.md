@@ -1,6 +1,6 @@
 # Head 4bd0dcc6756f9e360b06fddc233256f3c37acac3 (claude/promotion-loop-autoclosure-guard, on line a1e1a509379cd25f6f590f7dcb08035370a37ee5)
 Removes the 3 lines the auditor found unexecuted on a1e1a5093 (MockLowering+Signature 270-274): RootSignature.sendableAutoclosureBindings lost its reader in 75218447a; its one remaining use, MockHomes.oneCall's guard, now checks uncoveredRootParameters for an @Sendable autoclosure directly (the passed-up-builders guard above it already refuses what the getter's builder loop listed). Same behavior.
-tests: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: SafeDIToolMockTests and SafeDIToolNodeRecordsTests (3055 tests): pass except the 3 SafeDIToolPublicMockHoleHostLoopTests cases already in board/short-gate/known-line-reds.txt.
+tests: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: SourceRuleTests pass; SafeDIToolMockTests and SafeDIToolNodeRecordsTests (3055 tests): pass except the 3 SafeDIToolPublicMockHoleHostLoopTests cases already in board/short-gate/known-line-reds.txt.
 lint: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: clean (./CLI/lint.sh).
 coverage: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: the getter and its 3 unexecuted lines are deleted; the one changed guard line runs in every one-call home test (SafeDIToolMockHomeTests).
 values: 4bd0dcc6756f9e360b06fddc233256f3c37acac3: no generated text changes.
