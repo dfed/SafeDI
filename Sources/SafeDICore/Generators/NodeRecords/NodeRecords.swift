@@ -1089,6 +1089,11 @@ struct NodeRecords: Sendable {
 		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
+		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
+		// the walk first reaches a place on a cycle, of mates whose types are on no cycle: each is a declaration of that
+		// function's body, which the root's body does not hold, so a function of the per-type plan, declared in the root's
+		// body, takes it from its calls. A mate on a cycle is a member the cycle's own functions make again.
+		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
 		// otherwise than its first call does, or that only the later call sees: the function takes each as a parameter, which
@@ -1339,7 +1344,18 @@ struct NodeRecords: Sendable {
 						}
 						nearestInBody = nearestFollowedDeclarations(inBodyOf: callee, at: stack.count, seenByCall: top.nearestFollowedDeclarations)
 					}
-					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil ? stack.count : top.innermostSeamCall))
+					var matesAbove = top.matesMadeAgainAbove
+					if top.variant != world.rootVariant {
+						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where member != world.declaration(of: top.variant) && !world.isOnCycle(member) {
+							matesAbove[property.label] = property
+						}
+					}
+					if !matesAbove.isEmpty, world.isOnCycle(world.declaration(of: callee)) {
+						matesMadeAgainAbove[Int(callee)] = matesAbove
+					}
+					var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil ? stack.count : top.innermostSeamCall)
+					frame.matesMadeAgainAbove = matesAbove
+					stack.append(frame)
 				}
 				continue
 			}
@@ -1985,6 +2001,21 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
+		// The labels the variants of the per-type plan read, gathered once where `twoWaysParameters(of:)` first asks.
+		var labelsReadByCycleVariantsMemo: Set<String>?
+		func labelsReadByCycleVariants() -> Set<String> {
+			if let labelsReadByCycleVariantsMemo {
+				return labelsReadByCycleVariantsMemo
+			}
+			var labels = Set<String>()
+			for member in cycleVariants {
+				for read in world.reads(of: world.declaration(of: member)) {
+					labels.insert(world.text(ofLabel: world.read(read).label))
+				}
+			}
+			labelsReadByCycleVariantsMemo = labels
+			return labels
+		}
 		// The places outside the cycle a call closes on from beneath a declaration between of a label its tree reads, by the
 		// first member of their type, gathered once where `twoWaysParameters(of:)` first asks.
 		var outsidePlacesTakingLabelsByFirstMember: [VariantID: [VariantID]]?
@@ -2036,6 +2067,15 @@ struct NodeRecords: Sendable {
 			if cycleVariantIndex[Int(variant)] != nil || makesMatesAgainOutsideTheCycle(variant) {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
+					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
+			// A variant beneath a member's function that makes a loop mate again at its top reads that function's mate, which the
+			// root's body does not hold, where its cycle reads the mate's label: it takes the mate as a parameter, which each call
+			// passes as its nearest declaration, so every variant of the cycle reads the one mate the function made, as the walk's
+			// functions nested in it capture it.
+			if cycleVariantIndex[Int(variant)] != nil {
+				for (label, property) in matesMadeAgainAbove[Int(variant)].sorted(by: { $0.key < $1.key }) where labelsReadByCycleVariants().contains(label) && !parameters.contains(where: { $0.property.label == label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
 			}
@@ -3357,6 +3397,8 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
+		/// The loop mates the functions of the places above it, beneath the root's body, make again at their tops, by label.
+		var matesMadeAgainAbove = [String: Property]()
 		/// The position on the walk's path of the nearest seam call at or above the place, or -1 where none is.
 		var innermostSeamCall = -1
 	}
