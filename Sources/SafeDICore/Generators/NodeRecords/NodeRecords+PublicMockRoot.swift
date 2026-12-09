@@ -47,44 +47,6 @@ struct PublicMockRootNames: Sendable {
 }
 
 extension NodeRecords {
-	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node.
-	/// A place a fill of a call builds is one of the root's own sites, which a call's records hand the struct of its level
-	/// (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
-	static func publicMockRootRefusal(in world: TypeFactsGraph) -> NodeRecordRefusal? {
-		guard world.mockRootNames.publicMock != nil else { return nil }
-		// A fill built in a `@Sendable` function whose type a fill outside every `@Sendable` function builds too, each with a
-		// place beneath it, shares that fill's body, which reads the plain family's builder of the place: the `@Sendable`
-		// function takes its own family's, which the records do not yet name there.
-		var plainFillsHoldingPlaces = Set<DeclarationID>()
-		var sendableFillsHoldingPlaces = Set<DeclarationID>()
-		for call in 0..<DeclarationID(world.declarationCount) {
-			let edges = world.edges(from: call)
-			for index in world.fillIndices(ofEdgesIn: edges.indices) where buildsPlace(beneath: edges[Int(world.fill(index).edge)], in: world) {
-				if world.fill(index).buildsInSendableFunction {
-					sendableFillsHoldingPlaces.insert(edges[Int(world.fill(index).edge)])
-				} else {
-					plainFillsHoldingPlaces.insert(edges[Int(world.fill(index).edge)])
-				}
-			}
-		}
-		guard sendableFillsHoldingPlaces.isDisjoint(with: plainFillsHoldingPlaces) else { return .publicMockForm }
-		return nil
-	}
-
-	/// Whether `declaration`, or a node beneath it, is a place.
-	private static func buildsPlace(beneath declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		var visited: Set<DeclarationID> = [declaration]
-		var reached = [declaration]
-		var next = 0
-		while next < reached.count {
-			for child in world.edges(from: reached[next]) where visited.insert(child).inserted {
-				reached.append(child)
-			}
-			next += 1
-		}
-		return reached.contains { world.kind(of: $0) == .hole }
-	}
-
 	/// Throws `publicMockForm` where a node of a public mock's world built in a `@Sendable` function of its own that
 	/// captures the local its override is read into (`capturesOverridesLocal(_:in:)`) hands a configured child it shares
 	/// with another parent that local's field of it (`mockOverridesOfChildren(of:in:slots:)`), as the argument of the

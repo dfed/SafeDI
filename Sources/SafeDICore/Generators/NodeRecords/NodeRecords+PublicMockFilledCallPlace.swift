@@ -351,8 +351,13 @@ extension NodeRecords {
 		// A fill node one case stands for on several routes is among the call's children once per route, and its fill is
 		// declared once, at the first.
 		var declaredFillKeys = Set<String>()
+		// A fill node built both inside and outside a `@Sendable` function is a variant of each family, among the call's
+		// children once for each: a fill takes the place of its own family's variant, whose places read that family's
+		// builders, as the walk writes each fill's tree.
+		let familiesByDeclaration = childPlaces.reduce(into: [DeclarationID: Set<VariantFamily>]()) { $0[$1.declaration, default: []].insert(world.family(of: $1.variant)) }
 		for child in childPlaces {
-			for fill in fillsByDeclaration[child.declaration] ?? [] where declaredFillKeys.insert(fill.facts.key).inserted {
+			let isOfEitherFamily = familiesByDeclaration[child.declaration]?.count != 2
+			for fill in fillsByDeclaration[child.declaration] ?? [] where (isOfEitherFamily || fill.signature.isSendable == (world.family(of: child.variant) == .sendable)) && declaredFillKeys.insert(fill.facts.key).inserted {
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
 				if records.inlinedFillKeys.contains(fill.facts.key),

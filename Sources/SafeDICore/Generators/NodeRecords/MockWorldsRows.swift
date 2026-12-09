@@ -839,6 +839,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.declaration(of: variant)
 	}
 
+	func family(of variant: VariantID) -> VariantFamily {
+		graph.family(of: variant)
+	}
+
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
 		graph.keys(of: variant)
 	}

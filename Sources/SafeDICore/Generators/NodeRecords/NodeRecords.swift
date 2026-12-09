@@ -117,8 +117,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`,
-	/// `NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
+	/// A public mock's root whose world holds a form its records do not lay out yet
+	/// (`NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
 	case publicMockForm
 	/// A place of another module's public mock that an internal mock's world builds inline, whose builder the world does not
 	/// say: one on a cycle, a `Sendable` wrapper, a wrapper whose type takes more than the one value it forwards, or one of a hole
@@ -348,6 +348,8 @@ protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRe
 	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
 	/// reads where many roots make it.
 	var publicMockCallParts: MockWorldsCallParts { get }
+	/// The family of `variant`: a node built both inside and outside a `@Sendable` function is a variant of each.
+	func family(of variant: VariantID) -> VariantFamily
 	/// The world whose records are made whole that this world is (`NodeRecordWholeWorld`).
 	associatedtype WholeWorld: NodeRecordWholeWorld
 	/// This world, where its records are made whole; `nil` for a row of the mock worlds' shared graph
