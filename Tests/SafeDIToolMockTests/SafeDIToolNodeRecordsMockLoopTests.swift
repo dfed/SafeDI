@@ -682,6 +682,119 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
+	/// A loop of plain builders, `T1` making itself again, whose home is the mock root `T0`, where `T3`, which the root's
+	/// `T2` builds, leaves out its edge to `T1`, and every type takes a default with a side effect. No place of
+	/// `t1Builder` is above `T3`, but `T3` is of the type of every child `T1` builds beside its own loop: beneath `T3`,
+	/// `T1` is made with no override, and the `T3` it makes again finds `T3`'s own place the nearest of its type and reads
+	/// its configuration, as 2.4.5 reads the nearest configuration of `T3`'s type there. So no configuration made beneath
+	/// the edge is read, and each probe's count of defaults evaluated is 2.4.5's.
+	@Test
+	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavingMemberOutIsOfTypeOfEveryChildOfMember() async throws {
+		let fixture = [
+			"Counter.swift": """
+			public enum DefaultCount {
+			    nonisolated(unsafe) public static var value = 0
+			}
+
+			public final class Stamp {
+			    public init() {
+			        DefaultCount.value += 1
+			    }
+			}
+			""",
+			"T0.swift": """
+			@Instantiable(generateMock: true)
+			public final class T0: Instantiable {
+			    public init(t2: T2, t1Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
+			        self.t2 = t2
+			        self.t1Builder = t1Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t2: T2
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    let stamp: Stamp
+			}
+			""",
+			"T1.swift": """
+			@Instantiable
+			public final class T1: Instantiable {
+			    public init(t3Builder: Instantiator<T3>, t1Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
+			        self.t3Builder = t3Builder
+			        self.t1Builder = t1Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let t1Builder: Instantiator<T1>
+			    let stamp: Stamp
+			}
+			""",
+			"T2.swift": """
+			@Instantiable
+			public final class T2: Instantiable {
+			    public init(t3: T3, stamp: Stamp = Stamp()) {
+			        self.t3 = t3
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t3: T3
+			    let stamp: Stamp
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable {
+			    public init(t1Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
+			        self.t1Builder = t1Builder
+			        self.stamp = stamp
+			    }
+			    @Instantiated let t1Builder: Instantiator<T1>
+			    let stamp: Stamp
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let paths = [
+			".t2.t3.t1Builder.instantiate()",
+			".t2.t3.t1Builder.instantiate().t3Builder.instantiate()",
+			".t2.t3.t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate().t1Builder.instantiate()",
+			".t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate()",
+		]
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.flatMap { path in
+				[
+					DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = T0.mock()\(path); return DefaultCount.value - before }()"),
+					DifferentialValueProbe(name: "t2.t3.stamp reaches \(path)", expression: "{ let given = Stamp(); return T0.mock(safeDIOverrides: .init(t2: .init(t3: .init(stamp: given))))\(path).stamp === given }()"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// 2.4.5 evaluates five defaults when `mock()` makes its overrides, and one more for each `T1` made with no override.
+		#expect(description == """
+		probe defaults evaluated by .t2.t3.t1Builder.instantiate()
+		Int 6
+		probe t2.t3.stamp reaches .t2.t3.t1Builder.instantiate()
+		Bool false
+		probe defaults evaluated by .t2.t3.t1Builder.instantiate().t3Builder.instantiate()
+		Int 6
+		probe t2.t3.stamp reaches .t2.t3.t1Builder.instantiate().t3Builder.instantiate()
+		Bool true
+		probe defaults evaluated by .t2.t3.t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate().t1Builder.instantiate()
+		Int 8
+		probe t2.t3.stamp reaches .t2.t3.t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate().t1Builder.instantiate()
+		Bool false
+		probe defaults evaluated by .t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate()
+		Int 5
+		probe t2.t3.stamp reaches .t1Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate()
+		Bool false
+
+		""")
+	}
+
 	/// A loop of `@Sendable` builders whose home is the mock root `T7`, where `T9`, which the root builds, leaves out its
 	/// edge back to `T7`, and `T8` and `T9` take a `Sendable` default with a side effect. Beneath `T9`, `T7` is made again
 	/// with no override, entered left out, but the `T8` it makes again is configured by `T9`'s own field, as the walk's
