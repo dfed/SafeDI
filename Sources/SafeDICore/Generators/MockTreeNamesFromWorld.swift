@@ -385,8 +385,16 @@ enum MockTreeNamesFromWorld {
 		// is inside one, so the uncertain visit decides nothing where the walk also visits the declaration inside one.
 		var visitedOutsideUncertain = [Bool](repeating: false, count: declarationCount)
 		var uncertainCreators = [DeclarationID]()
+		// A declaration on a mixed cycle every variant of which is built inside a `@Sendable` function, its own made so by a
+		// call that closes a cycle on it or one it is called inside, is built inside one on every path, as the tree's closer
+		// makes the builder function it refers to `@Sendable`
+		// (`TypeFactsGraph.declarationsBuiltInsideSendableFunctionInEveryVariant`), so no visit of it is uncertain.
+		let isBuiltInsideOnEveryPath = reach.holdsSendableWrapperOnCycle ? world.declarationsBuiltInsideSendableFunctionInEveryVariant : []
+		func isBuiltInsideSendableFunctionOnEveryPath(_ declaration: DeclarationID) -> Bool {
+			reach.isInSendableCycle[Int(declaration)] || reach.isOnMixedSendableCycle[Int(declaration)] && isBuiltInsideOnEveryPath[Int(declaration)]
+		}
 		var visits = rootChildren.built.reversed().map { child in
-			let isInside = child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)]
+			let isInside = child.property.propertyType.isSendable || isBuiltInsideSendableFunctionOnEveryPath(child.declaration)
 			return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && reach.isOnMixedSendableCycle[Int(child.declaration)])
 		}
 		while let visit = visits.popLast() {
@@ -459,7 +467,7 @@ enum MockTreeNamesFromWorld {
 				}
 			}
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
-				let isInside = visit.isInside || child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)]
+				let isInside = visit.isInside || child.property.propertyType.isSendable || isBuiltInsideSendableFunctionOnEveryPath(child.declaration)
 				return (declaration: child.declaration, isInside: isInside, isUncertain: !isInside && (visit.isUncertain || reach.isOnMixedSendableCycle[Int(child.declaration)]))
 			})
 		}
