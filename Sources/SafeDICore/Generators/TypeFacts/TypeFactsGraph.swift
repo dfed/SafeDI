@@ -4146,7 +4146,7 @@ struct TypeFactsWalk {
 					edgeFillKeys[Int(fill.edge)] = fill.key
 				}
 			}
-			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys, keysTakenBeneathFillsByCall: Self.keysTakenBeneathFills(of: sendabilityCalls, in: graph))
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
@@ -4157,6 +4157,64 @@ struct TypeFactsWalk {
 		self.sendabilityCalls = sendabilityCalls
 		self.fillKeys = fillKeys
 		self.frontiers = frontiers
+	}
+
+	/// The keys of the fills a call's fills take beside their own: where a call inside a fill of the call is of another
+	/// call's type, on a cycle, and a call of its type encloses it through a fill on its first route without enclosing the
+	/// call, the call declares that enclosing call's levels again in its own place, which the inner call re-enters as it
+	/// does beneath the enclosing call itself (`NodeRecords.callsReenteredBeneath`): so the inner call's fills of those
+	/// keys are re-entered on every route, whichever call's fill holds it. Empty in nearly every world: only a call inside
+	/// a fill of a call of another type makes an entry.
+	static func keysTakenBeneathFills(of calls: [TypeFactsFillSendability.Call], in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int: [Int32]] {
+		var fillKeysByCall = [Int: [Int32]]()
+		for call in calls {
+			fillKeysByCall[Int(call.node), default: []] += call.fills.map(\.key)
+		}
+		func isPublicMockCall(_ node: Int) -> Bool {
+			TypeFactsGraph.construction(of: graph.nodes[node], forMockGeneration: true) == .publicMockCall
+		}
+		func calledType(of node: Int) -> TypeDescription {
+			graph.nodes[node].scope.instantiable.concreteInstantiable
+		}
+		var parents: [[Int]]?
+		var keysByCall = [Int: [Int32]]()
+		for call in calls {
+			let node = Int(call.node)
+			guard isPublicMockCall(node) else { continue }
+			var enclosingCalls = [Int]()
+			for fill in call.fills {
+				let fillNode = Int(graph.edgeTargets[Int(fill.edge)])
+				for inner in graph.edges(from: fillNode).map(Int.init) where fillKeysByCall[inner] != nil && isPublicMockCall(inner) && graph.isOnCycle(inner) && calledType(of: inner) != calledType(of: node) {
+					let route = graph.firstRoute(to: inner)
+					for (caller, child) in zip(route, route.dropFirst()) where caller != node && !enclosingCalls.contains(caller) && isPublicMockCall(caller) && graph.nodes[child].key.isFill && calledType(of: caller) == calledType(of: inner) {
+						enclosingCalls.append(caller)
+					}
+				}
+			}
+			guard !enclosingCalls.isEmpty else { continue }
+			// A call above the call on some route is left out: the call declares no level of it again, as its record
+			// re-enters only a call outside its own.
+			if parents == nil {
+				var made = [[Int]](repeating: [], count: graph.nodes.count)
+				for source in graph.nodes.indices {
+					for target in graph.edges(from: source) {
+						made[Int(target)].append(source)
+					}
+				}
+				parents = made
+			}
+			var isAncestor = [Bool](repeating: false, count: graph.nodes.count)
+			var nodesToVisit = parents?[node] ?? []
+			while let ancestor = nodesToVisit.popLast() {
+				guard !isAncestor[ancestor] else { continue }
+				isAncestor[ancestor] = true
+				nodesToVisit += parents?[ancestor] ?? []
+			}
+			for enclosing in enclosingCalls where !isAncestor[enclosing] {
+				keysByCall[node, default: []] += fillKeysByCall[enclosing] ?? []
+			}
+		}
+		return keysByCall
 	}
 
 	/// What a world's cycles are, as the per-type plan of cycles reads them (`NodeRecords.cycleVariants`).

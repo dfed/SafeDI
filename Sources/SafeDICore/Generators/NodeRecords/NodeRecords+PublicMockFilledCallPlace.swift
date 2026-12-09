@@ -44,7 +44,11 @@ extension NodeRecords {
 		let ancestorsOfCall = ancestors(of: declaration, in: world)
 		var enclosingCalls = [DeclarationID]()
 		for fill in world.edges(from: declaration) where world.construction(of: fill) == .fill {
-			for inner in world.edges(from: fill) where world.construction(of: inner) == .publicMockCall && world.isOnCycle(inner) {
+			// An inner call whose fills are re-entered on every route is on no cycle once they are left out, and re-enters the
+			// levels of the call of its type that encloses it on its first route all the same
+			// (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`).
+			for inner in world.edges(from: fill) where world.construction(of: inner) == .publicMockCall && (world.isOnCycle(inner) || (0..<world.edges(from: inner).count).contains { world.isReenteredFill(from: inner, edgeIndex: $0) }) {
+				let isOnCycle = world.isOnCycle(inner)
 				let innerType = world.scope(of: inner).instantiable.concreteInstantiable
 				guard innerType != calledType else { continue }
 				// The call of the inner call's type whose fills it re-enters on its first route, or the inner call itself where no
@@ -54,7 +58,7 @@ extension NodeRecords {
 				let enclosingOfItsType = zip(route, route.dropFirst()).filter { caller, child in
 					world.construction(of: caller) == .publicMockCall && world.construction(of: child) == .fill && world.scope(of: caller).instantiable.concreteInstantiable == innerType
 				}.map(\.0)
-				for caller in enclosingOfItsType.isEmpty ? [inner] : enclosingOfItsType where caller != declaration && !ancestorsOfCall.contains(caller) && !enclosingCalls.contains(caller) {
+				for caller in enclosingOfItsType.isEmpty ? (isOnCycle ? [inner] : []) : enclosingOfItsType where caller != declaration && !ancestorsOfCall.contains(caller) && !enclosingCalls.contains(caller) {
 					enclosingCalls.append(caller)
 				}
 			}
