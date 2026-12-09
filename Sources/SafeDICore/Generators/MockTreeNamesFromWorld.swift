@@ -205,7 +205,7 @@ enum MockTreeNamesFromWorld {
 				if let property = world.property(of: declaration) {
 					names.labels.insert(property.label)
 				}
-				if isCallThatFillsEveryBuilder(declaration, in: world) || isCallThatFillsAndPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
+				if isCallThatFillsBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
 					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
 				}
 				let callEdges = world.edgeFacts(from: declaration)
@@ -328,9 +328,8 @@ enum MockTreeNamesFromWorld {
 		func readsWhetherInsideSendableFunctionBesideUncoveredDependencies(_ declaration: DeclarationID) -> Bool {
 			!childrenOf(declaration).unavailable.isEmpty
 				|| world.frontierTreeNames(of: declaration) != nil
-				|| Self.isCallThatFillsEveryBuilder(declaration, in: world)
-				|| Self.isCallThatPassesUpEveryBuilder(declaration, in: world)
-				|| Self.isCallThatFillsAndPassesUpBuilders(declaration, in: world)
+				|| Self.isCallThatFillsBuilders(declaration, in: world)
+				|| Self.isCallThatPassesUpBuilders(declaration, in: world)
 		}
 
 		// The mocked type's own, in its declaration order, which its root's children and their instances cover.
@@ -406,14 +405,13 @@ enum MockTreeNamesFromWorld {
 			if let property = world.property(of: visit.declaration) {
 				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 			}
-			let isCallThatFillsAndPassesUpBuilders = Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world)
-			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
+			if Self.isCallThatFillsBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
 				let fillTreeNames = reach.fillTreeNamesByCall[visit.declaration]
 				fillPlaces += fillTreeNames?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
 				filledCalls += (fillTreeNames?.filledCalls ?? []).map { ($0.call, $0.record, visit.isInside || $0.isInsideSendableFunction) }
 			}
-			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world) || isCallThatFillsAndPassesUpBuilders, let call = world.scope(of: visit.declaration).publicMockCall {
+			if Self.isCallThatPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
 			}
 			for dependency in dependencies(of: visit.declaration) {
@@ -607,14 +605,13 @@ enum MockTreeNamesFromWorld {
 		}
 	}
 
-	/// Whether `declaration` is a call of another module's public mock that fills a builder and passes none up, whose
-	/// filled builders `mock()` takes optional builders for (`filledFamilies`).
-	private static func isCallThatFillsEveryBuilder(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let scope = world.scope(of: declaration)
-		return world.construction(of: declaration) == .publicMockCall
-			&& !scope.holeArguments.isEmpty
-			&& scope.publicMockCall?.passedUpBuilders.isEmpty == true
-			&& scope.holeArguments.allSatisfy { argument in
+	/// Whether `declaration` is a call of another module's public mock that fills a builder: its fills' trees declare names
+	/// (`FillTreeNames`), and `mock()` takes an optional builder for each builder it fills (`filledFamilies`, which skip the
+	/// builders it passes up). Every such call is one, whatever it passes up, so no name a later binding takes can shadow a
+	/// name its fills declare.
+	private static func isCallThatFillsBuilders(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		world.construction(of: declaration) == .publicMockCall
+			&& world.scope(of: declaration).holeArguments.contains { argument in
 				switch argument {
 				case .fill: true
 				case .passUp: false
@@ -622,34 +619,18 @@ enum MockTreeNamesFromWorld {
 			}
 	}
 
-	/// Whether `declaration` is a call of another module's public mock that passes up every builder it takes and fills none:
-	/// a leaf the tree names as it names any node, whose leaf receives each builder it passes up (`PassedUpBuilderFamily`).
-	private static func isCallThatPassesUpEveryBuilder(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let scope = world.scope(of: declaration)
-		return world.construction(of: declaration) == .publicMockCall
-			&& !scope.holeArguments.isEmpty
-			&& scope.holeArguments.allSatisfy { argument in
-				switch argument {
-				case .fill: false
-				case .passUp: true
-				}
-			}
-	}
-
-	/// Whether `declaration` is a call of another module's public mock that fills some of its builders and passes the others
-	/// up: its fills are read as a call's that fills every builder (`filledFamilies`, which skip the builders it passes up),
-	/// and its leaf receives each builder it passes up as a call's that passes every builder up (`PassedUpBuilderFamily`).
-	private static func isCallThatFillsAndPassesUpBuilders(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	/// Whether `declaration` is a call of another module's public mock that passes a builder up: a place it does not fill, or
+	/// a builder whose routes reach a place no fill of it fills (`PublicMockCall.passedUpBuilders`). Its leaf receives each
+	/// builder it passes up (`PassedUpBuilderFamily`).
+	private static func isCallThatPassesUpBuilders(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		guard world.construction(of: declaration) == .publicMockCall else { return false }
-		var fills = false
-		var passesUp = false
-		for argument in world.scope(of: declaration).holeArguments {
+		let scope = world.scope(of: declaration)
+		return scope.holeArguments.contains { argument in
 			switch argument {
-			case .fill: fills = true
-			case .passUp: passesUp = true
+			case .fill: false
+			case .passUp: true
 			}
-		}
-		return fills && passesUp
+		} || scope.publicMockCall?.passedUpBuilders.isEmpty == false
 	}
 
 	/// The reach of the root of `instantiable`'s mock's tree in `world`, each reached declaration's children read once, and
