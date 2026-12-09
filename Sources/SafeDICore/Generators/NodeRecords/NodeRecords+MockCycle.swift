@@ -87,8 +87,11 @@ extension NodeRecords {
 		// configurations leave out, is handed no overrides either, so each call hands a new one there too.
 		let parentHoldsNoMembers = parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)] && (world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots))
 		// No override reaches a fill of a call of another module's public mock or its tree (`insideFillClaim(of:in:filledCalls:)`):
-		// a fill on a cycle of the mock, and a node of the cycle a fill builds, are handed a new configuration.
-		let isHandedByFill = world.construction(of: parent) == .fill || world.construction(of: declaration) == .fill
+		// a fill on a cycle of the mock, and a node of the cycle a fill builds called from outside the places, are handed a
+		// new configuration. A node of the cycle called from a function that takes the places reads its field of that
+		// function's configuration, as the walk does: beneath a place of the root, the node of the parent's type entered
+		// nearest holds the root's overrides, and inside the fill none is entered, so the field is a new one there.
+		let isHandedByFill = world.construction(of: parent) == .fill || world.construction(of: declaration) == .fill && !takesMockEnteredPlaces(parent, in: slots)
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers || isHandedByFill {
 			none
 		} else if let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
