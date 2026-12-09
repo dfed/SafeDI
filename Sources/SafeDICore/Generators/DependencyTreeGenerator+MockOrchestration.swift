@@ -1367,12 +1367,15 @@ extension DependencyTreeGenerator {
 		// `collectReceivedProperties` gives a scope the same complete result however it is
 		// reached, every scope it caches is in `typeDescriptionToScopeMap`, which outlives
 		// this method in the result, and only complete results outlive a walk, so the caller's
-		// one cache serves this validation and every mock root.
+		// one cache serves this validation and every mock root. The map's facts are folded once, for this validation and
+		// every mock root's promotion.
+		let receivedCycleFacts = Self.receivedCycleFacts(of: typeDescriptionToScopeMap)
 		try validatePropertiesAreFulfillable(
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			additionalMockRootScopes: additionalMockRootScopes,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			cyclesOnly: true,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 
 		// Locate the hand-written methods named `mock` (no `customMockName`) for
@@ -1422,7 +1425,7 @@ extension DependencyTreeGenerator {
 			frozenPublicMockScopeMap: frozenPublicMockScopeMap,
 			promotionFacts: promotionFacts,
 			publicMockPromotionFacts: publicMockPromotionFacts,
-			receivedCycleFacts: Self.receivedCycleFacts(of: typeDescriptionToScopeMap),
+			receivedCycleFacts: receivedCycleFacts,
 			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
@@ -1504,6 +1507,7 @@ extension DependencyTreeGenerator {
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			cyclesOnly: true,
+			receivedCycleFacts: mockScopes.receivedCycleFacts,
 		)
 	}
 
