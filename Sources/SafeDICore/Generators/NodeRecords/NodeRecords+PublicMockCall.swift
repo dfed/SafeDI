@@ -275,7 +275,7 @@ extension NodeRecords {
 
 	/// Whether the records build the places of `node`, a type of the fill's tree that declares a public mock and builds
 	/// children: each is bound from the builder `mock()` takes for it, which the record reads in the place's own function
-	/// (`readingInlinePlaceBuilder(_:of:in:)`), so the fill's body holds every value its places read. A place built in a
+	/// (`readingInlinePlaceBuilder(_:of:variant:in:)`), so the fill's body holds every value its places read. A place built in a
 	/// `@Sendable` function of its own, or beneath one, keeps the walk: its override is read into a local before the
 	/// function, which a fill's body, handed no overrides, cannot bind.
 	private static func buildsPlacesRecordsMake(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
@@ -291,7 +291,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`, a node of a fill's tree, is a place of a public mock built inline that reads the builder
-	/// `mock()` takes for it (`readingInlinePlaceBuilder(_:of:in:)`) and builds no child: its `@Sendable` function reads
+	/// `mock()` takes for it (`readingInlinePlaceBuilder(_:of:variant:in:)`) and builds no child: its `@Sendable` function reads
 	/// that builder, or builds the place by its initializer, and reads no override.
 	private static func readsInlinePlaceBuilderAlone(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		world.rootLevelNames.inlinePlaceBuilders[declaration] != nil && world.edges(from: declaration).isEmpty

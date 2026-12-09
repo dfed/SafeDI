@@ -262,17 +262,22 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	}
 
 	/// `G`'s place, a plain `ErasedInstantiator`, is built inside `X`'s `@Sendable` function on one route and outside on the
-	/// other, so it reads the plain builder `mock()` takes on one route only, as 2.4.5 writes it: the records name one builder
-	/// per declaration, not per body, so the root is refused until they do.
+	/// other, so it reads the plain builder `mock()` takes outside the `@Sendable` function only, as 2.4.5 writes it: each
+	/// route's body is a variant of its own family, which reads the builder of that family.
 	@Test
-	mutating func mock_refusesRoot_whenInlinePlaceOfPlainFamilyIsBuiltInsideAndOutsideSendableFunction() async throws {
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.builtInsideAndOutsideSendableFunctionModules(), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			Issue.record("Did not throw error!")
-		} catch let error as SafeDIToolMultiModuleTestError {
-			#expect(error.moduleName == "App")
-			#expect("\(error.underlyingError)".components(separatedBy: ": error: ").last == "SafeDI cannot yet generate code for `Root`: mock built after records refused (inlinePlaceBuilderUnanswered). Please file an issue with this graph.")
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsPlainBuilderOutsideSendableFunctionOnly_whenInlinePlaceOfPlainFamilyIsBuiltInsideAndOutsideSendableFunction() async throws {
+		let modules = Self.builtInsideAndOutsideSendableFunctionModules()
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		let builder = "live_ApiBuilder: { App.Fake(id: $0) }"
+		try await expectValues(of: output, modules: modules, pairs: [
+			("App.Root.mock().x.g.api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock().xBuilder.instantiate().g.api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock(\(builder)).x.g.api.instantiate(7) is App.Fake", "true"),
+			("App.Root.mock(\(builder)).xBuilder.instantiate().g.api.instantiate(7) is App.Live", "true"),
+			("App.Root.mock(\(builder)).f.api.instantiate(7) is App.Fake", "true"),
+		])
 	}
 
 	@Test(arguments: Self.inlineBuildingRootAttributes)
@@ -756,6 +761,10 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				    }
 
 				    @Forwarded public let id: Int
+				}
+
+				public final class Fake: Api {
+				    public init(id: Int) {}
 				}
 
 				@Instantiable(generateMock: true)

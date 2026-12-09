@@ -784,7 +784,8 @@ extension ScopeGenerator {
 				refused(.inlinePlaceBuilderUnanswered)
 				return nil
 			}
-			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
+			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders.byDeclaration
+			world.mockRootNames.inlinePlaceBuildersByVariant = inlinePlaceBuilders.byVariant
 			callsBindNothing = true
 		}
 		let laidOut = try nodeRecordsMockStatements(
