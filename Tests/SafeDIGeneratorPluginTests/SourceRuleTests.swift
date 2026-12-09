@@ -335,6 +335,32 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func sources_runNoAsyncLet_exceptWhereWaived() throws {
+		#expect(try findings(of: [.asyncLet]) == [])
+	}
+
+	@Test(arguments: [
+		("Sources/SafeDIToolLibrary/Fixture.swift", "async let mocks = generator.generate(request)"),
+		("Sources/SafeDICore/Models/Fixture.swift", "async let (first, second) = (make(), make())"),
+		("Plugins/Shared.swift", "async let files = scan()"),
+	])
+	func sourceRuleCheck_findsAsyncLet_whenShippedCodeRunsChildBesideItsFrame(path: String, declaration: String) {
+		#expect(findings(in: declaration, at: path) == [
+			"\(path):1: asyncLet: Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open while the child runs (“freed pointer was not the last allocation”): run the work in turn or in a task group, or waive a site where no scope opens with why",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoAsyncLet_whenWaivedOrAwaitedInTurnOrOutsideShippedCode() {
+		#expect(findings(in: """
+		// safedi-source-rule: allow asyncLet — no task-local scope opens in this frame while the child runs
+		async let roots = spelled(plans)
+		let mocks = try await generator.generate(request)
+		""") == [])
+		#expect(findings(in: "async let probes = describe(path)", at: "Tests/SafeDIToolTestSupport/Fixture.swift") == [])
+	}
+
+	@Test
 	func sources_returnNoTupleFromATaskGroup() throws {
 		#expect(try findings(of: [.taskGroupTupleElement]) == [])
 	}
@@ -1044,7 +1070,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`",
 		])
 	}
 
