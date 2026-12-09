@@ -11,10 +11,10 @@ on:
         default: '48222485291'
       starts:
         type: string
-        default: '12'
+        default: '20'
       seconds:
         type: string
-        default: '180'
+        default: '120'
 
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [1, 2]
+        runner: [1, 2, 3]
     env:
       SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
       STARTS: ${{ inputs.starts }}
@@ -89,7 +89,7 @@ jobs:
           mkdir -p crash-reports logs .compile-check-cache
           signalled=0
           for start in $(seq 1 "$STARTS"); do
-            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --skip '^SafeDIToolFuzzerTests\.(?!SafeDIToolGraphFuzzerTests(/seamSmokeSeeds|$))' > "logs/start-$start.txt" 2>&1 &
+            xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --skip '^SafeDIToolFuzzerTests\.(?!SafeDIToolGraphFuzzerTests(/seamSmokeSeeds|$))' --skip '\.(SafeDIToolTypeFactsParameterTests|SafeDIToolPublicMockDeepHoleTests)(/|$)' > "logs/start-$start.txt" 2>&1 &
             tests=$!
             waited=0
             while kill -0 "$tests" 2>/dev/null && [ "$waited" -lt "$SECONDS_A_START" ]; do
@@ -115,7 +115,7 @@ jobs:
               sudo chmod -R a+rX crash-reports
               ls -la "crash-reports/start-$start"
             fi
-            echo "start $start: $outcome after $waited s, signals so far $signalled; $(grep -c 'started\.' "logs/start-$start.txt") tests started; $(grep 'unexpected signal' "logs/start-$start.txt")"
+            echo "start $start: $outcome after $waited s, signals so far $signalled; $(grep -c 'started\.' "logs/start-$start.txt") tests started; $(grep -c 'Suite SafeDIToolTypeFactsParameterTests started\|Suite SafeDIToolPublicMockDeepHoleTests started' "logs/start-$start.txt") small-stack suites; $(grep 'unexpected signal' "logs/start-$start.txt")"
             sleep 3
           done
           echo "signalled=$signalled" >> "$GITHUB_OUTPUT"
