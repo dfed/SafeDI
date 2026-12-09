@@ -349,10 +349,14 @@ extension TypeKeyLayout {
 				for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 					// A variant's parameter takes the type of the declaration its body's answer names, which every call passes,
 					// since bodies are told apart by their answers.
+					// A type set here can complete a class that passes this parameter on and was typed before it in this pass,
+					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
+						changed = changed || parameterTypes[owner][label]?.asSource != parameter.typeDescription.asSource
 						parameterTypes[owner][label] = parameter.typeDescription
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
 						// Each call passes the value or its wrapper's instance (`spelledArgument(_:passing:to:)`).
+						changed = changed || parameterTypes[owner][label]?.asSource != cycleParameterType.asSource
 						parameterTypes[owner][label] = cycleParameterType
 					} else {
 						var types = [TypeDescription?]()
