@@ -448,7 +448,7 @@ struct MockWorldsSharedGraph: Sendable {
 	private func rebuiltTopGraphInputs() -> TopGraphInputs {
 		GenerationWork.record(1, by: Self.standsInForTests ? .rebuildingTopGraphInputsForTests : .rebuildingTopGraphInputs)
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		let build = GenerationWork.$observer.withValue(nil) { Self.rowsBuild(of: table, recordFacts: &recordFacts) }
+		let build = GenerationWork.$observer.withValueInItsOwnFrame(nil) { Self.rowsBuild(of: table, recordFacts: &recordFacts) }
 		return Self.topGraphInputs(of: build, table: table, recordFacts: &recordFacts)
 	}
 
@@ -693,7 +693,7 @@ struct MockWorldsSharedGraph: Sendable {
 		var scratch = self
 		let everyWorld = Array(0..<table.worldCount)
 		GenerationWork.record(everyWorld.count { worldSlots[$0] == nil && topGraphsBeforeRounds[$0] == nil }, by: .standingInForTests)
-		GenerationWork.$observer.withValue(nil) {
+		GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 			scratch.addWorldsMade(everyWorld)
 		}
 		return scratch.worldSlots.map { $0?.builtWholeReason }

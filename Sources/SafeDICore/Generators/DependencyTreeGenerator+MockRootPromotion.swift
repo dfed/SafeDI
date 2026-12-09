@@ -634,7 +634,7 @@ extension DependencyTreeGenerator {
 			if let world {
 				return world
 			}
-			let built = GenerationWork.$observer.withValue(generationAsksWorld ? GenerationWork.observer : nil) {
+			let built = GenerationWork.$observer.withValueInItsOwnFrame(generationAsksWorld ? GenerationWork.observer : nil) {
 				Self.world(of: promoted)
 			}
 			if generationAsksWorld {
@@ -670,7 +670,7 @@ extension DependencyTreeGenerator {
 					foldClears: clearance.clearsCycleLabel,
 					worldFinds: worldMayHoldUnpassableCycleLabel,
 					// Found whatever the gates above say, for the test alone, so that each gate is held to the labels.
-					factsFind: GenerationWork.$observer.withValue(nil) { !Self.unpassableCycleLabels(of: builtWorld()).isEmpty },
+					factsFind: GenerationWork.$observer.withValueInItsOwnFrame(nil) { !Self.unpassableCycleLabels(of: builtWorld()).isEmpty },
 				),
 			))
 		}
@@ -690,7 +690,7 @@ extension DependencyTreeGenerator {
 		if countingWork {
 			GenerationWork.record(world.declarationCount, by: .findingMockSendableCapture)
 		}
-		return GenerationWork.$observer.withValue(countingWork ? GenerationWork.observer : nil) {
+		return GenerationWork.$observer.withValueInItsOwnFrame(countingWork ? GenerationWork.observer : nil) {
 			WorldCaptureFold.captures(
 				in: world,
 				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),

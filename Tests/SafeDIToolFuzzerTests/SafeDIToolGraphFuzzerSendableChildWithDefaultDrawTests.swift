@@ -35,7 +35,7 @@ struct SafeDIToolGraphFuzzerSendableChildWithDefaultDrawTests {
 		// The draw is deterministic, so a change in its share is a reviewed diff.
 		var drawn = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.$drawsTypeBuildingItselfBesideSendableChildWithDefault.withValue(true) {
+			let source = GraphFuzzerGenerator.$drawsTypeBuildingItselfBesideSendableChildWithDefault.withValueInItsOwnFrame(true) {
 				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
 			}
 			guard source.contains("_SelfScreen") else { continue }
@@ -48,7 +48,7 @@ struct SafeDIToolGraphFuzzerSendableChildWithDefaultDrawTests {
 	func generate_acceptsSelfScreenAndCompiles_whenTypeBuildingItselfBuildsSendableChildWithDefault(seed: UInt64) async throws {
 		// The tool lays `SelfScreen`'s mock out, as 2.4.5 does, and every generated file compiles. A mock that hands the
 		// `@Sendable` function the cycle's places refuses `SelfScreen`, and the generation throws.
-		let fixture = GraphFuzzerGenerator.$drawsTypeBuildingItselfBesideSendableChildWithDefault.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		let fixture = GraphFuzzerGenerator.$drawsTypeBuildingItselfBesideSendableChildWithDefault.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_SelfScreen"))
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {

@@ -4009,5 +4009,74 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		)
 	}
 
+	/// `Inner`, in `Base`, holds the place `api`; `Middle`, in `Mid`, calls `Inner` and passes the place up; `Outer`, in `App`,
+	/// calls `Middle` and passes it up again. `App` lists only `Mid`: its view carries `Base`'s seam signatures, or, where
+	/// views refer to modules, as Bazel's do, the run is told of `Base`'s own file. Either way `Outer` takes the builder of
+	/// `api` that `Inner` holds.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesPlaceOfSeamTwoModulesBeneath_whenRunIsHandedOnlyTheMiddleModulesFile(viewsReferToModules: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+					"public protocol Api: AnyObject {}",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable {
+					    public init(api: any Api) { self.api = api }
+					    @Instantiated public let api: any Api
+					}
+					""",
+					seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+				]),
+				ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: [
+					"import Base\n\n" + seamFixtureType(named: "Middle", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]),
+				], dependencies: ["Base"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					"import Mid\n\n" + seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let middle: Middle"]),
+				], dependencies: ["Mid"]),
+			],
+			integration: .moduleInfo,
+			modulesBeneath: viewsReferToModules ? { $0 } : nil,
+			viewsReferToModules: viewsReferToModules,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Mid)
+		import Mid
+		#endif
+
+		extension Outer {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let middle: Middle.__safeDI_ApiCarrier<__safeDI_Built>
+
+		        public init(middle: Middle.__safeDI_ApiCarrier<__safeDI_Built>) {
+		            self.middle = middle
+		        }
+		    }
+
+		    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        @inline(never) func __safeDI_middle() -> Middle {
+		            _ = Middle.__safeDI_Middle_28D5FFE7A9EFA484.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Middle(__safeDI_apiBuilder: __safeDI_apiBuilder.middle)
+		        }
+		        let middle: Middle = __safeDI_middle()
+		        self.init(middle: middle)
+		    }
+		}
+
+		extension Outer {
+		    public enum __safeDI_Outer_06E5DAFD17485ECE {}
+		}
+		"""])
+	}
+
 	private var filesToDelete: [URL]
 }

@@ -640,6 +640,65 @@ struct SafeDIToolQueryTests: ~Copyable {
 		""")
 	}
 
+	/// As above, in a module that also declares a seam, whose roots are laid out from the seam world: the query reports the
+	/// same.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_reportsReceivedDependencyAsUnfulfilled_whenNoDeclarationFulfillsItsTypeInModuleDeclaringSeam() async throws {
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Feature",
+			modules: [
+				QueryTestModule("FeatureModule", [
+					"""
+					@Instantiable
+					public final class Feature: Instantiable {
+					    public init(analytics: Analytics) {
+					        self.analytics = analytics
+					    }
+					    @Received private let analytics: Analytics
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Shell: Instantiable {
+					    public init() {}
+					}
+					""",
+				]),
+			],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.formatted == """
+		`Feature` is built from declarations in 1 module:
+
+		FeatureModule
+		  @Instantiable Feature
+
+		@Forwarded parameters of `Feature`:
+		  (none)
+
+		Dependencies of `Feature` no @Instantiable declaration fulfills:
+		  analytics: Analytics
+		    No @Instantiable declaration fulfills `Analytics`.
+
+		No module generates `Feature.mock()`; a #SafeDIConfiguration that lists `Feature` in `additionalMocksToGenerate` would generate it from the same declarations.
+
+		Required @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Required parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  analytics: Analytics
+		    No @Instantiable declaration fulfills `Analytics`.
+
+		Defaulted parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_reportsReceivedDependencyAsUnfulfilled_whenItsTypeDeclaresForwardedProperties() async throws {
