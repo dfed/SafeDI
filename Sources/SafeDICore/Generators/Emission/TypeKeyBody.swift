@@ -94,7 +94,7 @@ enum TypeKeyBody {
 		switch (result, given) {
 		case let (.success(statements), _):
 			return statements
-		case (.failure(.readResolvesOtherwise), var nested?):
+		case var (.failure(.readResolvesOtherwise), nested?):
 			nested.nestsEveryFunctionAsThePathKeyDoes = true
 			guard case let .success(statements) = layOut(rootBody, in: &nested, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: true, hoisting: hoisting, indentation: indentation) else { return nil }
 			return statements
