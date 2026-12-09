@@ -1859,6 +1859,39 @@ struct NodeRecords: Sendable {
 				}
 			}
 		}
+		// A mock's variant whose first call reads a label its calls see apart under the name the mock root binds apart
+		// (`argumentReadingNameSeen(_:byCallOf:inBodyOf:)`, read in the root's body) hands the mock root's value from every
+		// body that calls it. A caller the walk reaches beneath another declaration of the label, which neither declares
+		// the label itself nor takes it as a parameter, then hands the root's value where that declaration's is the one read
+		// (graph fuzzer gen2 corpus, seed 938 with its types declared in reverse: `M0`, built beneath `P0`'s `x0`, hands `R0`
+		// the wrapper `mock()` makes of its `x0`). No call hands the value per route, so the world is refused.
+		if world.isMockWorld, let rootNamesApart = mockNamesReadApart.namesApartSeenInBodies[world.rootVariant] {
+			var labelsReadByRootName = [VariantID: Set<String>]()
+			for (callee, labels) in mockNamesReadApart.labelsReadSeenApart {
+				let readByRootName = labels.filter { label in rootNamesApart[label]?.values.contains { $0 != label } ?? false }
+				if !readByRootName.isEmpty {
+					labelsReadByRootName[callee] = readByRootName
+				}
+			}
+			// Each label is walked once from the root, each variant visited at most twice (beneath a declaration or not):
+			// linear in the calls times the labels read so.
+			for label in Set(labelsReadByRootName.values.joined()).sorted() {
+				var visited = [Set<Bool>](repeating: [], count: world.variantCount)
+				var toVisit: [(variant: VariantID, isBeneathDeclaration: Bool)] = [(world.rootVariant, false)]
+				while let (variant, isBeneathDeclaration) = toVisit.popLast() {
+					let declaresLabel = variant != world.rootVariant && world.scope(of: world.declaration(of: variant)).declaredLabels.contains(label)
+					let isBeneath = isBeneathDeclaration || declaresLabel
+					guard visited[Int(variant)].insert(isBeneath).inserted else { continue }
+					let handsRootsValue = isBeneathDeclaration && !declaresLabel && !cycleParameters(of: variant).contains { $0.property.label == label }
+					for callee in world.calls(of: variant) {
+						guard !handsRootsValue || labelsReadByRootName[callee]?.contains(label) != true else {
+							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+						}
+						toVisit.append((callee, isBeneath))
+					}
+				}
+			}
+		}
 		// Today's tree takes as a parameter each label its function's tree receives that a place between the function and a
 		// call that closes on it declares. The records join each the facts take no parameter for
 		// (`joiningLabelsNoCallAnswers(to:of:in:)`); a world where one is still not taken keeps its tree. A mock's world on a
