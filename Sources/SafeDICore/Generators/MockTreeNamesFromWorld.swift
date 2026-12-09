@@ -882,6 +882,11 @@ enum MockTreeNamesFromWorld {
 		return closedOnByTwin
 	}
 
+	/// The most declarations, its chains merged, a component may hold for `hidden(in:uncoveredLabels:dependenciesOf:uncoveredDependenciesOf:uncoveredBeneathFrontier:cycleIdentityOf:declarationVisits:exactSearchVisits:)`
+	/// to search it exactly where its bounds differ: at most `2 × 10 × 2^10` states a search, a constant. A larger component
+	/// keeps the refusal (`Refusal.hiddenOnCycle`).
+	static let exactSearchComponentLimit = 10
+
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
 	/// exact where the labels are declared on no cycle, and `nil` where a declaration on a cycle hides one on some
 	/// bound of the paths that repeat no declaration and not on the other, in a component too large to search exactly
@@ -889,11 +894,6 @@ enum MockTreeNamesFromWorld {
 	/// of a mock world's top graph leaves uncovered in its subtree, hidden where the subtree hides it or where a label
 	/// handed down to the frontier names it: the table shares nothing on or beneath a cycle (`MockWorldsTable`), so no
 	/// declaration on a cycle reaches a frontier.
-	/// The most declarations a component may hold for `hidden(in:uncoveredLabels:dependenciesOf:uncoveredDependenciesOf:uncoveredBeneathFrontier:cycleIdentityOf:declarationVisits:exactSearchVisits:)`
-	/// to search it exactly where its bounds differ: at most `2 × 10 × 2^10` states a search, a constant. A larger component
-	/// keeps the refusal (`Refusal.hiddenOnCycle`).
-	static let exactSearchComponentLimit = 10
-
 	private static func hidden(
 		in built: OrderedGraph<DeclarationID>,
 		uncoveredLabels: Set<String>,
@@ -959,16 +959,18 @@ enum MockTreeNamesFromWorld {
 		/// The nodes with an edge to each node, filled where the exact search first needs them.
 		var predecessorsByNode = [[Int]]()
 		/// Whether a path from the root through `declarer` reaches `creator` repeating no declaration, found exactly where the
-		/// component holding `declarer` has at most `exactSearchComponentLimit` declarations, else `nil`. A path that repeats
-		/// nothing enters that component once and leaves it once, since no component it leaves reaches it again, and every
-		/// declaration outside it reaches the next without repeating one: so the search walks the component alone, from each
-		/// declaration the root's path can enter it at, through `declarer`, to `creator` or a declaration with an edge out of
-		/// the component to one that reaches `creator`. It keeps the declarations a path took as a bit set and remembers each
-		/// state that reaches nothing, so it visits at most `2 × limit × 2^limit` states, whatever the order of the edges.
+		/// component holding `declarer` has at most `exactSearchComponentLimit` declarations once its chains are merged, else
+		/// `nil`. A path that repeats nothing enters that component once and leaves it once, since no component it leaves
+		/// reaches it again, and every declaration outside it reaches the next without repeating one: so the search walks the
+		/// component alone, from each declaration the root's path can enter it at, through `declarer`, to `creator` or a
+		/// declaration with an edge out of the component to one that reaches `creator`. A declaration of the component that
+		/// is none of those, with one edge in from the component and one out to it, and no other declaration of its identity
+		/// there, is a link of a chain: a path takes it only between its two neighbors, at most once since it takes the one
+		/// before it at most once, so the search steps over it. It keeps the identities a path took as a bit set and remembers
+		/// each state that reaches nothing, so it visits at most `2 × limit × 2^limit` states, whatever the order of the edges.
 		func reachesRepeatingNothing(through declarer: Int, to creator: Int) -> Bool? {
 			let component = built.componentByNode[declarer]
 			let members = membersByComponent[Int(component)]
-			guard members.count <= exactSearchComponentLimit else { return nil }
 			if predecessorsByNode.isEmpty {
 				predecessorsByNode = [[Int]](repeating: [], count: nodeCount)
 				for node in 0..<nodeCount {
@@ -987,24 +989,54 @@ enum MockTreeNamesFromWorld {
 					pending.append(source)
 				}
 			}
+			let rootIsInComponent = built.componentByNode[0] == component
+			func isEntry(_ member: Int) -> Bool {
+				rootIsInComponent ? member == 0 : predecessorsByNode[member].contains { built.componentByNode[$0] != component }
+			}
+			func isEnd(_ member: Int) -> Bool {
+				member == creator || built.edges(from: member).contains { built.componentByNode[Int($0)] != component && reachesCreator[Int($0)] }
+			}
+			func targetsInComponent(of member: Int) -> [Int] {
+				built.edges(from: member).map { Int($0) }.filter { built.componentByNode[$0] == component }
+			}
+			var memberCountByIdentity = [CycleID: Int]()
+			for member in members {
+				memberCountByIdentity[cycleIdentityOf(built.nodes[member]), default: 0] += 1
+			}
+			let isLink = Set(members.filter { member in
+				exactSearchVisits += 1
+				return member != declarer && member != creator && !isEntry(member) && !isEnd(member)
+					&& predecessorsByNode[member].count(where: { built.componentByNode[$0] == component }) == 1
+					&& targetsInComponent(of: member).count == 1
+					&& memberCountByIdentity[cycleIdentityOf(built.nodes[member])] == 1
+			})
+			let kept = members.filter { !isLink.contains($0) }
+			guard kept.count <= exactSearchComponentLimit else { return nil }
 			var localIndexByNode = [Int: Int]()
 			// A path closes where it meets a declaration of an identity it took, as cycle validation compares them
 			// (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`), so the bits a path takes are its identities'.
 			var identityBitByIdentity = [CycleID: Int]()
 			var identityBits = [Int]()
-			for (index, member) in members.enumerated() {
+			for (index, member) in kept.enumerated() {
 				localIndexByNode[member] = index
 				let identity = cycleIdentityOf(built.nodes[member])
 				let bit = identityBitByIdentity[identity, default: identityBitByIdentity.count]
 				identityBitByIdentity[identity] = bit
 				identityBits.append(1 << bit)
 			}
-			let entries = built.componentByNode[0] == component
-				? [localIndexByNode[0, default: 0]]
-				: members.indices.filter { predecessorsByNode[members[$0]].contains { built.componentByNode[$0] != component } }
-			let ends = members.map { member in
-				member == creator || built.edges(from: member).contains { built.componentByNode[Int($0)] != component && reachesCreator[Int($0)] }
+			// Each kept declaration's targets in the component, past the links of the chains it starts.
+			let targetsByIndex = kept.map { member in
+				targetsInComponent(of: member).map { target in
+					var next = target
+					while isLink.contains(next) {
+						exactSearchVisits += 1
+						next = targetsInComponent(of: next)[0]
+					}
+					return localIndexByNode[next, default: 0]
+				}
 			}
+			let entries = kept.indices.filter { isEntry(kept[$0]) }
+			let ends = kept.map(isEnd)
 			let declarerIndex = localIndexByNode[declarer, default: 0]
 			var statesReachingNothing = Set<Int>()
 			func search(from index: Int, taken: Int, hasPassedDeclarer: Bool) -> Bool {
@@ -1013,7 +1045,7 @@ enum MockTreeNamesFromWorld {
 				let state = (taken * exactSearchComponentLimit + index) * 2 + (hasPassedDeclarer ? 1 : 0)
 				guard statesReachingNothing.insert(state).inserted else { return false }
 				exactSearchVisits += 1
-				for targetIndex in built.edges(from: members[index]).compactMap({ localIndexByNode[Int($0)] }) where taken & identityBits[targetIndex] == 0 {
+				for targetIndex in targetsByIndex[index] where taken & identityBits[targetIndex] == 0 {
 					guard !search(from: targetIndex, taken: taken | identityBits[targetIndex], hasPassedDeclarer: hasPassedDeclarer) else { return true }
 				}
 				return false
