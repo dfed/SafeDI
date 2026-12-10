@@ -2141,6 +2141,17 @@ struct NodeRecords: Sendable {
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
 				return parameters
 			}
+			guard world.isMockWorld else {
+				let parameters = ownTwoWaysParameters(of: variant)
+				twoWaysParametersByVariant[Int(variant)] = parameters
+				return parameters
+			}
+			settleMockTwoWaysParameters(from: variant)
+			return twoWaysParametersByVariant[Int(variant)] ?? []
+		}
+		/// What `variant`'s function takes by the rules that read no other variant's parameters: every rule of
+		/// `twoWaysParameters(of:)` but a mock's labels its callers take (`settleMockTwoWaysParameters(from:)`).
+		func ownTwoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
 			var parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
 			// A mock's function built two ways takes a label a type between it and a call that closes on it, or a type whose
@@ -2213,29 +2224,109 @@ struct NodeRecords: Sendable {
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
-			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
-			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
-			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
-			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
-			// being asked answers what it takes so far, so a cycle of callers ends.
-			if world.isMockWorld {
-				twoWaysParametersByVariant[Int(variant)] = parameters
-				let declaration = world.declaration(of: variant)
-				let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
+			return parameters
+		}
+		/// Settles `twoWaysParameters(of:)` for `variant` and every variant whose body calls it, directly or through others,
+		/// that is not settled yet, in a mock's world. A mock's variant whose tree reads from above a label a variant whose body
+		/// calls it takes as a parameter, and does not declare, takes that label too: the variant's one function is declared in
+		/// the root's body, beside its caller's, so it reads what each call passes, as the walk's function nested in its
+		/// caller's reads the caller's parameter (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle
+		/// builds again declares). Callers can call one another around a cycle (a function that a call inside the cycle
+		/// reaches again), so the labels are a least fixed point over those variants, never what a caller still being asked
+		/// takes so far, which left a variant beneath the cycle without a label a function it calls reads. Each variant's
+		/// labels only grow, so a variant is asked again only when a caller's grow, at most once per label it can take.
+		func settleMockTwoWaysParameters(from variant: VariantID) {
+			// The variants to settle: `variant` and its callers, but the root and those already settled.
+			var unsettled = [variant]
+			var isUnsettled = [variant: true]
+			var index = 0
+			while index < unsettled.count {
+				let next = unsettled[index]
+				index += 1
+				let callers = callingVariants(of: next)
+				GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+				for caller in callers.sorted() where caller != world.rootVariant && twoWaysParametersByVariant[Int(caller)] == nil && isUnsettled[caller] == nil {
+					isUnsettled[caller] = true
+					unsettled.append(caller)
+				}
+			}
+			unsettled.sort()
+			var own = [VariantID: [TypeFactsParameter]]()
+			var labelsReadFromAbove = [VariantID: Set<String>]()
+			var calledUnsettled = [VariantID: [VariantID]]()
+			for member in unsettled {
+				own[member] = ownTwoWaysParameters(of: member)
+				let declaration = world.declaration(of: member)
+				labelsReadFromAbove[member] = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
 					.subtracting(Self.labelsDeclared(by: declaration, in: world))
-				if !labelsReadFromAbove.isEmpty {
-					let callers = callingVariants(of: variant)
-					GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
-					for caller in callers.sorted() where caller != world.rootVariant && caller != variant {
-						let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
-						for parameter in twoWaysParameters(of: caller) where labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-							parameters.append(parameter)
-						}
+				for caller in callingVariants(of: member).sorted() where caller != member && isUnsettled[caller] != nil {
+					calledUnsettled[caller, default: []].append(member)
+				}
+			}
+			var settling = own
+			func parametersTakingCallersLabels(of member: VariantID) -> [TypeFactsParameter] {
+				var parameters = own[member] ?? []
+				guard let labels = labelsReadFromAbove[member], !labels.isEmpty else { return parameters }
+				let callers = callingVariants(of: member)
+				GenerationWork.record(callers.count, by: .foldingTwoWaysParameters)
+				for caller in callers.sorted() where caller != world.rootVariant && caller != member {
+					let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
+					for parameter in settling[caller] ?? twoWaysParametersByVariant[Int(caller)] ?? [] where labels.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+						parameters.append(parameter)
+					}
+				}
+				return parameters
+			}
+			// Each variant is read first in an order that puts every caller before the variants it calls where no cycle joins
+			// them (a post-order over the callers), so a world whose callers call no one around a cycle reads each variant once,
+			// from its callers' final parameters, in the order it took before.
+			var isOrdered = Set<VariantID>()
+			var callersFirst = [VariantID]()
+			for start in unsettled where !isOrdered.contains(start) {
+				isOrdered.insert(start)
+				var frames = [(member: start, callers: callingVariants(of: start).sorted().filter { isUnsettled[$0] != nil && $0 != start }, next: 0)]
+				while let frame = frames.last {
+					guard frame.next < frame.callers.count else {
+						frames.removeLast()
+						callersFirst.append(frame.member)
+						continue
+					}
+					frames[frames.count - 1].next += 1
+					let caller = frame.callers[frame.next]
+					if !isOrdered.contains(caller) {
+						isOrdered.insert(caller)
+						frames.append((member: caller, callers: callingVariants(of: caller).sorted().filter { isUnsettled[$0] != nil && $0 != caller }, next: 0))
 					}
 				}
 			}
-			twoWaysParametersByVariant[Int(variant)] = parameters
-			return parameters
+			var position = [VariantID: Int]()
+			for (index, member) in callersFirst.enumerated() {
+				position[member] = index
+				settling[member] = parametersTakingCallersLabels(of: member)
+			}
+			// A variant one of whose callers was read after it, around a cycle, is read again, and so is each variant it calls
+			// whenever its labels grow, until none does.
+			var queue = [VariantID]()
+			for member in callersFirst where callingVariants(of: member).contains(where: { caller in caller != member && (position[caller] ?? -1) > (position[member] ?? -1) }) {
+				queue.append(member)
+			}
+			var isQueued = Set(queue)
+			var head = 0
+			while head < queue.count {
+				let member = queue[head]
+				head += 1
+				isQueued.remove(member)
+				let parameters = parametersTakingCallersLabels(of: member)
+				guard parameters.count != settling[member]?.count else { continue }
+				settling[member] = parameters
+				for called in calledUnsettled[member] ?? [] where !isQueued.contains(called) {
+					isQueued.insert(called)
+					queue.append(called)
+				}
+			}
+			for member in unsettled {
+				twoWaysParametersByVariant[Int(member)] = settling[member] ?? []
+			}
 		}
 		if bindsHolesPayloads, holdsCycle {
 			// A world built two ways takes each variant's parameters as its function's (`twoWaysParameters(of:)`), so a value
