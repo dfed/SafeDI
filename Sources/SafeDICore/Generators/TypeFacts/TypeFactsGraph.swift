@@ -74,7 +74,9 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		let isBeneathFill = parent.key.isFill || parent.isBeneathFill
 		let fillCopies = parent.payload.fillCopies
 		guard isBeneathFill || fillCopies != nil else { return self }
-		let isFillCopy = parent.key.isFillCopy || isBeneathFill && fillCopies?.keys.contains(key) == true
+		// A call of another module's public mock beneath a copy is the call itself, built again: its fill re-enters the
+		// call's functions, as 2.4.5 builds it (`isCopiedBeneathFill(_:)`).
+		let isFillCopy = scope.publicMockCall == nil && (parent.key.isFillCopy || isBeneathFill && fillCopies?.keys.contains(key) == true)
 		let key = Key(record: key.record, property: key.property, erasedToConcreteExistential: key.erasedToConcreteExistential, isFill: key.isFill, isFillCopy: isFillCopy, leaf: key.leaf, leafIndex: key.leafIndex)
 		return TypeFactsDeclaration(key: key, payload: Payload(scope: scope, property: property, propertyID: propertyID, alias: alias, isOnlyIfAvailableAlias: isOnlyIfAvailableAlias, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: isBeneathFill, fillCopies: fillCopies))
 	}
@@ -326,6 +328,8 @@ struct TypeFactsGraph: Sendable {
 		let edgeFlags: [TypeFactsEdgeFlags]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
+		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
+		let holdsFillCopies: Bool
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
 		let twins: [Int32]
@@ -508,6 +512,7 @@ struct TypeFactsGraph: Sendable {
 			self.rootLoopMembersReadOutsideTheirLoop = rootLoopMembersReadOutsideTheirLoop
 
 			self.graph = graph
+			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
@@ -798,6 +803,12 @@ struct TypeFactsGraph: Sendable {
 	/// frontier.
 	var frontierBuildsMockChildWithOverride: [Bool?] {
 		storage.fields.frontierBuildsMockChildWithOverride
+	}
+
+	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`): only such a
+	/// world closes a cycle from a fill's tree through a call of another module's public mock, which the fill re-enters.
+	var holdsFillCopies: Bool {
+		storage.fields.holdsFillCopies
 	}
 
 	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
@@ -4190,15 +4201,37 @@ struct TypeFactsWalk {
 		return keys.isEmpty ? nil : TypeFactsDeclaration.FillCopies(keys: keys)
 	}
 
-	/// Whether `node` and every declaration beneath it are on no cycle, call no seam or public mock, and are no fill.
+	/// Whether `node` and every declaration beneath it, down to a call of another module's public mock, which a copy builds
+	/// again as the call itself (`TypeFactsDeclaration.reached(from:)`), call no seam, are no fill, and are on no cycle
+	/// but one through such a call: a cycle that crosses from a fill's tree to a body outside the fills closes where the
+	/// call is built again, re-entering its functions, as 2.4.5 closes it.
 	private func isCopiedBeneathFill(_ node: Int) -> Bool {
-		var isVisited = Set<Int>()
-		var pending = [node]
-		while let next = pending.popLast() {
-			guard isVisited.insert(next).inserted else { continue }
-			let declaration = graph.nodes[next]
-			guard !graph.isOnCycle(next), !declaration.key.isFill, declaration.scope.seamCall == nil, declaration.scope.publicMockCall == nil else { return false }
-			pending.append(contentsOf: graph.targets(from: next))
+		let start = graph.nodes[node]
+		guard start.scope.publicMockCall == nil, !start.key.isFill, start.scope.seamCall == nil else { return false }
+		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
+		var state = [Int: Bool]()
+		var stack = [(node: node, targets: graph.targets(from: node), next: 0)]
+		state[node] = false
+		while let top = stack.last {
+			guard top.next < top.targets.count else {
+				state[top.node] = true
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].next += 1
+			let target = top.targets[top.next]
+			let declaration = graph.nodes[target]
+			guard declaration.scope.publicMockCall == nil else { continue }
+			guard !declaration.key.isFill, declaration.scope.seamCall == nil else { return false }
+			switch state[target] {
+			case .some(false):
+				return false
+			case .some(true):
+				continue
+			case .none:
+				state[target] = false
+				stack.append((target, graph.targets(from: target), 0))
+			}
 		}
 		return true
 	}
