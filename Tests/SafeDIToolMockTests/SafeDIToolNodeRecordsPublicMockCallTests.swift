@@ -16265,10 +16265,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesMockActor_whenActorsSendableCycleSharesPlacesWithCycleBeneathNoActor() async {
-		// `Store`, an actor, is sent `A`, whose `@Sendable` cycle enters places, so the places take their `Sendable` form;
-		// `C` and `D`, beneath no actor, are on another cycle of the mock and hand the places a configuration of the plain
-		// form: the `Sendable` places cannot hold it, so the world stays refused.
+	mutating func mock_reportsNothing_whenActorsSendableCycleAndCycleBeneathNoActorBuildOneLeaf() async {
+		// `Store`, an actor, is sent `A`, whose `@Sendable` cycle enters places, so its places take their `Sendable` form;
+		// `C` and `D`, beneath no actor, are on another cycle of the mock and keep the plain places. `Leaf`, which both
+		// cycles build, reads its parent’s field of its configuration and takes no places, so it joins neither group to the
+		// other, and the mock is generated.
 		let messages = await errorMessagesOfMockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
@@ -16333,7 +16334,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (mockActor). Please file an issue with this graph."])
+		#expect(messages == [])
 	}
 
 	@Test
