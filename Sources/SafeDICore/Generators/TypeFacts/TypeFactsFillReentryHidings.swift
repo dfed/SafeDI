@@ -328,14 +328,11 @@ extension TypeFactsGraph {
 			return (componentByState, membersByComponent, allSimple)
 		}
 		/// Whether the fold answers the sets of `cycles(reaching:)` that are not one simple cycle: each set is entered at one
-		/// state only, the fill's root where it is a member, else the one target of steps into it from states outside it,
-		/// holds no cycle without that state, and the function of each state a walk enters a set at takes the same
-		/// parameters at each of its places. The steps alone decide it, each step and state once.
-		func foldsAtOneEntry(root: Int, reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]]) -> Bool {
+		/// state only, the one target of steps into it from states outside it, holds no cycle without that state, and the
+		/// function of each state a walk enters a set at takes the same parameters at each of its places. The steps alone decide it, each step and state once.
+		func foldsAtOneEntry(reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]]) -> Bool {
+			// No step reaches the fill's root (below), so it is a member of no set, and every entry is a step's target.
 			var entriesByComponent = [Set<Int>](repeating: [], count: membersByComponent.count)
-			if let component = componentByState[root] {
-				entriesByComponent[component].insert(root)
-			}
 			for state in reached {
 				for step in steps(of: state) {
 					work += 1
@@ -367,11 +364,9 @@ extension TypeFactsGraph {
 						}
 					}
 				}
-				guard visitedCount == rest.count else { return false }
-				// The fill's root takes no cycle parameter (below), so only an entry a step reaches reads the cycle facts.
-				if entry != root, case .differing = entryParameters(of: entry) {
-					return false
-				}
+				// The set holds a cycle without its entry, or the entry's function takes different parameters at its places,
+				// which the fold does not model: the tree answers.
+				guard visitedCount == rest.count, case .same = entryParameters(of: entry) else { return false }
 			}
 			return true
 		}
@@ -496,7 +491,7 @@ extension TypeFactsGraph {
 			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
 			// walk keeps none, which only `placeEntered` reads, and `foldsAtOneEntry` holds no entry that would.
 			let keepsMembersOnPath = allSimple
-			if !allSimple, !foldsAtOneEntry(root: root, reached: reached, componentByState: componentByState, membersByComponent: membersByComponent) {
+			if !allSimple, !foldsAtOneEntry(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent) {
 				for state in reached {
 					work += 1
 					guard reenteringEdges(of: state).isEmpty else { return .closesCycle }
