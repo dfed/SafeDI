@@ -1166,25 +1166,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
 		var optionalWrappersInstance: Property?
 
-		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
-		/// of what a call sees, and a merge keeps it if either call's declaration has it.
-		var comparedForMerging: Binding {
-			var binding = self
-			binding.isHiddenByScopeBeingBuilt = false
-			return binding
-		}
-
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
 			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
 			return readsInstance
-		}
-
-		/// The declaration of the unwrapped form of the property, built as this one is.
-		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 
