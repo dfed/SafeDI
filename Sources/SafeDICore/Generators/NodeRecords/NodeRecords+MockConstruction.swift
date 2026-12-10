@@ -326,7 +326,21 @@ extension NodeRecords {
 					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
 					: .passedArgument(argument.label)
 			}
+			// Then the override closure of each leaf it builds, which the leaf's construction calls.
+			record.passedArguments += locals.leaves.map { leaf in
+				PassedArgument(parameterName: leaf.parameterName, type: leaf.local.local.property.typeDescription, value: .read(leaf.local.local), staysOutsideSendableFunctions: false)
+			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+		} else if let parameterName = publicMockLeafOverrideParameterName(of: declaration, in: world) {
+			// A leaf of such a node calls the override closure its parent's function takes (`publicMockExtractionLocals(handedBy:to:in:slots:)`).
+			record.passedArguments = []
+			record.alternatives = [ConstructionAlternative(
+				closure: .passedArgument(parameterName),
+				bindingName: ReservedName.configurationBuilderPropertyName,
+				requiresAbsent: [],
+				use: .calledWithConstructionArguments,
+				resultWrapper: nil,
+			)]
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
