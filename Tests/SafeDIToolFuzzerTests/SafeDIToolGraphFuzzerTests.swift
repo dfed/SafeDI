@@ -7763,8 +7763,8 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_439,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xABB7443A9FB333E6),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
 		mirroredPairCount: 7_179,
 		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
@@ -7775,8 +7775,8 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_914,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 284,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
@@ -7787,21 +7787,21 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_816,
-		overridePairCount: 9_258,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x77B827FCB6D6DFE5),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_260,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
 			.builder: 5_689,
-			.configuration: 3_569,
+			.configuration: 3_571,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_985,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xD67E30933B3E8FE3),
-		everyDepthOverrideFieldCount: 28_763,
-		everyDepthOverrideNestedFieldCount: 9_633,
-		everyDepthOverrideInstantiatedFieldCount: 13_422,
-		everyDepthOverrideEveryLapFieldCount: 6_008,
-		everyDepthOverrideLeafPairCount: 4_550,
+		everyDepthOverridePairCount: 7_987,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
+		everyDepthOverrideFieldCount: 28_781,
+		everyDepthOverrideNestedFieldCount: 9_642,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
+		everyDepthOverrideLeafPairCount: 4_552,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)

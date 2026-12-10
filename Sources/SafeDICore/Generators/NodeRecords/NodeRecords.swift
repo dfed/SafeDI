@@ -764,17 +764,8 @@ struct NodeRecords: Sendable {
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
 		}
-		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
-				throw NodeRecordRefusal.builderLoop
-			}
-			// A loop member's function that takes the places entered above it is handed them only where its level hands its
-			// rebindings their arguments (`loopRebindings(of:functionName:…)`): a member another member makes again without a
-			// level would be called without them, so such a world keeps its tree, which reads the root's overrides there.
-			for variant in 0..<Int32(world.variantCount) {
-				let declaration = world.declaration(of: variant)
-				guard Self.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil else { continue }
-			}
+		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
+			throw NodeRecordRefusal.builderLoop
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
