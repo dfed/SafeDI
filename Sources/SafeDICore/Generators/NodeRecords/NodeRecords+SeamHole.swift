@@ -304,7 +304,7 @@ extension NodeRecords {
 	/// it is keyed here with the node's closures. A parent outside that enters such a node above the node hands a closure
 	/// that makes the member calls of the functions between, on its own route's struct, as those functions would. A node
 	/// left out, as where one parent enters two of the functions, keeps reading the struct of its first route, and the
-	/// walk refuses a hole beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:)`).
+	/// walk refuses a hole beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:seamHoles:heldInstanceProperties:)`).
 	static func mockRouteParameters(
 		in world: some NodeRecordSources,
 		slots: MockEnteredSlots,
@@ -404,6 +404,24 @@ extension NodeRecords {
 		(0...path.count).reversed().lazy.compactMap { length in
 			(seamHoles.memberCallsInsideFunction(at: Array(path.prefix(length))) + seamHoles.valuesBindings(at: Array(path.prefix(length)))).first { $0.bindingName == structName }?.boundType
 		}.first ?? .simple(name: structName)
+	}
+
+	/// Whether `node`'s function, in a public mock's world whose `@Sendable` functions are handed the places its cycles
+	/// enter, makes no member call on a route to a hole's place on a struct it does not bind itself
+	/// (`SeamHoles.memberCallsInsideFunction(at:)`), as where the hole's family is not `@Sendable` and each parent makes
+	/// the member call before `node`'s place, under the name of `node`'s level: the function reads no struct one parent's
+	/// route binds and another's does not.
+	static func readsNoStructOfARoute(
+		_ node: DeclarationID,
+		in world: some NodeRecordSources,
+		slots: MockEnteredSlots?,
+		seamHoles: SeamHoles?,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> Bool {
+		guard let slots, slots.placesMustBeSendable, let seamHoles else { return false }
+		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: node, in: world, heldInstanceProperties: heldInstanceProperties).path)
+		let namesBoundHere = Set(bindings.map(\.bindingName))
+		return bindings.allSatisfy { namesBoundHere.contains($0.memberCall.parentName) }
 	}
 
 	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
