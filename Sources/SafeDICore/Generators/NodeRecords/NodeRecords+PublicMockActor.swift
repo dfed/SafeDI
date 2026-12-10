@@ -365,6 +365,55 @@ extension NodeRecords {
 		return local(path, mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), configurationValue)
 	}
 
+	/// Whether `declaration`, a node of a public mock's world that builds a child, off every cycle, is built by more than one
+	/// parent, each a node of the extraction `start` starts (`publicMockActorExtractionStart(of:in:)`), as a `@Sendable`
+	/// function that builds a type twice builds a child they share. The walk builds it in each parent's body, reading the
+	/// overrides of that parent's own path, so the extraction binds what the node reads along each parent's path, and each
+	/// parent's place hands its own: a configured node's configuration whole, which its one function takes as its parameter
+	/// and its children read their fields of (`publicMockSharedConfigurationLocal(of:handedBy:in:slots:)`), or the closure
+	/// that overrides any other node (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:slots:)`), which builds holes
+	/// alone, as no override reaches a hole: each family's function builds them from the builder of its own family. A node
+	/// built in a closure of its own, such as a `SendableLazilyInstantiated`, with a hole beneath it keeps refusing: its one
+	/// function reaches the hole's builder through the scope of its first parent's family, which another parent's call
+	/// would hand it too.
+	static func isBuiltByEachParentInExtraction(_ declaration: DeclarationID, startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
+		guard world.mockRootNames.publicMock != nil,
+		      !readsConfigurationOfEnteredPlaces(start, slots: slots),
+		      !readsConfigurationOfEnteredPlaces(declaration, slots: slots),
+		      !world.hasExactlyOneParent(declaration),
+		      !world.isOnCycle(declaration),
+		      world.kind(of: declaration) != .hole,
+		      world.scope(of: declaration).publicMockCall == nil,
+		      !world.edges(from: declaration).isEmpty,
+		      publicMockActorExtractionStart(of: declaration, in: world) == nil,
+		      !isBuiltInExtractionOfEachParent(declaration, in: world),
+		      isOverriddenByConfiguration(declaration, in: world) || world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole }),
+		      world.kind(of: declaration) == .constant || !buildsHoleBeneath(declaration, in: world)
+		else { return false }
+		return world.parents(of: declaration).allSatisfy { publicMockActorExtractionStart(of: $0.parent, in: world) == start }
+	}
+
+	/// Whether a hole is beneath `declaration`, a node off every cycle, at any depth.
+	private static func buildsHoleBeneath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var stack = Array(world.edges(from: declaration))
+		var visited = Set<DeclarationID>()
+		while let node = stack.popLast() {
+			guard world.kind(of: node) != .hole else { return true }
+			guard visited.insert(node).inserted else { continue }
+			stack.append(contentsOf: world.edges(from: node))
+		}
+		return false
+	}
+
+	/// The local of `declaration`'s configuration that the extraction `parent` is a node of binds whole along the path down
+	/// through `parent`, which `parent`'s place hands the node's function, where every parent builds the node in that
+	/// extraction and its configuration overrides it (`isBuiltByEachParentInExtraction(_:startedBy:in:slots:)`); `nil` for any
+	/// other node.
+	static func publicMockSharedConfigurationLocal(of declaration: DeclarationID, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> PublicMockActorLocal? {
+		guard world.mockRootNames.publicMock != nil, let start = publicMockActorExtractionStart(of: parent, in: world), isOverriddenByConfiguration(declaration, in: world), isBuiltByEachParentInExtraction(declaration, startedBy: start, in: world, slots: slots), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+		return publicMockEnteredConfigurationLocal(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
+	}
+
 	/// The locals of `declaration`, a node of the extraction `start` starts, that its construction reads: its builder,
 	/// then each field its construction takes, in order.
 	/// `labelsBeneathStart`, where given, are the labels from the starting node's child down to `declaration`, which name a
@@ -524,7 +573,7 @@ extension NodeRecords {
 				beneath.append(contentsOf: world.edges(from: node))
 			}
 			// A node that reads its configuration of the places is handed it by each parent, so it reads no path's locals.
-			for node in members where !startReadsPlaces && !world.isOnCycle(node) && world.kind(of: node) != .hole && !isBuiltAlongEachParentsPath(node, in: world) && !isBuiltInExtractionOfEachParent(node, in: world) {
+			for node in members where !startReadsPlaces && !world.isOnCycle(node) && world.kind(of: node) != .hole && !isBuiltAlongEachParentsPath(node, in: world) && !isBuiltInExtractionOfEachParent(node, in: world) && !isBuiltByEachParentInExtraction(node, startedBy: start, in: world, slots: slots) {
 				var hasParentInside = false
 				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
 					guard !hasParentInside else { throw .sendable }
@@ -633,8 +682,17 @@ extension NodeRecords {
 		var stack = children(of: start, labels: [])
 		while let (node, labelsBeneathStart) = stack.popLast() {
 			// A node each parent's place reads along that parent's own path is bound along each.
-			guard visited.insert(node).inserted || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) else { continue }
+			let isBuiltByEachParent = isBuiltByEachParentInExtraction(node, startedBy: start, in: world, slots: slots)
+			guard visited.insert(node).inserted || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) || isBuiltByEachParent else { continue }
 			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
+			// A configured node each parent builds binds its configuration whole along each parent's path, and the nodes beneath
+			// it read their fields of it, none of the extraction's locals (`publicMockSharedConfigurationLocal(of:handedBy:in:slots:)`).
+			if isBuiltByEachParent, isOverriddenByConfiguration(node, in: world) {
+				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
+					locals.append(configuration)
+				}
+				continue
+			}
 			// A node that reads its configuration of the places beneath a start that does not reads none of the extraction's
 			// locals, and neither does any node beneath it: the extraction binds its configuration whole, which its parent
 			// hands it with the places (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`).
