@@ -152,9 +152,6 @@ final class SeamFactsNode: SeamShapingNode {
 		var declarationsAbove = [DeclarationID]()
 		/// Each key's children, by edge index for a scope of its own, or the one child a fill builds.
 		var childrenByKey = [SeamRouteKey: [SeamFactsNode]]()
-		/// The position of each property edge's property among its scope's properties to generate, by declaration
-		/// (`propertyEntry(ofEdge:)`).
-		var propertyEntriesByDeclaration = [DeclarationID: [Int32]]()
 
 		/// The node of the scope `key`, reached by the step `step` from its parent, `nil` for the seam's root.
 		mutating func node(of key: SeamRouteKey, step: SeamSiteWalkStep.OwnPart?) -> SeamFactsNode {
@@ -251,39 +248,12 @@ final class SeamFactsNode: SeamShapingNode {
 					}
 					frames[top].childByEdge[child.edgeIndex] = node(of: childKey, step: child.step, children: childChildren)
 				} else if frames[top].key.fillEdge < 0 {
-					let level = SeamPlacesLevelID(variant: frames[top].key.variant, edge: child.edgeIndex)
-					frames[top].childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: level, entry: propertyEntry(ofEdge: level), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
+					frames[top].childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: frames[top].key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
 				}
 				frames[top].nextChild += 1
 			}
 			// The last frame done is `key`'s own.
 			return children
-		}
-
-		/// The position among its scope's properties to generate of the property the edge at `level` builds, `nil` for a
-		/// fill's edge. A mock root can list a property again, where a promoted scope receives one it instantiates, and its
-		/// declaration's edges hold only the first listing (`TypeFactsDeclaration.edges`), so the edges after it sit before
-		/// their properties' positions. Found once per declaration.
-		private mutating func propertyEntry(ofEdge level: SeamPlacesLevelID) -> Int? {
-			let declaration = world.declaration(of: level.variant)
-			let entries: [Int32]
-			if let found = propertyEntriesByDeclaration[declaration] {
-				entries = found
-			} else {
-				var listedProperties = Set<Property>()
-				var found = [Int32]()
-				for (index, propertyToGenerate) in world.graph.nodes[Int(declaration)].scope.propertiesToGenerate.enumerated() {
-					let property = switch propertyToGenerate {
-					case let .instantiated(property, _, _, _), let .hole(property, _), let .aliased(property, _, _, _, _):
-						property
-					}
-					guard listedProperties.insert(property).inserted else { continue }
-					found.append(Int32(index))
-				}
-				propertyEntriesByDeclaration[declaration] = found
-				entries = found
-			}
-			return entries.indices.contains(Int(level.edge)) ? Int(entries[Int(level.edge)]) : nil
 		}
 
 		/// A scope whose children are being found: the walk's children of its key, the next to visit, and the nodes found so
@@ -319,10 +289,10 @@ final class SeamFactsNode: SeamShapingNode {
 
 	/// The child at `level` the walk builds nothing beneath: a hole's site, an alias, a fill that leads to no place, or a
 	/// build whose tree holds none.
-	/// `entry` is the position of the edge's property among the scope's properties to generate, `nil` for a fill's edge.
-	private static func leaf(atEdge level: SeamPlacesLevelID, entry: Int?, builderFunction: BuilderFunction, in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
-		let scope = world.graph.nodes[Int(world.declaration(of: level.variant))].scope
-		guard let entry else {
+	private static func leaf(atEdge level: SeamPlacesLevelID, builderFunction: BuilderFunction, in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
+		let declaration = Int(world.declaration(of: level.variant))
+		let scope = world.graph.nodes[declaration].scope
+		guard let entry = world.propertyEntry(ofEdge: world.graph.edgeOffset(of: declaration) + Int(level.edge)) else {
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: nil, builtInstantiable: nil, fillHole: walk.filledHole(ofEdge: level), fillEmitsCode: false, opensSendableFunction: false)
 		}
 		switch scope.propertiesToGenerate[entry] {
