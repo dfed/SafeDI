@@ -194,6 +194,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.6": [
 			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
+			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 		],
 	]
 
@@ -201,7 +203,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
 	/// Seam seeds 391 and 1311, whose `Root0()` spends even a graph's own traversals through chains of hole draws that
 	/// re-enter `HoleSeam` (`HoleLoop`, `HoleDeep`, and `HoleInner2` or `HoleRelay` and `HolePing`) on both releases, as the
-	/// seam corpus's known issue of them says.
+	/// seam corpus's known issue of them says. Listed against 2.4.6 only once the value harness kit, whose probes walk
+	/// each value a bounded number of times, found both graphs' values and creation order equal to 2.4.5's in both of its
+	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
