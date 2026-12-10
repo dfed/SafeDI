@@ -14515,6 +14515,328 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(!description.contains("Tag (seen)"), "Two laps share a default:\n\(description)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_copiesTypeBeneathFill_whenTypeTheRootBuildsTooHoldsTwoChildrenThatBuildOneType() async throws {
+		// `Panel`'s fill `LiveNavigator` builds `Holder`, which `Root` builds too: the fill's tree builds a copy of `Holder`
+		// reading no override, whose `Gauge` and `Meter` each build a `Part`, as 2.4.5 builds it.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class Part: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable
+			final class Gauge: Instantiable {
+			    init(part: Part) { self.part = part }
+			    @Instantiated let part: Part
+			}
+
+			@Instantiable
+			final class Meter: Instantiable {
+			    init(part: Part) { self.part = part }
+			    @Instantiated let part: Part
+			}
+
+			@Instantiable
+			final class Holder: Instantiable {
+			    init(gauge: Gauge, meter: Meter) { self.gauge = gauge; self.meter = meter }
+			    @Instantiated let gauge: Gauge
+			    @Instantiated let meter: Meter
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(holder: Holder) { self.holder = holder }
+			    @Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(router: Router, holder: Holder) { self.router = router; self.holder = holder }
+			    @Instantiated let router: Router
+			    @Instantiated let holder: Holder
+			}
+			""",
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            router: Router.SafeDIMockConfiguration = .init(),
+		            holder: Holder.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                router: router,
+		                holder: holder
+		            )
+		        }
+
+		        var router: Router.SafeDIMockConfiguration { __safeDI_storage.router }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                router: Router.SafeDIMockConfiguration,
+		                holder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.router = router
+		                self.holder = holder
+		            }
+
+		            let router: Router.SafeDIMockConfiguration
+		            let holder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        navigatorBuilder: (() -> any Navigator)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_router(safeDIOverrides: Router.SafeDIMockConfiguration) -> Router {
+		            func __safeDI_panel() -> Panel {
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(_ scope: Panel.SafeDIMockScope_Navigator.Hub_Scope.navigator_Values) -> any Navigator {
+		                    func __safeDI_navigator() -> LiveNavigator {
+		                        func __safeDI_holder() -> Holder {
+		                            func __safeDI_gauge() -> Gauge {
+		                                let part = Part()
+		                                return Gauge(part: part)
+		                            }
+		                            let gauge: Gauge = __safeDI_gauge()
+		                            func __safeDI_meter() -> Meter {
+		                                let part = Part()
+		                                return Meter(part: part)
+		                            }
+		                            let meter: Meter = __safeDI_meter()
+		                            return Holder(gauge: gauge, meter: meter)
+		                        }
+		                        let holder: Holder = __safeDI_holder()
+		                        return LiveNavigator(holder: holder)
+		                    }
+		                    let navigator: any Navigator = __safeDI_navigator()
+		                    return navigator
+		                }
+		                func __safeDI_navigatorBuilder_Panel() -> Panel.SafeDIMockScope_Navigator.__safeDI_Builder<any Navigator> {
+		                    .init(hub: { _ in __safeDI_navigatorBuilder_Panel_Hub_Scope() })
+		                }
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope() -> Panel.SafeDIMockScope_Navigator.Hub_Scope.__safeDI_Builder<any Navigator> {
+		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
+		            }
+		            let panel: Panel = __safeDI_panel()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
+		        }
+		        let router: Router = __safeDI_router(safeDIOverrides: safeDIOverrides.router)
+		        func __safeDI_gauge(safeDIOverrides: Gauge.SafeDIMockConfiguration) -> Gauge {
+		            let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { Part() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(part) } else { Gauge(part: part) }
+		        }
+		        func __safeDI_meter(safeDIOverrides: Meter.SafeDIMockConfiguration) -> Meter {
+		            let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { Part() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(part) } else { Meter(part: part) }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let gauge: Gauge = __safeDI_gauge(safeDIOverrides: safeDIOverrides.gauge)
+		            let meter: Meter = __safeDI_meter(safeDIOverrides: safeDIOverrides.meter)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gauge, meter) } else { Holder(gauge: gauge, meter: meter) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        return Root(router: router, holder: holder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Router {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panel: Panel.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Panel) -> Router)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIOverrides { __safeDI_storage.panel }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Panel) -> Router)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIOverrides,
+		                safeDIBuilder: ((Panel) -> Router)?
+		            ) {
+		                self.panel = panel
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: Panel.SafeDIOverrides
+		            let safeDIBuilder: ((Panel) -> Router)?
+		        }
+		    }
+		}
+
+		extension Gauge {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            part: (() -> Part)? = nil,
+		            _ safeDIBuilder: ((Part) -> Gauge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                part: part,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var part: (() -> Part)? { __safeDI_storage.part }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Part) -> Gauge)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                part: (() -> Part)?,
+		                safeDIBuilder: ((Part) -> Gauge)?
+		            ) {
+		                self.part = part
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let part: (() -> Part)?
+		            let safeDIBuilder: ((Part) -> Gauge)?
+		        }
+		    }
+		}
+
+		extension Meter {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            part: (() -> Part)? = nil,
+		            _ safeDIBuilder: ((Part) -> Meter)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                part: part,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var part: (() -> Part)? { __safeDI_storage.part }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Part) -> Meter)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                part: (() -> Part)?,
+		                safeDIBuilder: ((Part) -> Meter)?
+		            ) {
+		                self.part = part
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let part: (() -> Part)?
+		            let safeDIBuilder: ((Part) -> Meter)?
+		        }
+		    }
+		}
+
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            gauge: Gauge.SafeDIMockConfiguration = .init(),
+		            meter: Meter.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Gauge, Meter) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                gauge: gauge,
+		                meter: meter,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var gauge: Gauge.SafeDIMockConfiguration { __safeDI_storage.gauge }
+		        var meter: Meter.SafeDIMockConfiguration { __safeDI_storage.meter }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Gauge, Meter) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                gauge: Gauge.SafeDIMockConfiguration,
+		                meter: Meter.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Gauge, Meter) -> Holder)?
+		            ) {
+		                self.gauge = gauge
+		                self.meter = meter
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let gauge: Gauge.SafeDIMockConfiguration
+		            let meter: Meter.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Gauge, Meter) -> Holder)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	/// What `probes` of the mock of `Root` of `feed` and `app` build, laid out from node records, or `nil` where compile
 	/// verification is off, and whether each mock of `Root` is laid out from node records.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

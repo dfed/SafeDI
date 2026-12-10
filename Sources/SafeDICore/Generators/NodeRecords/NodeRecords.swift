@@ -347,8 +347,6 @@ protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRe
 	/// (`MockWorldsRowWorld`). The claims and the record maker ask what only a whole world answers of this alone: a row
 	/// is a mock world's, which no production kind claims, and holds no fill or call of another module's public mock.
 	var wholeWorld: WholeWorld? { get }
-	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsGraph.holdsFillCopies`).
-	var holdsFillCopies: Bool { get }
 }
 
 /// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
@@ -360,6 +358,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
 	/// Whether some fill edge of the world is re-entered (`isReenteredFill(from:edgeIndex:)`).
 	var holdsReenteredFill: Bool { get }
+	/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsGraph.holdsFillCopies`).
+	var holdsFillCopies: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
 	/// `nil` where the world takes rows (`NodeRecordParentFacts.takesRows`): there the mark is the shared graph's, folded
 	/// over every world (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would
@@ -706,7 +706,7 @@ struct NodeRecords: Sendable {
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// Which declarations are on a cycle that passes through no fill, where a world with a cycle calls a seam: a place
 		// beneath a call's fill closes on such a declaration's place above the call (`closedOnTwin`).
-		let isOnCycleWithoutFills = holdsCycle && (0..<Int32(declarationCount)).contains(where: { world.scope(of: $0).seamCall != nil || world.holdsFillCopies && world.construction(of: $0) == .publicMockCall }) ? Self.declarationsOnCycleWithoutFills(in: world) : []
+		let isOnCycleWithoutFills = holdsCycle && (0..<Int32(declarationCount)).contains(where: { world.scope(of: $0).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: $0) == .publicMockCall }) ? Self.declarationsOnCycleWithoutFills(in: world) : []
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes for what their types declare
@@ -1257,7 +1257,7 @@ struct NodeRecords: Sendable {
 				// that passes through no fill, or is a seam call itself, which the fill re-enters: the tree builds the fill on the
 				// seam's own path, where only the root's one function for such a cycle's member is in reach, so it builds any
 				// other place afresh, as 2.4.5 does.
-				let closesAboveSeamCall = isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)] || world.scope(of: calleeDeclaration).seamCall != nil || world.holdsFillCopies && world.construction(of: calleeDeclaration) == .publicMockCall
+				let closesAboveSeamCall = isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)] || world.scope(of: calleeDeclaration).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: calleeDeclaration) == .publicMockCall
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 					let declaration = world.declaration(of: stack[index].variant)
 					guard calleeIsFill ? index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
@@ -1368,7 +1368,7 @@ struct NodeRecords: Sendable {
 					if !matesAbove.isEmpty, world.isOnCycle(world.declaration(of: callee)) {
 						matesMadeAgainAbove[Int(callee)] = matesAbove
 					}
-					var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil || world.holdsFillCopies && world.construction(of: world.declaration(of: callee)) == .publicMockCall ? stack.count : top.innermostSeamCall)
+					var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: world.declaration(of: callee)) == .publicMockCall ? stack.count : top.innermostSeamCall)
 					frame.matesMadeAgainAbove = matesAbove
 					stack.append(frame)
 				}

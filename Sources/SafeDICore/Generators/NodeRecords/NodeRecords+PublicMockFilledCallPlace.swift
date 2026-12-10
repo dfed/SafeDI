@@ -134,7 +134,7 @@ extension NodeRecords {
 		// holds no configuration is left out). A call whose override is a builder its caller's configuration holds reads none
 		// anywhere, as on the line: inside the fills, that builder is not in reach.
 		let isInsideFillTree = FillInnerScopes.isInsideFill(declaration, in: world)
-			&& (!world.holdsFillCopies || !call.takesOverrides || !FillInnerScopes.isReachedThroughNoFill(declaration, in: world))
+			&& (world.wholeWorld?.holdsFillCopies != true || !call.takesOverrides || !FillInnerScopes.isReachedThroughNoFill(declaration, in: world))
 		let fillVariants = world.wholeWorld.map { Self.fillVariantsByCaseKey(of: declaration, variant: variant, in: $0) } ?? [:]
 		let handsEnclosingFunctionsOnly = isInsideFillTree
 			&& records.levelFunctions.functionNames.isEmpty
@@ -291,7 +291,7 @@ extension NodeRecords {
 		reenteredRecord.callFields = CallFields(leadingStatement: nil, closureArguments: [])
 		// The call built again reads no override, as a call inside a fill's tree reads none (`fillsAPlace`), where the call
 		// itself, reached outside the fills too, reads its own.
-		if world.holdsFillCopies, let last = reenteredRecord.arguments.last, last.argumentLabel == ReservedName.mockOverridesParameterName {
+		if world.wholeWorld?.holdsFillCopies == true, let last = reenteredRecord.arguments.last, last.argumentLabel == ReservedName.mockOverridesParameterName {
 			reenteredRecord.argumentValues[reenteredRecord.arguments.count - 1] = nil
 			reenteredRecord.arguments.removeLast()
 		}

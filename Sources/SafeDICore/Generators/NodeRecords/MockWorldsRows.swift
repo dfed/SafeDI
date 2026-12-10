@@ -664,11 +664,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's, which holds none: a row is a declaration the worlds share, and a call of another module's
 	/// public mock is never shared (`MockWorldsTable`), so no row reads a call part.
 	let publicMockCallParts: MockWorldsCallParts
-	/// None: a row holds no fill (`NodeRecordSources.wholeWorld`), so no copy beneath one.
-	var holdsFillCopies: Bool {
-		false
-	}
-
 	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
 	var parents: MockWorldParents?
 	/// The shared graph's answers of `NodeRecords.reachedInsideSendableFunctionAnswers(in:)`, which read only its parents,
