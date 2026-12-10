@@ -3063,7 +3063,11 @@ struct NodeRecords: Sendable {
 					let builtPieces = builtPlace.sequencePieces ?? [builtPlace]
 					// Only a place that declares only its function is wrapped through the `_received` function: another variant of
 					// the member, beneath a parent that wraps it through none (`receivedFunctionNames`), binds its wrapper itself.
-					let receivedFunctionOfPlace = if case let .built(built)? = record, built.declaresOnlyItsFunction { mockReceivedFunctionPlaces[world.declaration(of: callee)] } else { nil as ((DeclarationID, PlaceRecord?) -> GeneratedCode)? }
+					let receivedFunctionOfPlace = if case let .built(built)? = record, built.declaresOnlyItsFunction {
+						mockReceivedFunctionPlaces[world.declaration(of: callee)]
+					} else {
+						nil as ((DeclarationID, PlaceRecord?) -> GeneratedCode)?
+					}
 					let placeWithReceivedFunction = receivedFunctionOfPlace.map { receivedFunction in
 						GeneratedCode.sequence(builtPieces + [Self.receivedFunctionPlace(receivedFunction(world.declaration(of: variant), record), resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant)])
 					} ?? builtPlace
