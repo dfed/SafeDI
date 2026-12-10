@@ -233,6 +233,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// the call is no such declaration: the world's sibling order, as the tree's, builds what a call's fills read before
 		// the call wherever it can, so one built after it answers the read nothing there.
 		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
+		// By variant, in a production world, the labels renamed only if available whose nearest declaration a cycle member's
+		// function on some path to the variant takes as an optional cycle parameter (`takesOptionallyAsCycleParameter`), with
+		// no declaration of the label between: the variant's renames of such a label read that optional parameter, as the
+		// tree's function binds it, whatever the declaration above the cycle is.
+		var labelsReadThroughOptionalCycleParameterByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
@@ -277,6 +282,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 			pinsOfReceiveByVariant[Int(variant)] = [:]
 			let calls = world.calls(of: variant)
 			let edges = world.edges(from: declaration)
+			// A cycle member's function takes each label it reads from above as a cycle parameter, optionally where nothing in
+			// it requires the label; a declaration the node itself makes inside its function hides that parameter.
+			var labelsReadThroughOptionalCycleParameter = Set<String>()
+			if !world.isMockWorld {
+				labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameterByVariant[Int(variant)]
+				if world.isOnCycle(declaration) {
+					for label in renamedLabels where Self.takesOptionallyAsCycleParameter(label, variant, in: world) {
+						labelsReadThroughOptionalCycleParameter.insert(label)
+					}
+				}
+				labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { contextInside[$0] == callContext[$0] }
+			}
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
@@ -417,6 +434,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
 					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
+					calleeIsReadAgain = true
+				}
+				// A child the node builds of such a label is the callee's nearest declaration instead.
+				let calleeLabelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { childBindingsByLabel[$0] == nil }
+				if !labelsReadThroughOptionalCycleParameterByVariant[Int(callee)].isSuperset(of: calleeLabelsReadThroughOptionalCycleParameter) {
+					labelsReadThroughOptionalCycleParameterByVariant[Int(callee)].formUnion(calleeLabelsReadThroughOptionalCycleParameter)
 					calleeIsReadAgain = true
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
@@ -570,6 +593,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for dependency in scope.instantiable.dependencies where dependency.property == world.property(of: renameDeclaration) {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source else { continue }
 					let binding: Binding?
+					// Whether the binding is the nearest declaration above the rename's scope, which no child of it hides.
+					var isBoundFromAbove = false
 					// A rename the mock passes `nil` wherever its type is built, or beneath a required receive above that pins its
 					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
 					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
@@ -613,6 +638,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 							if !childBindings.isEmpty {
 								renameContext[fulfillingProperty.label] = childBindings
 							}
+							isBoundFromAbove = childBindings.isEmpty
 							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 						}
 					}
@@ -622,11 +648,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
 						// rename reads that parameter, whatever the call's declaration is. A lazy wrapper the call declares is the
 						// parameter itself, as it is declared, whose instance the rename reads (`TypeFactsWorld.parameterType(of:_:arrivals:)`).
-						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && binding.property.asLazilyInstantiatedInstanceProperty == nil && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						// So does a rename beneath such a function, of a type off the cycle, that reads the parameter
+						// (`labelsReadThroughOptionalCycleParameterByVariant`).
+						let readsOptionalCycleParameter = !world.isMockWorld && binding.property.asLazilyInstantiatedInstanceProperty == nil
+							&& (world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+								|| isBoundFromAbove && labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label))
 						if binding.property.asLazilyInstantiatedInstanceProperty != nil {
 							renamesBoundToLazyWrapper.insert(Int(callee))
 						}
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
@@ -667,8 +697,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
-				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper)
+				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 			}
 		}
 		oneVariantsAnswers = nil
@@ -790,8 +820,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// holds in a `LazilyInstantiated`, whose instance it reads; where the variant's function takes that wrapper from its
 		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional; where the
 		/// declaration is itself an optional `LazilyInstantiated`, as a fill's parameter handed a wrapper only where its caller
-		/// holds one (`readsOptionalWrapper`), through that optional, whose instance is the rename's optional value.
-		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false, readsOptionalWrapper: Bool = false)
+		/// holds one (`readsOptionalWrapper`), through that optional, whose instance is the rename's optional value; where a
+		/// cycle member's function takes the declaration as an optional cycle parameter (`readsOptionalCycleParameter`), from
+		/// that parameter, which the rename then requires nothing of.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false, readsOptionalWrapper: Bool = false, readsOptionalCycleParameter: Bool = false)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.

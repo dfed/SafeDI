@@ -3365,12 +3365,13 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// As above, with each type of the chain also building `Three`: no declaration of the component holding `Two` is a link
-	/// of a chain, and it holds more declarations than the world searches exactly
-	/// (`MockTreeNamesFromWorld.exactSearchComponentLimit`), so the world refuses to name the root
-	/// (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), and the root keeps its tree, which the generator no longer builds.
+	/// As above, with each type of the chain also building `Three`: no declaration of the chain is a link, so the component
+	/// holding `Two` holds more declarations than the world searches exactly (`MockTreeNamesFromWorld.exactSearchComponentLimit`),
+	/// but every way into the chain and every way out of it passes `Three`, so no path that repeats no declaration takes
+	/// one of its types, and the search leaves them out: `Two` is on no such path to `One`, and `mock()` takes `engine`
+	/// flat, as 2.4.5's does.
 	@Test
-	mutating func mock_refusesRootItsWorldDoesNotName_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
+	mutating func mock_takesFlatParameterNoDeclarationOfItsLabelHides_whenLadderEveryPathEntersAndLeavesThroughOneTypeMakesComponentLarge() async throws {
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -3523,6 +3524,294 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			        self.three = three
 			    }
 			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            one: One.SafeDIMockConfiguration = .init(),
+		            three: Three.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                one: one,
+		                three: three
+		            )
+		        }
+
+		        var one: One.SafeDIMockConfiguration { __safeDI_storage.one }
+		        var three: Three.SafeDIMockConfiguration { __safeDI_storage.three }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                one: One.SafeDIMockConfiguration,
+		                three: Three.SafeDIMockConfiguration
+		            ) {
+		                self.one = one
+		                self.three = three
+		            }
+
+		            let one: One.SafeDIMockConfiguration
+		            let three: Three.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        engine: Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_one(__safeDI_entered: __safeDI_Entered<One.SafeDIMockConfiguration>) -> One {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.two)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, engine) } else { One(two: two, engine: engine) }
+		        }
+		        func __safeDI_two(__safeDI_entered: __safeDI_Entered<Two.SafeDIMockConfiguration>) -> Two {
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.three)) }
+		            let engine = if let safeDIBuilder = __safeDI_entered.configuration.engine { safeDIBuilder() } else { Toolbox() }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(two, three, engine) } else { Two(two: two, three: three, engine: engine) }
+		        }
+		        func __safeDI_three(__safeDI_entered: __safeDI_Entered<Three.SafeDIMockConfiguration>) -> Three {
+		            let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, One.SafeDIMockConfiguration())) }
+		            let two = Instantiator<Two> { __safeDI_two(__safeDI_entered: __safeDI_entered.entering(1, Two.SafeDIMockConfiguration())) }
+		            let p1 = Instantiator<P1> { __safeDI_p1(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.p1)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(one, two, p1) } else { Three(one: one, two: two, p1: p1) }
+		        }
+		        func __safeDI_p1(__safeDI_entered: __safeDI_Entered<P1.SafeDIMockConfiguration>) -> P1 {
+		            let p2 = Instantiator<P2> { __safeDI_p2(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.p2)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p2, three) } else { P1(p2: p2, three: three) }
+		        }
+		        func __safeDI_p2(__safeDI_entered: __safeDI_Entered<P2.SafeDIMockConfiguration>) -> P2 {
+		            let p3 = Instantiator<P3> { __safeDI_p3(__safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.p3)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p3, three) } else { P2(p3: p3, three: three) }
+		        }
+		        func __safeDI_p3(__safeDI_entered: __safeDI_Entered<P3.SafeDIMockConfiguration>) -> P3 {
+		            let p4 = Instantiator<P4> { __safeDI_p4(__safeDI_entered: __safeDI_entered.entering(6, __safeDI_entered.configuration.p4)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p4, three) } else { P3(p4: p4, three: three) }
+		        }
+		        func __safeDI_p4(__safeDI_entered: __safeDI_Entered<P4.SafeDIMockConfiguration>) -> P4 {
+		            let p5 = Instantiator<P5> { __safeDI_p5(__safeDI_entered: __safeDI_entered.entering(7, __safeDI_entered.configuration.p5)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p5, three) } else { P4(p5: p5, three: three) }
+		        }
+		        func __safeDI_p5(__safeDI_entered: __safeDI_Entered<P5.SafeDIMockConfiguration>) -> P5 {
+		            let p6 = Instantiator<P6> { __safeDI_p6(__safeDI_entered: __safeDI_entered.entering(8, __safeDI_entered.configuration.p6)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p6, three) } else { P5(p6: p6, three: three) }
+		        }
+		        func __safeDI_p6(__safeDI_entered: __safeDI_Entered<P6.SafeDIMockConfiguration>) -> P6 {
+		            let p7 = Instantiator<P7> { __safeDI_p7(__safeDI_entered: __safeDI_entered.entering(9, __safeDI_entered.configuration.p7)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p7, three) } else { P6(p7: p7, three: three) }
+		        }
+		        func __safeDI_p7(__safeDI_entered: __safeDI_Entered<P7.SafeDIMockConfiguration>) -> P7 {
+		            let p8 = Instantiator<P8> { __safeDI_p8(__safeDI_entered: __safeDI_entered.entering(10, __safeDI_entered.configuration.p8)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p8, three) } else { P7(p8: p8, three: three) }
+		        }
+		        func __safeDI_p8(__safeDI_entered: __safeDI_Entered<P8.SafeDIMockConfiguration>) -> P8 {
+		            let p9 = Instantiator<P9> { __safeDI_p9(__safeDI_entered: __safeDI_entered.entering(11, __safeDI_entered.configuration.p9)) }
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(p9, three) } else { P8(p9: p9, three: three) }
+		        }
+		        func __safeDI_p9(__safeDI_entered: __safeDI_Entered<P9.SafeDIMockConfiguration>) -> P9 {
+		            let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, Three.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(three) } else { P9(three: three) }
+		        }
+		        let one = Instantiator<One> { __safeDI_one(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.one)) }
+		        let three = Instantiator<Three> { __safeDI_three(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.three)) }
+		        return Root(one: one, three: three)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// As above, with each type of the chain also building `One`: a path leaves the chain at `One` as well as at `Three`, so
+	/// the search keeps its types, the component holding `Two` holds more declarations than the world searches exactly
+	/// (`MockTreeNamesFromWorld.exactSearchComponentLimit`), so the world refuses to name the root
+	/// (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), and the root keeps its tree, which the generator no longer builds.
+	@Test
+	mutating func mock_refusesRootItsWorldDoesNotName_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+			        self.one = one
+			        self.three = three
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let three: Instantiator<Three>
+			}
+			""",
+			"One.swift": """
+			public final class Engine {}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(two: Instantiator<Two>, engine: Engine) {
+			        self.two = two
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Two.swift": """
+			@Instantiable
+			public final class Two: Instantiable {
+			    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+			        self.two = two
+			        self.three = three
+			        self.engine = engine
+			    }
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let engine: Toolbox
+			}
+			""",
+			"Three.swift": """
+			@Instantiable
+			public final class Three: Instantiable {
+			    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
+			        self.one = one
+			        self.two = two
+			        self.p1 = p1
+			    }
+			    @Instantiated let one: Instantiator<One>
+			    @Instantiated let two: Instantiator<Two>
+			    @Instantiated let p1: Instantiator<P1>
+			}
+			""",
+			"Toolbox.swift": """
+			@Instantiable
+			public final class Toolbox: Instantiable {
+			    public init() {}
+			}
+			""",
+			"P1.swift": """
+			@Instantiable
+			public final class P1: Instantiable {
+			    public init(p2: Instantiator<P2>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p2 = p2
+			        self.three = three
+			    }
+			    @Instantiated let p2: Instantiator<P2>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P2.swift": """
+			@Instantiable
+			public final class P2: Instantiable {
+			    public init(p3: Instantiator<P3>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p3 = p3
+			        self.three = three
+			    }
+			    @Instantiated let p3: Instantiator<P3>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P3.swift": """
+			@Instantiable
+			public final class P3: Instantiable {
+			    public init(p4: Instantiator<P4>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p4 = p4
+			        self.three = three
+			    }
+			    @Instantiated let p4: Instantiator<P4>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P4.swift": """
+			@Instantiable
+			public final class P4: Instantiable {
+			    public init(p5: Instantiator<P5>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p5 = p5
+			        self.three = three
+			    }
+			    @Instantiated let p5: Instantiator<P5>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P5.swift": """
+			@Instantiable
+			public final class P5: Instantiable {
+			    public init(p6: Instantiator<P6>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p6 = p6
+			        self.three = three
+			    }
+			    @Instantiated let p6: Instantiator<P6>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P6.swift": """
+			@Instantiable
+			public final class P6: Instantiable {
+			    public init(p7: Instantiator<P7>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p7 = p7
+			        self.three = three
+			    }
+			    @Instantiated let p7: Instantiator<P7>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P7.swift": """
+			@Instantiable
+			public final class P7: Instantiable {
+			    public init(p8: Instantiator<P8>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p8 = p8
+			        self.three = three
+			    }
+			    @Instantiated let p8: Instantiator<P8>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P8.swift": """
+			@Instantiable
+			public final class P8: Instantiable {
+			    public init(p9: Instantiator<P9>, three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.p9 = p9
+			        self.three = three
+			    }
+			    @Instantiated let p9: Instantiator<P9>
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
+			}
+			""",
+			"P9.swift": """
+			@Instantiable
+			public final class P9: Instantiable {
+			    public init(three: Instantiator<Three>, one: Instantiator<One>) {
+			        self.one = one
+			        self.three = three
+			    }
+			    @Instantiated let three: Instantiator<Three>
+			    @Instantiated let one: Instantiator<One>
 			}
 			""",
 		]
