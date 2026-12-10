@@ -964,6 +964,13 @@ struct GraphFuzzerCallingMockDraw {
 		"\(names.inner)Dock"
 	}
 
+	/// The name and label of the type `Dock` holds where the graph `buildsDockInline`, whose place of the hole type is read
+	/// apart by the public mock above it: beneath `Dock` it reads the required builder, and beside it, where the caller
+	/// instantiates it too, the caller's module's fill.
+	var dockHolderName: String {
+		"\(names.inner)DockHolder"
+	}
+
 	/// The condition of the clause that declares the guarded value, which no build of the calling-mock corpus defines.
 	static let guardedValueClauseCondition = "FUZZ_GUARD"
 
@@ -1350,11 +1357,24 @@ struct GraphFuzzerCallingMockDraw {
 			"caller.\(dockName.lowercasedFirst).\(place).instantiate(7)"
 		}
 		let module = names.innerModuleName
-		return [DifferentialValueProbe(
-			name: "\(caller).\(dockName.lowercasedFirst).\(place) holds what the required builder passed builds",
-			expression: "{ final class Stub: \(module).\(names.hole), Sendable {}; final class NavigatorStub: \(module).\(Self.secondPlaceProtocol), Sendable {}; let stub = Stub(); let navigatorStub = NavigatorStub(); let caller = \(caller).mock(\(arguments.joined(separator: ", "))); return \(builtPlace) === stub }()",
-			knownRightExpression: "true",
-		)]
+		func probe(name: String, returning result: String) -> DifferentialValueProbe {
+			DifferentialValueProbe(
+				name: name,
+				expression: "{ final class Stub: \(module).\(names.hole), Sendable {}; final class NavigatorStub: \(module).\(Self.secondPlaceProtocol), Sendable {}; let stub = Stub(); let navigatorStub = NavigatorStub(); let caller = \(caller).mock(\(arguments.joined(separator: ", "))); return \(result) }()",
+				knownRightExpression: "true",
+			)
+		}
+		var probes = [probe(name: "\(caller).\(dockName.lowercasedFirst).\(place) holds what the required builder passed builds", returning: "\(builtPlace) === stub")]
+		if buildsDockInline {
+			// `DockHolder`'s place reads the required builder beneath `Dock` only: beside it, the caller's module sees the fill.
+			let holder = dockHolderName.lowercasedFirst
+			let instantiated = cell.place == .deferred ? ".instantiate(7)" : ""
+			probes.append(probe(
+				name: "\(caller).\(dockName.lowercasedFirst).\(holder).\(place) holds what the required builder passed builds, and \(caller).\(holder).\(place) does not",
+				returning: "caller.\(dockName.lowercasedFirst).\(holder).\(place)\(instantiated) === stub && !(caller.\(holder).\(place)\(instantiated) === stub)",
+			))
+		}
+		return probes
 	}
 
 	/// The seam built again's probes: the calling mock against the caller's root initializer in the same types built inline
@@ -2754,17 +2774,37 @@ struct GraphFuzzerCallingMockDraw {
 	}
 
 	/// `Dock`, where the graph `joinsFilledCall`: a seam and public mock whose root holds a place of the hole type in the
-	/// cell's form, or, where the graph `buildsDockInline`, a public mock whose initializer is public. Empty elsewhere.
+	/// cell's form, or, where the graph `buildsDockInline`, a public mock whose initializer is public, which also holds
+	/// `DockHolder`, a plain type holding a place of the hole type that the caller instantiates beside `Dock` too. Empty
+	/// elsewhere.
 	private var dockDeclaration: String {
 		guard joinsFilledCall else { return "" }
 		let place = holePlace(protocolName: names.hole, fillName: names.fill)
-		let attribute = buildsDockInline ? "@Instantiable(generateMock: .public)" : "@Instantiable(generateDependencyTree: true, generateMock: .public)"
+		guard buildsDockInline else {
+			return """
+
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class \(dockName): Instantiable {
+			    init(\(place.label): \(place.type)) { self.\(place.label) = \(place.label) }
+			    \(place.attribute) public let \(place.label): \(place.type)
+			}
+			"""
+		}
+		let holder = dockHolderName.lowercasedFirst
 		return """
 
 
-		\(attribute)
+		@Instantiable(generateMock: .public)
 		public final class \(dockName): Instantiable {
-		    \(buildsDockInline ? "public " : "")init(\(place.label): \(place.type)) { self.\(place.label) = \(place.label) }
+		    public init(\(place.label): \(place.type), \(holder): \(dockHolderName)) { self.\(place.label) = \(place.label); self.\(holder) = \(holder) }
+		    \(place.attribute) public let \(place.label): \(place.type)
+		    @Instantiated public let \(holder): \(dockHolderName)
+		}
+
+		@Instantiable
+		public final class \(dockHolderName): Instantiable {
+		    public init(\(place.label): \(place.type)) { self.\(place.label) = \(place.label) }
 		    \(place.attribute) public let \(place.label): \(place.type)
 		}
 		"""
@@ -2785,8 +2825,9 @@ struct GraphFuzzerCallingMockDraw {
 		// The fill reads the value only if available where the called type's copy holds it so, which a read by value could not
 		// be handed.
 		let fillReadsOnlyIfAvailable = callerLazyValue?.secondPlaceFillDeclaresValueAgain == true && callerLazyValue?.receivesOnlyIfAvailable == true
-		// The caller instantiates `Dock` last, where the graph `joinsFilledCall`.
-		let dockProperty: [(label: String, type: String)] = joinsFilledCall ? [(dockName.lowercasedFirst, dockName)] : []
+		// The caller instantiates `Dock` last, where the graph `joinsFilledCall`, and `DockHolder` after it, where the graph
+		// `buildsDockInline`.
+		let dockProperty: [(label: String, type: String)] = (joinsFilledCall ? [(dockName.lowercasedFirst, dockName)] : []) + (buildsDockInline ? [(dockHolderName.lowercasedFirst, dockHolderName)] : [])
 		if callerLazyValue?.fillReadsInstance == true {
 			fillReceived = fillReadsOnlyIfAvailable ? "\(names.value)?" : names.value
 		}

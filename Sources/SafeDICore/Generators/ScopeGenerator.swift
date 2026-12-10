@@ -413,10 +413,10 @@ actor ScopeGenerator: Sendable {
 	/// the order Tarjan's algorithm finishes them, visiting nodes and arrows in index order. The search keeps its own stack,
 	/// since a scope can have as many children receiving one another in turn as the module has types.
 	nonisolated static func stronglyConnectedComponents(of arrows: [Set<Int>]) -> [Int] {
-		var indexByNode = [Int?](repeating: nil, count: arrows.count)
-		var lowLinkByNode = [Int](repeating: 0, count: arrows.count)
-		var isOnStack = [Bool](repeating: false, count: arrows.count)
-		var componentByNode = [Int](repeating: 0, count: arrows.count)
+		var indexByNode = [Int?](repeatedly: nil, count: arrows.count)
+		var lowLinkByNode = [Int](repeatedly: 0, count: arrows.count)
+		var isOnStack = [Bool](repeatedly: false, count: arrows.count)
+		var componentByNode = [Int](repeatedly: 0, count: arrows.count)
 		var stack = [Int]()
 		var nextIndex = 0
 		var componentCount = 0
@@ -1344,6 +1344,15 @@ actor ScopeGenerator: Sendable {
 		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
 		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
 		var unavailableDependencyProperties = [Property]()
+		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
+		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
+		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it
+		/// (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
+		var unavailableDependencyPropertiesUncertainVisitsName = [Property]()
+		/// Those of `unavailableDependencyPropertiesUncertainVisitsName` that no certain visit outside every `@Sendable`
+		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
+		/// that no body reads, refuses the root.
+		var unavailableDependencyPropertiesOnlyUncertainVisitsName = [Property]()
 		/// The places inside the fills of the tree's calls of other modules' public mocks (`FillPlace`), in the order the calls
 		/// are generated, each a place of a builder `mock()` takes. The query and a public mock's promotion read a tree that
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).

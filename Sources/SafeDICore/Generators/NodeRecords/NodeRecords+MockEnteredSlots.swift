@@ -149,11 +149,14 @@ struct MockEnteredSlots: Sendable {
 		}
 		// A declaration built along an edge the configurations leave out, or beneath one, is handed a new configuration
 		// where its place is entered so, and it matters where a construction there, its own or one beneath it, reads a
-		// field of its configuration: each declaration between the two hands on whether its place was.
+		// field of its configuration: each declaration between the two hands on whether its place was. So is a fill that
+		// takes the places: no override reaches a fill's tree, which builds each construction with its own defaults, every
+		// lap of a loop inside it too, as 2.4.5 builds it.
 		var isBuiltBeneathEdgeLeftOut = [Bool](repeating: false, count: world.declarationCount)
 		let isBuiltInsideFill = isBuiltInsideFillByDeclaration
 		var pendingLeftOut = declarations.filter { declaration in
-			world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) || Self.isBuiltInsideFill(byParent: $0.parent, isBuiltInsideFill: isBuiltInsideFill, in: world) }
+			world.construction(of: declaration) == .fill && (world.isOnCycle(declaration) || slotIndexByDeclaration[Int(declaration)] >= 0 || nearestEnteredByDeclaration[Int(declaration)] != nil)
+				|| world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) || Self.isBuiltInsideFill(byParent: $0.parent, isBuiltInsideFill: isBuiltInsideFill, in: world) }
 		}
 		while let declaration = pendingLeftOut.popLast() {
 			walkStepCount += 1

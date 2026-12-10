@@ -2065,6 +2065,107 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenFillBesideOneBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
+		// The fill of `Screen`'s `service` builds `Screen` again through `screenBuilder`. The fill of its `other` enters the
+		// cycles through `A` at `A` and at `B`, which the fold does not model, but no call inside that fill re-enters the
+		// called mock, so no step hides anything from it whichever closes: the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			public protocol Other {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service, other: Other) {
+			        self.service = service
+			        self.other = other
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let other: Other
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Other.self])
+			public final class DefaultOther: Other, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			""",
+		)
 	}
 
 	@Test

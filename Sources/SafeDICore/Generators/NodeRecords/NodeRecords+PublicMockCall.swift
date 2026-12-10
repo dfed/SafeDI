@@ -141,7 +141,7 @@ extension NodeRecords {
 	/// declaration from the fill's tree. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
-		guard NodeRecordsObservation.recordsMockFilledCalls, !fillsShareConfigurationDownLoop(of: declaration, in: world) else { return .publicMockCallFills }
+		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
 		// A fill whose tree builds the called type of an enclosing call again reads the labels of that call's places, which the
 		// fill declares in its place (`publicMockFilledCallRecord`'s `enclosingCallsReenteredByFills`).
 		var labelsOfEnclosingCallsPlaces = Set<String>()
@@ -165,47 +165,6 @@ extension NodeRecords {
 		return nil
 	}
 
-	/// Whether a fill of `declaration`, a call of another module's public mock, holds a loop of builders that the fill's tree
-	/// and a body outside the fills each enter at one member, whose records would have each lap of the loop read the
-	/// configuration the first lap stores, which generation refuses rather than write wrong values. A loop the fill enters at
-	/// one member and the root's tree at another is laid out as the walk builds it. A walk of the fills' trees, each node
-	/// once, and one of the root's tree outside them (`declarationsBuiltOutsideFillsAndCalls(in:)`).
-	private static func fillsShareConfigurationDownLoop(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		var tree = Set<DeclarationID>()
-		var pending = world.edges(from: declaration).filter { world.construction(of: $0) == .fill }
-		while let node = pending.popLast() {
-			guard tree.insert(node).inserted else { continue }
-			pending.append(contentsOf: world.edges(from: node))
-		}
-		let loopMembers = tree.filter { node in
-			world.construction(of: node) != .fill && world.construction(of: node) != .publicMockCall && world.isOnCycle(node)
-		}
-		guard !loopMembers.isEmpty else { return false }
-		let outside = declarationsBuiltOutsideFillsAndCalls(in: world)
-		// Outside the fills, a parent of a type of the loop, off the loop, builds the loop's first lap of its own, as a type
-		// whose builder builds the type itself does.
-		let typesOfLoop = Set(loopMembers.map { world.scope(of: $0).instantiable.concreteInstantiable })
-		func isEnteredByFill(_ member: DeclarationID) -> Bool {
-			world.parents(of: member).contains { tree.contains($0.parent) && !world.isOnCycle($0.parent) }
-		}
-		func isEnteredOutsideFills(_ member: DeclarationID) -> Bool {
-			world.parents(of: member).contains { outside.contains($0.parent) && !world.isOnCycle($0.parent) && !typesOfLoop.contains(world.scope(of: $0.parent).instantiable.concreteInstantiable) }
-		}
-		return loopMembers.contains { isEnteredByFill($0) && isEnteredOutsideFills($0) }
-	}
-
-	/// The declarations the root's tree builds through neither a fill nor a call of another module's public mock: a walk
-	/// from the root that enters no fill and no such call, each node once.
-	private static func declarationsBuiltOutsideFillsAndCalls(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Set<DeclarationID> {
-		var built = Set<DeclarationID>()
-		var pending = [world.rootDeclaration]
-		while let node = pending.popLast() {
-			guard built.insert(node).inserted else { continue }
-			pending += world.edges(from: node).filter { world.construction(of: $0) != .fill && world.construction(of: $0) != .publicMockCall }
-		}
-		return built
-	}
-
 	/// The calls of other modules' public mocks above `declaration` on any route from the root, each once, in declaration
 	/// order: a walk of the declarations above it, each visited once.
 	private static func enclosingPublicMockCalls(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [DeclarationID] {
@@ -216,6 +175,17 @@ extension NodeRecords {
 			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return visited.filter { world.construction(of: $0) == .publicMockCall }.sorted()
+	}
+
+	/// The declarations some route from the root reaches through no fill, a walk that enters no fill, each node once.
+	private static func declarationsReachedThroughNoFill(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Set<DeclarationID> {
+		var reached = Set<DeclarationID>()
+		var pending = [world.rootDeclaration]
+		while let node = pending.popLast() {
+			guard reached.insert(node).inserted else { continue }
+			pending += world.edges(from: node).filter { world.construction(of: $0) != .fill }
+		}
+		return reached
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
@@ -249,10 +219,19 @@ extension NodeRecords {
 		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
 		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree). A node on a cycle that a body outside the tree
 		// builds too is a node of the mock's cycle, whose one function the fill's place enters with no configuration
-		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`).
+		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`). A node that another fill, or a node built only beneath
+		// fills, builds too reads no override there either: a copy of the fill's tree beneath a call the tree builds again
+		// (`TypeFactsDeclaration.reached(from:)`) is such a node.
+		var reachedThroughNoFill: Set<DeclarationID>?
+		func readsNoOverride(_ parent: DeclarationID) -> Bool {
+			guard world.construction(of: parent) != .fill else { return true }
+			let reached = reachedThroughNoFill ?? declarationsReachedThroughNoFill(in: world)
+			reachedThroughNoFill = reached
+			return !reached.contains(parent)
+		}
 		return tree.allSatisfy { node in
 			node == fill
-				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) || readsNoOverride($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.isOnCycle(node)
 				|| world.construction(of: node) == .fill

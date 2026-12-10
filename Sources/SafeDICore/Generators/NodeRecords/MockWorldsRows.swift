@@ -544,7 +544,7 @@ struct MockWorldsRows: Sendable {
 				isOnlyIfAvailable = false
 			case .optional, .optionalValue:
 				isOnlyIfAvailable = true
-			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
 				continue
 			}
 			let label = graph.text(ofLabel: read.label)
