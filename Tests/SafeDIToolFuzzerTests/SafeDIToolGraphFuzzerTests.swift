@@ -10392,6 +10392,11 @@ struct SafeDIToolGraphFuzzerTests {
 			seeds: [1_436, 4_829],
 		),
 		GraphFuzzerKnownIssue(
+			reason: mockClosesLoopOnNearestPlaceWhereProductionSharesItReason,
+			signatures: [.mockBuildsOtherValuesThanProduction(containing: "Instantiator<S4738_T5>")],
+			seeds: [4_738],
+		),
+		GraphFuzzerKnownIssue(
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
@@ -10400,11 +10405,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: queryLoopMemberBuiltTwiceInOneSharedBodyReason,
 			signatures: [.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder"), .mockBuildsOtherValuesThanProduction(containing: "Instantiator<S2675_T1>")],
 			seeds: [2_675],
-		),
-		GraphFuzzerKnownIssue(
-			reason: mockClosesLoopOnNearestPlaceWhereProductionSharesItReason,
-			signatures: [.mockBuildsOtherValuesThanProduction(containing: "Instantiator<S4738_T5>")],
-			seeds: [4_738],
 		),
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
