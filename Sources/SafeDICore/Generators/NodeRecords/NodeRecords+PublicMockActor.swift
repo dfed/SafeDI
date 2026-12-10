@@ -373,9 +373,9 @@ extension NodeRecords {
 	/// and its children read their fields of (`publicMockSharedConfigurationLocal(of:handedBy:in:slots:)`), or the closure
 	/// that overrides any other node (`publicMockOverrideLocalOfNodeBuiltAgain(_:builtBy:in:slots:)`), which builds holes
 	/// alone, as no override reaches a hole: each family's function builds them from the builder of its own family. A node
-	/// built in a closure of its own, such as a `SendableLazilyInstantiated`, with a hole beneath it keeps refusing: its one
-	/// function reaches the hole's builder through the scope of its first parent's family, which another parent's call
-	/// would hand it too.
+	/// built in a closure of its own, such as a `SendableLazilyInstantiated`, keeps refusing: its one function reads its
+	/// configuration from a local of its own that no body inside the extraction binds, and reaches a hole's builder through
+	/// the scope of its first parent's family, which another parent's call would hand it too.
 	static func isBuiltByEachParentInExtraction(_ declaration: DeclarationID, startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
 		guard world.mockRootNames.publicMock != nil,
 		      !readsConfigurationOfEnteredPlaces(start, slots: slots),
@@ -388,21 +388,9 @@ extension NodeRecords {
 		      publicMockActorExtractionStart(of: declaration, in: world) == nil,
 		      !isBuiltInExtractionOfEachParent(declaration, in: world),
 		      isOverriddenByConfiguration(declaration, in: world) || world.edges(from: declaration).allSatisfy({ world.kind(of: $0) == .hole }),
-		      world.kind(of: declaration) == .constant || !buildsHoleBeneath(declaration, in: world)
+		      world.kind(of: declaration) == .constant
 		else { return false }
 		return world.parents(of: declaration).allSatisfy { publicMockActorExtractionStart(of: $0.parent, in: world) == start }
-	}
-
-	/// Whether a hole is beneath `declaration`, a node off every cycle, at any depth.
-	private static func buildsHoleBeneath(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		var stack = Array(world.edges(from: declaration))
-		var visited = Set<DeclarationID>()
-		while let node = stack.popLast() {
-			guard world.kind(of: node) != .hole else { return true }
-			guard visited.insert(node).inserted else { continue }
-			stack.append(contentsOf: world.edges(from: node))
-		}
-		return false
 	}
 
 	/// The local of `declaration`'s configuration that the extraction `parent` is a node of binds whole along the path down
