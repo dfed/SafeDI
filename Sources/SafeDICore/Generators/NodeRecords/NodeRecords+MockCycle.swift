@@ -294,7 +294,7 @@ extension NodeRecords {
 		// A configured node each parent builds in an extraction of its own is handed, by each, that extraction's locals.
 		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world, slots: slots) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
-			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields + locals.leaves.map(\.local)).map { argument, local in
+			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields + locals.leaves.flatMap { $0.arguments.map(\.local) }).map { argument, local in
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
