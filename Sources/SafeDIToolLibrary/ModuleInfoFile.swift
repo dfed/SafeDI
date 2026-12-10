@@ -784,6 +784,11 @@ struct ModuleSeamSignatures: Sendable {
 	private let storage: Storage
 
 	private static func signatures(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+		try signaturesAsStored(decodingFrom: encoding).map { StoredSeamSignature(seamType: $0.seamType, signature: $0.signature?.expandedToEveryRoute) }
+	}
+
+	/// The signatures as `encoding` holds them, one hole per case (`SeamSignature.storedWithOneHolePerCase`).
+	static func signaturesAsStored(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredSeamSignature] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
@@ -792,7 +797,7 @@ struct ModuleSeamSignatures: Sendable {
 					try reader.read() as [StoredSeamSignature]
 				}
 				try reader.finish()
-				return signatures.map { StoredSeamSignature(seamType: $0.seamType, signature: $0.signature?.expandedToEveryRoute) }
+				return signatures
 			}
 		}.get()
 	}

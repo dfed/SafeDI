@@ -30,6 +30,7 @@ extension SeamSignature {
 	/// what the reader rebuilds of each route, each enum place case's sites cut to those holes' sites. A hole of no case,
 	/// which a call passes up, stays whole.
 	public var storedWithOneHolePerCase: SeamSignature {
+		guard caseIndexByHole.count == holes.count, caseIndexByHole.contains(where: { $0 >= 0 }) else { return self }
 		var seenCases = Set<Int>()
 		var storedHoles = [Hole]()
 		var storedCaseIndices = [Int]()
@@ -71,7 +72,7 @@ extension SeamSignature {
 	/// The signature a module info file stores (`storedWithOneHolePerCase`) with the hole of every route to each case in
 	/// place of the case's one hole, and each enum place case's sites those of every route.
 	public var expandedToEveryRoute: SeamSignature {
-		guard caseIndexByHole.contains(where: { $0 >= 0 }) else { return self }
+		guard caseIndexByHole.count == holes.count, caseIndexByHole.contains(where: { $0 >= 0 }) else { return self }
 		let expandedByHole = routeHolesByCaseHole()
 		var routeSitesBySite = [Hole.Site: [(site: Hole.Site, key: [Int])]]()
 		var ordered = [(hole: Hole, caseIndex: Int, offset: Int)]()

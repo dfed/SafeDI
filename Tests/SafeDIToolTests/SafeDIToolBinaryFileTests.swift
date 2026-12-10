@@ -673,6 +673,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		// A place graph whose levels' declarations and cycle re-entries carry positions too, and the case of no hole.
 		try signatureWriter.write(SeamSignature.Places.sample(isDistinct: true))
 		signatureWriter.write([Int]())
+		signatureWriter.write(SeamSignature.RouteTables())
 		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {
@@ -695,10 +696,10 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		// The body `moduleInfoData` wrote of copies of these signatures with every position `nil`, captured when SafeDITool
 		// still made those copies, and captured again when format version 3 moved the signatures into an encoding of their
 		// own; the public mock plans that follow the signatures were added by hand, as were the two fields a cycle re-entry
-		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length is 240. The comparison leaves out the header, whose schema fingerprint every layout change moves.
+		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length was 240; the route tables a signature came to store, empty here, made it 248. The comparison leaves out the header, whose schema fingerprint every layout change moves.
 		let bodyWithoutPositions: [UInt8] = [
 			0x02, 0x06, 0x4D, 0x6F, 0x64, 0x75, 0x6C, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x01, 0x03, 0x00, 0x08,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF8, 0x01, 0x03, 0x00, 0x08,
 			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44,
 			0x49, 0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
 			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
@@ -714,6 +715,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
 			0x02, 0x02, 0x00, 0x02, 0x02, 0x01, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
 			0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+			// Empty route tables: no route state, edge, case's edges, step, cycle member, labels, re-entry or route's list.
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 			0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
@@ -802,6 +805,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.Places.SendableFunctionOpened.self,
 		SeamSignature.Places.StackEntry.self,
 		SeamSignature.Places.Case.self,
+		SeamSignature.RouteTables.self,
+		SeamSignature.RouteTables.RouteState.self,
+		SeamSignature.RouteTables.Edge.self,
+		SeamSignature.RouteTables.Step.self,
+		SeamSignature.RouteTables.CycleMember.self,
+		SeamSignature.RouteTables.CycleParameterLabels.self,
+		SeamSignature.RouteTables.CycleReentries.self,
+		SeamSignature.RouteTables.RouteUncarried.self,
 		SeamSignature.Places.Case.Access.self,
 		SeamSignature.Places.CalledCase.self,
 		TypeAccessProof.Cause.self,

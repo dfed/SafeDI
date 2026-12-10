@@ -65,9 +65,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func signature_holdsOneHolePerCase_whenSeamReachesItsPlacesAlongManyPaths() async throws {
-		// Shape E's 36, 108 and 324 paths reach four cases, the last layer's four screens' `api`. A run no test observes, as a
-		// production run is, stores one hole per case, so the signature and the module info file grow with the place graph,
-		// never with the paths to it.
+		// Shape E's 36, 108 and 324 paths reach four cases, the last layer's four screens' `api`. The module info file stores
+		// one hole per case, from which a module that calls the seam rebuilds every route's, so the file grows with the place
+		// graph, never with the paths to it.
 		for screenCount in [12, 16, 20] {
 			let output = try await executeSafeDIToolMultiModuleTest(
 				modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: screenCount),
@@ -75,7 +75,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				compileVerification: .skipped,
 				filesToDelete: &filesToDelete,
 			)
-			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			let moduleInfoFile = try #require(output.modules["Feature"]?.moduleInfoFile)
+			let stored = try ModuleSeamSignatures.signaturesAsStored(decodingFrom: moduleInfoFile.seamSignatures.encoding(writingPositionsAsAbsent: true))
+			let signature = try #require(stored.first?.signature)
 			#expect(signature.holes.count == 4, "\(screenCount)")
 		}
 	}
