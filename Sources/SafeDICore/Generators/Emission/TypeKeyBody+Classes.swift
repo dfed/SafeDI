@@ -230,6 +230,11 @@ extension TypeKeyLayout {
 	func appendStatementParts(ofBody body: Int, to key: inout [Int], parts: inout StructuralKeyParts) {
 		for (index, statement) in bodies[body].statements.enumerated() {
 			key.append(parts.id(of: statementPart(statement, parts: &parts)))
+			// A statement that reads its value apart inside `@Sendable` functions reads it as the functions around it are
+			// decorated, which a second reading keys (`decoratedVariants`).
+			if decoratedVariants != nil, case let .alias(record) = statement, record.textInsideSendableFunctions != nil {
+				key.append(parts.id(of: .text("insideDecorated|\(bodies[body].isInsideDecoratedFunction)")))
+			}
 			let passedArguments = passedArguments(ofStatementAt: index, inBody: body)
 			key.append(parts.id(of: .passedArgumentCount(passedArguments.count)))
 			if case .closer = statement {
