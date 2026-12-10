@@ -563,7 +563,7 @@ struct MockEnteredSlots: Sendable {
 
 	/// Whether a call in the body of `parent` is made inside a fill: `parent` is a fill or is built beneath one. A call there
 	/// that hands no places on enters its place left out (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
-	func isHandedFromInsideFill(_ declaration: DeclarationID, by parent: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+	func isCallMadeInsideFill(inBodyOf parent: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		Self.isBuiltInsideFill(byParent: parent, isBuiltInsideFill: isBuiltInsideFillByDeclaration, in: world)
 	}
 

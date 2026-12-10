@@ -81,7 +81,7 @@ extension NodeRecords {
 		// again, the name would read the places entered above the fill. No override reaches a fill's tree, so a call
 		// there hands a value with none entered of its own, as the walk builds the fill's tree with no override.
 		let handsPlaces = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
-		let isCalledInsideFill = !handsPlaces && slots.isHandedFromInsideFill(declaration, by: parent, in: world)
+		let isCalledInsideFill = !handsPlaces && slots.isCallMadeInsideFill(inBodyOf: parent, in: world)
 		let held: ValuePath = if handsPlaces {
 			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
 		} else if isCalledInsideFill {
