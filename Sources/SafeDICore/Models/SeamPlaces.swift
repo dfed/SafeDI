@@ -547,10 +547,11 @@ extension SeamSignature {
 
 		/// The step of a route through a level.
 		public struct Step: Codable, Sendable {
-			public init(level: Int, parentLevel: Int, builderLabel: String, opensSendableFunctionBeneath: Bool, fillBuildsInSendableFunction: Bool, step: Hole.RouteStep, callPathOffset: Int?) {
+			public init(level: Int, parentLevel: Int, builderLabel: String, rootEnumTypeName: String?, opensSendableFunctionBeneath: Bool, fillBuildsInSendableFunction: Bool, step: Hole.RouteStep, callPathOffset: Int?) {
 				self.level = level
 				self.parentLevel = parentLevel
 				self.builderLabel = builderLabel
+				self.rootEnumTypeName = rootEnumTypeName
 				self.opensSendableFunctionBeneath = opensSendableFunctionBeneath
 				self.fillBuildsInSendableFunction = fillBuildsInSendableFunction
 				self.step = step
@@ -562,6 +563,9 @@ extension SeamSignature {
 			/// level, whose step follows from the level alone.
 			public let parentLevel: Int
 			public let builderLabel: String
+			/// The root enum of the family of the place the route reaches (`Hole.EnumPlace.rootEnumTypeName`): a level reached
+			/// in both families takes a case of each.
+			public let rootEnumTypeName: String?
 			/// Whether a level beneath this one on the route, or the place itself, opens a `@Sendable` function.
 			public let opensSendableFunctionBeneath: Bool
 			/// For the level of a call whose fill the route enters, whether the type the fill builds opens a `@Sendable`

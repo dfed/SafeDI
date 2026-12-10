@@ -577,6 +577,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 				BinaryLayoutField("level", \.level),
 				BinaryLayoutField("parentLevel", \.parentLevel),
 				BinaryLayoutField("builderLabel", \.builderLabel),
+				BinaryLayoutField("rootEnumTypeName", \.rootEnumTypeName),
 				BinaryLayoutField("opensSendableFunctionBeneath", \.opensSendableFunctionBeneath),
 				BinaryLayoutField("fillBuildsInSendableFunction", \.fillBuildsInSendableFunction),
 				BinaryLayoutField("step", \.step),
@@ -591,6 +592,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 			level: reader.read(),
 			parentLevel: reader.read(),
 			builderLabel: reader.read(),
+			rootEnumTypeName: reader.read() as String?,
 			opensSendableFunctionBeneath: reader.read(),
 			fillBuildsInSendableFunction: reader.read(),
 			step: reader.read(),
@@ -602,6 +604,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 		writer.write(level)
 		writer.write(parentLevel)
 		writer.write(builderLabel)
+		writer.write(rootEnumTypeName)
 		writer.write(opensSendableFunctionBeneath)
 		writer.write(fillBuildsInSendableFunction)
 		writer.write(step)

@@ -220,7 +220,7 @@ extension SeamSignature {
 					return withPlaces
 				}
 				var enumPlace = hole.enumPlace
-				if let namingPlace = hole.enumPlace, let steps = lookup.steps(along: route.levels, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, builderLabel: hole.builderLabel) {
+				if let namingPlace = hole.enumPlace, let steps = lookup.steps(along: route.levels, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, builderLabel: hole.builderLabel, rootEnumTypeName: namingPlace.rootEnumTypeName) {
 					enumPlace = Hole.EnumPlace(
 						nestedByTypeIn: namingPlace.enumTypeName,
 						rootEnumTypeName: namingPlace.rootEnumTypeName,
@@ -317,6 +317,9 @@ enum SeamRouteKeys {
 		/// The level above a call's level, whose enum the call's case is of; `-1` for another level.
 		let parentLevel: Int
 		let builderLabel: String
+		/// The root enum of the place's family (`Hole.EnumPlace.rootEnumTypeName`): a level reached in both families takes
+		/// a case in each.
+		let rootEnumTypeName: String?
 		let opensSendableFunctionBeneath: Bool
 		let fillBuildsInSendableFunction: Bool
 	}
@@ -344,7 +347,7 @@ enum SeamRouteKeys {
 	}
 
 	/// Each step level of `levels` with its key and the length of the route's path through it.
-	static func stepKeys(of levels: [Int], siteOpensSendableFunction: Bool, in places: SeamSignature.Places, builderLabel: String) -> [(key: StepKey, pathLength: Int)] {
+	static func stepKeys(of levels: [Int], siteOpensSendableFunction: Bool, in places: SeamSignature.Places, builderLabel: String, rootEnumTypeName: String?) -> [(key: StepKey, pathLength: Int)] {
 		var pathLengths = [Int]()
 		var pathLength = 0
 		for level in levels {
@@ -355,7 +358,7 @@ enum SeamRouteKeys {
 			let opensBeneath = siteOpensSendableFunction || levels[(position + 1)...].contains { places.levels[$0].opensSendableFunction != nil }
 			let fillOpens = position + 2 < levels.count && places.levels[levels[position + 1]].key.builtType == nil && places.levels[levels[position + 2]].opensSendableFunction != nil
 			let isCallLevel = places.levels[levels[position]].key.nextProperty == nil && position > 0
-			return (StepKey(level: levels[position], parentLevel: isCallLevel ? levels[position - 1] : -1, builderLabel: builderLabel, opensSendableFunctionBeneath: opensBeneath, fillBuildsInSendableFunction: fillOpens), pathLengths[position])
+			return (StepKey(level: levels[position], parentLevel: isCallLevel ? levels[position - 1] : -1, builderLabel: builderLabel, rootEnumTypeName: rootEnumTypeName, opensSendableFunctionBeneath: opensBeneath, fillBuildsInSendableFunction: fillOpens), pathLengths[position])
 		}
 	}
 
@@ -457,12 +460,13 @@ struct SeamRouteTablesRecorder {
 		}
 		guard let enumPlace = hole.enumPlace else { return }
 		// Each step level of the route adds one step of the place's route, in route order.
-		let keyed = SeamRouteKeys.stepKeys(of: levels, siteOpensSendableFunction: places.cases[caseIndex].siteOpensSendableFunction, in: places, builderLabel: hole.builderLabel)
+		let keyed = SeamRouteKeys.stepKeys(of: levels, siteOpensSendableFunction: places.cases[caseIndex].siteOpensSendableFunction, in: places, builderLabel: hole.builderLabel, rootEnumTypeName: enumPlace.rootEnumTypeName)
 		for ((key, pathLength), step) in zip(keyed, enumPlace.route) {
 			let entry = SeamSignature.RouteTables.Step(
 				level: key.level,
 				parentLevel: key.parentLevel,
 				builderLabel: key.builderLabel,
+				rootEnumTypeName: key.rootEnumTypeName,
 				opensSendableFunctionBeneath: key.opensSendableFunctionBeneath,
 				fillBuildsInSendableFunction: key.fillBuildsInSendableFunction,
 				step: step.atBindingPathLength(0),
@@ -479,8 +483,8 @@ struct SeamRouteTablesRecorder {
 			routeEdges: edges,
 			routeEdgesByCase: places.cases.indices.map { (edgesByCase[$0] ?? []).sorted() },
 			steps: stepByKey.values.sorted { first, second in
-				(first.level, first.parentLevel, first.builderLabel, first.opensSendableFunctionBeneath ? 1 : 0, first.fillBuildsInSendableFunction ? 1 : 0)
-					< (second.level, second.parentLevel, second.builderLabel, second.opensSendableFunctionBeneath ? 1 : 0, second.fillBuildsInSendableFunction ? 1 : 0)
+				(first.level, first.parentLevel, first.builderLabel, first.rootEnumTypeName ?? "", first.opensSendableFunctionBeneath ? 1 : 0, first.fillBuildsInSendableFunction ? 1 : 0)
+					< (second.level, second.parentLevel, second.builderLabel, second.rootEnumTypeName ?? "", second.opensSendableFunctionBeneath ? 1 : 0, second.fillBuildsInSendableFunction ? 1 : 0)
 			},
 			cycleMembers: memberByLevel.keys.sorted().compactMap { level in
 				memberByLevel[level].map { SeamSignature.RouteTables.CycleMember(level: level, group: $0.group, declaration: $0.declaration) }
@@ -517,7 +521,7 @@ struct SeamRouteTablesLookup {
 		}
 		var stepByKey = [SeamRouteKeys.StepKey: SeamSignature.RouteTables.Step]()
 		for step in tables.steps {
-			stepByKey[SeamRouteKeys.StepKey(level: step.level, parentLevel: step.parentLevel, builderLabel: step.builderLabel, opensSendableFunctionBeneath: step.opensSendableFunctionBeneath, fillBuildsInSendableFunction: step.fillBuildsInSendableFunction)] = step
+			stepByKey[SeamRouteKeys.StepKey(level: step.level, parentLevel: step.parentLevel, builderLabel: step.builderLabel, rootEnumTypeName: step.rootEnumTypeName, opensSendableFunctionBeneath: step.opensSendableFunctionBeneath, fillBuildsInSendableFunction: step.fillBuildsInSendableFunction)] = step
 		}
 		self.stepByKey = stepByKey
 		var memberByLevel = [Int: (group: Int, declaration: Int)]()
@@ -584,9 +588,9 @@ struct SeamRouteTablesLookup {
 		edgeRanks[edge]
 	}
 
-	func steps(along levels: [Int], siteOpensSendableFunction: Bool, builderLabel: String) -> [SeamSignature.Hole.RouteStep]? {
+	func steps(along levels: [Int], siteOpensSendableFunction: Bool, builderLabel: String, rootEnumTypeName: String?) -> [SeamSignature.Hole.RouteStep]? {
 		var steps = [SeamSignature.Hole.RouteStep]()
-		for (key, pathLength) in SeamRouteKeys.stepKeys(of: levels, siteOpensSendableFunction: siteOpensSendableFunction, in: places, builderLabel: builderLabel) {
+		for (key, pathLength) in SeamRouteKeys.stepKeys(of: levels, siteOpensSendableFunction: siteOpensSendableFunction, in: places, builderLabel: builderLabel, rootEnumTypeName: rootEnumTypeName) {
 			guard let entry = stepByKey[key] else { return nil }
 			steps.append(entry.callPathOffset.map { entry.step.atBindingPathLength(pathLength + $0) } ?? entry.step)
 		}
