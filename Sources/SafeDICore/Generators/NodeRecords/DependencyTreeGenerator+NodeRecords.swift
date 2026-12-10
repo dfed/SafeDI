@@ -226,13 +226,7 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
-			// A seam's tree declares its local functions `@inline(never)` (`LocalFunctionInlining`), as `init(world:seamTree:...)` marks
-			// them, also where its frontier takes shared rows.
-			switch try NodeRecords.refusingWhatRecordsThrow({
-				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
-					try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: [], declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
-				}
-			}) {
+			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, takingRows: frontierRows, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
 				nodeRecords = records
 			case let .failure(refusal):
