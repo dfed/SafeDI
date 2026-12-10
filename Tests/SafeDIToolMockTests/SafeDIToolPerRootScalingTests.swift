@@ -82,7 +82,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
 			"indexingOwnDeclarationsByLabel": 9, // a world’s own declarations numbered by label once per world, with its callers, until the content split
-			"listingVariantsOfFilledCalls": 9, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
@@ -136,7 +135,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
 			"indexingOwnDeclarationsByLabel": 18, // a world’s own declarations numbered by label once per world, with its callers, until the content split
-			"listingVariantsOfFilledCalls": 18, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
@@ -275,7 +273,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
-		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
 		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),

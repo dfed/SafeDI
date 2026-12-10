@@ -1012,23 +1012,6 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The variants `declaration` is reached as, in variant order, found for every declaration of `world` in one pass the
-	/// first time it is asked: a world asks once per filled seam call, and reading every variant at each was calls times
-	/// variants.
-	mutating func variants(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID] {
-		if let variantsByDeclaration {
-			return variantsByDeclaration[declaration] ?? []
-		} else {
-			GenerationWork.record(world.variantCount, by: .listingVariantsOfFilledCalls)
-			var found = [DeclarationID: [VariantID]]()
-			for variant in 0..<VariantID(world.variantCount) {
-				found[world.declaration(of: variant), default: []].append(variant)
-			}
-			variantsByDeclaration = found
-			return found[declaration] ?? []
-		}
-	}
-
 	/// Whether every route to `variant` passes a fill a call inside an enclosing call's fill passes by name
 	/// (`NodeRecordWholeWorldFacts.isReenteredFill(from:edgeIndex:)`): no record builds such a fill, which the call names
 	/// where the enclosing call declares it, so no call beneath it on those routes is ever spelled, and its records are never
@@ -1192,8 +1175,6 @@ struct FilledCallRecordsMemo {
 	/// Whether a route reaches each variant along no re-entered fill, empty where none is re-entered, found the first time
 	/// it is asked (`isReachedOnlyThroughReenteredFill(_:in:)`).
 	private var isReachedOutsideReenteredFillsByVariant: [Bool]?
-	/// The variants of each declaration, in variant order, found the first time they are asked (`variants(of:in:)`).
-	private var variantsByDeclaration: [DeclarationID: [VariantID]]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private let publicMockRootHoles: SeamHoles?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
