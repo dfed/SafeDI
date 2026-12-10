@@ -2657,17 +2657,17 @@ enum GraphFuzzerGenerator {
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
-	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, and without the
-	/// draws of features 2.3.0 rejects (`Builder.omitsDrawsOlderReleasesReject`), each of which
-	/// draws from a stream of its own, so that the rest of the graph is the corpus's. Release acceptance compares a graph
-	/// only where the older release accepts it, so a graph that draws such a feature would compare nothing. Only release
-	/// acceptance draws it, so no corpus pin moves.
-	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>) -> GraphFuzzerFixture {
+	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, without the draws
+	/// of shapes the last release rejects (`Builder.omitsDrawsLastReleaseRejects`), each of which draws from a stream of its
+	/// own, so that the rest of the graph is the corpus's, and, where `drawsLargeGraphs`, with six or seven types
+	/// (`Builder.drawsLargeGraphs`). Release acceptance compares a graph only where the last release accepts it, so a graph
+	/// that draws such a shape would compare nothing. Only release acceptance draws it, so no corpus pin moves.
+	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, drawsLargeGraphs: Bool = false) -> GraphFuzzerFixture {
 		guard !features.contains(.generateMockPublic) else {
-			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed, omitsDrawsOlderReleasesReject: true).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
+			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
 		}
-		var builder = Builder(seed: seed, features: features, storesEveryParameter: true)
-		builder.omitsDrawsOlderReleasesReject = true
+		var builder = Builder(seed: seed, features: features, storesEveryParameter: true, drawsLargeGraphs: drawsLargeGraphs)
+		builder.omitsDrawsLastReleaseRejects = true
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
@@ -3018,7 +3018,8 @@ enum GraphFuzzerGenerator {
 	}
 
 	private struct Builder {
-		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool) {
+		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool, drawsLargeGraphs: Bool = false) {
+			self.drawsLargeGraphs = drawsLargeGraphs
 			self.features = features
 			self.storesEveryParameter = storesEveryParameter
 			random = GraphFuzzerRandomNumberGenerator(seed: seed)
@@ -3114,7 +3115,7 @@ enum GraphFuzzerGenerator {
 			} else {
 				.nonSendable
 			}
-			typeCount = random.integer(in: 3...7)
+			typeCount = random.integer(in: drawsLargeGraphs ? 6...7 : 3...7)
 			lazyPercent = random.element(of: [25, 50, 75])
 		}
 
@@ -3245,22 +3246,20 @@ enum GraphFuzzerGenerator {
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingCarrierShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				if !omitsDrawsOlderReleasesReject {
-					finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
-				}
+				finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
 				finalDeclarations = addingNestedCycleHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingPlacesOfOneCaseShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				// Every release rejects its shapes, so release acceptance, which would compare nothing of the graph, leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingPlaceStoodForShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingNestedFillHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				// Every release before the fix rejects it, so release acceptance leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				// Every release before the fix, 2.4.6 among them, rejects it, so release acceptance leaves it out.
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingSeamRingShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
@@ -3610,11 +3609,14 @@ enum GraphFuzzerGenerator {
 		private(set) var drawnHolePlaces = [GraphFuzzerDrawnHolePlace]()
 		/// Whether `build()` leaves out `secondHolePlace`, after every draw, so that the graph is drawn as with it.
 		var omitsSecondHolePlace = false
-		/// Whether `build()` leaves out the draws of features 2.3.0 rejects – `@Instantiated(onlyIfAvailable: true)`
-		/// (`addingDependencyInstantiatedOnlyIfAvailable`, `addingOptionalPlaceShapes`) and actors
-		/// (`addingActorArgumentShapes`) – and the shapes every release rejects (`addingPlaceStoodForShapes`), for release
-		/// acceptance (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
-		var omitsDrawsOlderReleasesReject = false
+		/// Whether `build()` leaves out the draws of shapes the last release rejects – the shapes every release rejects
+		/// (`addingPlaceStoodForShapes`) and the seam rings 2.4.6 rejects (`addingSeamRingShapes`) – for release acceptance
+		/// (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
+		var omitsDrawsLastReleaseRejects = false
+		/// Whether the graph draws six or seven types rather than three to seven, as the refusal hunts that found what the
+		/// corpora missed drew them, for release acceptance's `base-large` corpus. It changes only the type count's range,
+		/// from the same draw, so no corpus graph changes.
+		let drawsLargeGraphs: Bool
 		/// The property `addingHoleShapes` adds that is a second path to a type that already holds a place on another path,
 		/// on a type that holds a place without it – by its type's name and its label – which the second-path oracle removes
 		/// (`GraphFuzzerGenerator.fixtureWithoutSecondPath`).
@@ -8657,7 +8659,7 @@ enum GraphFuzzerGenerator {
 		/// mock's overrides, which a lazy builder reading them joined, so the compile is the oracle. No root reaches the tree.
 		/// `actorArgumentRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingActorArgumentShapes(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapper = actorArgumentRandom.percentChance(50) ? "Instantiator" : "LazilyInstantiated"
 			let throughHelper = actorArgumentRandom.percentChance(50)
@@ -8733,7 +8735,7 @@ enum GraphFuzzerGenerator {
 		/// compile and the value oracle's mirror of the host judge it. `actorClassWrapperRandom` draws only for this pass,
 		/// after every other, and only in the base corpus.
 		private mutating func addingActorAndClassBuildingSameWrapper(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapperKind = actorClassWrapperRandom.integer(in: 0...2)
 			let storeComesFirst = actorClassWrapperRandom.percentChance(50)
@@ -8927,7 +8929,7 @@ enum GraphFuzzerGenerator {
 		/// its optionality, as production does (`AnyT?(…)` does not compile). The compile and the value oracles judge the
 		/// tree. `instantiatedOnlyIfAvailableRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingDependencyInstantiatedOnlyIfAvailable(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
+			guard features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
 			var declarations = declarations
 			let tokenComesFirst = instantiatedOnlyIfAvailableRandom.percentChance(50)
 			let leafRequiresToken = instantiatedOnlyIfAvailableRandom.percentChance(40)
@@ -9533,7 +9535,7 @@ enum GraphFuzzerGenerator {
 		/// other, and only in the base corpus. A fixture drawn for comparison with an older release omits it, since 2.3.0
 		/// rejects its actor.
 		private mutating func addingMainActorBuilderPassedFromPreview(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
+			guard features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
 			var declarations = declarations
 			let constructionsSpellIsolation = mainActorBuilderRandom.percentChance(50)
 			let hasHandWrittenMock = mainActorBuilderRandom.percentChance(50)
@@ -11517,7 +11519,7 @@ enum GraphFuzzerGenerator {
 			guard !modulesOmittingPackageName.contains(.seamModule) else { return declarations }
 			let declaresHole = declarations.contains { $0.name == "\(prefix)HoleSeam" || $0.name == prefix + GraphFuzzerCycleNames.seam }
 			// Release acceptance draws the fulfilled tree too: every release before the fix wrote a call that does not compile.
-			let leavesGadgetUnfilled = unfilledRoll && !declaresHole && !omitsDrawsOlderReleasesReject
+			let leavesGadgetUnfilled = unfilledRoll && !declaresHole
 			func instantiator(sendableRoll: Bool) -> String {
 				switch sendability {
 				case .nonSendable: "Instantiator"
