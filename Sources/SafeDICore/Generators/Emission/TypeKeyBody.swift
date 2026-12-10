@@ -377,8 +377,8 @@ struct TypeKeyLayout {
 
 	/// A statement of a body: a place built by its own function, a constant built in place, a cycle-closing scope, a
 	/// rename, or a place written as text that declares a function of its own before its binding (`function`), whose body
-	/// is `body`.
-	enum Statement {
+	/// is `body`. Held in a box, as a place's record is (`PlaceRecord`): a body's statements are copied as they are read.
+	indirect enum Statement {
 		case built(body: Int)
 		case inline(BuiltPlaceRecord)
 		case closer(ClosingPlaceRecord, target: Int)

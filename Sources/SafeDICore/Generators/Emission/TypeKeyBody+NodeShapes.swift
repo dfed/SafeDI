@@ -39,22 +39,23 @@ extension TypeKeyLayout {
 		}
 		// Each node's body is walked for its places once: the places it pushes are numbered before the node is on top of the
 		// stack again, since each is numbered or found numbered when it leaves the stack, so the node is then numbered as it is.
+		// The top is read in place and moved off the stack, so a record is copied only as a place's level hands it over.
 		var stack = [(record: built, pushedItsPlaces: false)]
-		while let (current, pushedItsPlaces) = stack.last {
-			guard shapeNumbersByNode[current.node] == nil else {
+		while let top = stack.indices.last {
+			guard shapeNumbersByNode[stack[top].record.node] == nil else {
 				stack.removeLast()
 				continue
 			}
-			if !pushedItsPlaces {
-				let pending = placesWithoutNumber(in: current.children)
+			if !stack[top].pushedItsPlaces {
+				let pending = placesWithoutNumber(in: stack[top].record.children)
 				guard pending.isEmpty else {
-					stack[stack.count - 1].pushedItsPlaces = true
+					stack[top].pushedItsPlaces = true
 					stack.append(contentsOf: pending.map { (record: $0, pushedItsPlaces: false) })
 					continue
 				}
 			}
-			stack.removeLast()
-			shapeNumbersByNode[current.node] = number(ofShapeOf: current)
+			let current = stack.removeLast()
+			shapeNumbersByNode[current.record.node] = number(ofShapeOf: current.record)
 		}
 		return shapeNumbersByNode[built.node] ?? 0
 	}
@@ -67,24 +68,33 @@ extension TypeKeyLayout {
 			return shapeCount - 1
 		}
 		let bucket = ShapeBucket(record)
-		var numbered = numberedNodesByBucket[bucket, default: []]
-		if !numbered.isEmpty {
-			let shape = RecordShape(record, body: bodyShape(of: record.children))
-			for index in numbered.indices {
-				let numberedShape = numbered[index].shape ?? RecordShape(numbered[index].record, body: bodyShape(of: numbered[index].record.children))
-				numbered[index].shape = numberedShape
-				guard numberedShape != shape else {
-					numberedNodesByBucket[bucket] = numbered
-					return numbered[index].number
-				}
-			}
-			numbered.append(NumberedNode(number: shapeCount, record: record, shape: shape))
-		} else {
-			numbered.append(NumberedNode(number: shapeCount, record: record, shape: nil))
+		// Most nodes are the first of their bucket, which hashes the bucket once to find it empty and fill it.
+		guard !Self.numbersFirstOfBucket(record, as: shapeCount, among: &numberedNodesByBucket[bucket, default: []]) else {
+			shapeCount += 1
+			return shapeCount - 1
 		}
+		var numbered = numberedNodesByBucket[bucket, default: []]
+		let shape = RecordShape(record, body: bodyShape(of: record.children))
+		for index in numbered.indices {
+			let numberedShape = numbered[index].shape ?? RecordShape(numbered[index].record, body: bodyShape(of: numbered[index].record.children))
+			numbered[index].shape = numberedShape
+			guard numberedShape != shape else {
+				numberedNodesByBucket[bucket] = numbered
+				return numbered[index].number
+			}
+		}
+		numbered.append(NumberedNode(number: shapeCount, record: record, shape: shape))
 		numberedNodesByBucket[bucket] = numbered
 		shapeCount += 1
 		return shapeCount - 1
+	}
+
+	/// Whether `record` is the first node of the bucket whose nodes are `numbered`, which it then joins as `number`, its
+	/// shape made only once another node joins it.
+	private static func numbersFirstOfBucket(_ record: BuiltPlaceRecord, as number: Int, among numbered: inout [NumberedNode]) -> Bool {
+		guard numbered.isEmpty else { return false }
+		numbered.append(NumberedNode(number: number, record: record, shape: nil))
+		return true
 	}
 
 	/// The records of the places built by a function of their own in a body's code that have no number yet.

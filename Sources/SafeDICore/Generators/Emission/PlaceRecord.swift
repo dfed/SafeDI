@@ -23,7 +23,9 @@
 /// key's. A place the emitter writes with anything the type key does not plan yet – a seam's call or hosted code, a fill, a
 /// public mock's call, a hand-written mock, a member of a loop of builders, a payload binding – records nothing, and its
 /// root keeps the path key's body.
-enum PlaceRecord: Sendable {
+/// Held in a box: a record is copied wherever a level of code, a plan or a list of statements is read, and a box copies as
+/// one reference.
+indirect enum PlaceRecord: Sendable {
 	/// A property the place builds: by a builder function of its own, or, for a constant whose function would write nothing
 	/// but its value, in place.
 	case built(BuiltPlaceRecord)
