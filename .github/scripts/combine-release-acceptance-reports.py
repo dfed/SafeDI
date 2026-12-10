@@ -56,9 +56,10 @@ CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mo
 # graphs that draw it, 161 that both releases compare with the roll off are
 # class A with it on, and no other graph changes class; run 45517807548
 # compared 685.
-# Base large: provisional, the base corpus's floor until the first run against
-# 2.4.6 measures the large graphs' own count.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2400, "seam": 560, "public-mock": 650}
+# Base large: run 48603295974 compared 2292 graphs of six or seven types
+# against 2.4.6; fewer than the base corpus, because a larger graph more often
+# holds a shape one of the two releases rejects.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650}
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
