@@ -1,13 +1,19 @@
 name: Release Acceptance
 
 # Checks that every graph of the base, seam and public mock corpora, and of the
-# base corpus drawn with six or seven types (base-large), that the last release,
-# SafeDI 2.4.6, accepts still compiles and builds the same values: it builds
-# 2.4.6's tool, macros and runtime sources once, runs each corpus through 2.4.6
-# and through this commit in shards of its own
+# base corpus drawn with six or seven types (base-large), that the last stable
+# release accepts still compiles and builds the same values: it builds that
+# release's tool, macros and runtime sources once, runs each corpus through the
+# release and through this commit in shards of its own
 # (SafeDIToolReleaseAcceptanceTests/longRun), and combines their reports
 # (.github/scripts/combine-release-acceptance-reports.py). See
 # .claude/rules/fuzzer-release-acceptance.md.
+#
+# No release is named here. .github/last-stable-release.txt names it, and
+# Scripts/update-version.sh writes that file when a stable release is
+# published, so the comparison follows the releases; a run on a branch cut
+# before the newest stable release fails until the branch merges main
+# (.github/scripts/release-acceptance-inputs.sh).
 #
 # Only called. ci.yml calls it on every pull request and push to main that
 # changes more than Markdown, with the name of the bundle "Build Tests on
@@ -40,11 +46,11 @@ permissions: {}
 jobs:
   # Builds the
   # older release's tool, macros and runtime sources, which every comparing
-  # shard needs and none rebuilds. It builds the commit tag 2.4.6 names, which
-  # this file fixes, never one an input names, so the cache it writes holds
-  # only that release's build.
+  # shard needs and none rebuilds. It builds the commit the tag of the release
+  # in .github/last-stable-release.txt names, never one an input names, so the
+  # cache it writes holds only a release's build.
   release-acceptance-older-release:
-    name: Build SafeDI 2.4.6 for Release Acceptance on Linux
+    name: Build the Last Stable Release for Release Acceptance on Linux
     runs-on: ubuntu-latest
     container: swift:6.2
     permissions:
@@ -52,15 +58,24 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      OLDER_RELEASE: 2.4.6
-      # The commit tag 2.4.6 names.
-      OLDER_RELEASE_COMMIT: 785b6ef8846e8ba10e45d837a22495b5bbc9a7cb
     steps:
-      # This commit, for its retry action.
+      # This commit, for its retry action and the two files below. Its parent
+      # too: a release cut's seeds are checked against the commit that
+      # recorded them.
       - name: Checkout Repo
         uses: actions/checkout@v7
-      - name: Checkout SafeDI 2.4.6
+        with:
+          fetch-depth: 2
+      # OLDER_RELEASE and OLDER_RELEASE_COMMIT, for the steps below.
+      - name: Read the Last Stable Release
+        run: .github/scripts/release-acceptance-inputs.sh last-release | tee -a "$GITHUB_ENV"
+      # Before anything is built: a release cut's run (a starting seed) draws
+      # seeds no run judged before, which the tracked list of ranges records.
+      - name: Check the Starting Seed
+        env:
+          STARTING_SEED: ${{ inputs.starting_seed }}
+        run: .github/scripts/release-acceptance-inputs.sh check-seeds "$STARTING_SEED"
+      - name: Checkout the Last Stable Release
         uses: actions/checkout@v7
         with:
           ref: ${{ env.OLDER_RELEASE_COMMIT }}
@@ -117,6 +132,8 @@ jobs:
           mkdir -p older-release-package
           cp "$products/SafeDITool" "$products/SafeDIMacros-tool" older-release-package/
           cp -R older-release/Sources/SafeDI older-release-package/SafeDIRuntimeSources
+          # The release's name, which each shard gives the tests.
+          echo "$OLDER_RELEASE" > older-release-package/release.txt
           tar -czf older-release.tar.gz older-release-package
       - name: Upload Older Release
         uses: actions/upload-artifact@v7
@@ -176,7 +193,7 @@ jobs:
   # combine-release-acceptance checks that each corpus's shards cover it once,
   # so a change to a corpus's shard count changes its argument there too.
   release-acceptance:
-    name: Compare with SafeDI 2.4.6 on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
+    name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
     if: ${{ !cancelled() && needs.release-acceptance-older-release.result == 'success' && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
@@ -241,7 +258,6 @@ jobs:
       # mock corpus's two of 500 7 min 33 s and 7 min 47 s.
       - name: Compare with the Older Release
         env:
-          SAFEDI_RELEASE_ACCEPTANCE_RELEASE: '2.4.6'
           SAFEDI_RELEASE_ACCEPTANCE_TOOL: ${{ github.workspace }}/older-release-package/SafeDITool
           SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL: ${{ github.workspace }}/older-release-package/SafeDIMacros-tool
           SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES: ${{ github.workspace }}/older-release-package/SafeDIRuntimeSources
@@ -252,7 +268,10 @@ jobs:
           # A caller's bundle is built for coverage, which this job does not
           # collect, so its profiles go to the runner's temporary directory.
           LLVM_PROFILE_FILE: ${{ runner.temp }}/release-acceptance-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter 'SafeDIToolReleaseAcceptanceTests/longRun'
+        run: |
+          SAFEDI_RELEASE_ACCEPTANCE_RELEASE=$(cat older-release-package/release.txt)
+          export SAFEDI_RELEASE_ACCEPTANCE_RELEASE
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter 'SafeDIToolReleaseAcceptanceTests/longRun'
       # A run the filter skipped writes no report, and a crashed one no
       # `completed` line: either fails here, never passes.
       - name: Check Report

@@ -176,6 +176,16 @@ jobs:
             echo "::error::This publish was dispatched on $DISPATCHED_SHA, but $REF_NAME moved to $checked_out_sha before this job checked it out. The publish stopped before committing, tagging, or releasing anything. Once $REF_NAME holds the commit you want to release, dispatch the publish again."
             exit 1
           fi
+      # A release is published from a commit release acceptance judged on seeds
+      # no run judged before: the tracked list of ranges holds a row for this
+      # version, which the run of that cut checked. Before the build, so a
+      # publish that skipped the run stops here. A dry run publishes nothing
+      # and needs no row.
+      - name: Check Release Acceptance Drew New Seeds for This Version
+        if: ${{ !inputs.dry-run }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: .github/scripts/release-acceptance-inputs.sh has-label "$VERSION"
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
       # The build command and the strip are in the action, which release-tool-build.yml
@@ -368,7 +378,8 @@ jobs:
             Documentation/Manual.md \
             Documentation/QuickStart.md \
             Sources/SafeDI/SafeDI.docc/SafeDI.md \
-            Examples/ExampleTuistIntegration/README.md
+            Examples/ExampleTuistIntegration/README.md \
+            .github/last-stable-release.txt
           git commit -m "Release ${{ inputs.version }}"
 
       - name: Upload release commit patch (dry run)
