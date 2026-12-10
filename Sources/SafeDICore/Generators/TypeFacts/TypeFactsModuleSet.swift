@@ -133,3 +133,13 @@ public enum TypeFactsModuleSetObservation {
 	/// the tests, never by the tool.
 	@TaskLocal public static var heldWorldsObserver: TaskLocalFunction<@Sendable (Int) -> Void>?
 }
+
+extension TypeFactsModuleSet {
+	/// The shared graph over the seams' own-root worlds of `table`, which the seam driver lays out after every component
+	/// settles (`DependencyTreeGenerator.SeamWorldsGraph`): one graph for the module, whatever number of seams read it,
+	/// with each world's root bindings `rootDeclarationsByWorld`, in the table's order. It holds what its worlds share
+	/// until the driver drops it with their layouts.
+	static func seamOwnRootWorldsSharedGraph(of table: MockWorldsTable, rootDeclarationsByWorld: [[Property]], recordFacts: inout TypeFactsRecordFacts.ByRecord) async -> MockWorldsSharedGraph {
+		await MockWorldsSharedGraph(everyWorldOf: table, forMockGeneration: false, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
+	}
+}

@@ -695,7 +695,7 @@ extension DependencyTreeGenerator {
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
-					sendableCaptures: sendableCaptures(rootScope: laidOut.constructionScope, functionParameters: laidOut.layout.functionParametersByVariant),
+					sendableCaptures: sendableCaptures(rootScope: laidOut.constructionScope, functionParameters: laidOut.captureFunctionParameters),
 					seamTierOmissions: laidOut.tierOmissionRootScope.flatMap { rootScope in
 						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 					},
@@ -946,8 +946,10 @@ extension DependencyTreeGenerator {
 				seams: component.flatMap { seamIndicesBySeamType[$0] ?? [] }.sorted().map { seamInstantiables[$0] },
 				reachableTypeDescriptions: reachableTypeDescriptions,
 				reachedSeamTypes: reachedSeamTypes,
+				mayShareOwnRootRows: false,
 			))
 		}
+		plans = Self.markingComponentsThatMayShareOwnRootRows(plans, instantiables: instantiables, isSeam: { knownSeamRoots[$0] != nil })
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -1023,6 +1025,9 @@ extension DependencyTreeGenerator {
 		for (_, settled) in settledComponents.sorted(by: { $0.key < $1.key }) {
 			errors += settled.errors
 			failedSeams.formUnion(settled.failedSeams)
+			for (seamType, passLayout) in settled.passLayouts {
+				passLayouts[seamType] = passLayout
+			}
 			if let pending = settled.pendingLayouts {
 				pendingLayouts.append(pending)
 			}
@@ -1051,6 +1056,60 @@ extension DependencyTreeGenerator {
 		let reachableTypeDescriptions: Set<TypeDescription>
 		/// The seams, of this module or another, that the component's trees reach, its own included, in type order.
 		let reachedSeamTypes: [TypeDescription]
+		/// Whether a type the component's seams build beneath their roots' children, through no seam, is one another
+		/// component's seams build so too: only then can the own roots' layouts share a row (`SeamWorldsGraph`), and only then
+		/// are they laid out after every component settles, rather than in the pass that settles the component.
+		let mayShareOwnRootRows: Bool
+
+		/// This plan, with `mayShareOwnRootRows`.
+		func sharingOwnRootRows(_ mayShareOwnRootRows: Bool) -> SeamComponentPlan {
+			SeamComponentPlan(index: index, component: component, seams: seams, reachableTypeDescriptions: reachableTypeDescriptions, reachedSeamTypes: reachedSeamTypes, mayShareOwnRootRows: mayShareOwnRootRows)
+		}
+	}
+
+	/// `plans`, each marked with whether its seams' own roots may share a row with another component's
+	/// (`SeamComponentPlan.mayShareOwnRootRows`): a row is a declaration beneath a root's own children, never a seam's call
+	/// nor what lies beneath it (`MockWorldsTable`), so each component's types are those its seams build beneath their
+	/// children, through no seam, and a component may share where another component reaches one of its types too. It may find more than a row two worlds read, never
+	/// fewer, so a module none of whose components may share lays every root out as it settles.
+	private static func markingComponentsThatMayShareOwnRootRows(_ plans: [SeamComponentPlan], instantiables: [TypeDescription: Instantiable], isSeam: (TypeDescription) -> Bool) -> [SeamComponentPlan] {
+		guard plans.count >= 2 else { return plans }
+		func instantiatedTypes(of typeDescription: TypeDescription) -> [TypeDescription] {
+			guard let instantiable = instantiables[typeDescription], !isSeam(instantiable.concreteInstantiable) else { return [] }
+			var types = [TypeDescription]()
+			for dependency in instantiable.dependencies where dependency.isInstantiated {
+				types.append(dependency.asInstantiatedType)
+			}
+			return types
+		}
+		// Each type is expanded once, by the first component that reaches it: a second component that reaches it shares
+		// it, so both may share rows, and walks no further, since what lies beneath is the first component's already. The
+		// walk is linear in the types and edges beneath the seams' children, however many components reach them.
+		var firstComponentByType = [TypeDescription: Int]()
+		var mayShare = [Bool](repeating: false, count: plans.count)
+		for (component, plan) in plans.enumerated() {
+			var pending = [TypeDescription]()
+			for seam in plan.seams {
+				for dependency in seam.dependencies where dependency.isInstantiated {
+					pending += instantiatedTypes(of: dependency.asInstantiatedType)
+				}
+			}
+			while let typeDescription = pending.popLast() {
+				guard !isSeam(instantiables[typeDescription]?.concreteInstantiable ?? typeDescription) else { continue }
+				if let firstComponent = firstComponentByType[typeDescription] {
+					if firstComponent != component {
+						mayShare[firstComponent] = true
+						mayShare[component] = true
+					}
+				} else {
+					firstComponentByType[typeDescription] = component
+					pending += instantiatedTypes(of: typeDescription)
+				}
+			}
+		}
+		return zip(plans, mayShare).map { plan, mayShare in
+			plan.sharingOwnRootRows(mayShare)
+		}
 	}
 
 	/// What a component is computed from: its plan, and the roots and enums of the seams it reaches as the levels before
@@ -1086,8 +1145,12 @@ extension DependencyTreeGenerator {
 		let seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)]
 		let errors: [DependencyTreeGeneratorError]
 		let failedSeams: Set<TypeDescription>
-		/// What the layout of the component's own roots reads, where its last pass settled it with no error and the module lays
-		/// its own roots out from their worlds (`OwnSeamRootLayoutInPass`): laid out once every component is settled.
+		/// The layout of each seam's own root the settled pass made, in the component's order (`OwnSeamRootLayoutInPass`),
+		/// where the component's roots may share no row (`SeamComponentPlan.mayShareOwnRootRows`).
+		let passLayouts: [(TypeDescription, SeamOwnRootPassLayout)]
+		/// What the layout of the component's own roots reads, where its last pass settled it with no error, the module lays
+		/// its own roots out from their worlds (`OwnSeamRootLayoutInPass`) and its roots may share a row: laid out once every
+		/// component is settled.
 		let pendingLayouts: PendingOwnRootLayouts?
 	}
 
@@ -1098,6 +1161,8 @@ extension DependencyTreeGenerator {
 		let componentSeams: [Instantiable]
 		let seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]
 		let heldWorlds: [TypeDescription: HeldSeamRootWorld]
+		/// The store the settling pass made its records' facts in, which the layout of its worlds reads rather than make them again.
+		let recordFacts: TypeFactsRecordFacts.ByRecord
 	}
 
 	/// What one task of a level settled, in its components' order.
@@ -1114,18 +1179,50 @@ extension DependencyTreeGenerator {
 			Array(pendingLayouts[(pendingLayouts.count * run / taskCount)..<(pendingLayouts.count * (run + 1) / taskCount)])
 		}
 		let sharedWorlds = await SeamWorldsGraph.sharedWorlds(of: pendingLayouts, recordFacts: context.recordFacts)
-		return try await BoundedConcurrency.map(runs, width: taskCount) { run, _ in
-			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
-			return OwnRootLayoutRun(layouts: run.flatMap { pending in
-				layout.layouts(of: pending.componentSeams, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, sharedWorlds: sharedWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
+		let layouts = try await BoundedConcurrency.map(runs, width: taskCount) { run, _ in
+			OwnRootLayoutRun(layouts: run.flatMap { pending in
+				// The store the component's settling pass made its records' facts in, which its worlds read again.
+				var recordFacts = pending.recordFacts
+				return layout.layouts(of: pending.componentSeams, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, sharedWorlds: sharedWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
 			})
 		}.flatMap(\.layouts)
+		if let observer = SeamWorldSharingObservation.observer {
+			observer(Self.sharingReport(of: layouts, sharedWorlds: sharedWorlds, pendingLayouts: pendingLayouts, layout: layout, context: context))
+		}
+		return layouts
+	}
+
+	/// The report a test observes of `layouts` (`SeamWorldSharingObservation`): each seam laid out from `sharedWorlds`,
+	/// laid out again from its world built whole, and compared.
+	private static func sharingReport(of layouts: [(TypeDescription, SeamOwnRootPassLayout)], sharedWorlds: [TypeDescription: SeamWorldsGraph.SharedWorld], pendingLayouts: [PendingOwnRootLayouts], layout: OwnSeamRootLayoutInPass, context: SeamComponentContext) -> SeamWorldSharingReport {
+		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
+		let layoutsBuiltWhole = Dictionary(pendingLayouts.flatMap { pending in
+			layout.layouts(of: pending.componentSeams.filter { sharedWorlds[$0.concreteInstantiable] != nil }, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
+		}, uniquingKeysWith: { first, _ in first })
+		// A layout that is not laid out from records spells nothing: both builds of one world refuse it alike or differ.
+		func text(of passLayout: SeamOwnRootPassLayout?) -> String? {
+			guard case let .success(.success(laidOut))? = passLayout?.outcome else { return nil }
+			return laidOut.layout.code.spelled()
+		}
+		var worlds = [SeamWorldSharingReport.World]()
+		var differences = [String]()
+		for (seamType, passLayout) in layouts {
+			guard let shared = sharedWorlds[seamType] else { continue }
+			worlds.append(SeamWorldSharingReport.World(seam: seamType.asSource, rowsTaken: shared.frontierRows.rowByVariant.count { $0 != nil }))
+			if text(of: passLayout) != text(of: layoutsBuiltWhole[seamType]) {
+				differences.append(seamType.asSource)
+			}
+		}
+		return SeamWorldSharingReport(worlds: worlds.sorted { $0.seam < $1.seam }, differences: differences.sorted())
 	}
 
 	/// The seams' own-root worlds a module lays out after settle, made once for the module in one serial pass: the table of
 	/// their declarations (`MockWorldsTable`), the shared graph over what two worlds or more share, its rows, and each
 	/// world's top graph with the rows its frontier calls take (`FrontierRowRecords`). Each seam's layout then reads its top
-	/// graph and rows rather than building its world whole. PROTOTYPE (shared rows step 3).
+	/// graph and rows rather than building its world whole, so a declaration several seams build beneath their children is
+	/// laid out once for the module, not once per seam. Only components marked `SeamComponentPlan.mayShareOwnRootRows` come
+	/// here. The worlds hold the top graphs and the rows of the shared graph until the last own-root layout of the module
+	/// is made, and are dropped when `ownRootLayouts` returns.
 	enum SeamWorldsGraph {
 		struct SharedWorld: Sendable {
 			let topGraph: TypeFactsGraph
@@ -1133,21 +1230,52 @@ extension DependencyTreeGenerator {
 		}
 
 		static func sharedWorlds(of pendingLayouts: [PendingOwnRootLayouts], recordFacts frozen: TypeFactsRecordFacts.ByRecord.Frozen) async -> [TypeDescription: SharedWorld] {
-			var worlds = [(mockedType: TypeDescription, root: ConstructionScope)]()
-			var rootDeclarationsByWorld = [[Property]]()
+			var candidates = [(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, held: HeldSeamRootWorld)]()
 			for pending in pendingLayouts {
 				for seam in pending.componentSeams {
 					guard let held = pending.heldWorlds[seam.concreteInstantiable], held.world == nil, let seamRoot = pending.seamRoots[seam.concreteInstantiable] ?? nil else { continue }
-					let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
-					let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: seamHoles.namesBoundForBuilders.sorted())
-					worlds.append((seam.concreteInstantiable, held.constructionScope))
-					rootDeclarationsByWorld.append(seamTree.rootDeclarations)
+					candidates.append((seam, seamRoot, held))
 				}
+			}
+			guard candidates.count >= 2 else { return [:] }
+			// Only the seams whose walks reach a declaration another seam's walk reaches too share a row, so a module whose
+			// seams share nothing pays nothing for the shared pass. A root's own children, a fill, a hole and a call are
+			// never a row (`MockWorldsTable`), so they share nothing here either.
+			var firstWalkByKey = [TypeFactsDeclaration.Key: Int]()
+			var shares = [Bool](repeating: false, count: candidates.count)
+			for (index, candidate) in candidates.enumerated() {
+				let graph = candidate.held.walk.graph
+				// A world that builds anything inside a `@Sendable` function is laid out whole: a row its frontier takes inside
+				// such a function is not written there yet, as a mock world's row is refused there (a deliberate gap until the
+				// rows log the functions their parents open).
+				guard !graph.nodes.contains(where: { TypeFactsGraph.opens($0).isSendable }) else { continue }
+				let rootChildren = Set(graph.targets(from: 0))
+				for (position, node) in graph.nodes.enumerated() where position > 0 && !rootChildren.contains(position) && !node.key.isFill && node.key.leaf != .hole && node.scope.seamCall == nil && node.scope.publicMockCall == nil {
+					let first = firstWalkByKey[node.key, default: index]
+					if first == index {
+						firstWalkByKey[node.key] = index
+					} else {
+						shares[first] = true
+						shares[index] = true
+					}
+				}
+			}
+			var worlds = [(mockedType: TypeDescription, root: ConstructionScope)]()
+			var rootDeclarationsByWorld = [[Property]]()
+			for (index, candidate) in candidates.enumerated() where shares[index] {
+				let seamType = candidate.seam.concreteInstantiable
+				let seamHoles = SeamHoles(of: candidate.seamRoot, seamType: seamType)
+				let seamTree = RootScopeInfo.SeamTree(seam: candidate.seam, seamRoot: candidate.seamRoot, namesBoundForBuilders: seamHoles.namesBoundForBuilders.sorted())
+				worlds.append((seamType, candidate.held.constructionScope))
+				rootDeclarationsByWorld.append(seamTree.rootDeclarations)
 			}
 			guard worlds.count >= 2 else { return [:] }
 			let table = MockWorldsTable(worlds: worlds)
 			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozen)
-			let shared = await MockWorldsSharedGraph(everyWorldOf: table, forMockGeneration: false, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
+			for pending in pendingLayouts {
+				recordFacts.taking(factsMadeBy: pending.recordFacts)
+			}
+			let shared = await TypeFactsModuleSet.seamOwnRootWorldsSharedGraph(of: table, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
 			let names = [MockRootNames?](repeating: MockRootNames(), count: worlds.count)
 			let rows = MockWorldsRows(shared: shared, namesByWorld: names, rootBindingsByWorld: rootDeclarationsByWorld)
 			let expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: names, frontierCallsByWorld: shared.worldSlots.map { $0?.frontierCalls ?? [] })
@@ -1391,11 +1519,21 @@ extension DependencyTreeGenerator {
 			}
 			failedSeamsOfLastPass = component
 		}
+		var passLayouts = [(TypeDescription, SeamOwnRootPassLayout)]()
+		var pendingLayouts: PendingOwnRootLayouts?
+		if passErrors.isEmpty, settled, let ownRootLayout = context.ownRootLayout {
+			if input.plan.mayShareOwnRootRows {
+				pendingLayouts = PendingOwnRootLayouts(componentSeams: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, recordFacts: passRecordFacts)
+			} else {
+				passLayouts = ownRootLayout.layouts(of: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, recordFacts: &passRecordFacts, generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: declaredTypeNames)
+			}
+		}
 		return SettledSeamComponent(
 			seamRoots: componentSeams.map { ($0.concreteInstantiable, seamRoots[$0.concreteInstantiable] ?? nil) },
 			errors: errorsOfLastPass,
 			failedSeams: failedSeamsOfLastPass,
-			pendingLayouts: passErrors.isEmpty && settled && context.ownRootLayout != nil ? PendingOwnRootLayouts(componentSeams: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass) : nil,
+			passLayouts: passLayouts,
+			pendingLayouts: pendingLayouts,
 		)
 	}
 
@@ -1477,10 +1615,15 @@ extension DependencyTreeGenerator {
 		/// The root's scope, held only where its records found a seam call omitting a value the world holds
 		/// (`NodeRecordsLayout.seamCallOmitsProvidedValue`), whose world the tier omission check reads.
 		let tierOmissionRootScope: ConstructionScope?
+		/// The parameters each variant of the world `constructionScope` roots takes, which the captures fold reads
+		/// (`NodeRecords.functionParametersByVariant`), or `nil` where the layout was made of a shared top graph, whose
+		/// variants are not the world's, so the fold finds them from the world.
+		let captureFunctionParameters: [[Property]]?
 	}
 
-	/// `layout`, with what emission reads of the world `constructionScope` roots.
-	static func laidOut(_ layout: NodeRecordsLayout, constructionScope: ConstructionScope) -> SeamOwnRootLaidOut {
+	/// `layout`, with what emission reads of the world `constructionScope` roots; `readsSharedRows` where the layout was
+	/// made of a shared top graph (`SeamWorldsGraph`).
+	static func laidOut(_ layout: NodeRecordsLayout, constructionScope: ConstructionScope, readsSharedRows: Bool = false) -> SeamOwnRootLaidOut {
 		SeamOwnRootLaidOut(
 			layout: layout,
 			fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
@@ -1488,6 +1631,7 @@ extension DependencyTreeGenerator {
 			rootScope: RootScopeInfo.kept(constructionScope),
 			constructionScope: constructionScope,
 			tierOmissionRootScope: layout.seamCallOmitsProvidedValue ? constructionScope : nil,
+			captureFunctionParameters: readsSharedRows ? nil : layout.functionParametersByVariant,
 		)
 	}
 
@@ -1547,7 +1691,7 @@ extension DependencyTreeGenerator {
 						},
 					)
 					unpassableCycleLabels = laidOut.unpassableCycleLabels
-					return laidOut.outcome.map { DependencyTreeGenerator.laidOut($0, constructionScope: held.constructionScope) }
+					return laidOut.outcome.map { DependencyTreeGenerator.laidOut($0, constructionScope: held.constructionScope, readsSharedRows: sharedWorlds[seam.concreteInstantiable] != nil) }
 				}
 				return (seam.concreteInstantiable, SeamOwnRootPassLayout(outcome: outcome, unpassableCycleLabels: unpassableCycleLabels))
 			}

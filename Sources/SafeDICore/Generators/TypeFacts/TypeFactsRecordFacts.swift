@@ -145,7 +145,7 @@ struct TypeFactsRecordFacts {
 	/// world it builds: the module's type facts (`TypeFactsModuleSet.Builder`), and the mock driver's serial phase, which
 	/// hands one to the mock worlds' shared graph and every world it names a root from, then freezes it for the lowering
 	/// (`frozen()`).
-	struct ByRecord {
+	struct ByRecord: Sendable {
 		init() {
 			module = nil
 		}
@@ -169,6 +169,16 @@ struct TypeFactsRecordFacts {
 			GenerationWork.record(1, by: module == nil ? .makingRecordFacts : .makingRecordFactsMissingFromModule)
 			factsByRecord[key] = (scope.identity, facts)
 			return facts
+		}
+
+		/// Takes the facts `other` made of records this store reads from no module and has not made, so that a world built
+		/// of this store reads them as `other`'s worlds did, with nothing made again: the seams' own-root worlds a module
+		/// lays out after every component settles read the records each component's settling pass made (its seams' roots)
+		/// beside the module's (`DependencyTreeGenerator.SeamWorldsGraph`).
+		mutating func taking(factsMadeBy other: ByRecord) {
+			for (key, entry) in other.factsByRecord where factsByRecord[key] == nil {
+				factsByRecord[key] = entry
+			}
 		}
 
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.callDispatchers(of:)`), with what

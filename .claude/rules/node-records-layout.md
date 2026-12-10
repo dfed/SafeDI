@@ -41,6 +41,8 @@ A seam’s signature is still computed from its tree, so a build keeps the tree 
 - A test that counts trees, layers or walks of a seam’s own root counts the observed path. A build still makes that root’s code from its tree.
 - A count of roots on records taken from the tree forcers’ output includes own seam roots. Subtract them for what a build does.
 
+Seams whose children reach a type in common (`SeamComponentPlan.mayShareOwnRootRows`) lay their own roots out after settling, from one shared graph and its rows (`SeamWorldsGraph`). A deliberate gap, commented at the gate in `SeamWorldsGraph.sharedWorlds`: a world that builds anything inside a `@Sendable` function is laid out whole, as a mock world’s row is refused there, until the rows record the functions their parents open.
+
 ## Tests
 
 `NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it lays a forced root out too. A test that sets it does not show what a build writes for that root; its expected text does.
