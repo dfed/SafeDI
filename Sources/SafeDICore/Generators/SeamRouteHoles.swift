@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
-
 // A seam's signature as a module info file stores it holds one hole per case of its place graph, and the tables of what
 // each route to a case adds beyond its levels (`SeamSignature.RouteTables`); the reader rebuilds the hole of every route.
 // The tables are recorded from the holes of every route the seam's own generation computes.
@@ -313,7 +311,6 @@ extension SeamSignature.Hole {
 	}
 }
 
-
 enum SeamRouteKeys {
 	struct StepKey: Hashable {
 		let level: Int
@@ -492,8 +489,12 @@ struct SeamRouteTablesRecorder {
 				first.level == second.level ? first.membersAbove.lexicographicallyPrecedes(second.membersAbove) : first.level < second.level
 			} : nil,
 			cycleReentries: reentriesByKey.map { SeamSignature.RouteTables.CycleReentries(parentLevel: $0.key.parentLevel, level: $0.key.level, membersAbove: $0.key.membersAbove, declarations: $0.value) }.sorted { first, second in
-				if first.level != second.level { return first.level < second.level }
-				if first.parentLevel != second.parentLevel { return first.parentLevel < second.parentLevel }
+				if first.level != second.level {
+					return first.level < second.level
+				}
+				if first.parentLevel != second.parentLevel {
+					return first.parentLevel < second.parentLevel
+				}
 				return first.membersAbove.lexicographicallyPrecedes(second.membersAbove)
 			},
 			routeUncarried: routeUncarried,
