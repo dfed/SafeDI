@@ -404,22 +404,11 @@ extension TypeKeyLayout {
 				guard case let .inline(memberRecord) = layoutBodies[member].statements[index] else { return nil }
 				return memberRecord.arguments[position].source
 			}) else { return nil }
-			let arguments = Self.labeled(argumentValues, of: record.arguments)
-			let declaration = BindingDeclaration(
-				property: record.property,
-				rule: .constant(
-					isErased: record.isErased,
-					constructedTypeIsPropertyType: record.concreteType.asSource == record.property.typeDescription.asSource,
-					hasBuilderFunction: false,
-					isExtension: record.isExtension,
-				),
-			)
-			let call = Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
+			let call = Self.spelledInlineCall(of: record, arguments: Self.labeled(argumentValues, of: record.arguments))
 			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
 			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
-			let leadingLine = record.leadingLine.map { "\($0)\n" } ?? ""
-			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
+			return Self.spelledInlineBinding(of: record, to: value)
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
 			// A place that declares only its function binds nothing: a later statement hands its wrapper the function.
@@ -475,6 +464,26 @@ extension TypeKeyLayout {
 			}
 			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "))
 		}
+	}
+
+	/// The call that constructs `record`'s property, a constant built in line, handed `arguments`, erased where the place is.
+	static func spelledInlineCall(of record: BuiltPlaceRecord, arguments: String) -> String {
+		Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
+	}
+
+	/// The statement that binds `record`'s property, a constant built in line, to `value`, after the place's leading line.
+	static func spelledInlineBinding(of record: BuiltPlaceRecord, to value: String) -> String {
+		let declaration = BindingDeclaration(
+			property: record.property,
+			rule: .constant(
+				isErased: record.isErased,
+				constructedTypeIsPropertyType: record.concreteType.asSource == record.property.typeDescription.asSource,
+				hasBuilderFunction: false,
+				isExtension: record.isExtension,
+			),
+		)
+		let leadingLine = record.leadingLine.map { "\($0)\n" } ?? ""
+		return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 	}
 
 	/// The binding of the wrapper of a place written as text around the function it declares (`AliasPlaceRecord.function`),

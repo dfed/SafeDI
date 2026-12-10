@@ -2176,6 +2176,23 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: ["true", ".public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesOnlyIfAvailableAnsweredApart_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async {
+		// The two tests above in `Core`'s package, with `Screen` also building `Service`'s tree outside the cycle. `TokenCache`
+		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart, so its read is
+		// answered per call only where every caller's function takes `filter`; `Screen`'s, which builds `otherService`, takes
+		// none, so the records refuse the mock, which 2.4.5 generates.
+		let appFiles = [
+			Self.screen(generateMock: generateMock, declarations: ["@Instantiated let otherService: Service"]),
+			Self.aCallingPublicMock,
+			Self.midInstantiatingFilter,
+			Self.appFilter,
+		]
+		let messages = await Self.errorMessages(generating: Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles), filesToDelete: &filesToDelete)
+		#expect(messages == ["SafeDI cannot yet generate code for `Screen`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOverrideWhereClosedOnFunctionIsDeclared_whenHandWrittenMockBuildsClosedOnType() async throws {
@@ -3351,6 +3368,22 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	    @Instantiated let tokenCache: TokenCache
 	}
 	"""
+
+	/// The errors `generate` reports for `modules` under the module-info integration, without their locations, or none
+	/// where it generates every module.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func errorMessages(generating modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [String] {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			return []
+		} catch {
+			return "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+	}
 
 	/// `hubsModule`; `Core`, in package `pkg`, with `coreWhosePublicMockOmitsFilter` as its file `Service.swift`, and
 	/// `Hub.Space` and `Hub.Space.FilterProtocol`, a `public` protocol in an extension of `Hub.Space`, which `Core` declares

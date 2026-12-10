@@ -226,12 +226,12 @@ extension DependencyTreeGenerator {
 	/// whose file holds no code. Computed once per run, from the signatures of the foreign seams, `foreignSeamRoots`, and
 	/// over the proof of every type's access the public mock context reads too, `ownAccessProof`.
 	/// Beside them, the layout of each seam's own root its settled pass made (`OwnSeamRootLayoutInPass`).
-	private func computeSeamRoots(validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
+	private func computeSeamRoots(validationPassed: ValidationPassed, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
 		var seamRoots = foreignSeamRoots
 		GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
 		let ownComputation = try await Self.seamSignatures(
 			forSeams: generatedSeamTypes,
-			construction: .ownSeams(validatedWorld.passed),
+			construction: .ownSeams(validationPassed),
 			in: typeDescriptionToFulfillingInstantiableMap,
 			plainTypeDeclarations: plainTypeDeclarations,
 			fixedSignatures: seamRoots.compactMapValues(\.self),
@@ -259,7 +259,7 @@ extension DependencyTreeGenerator {
 			GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: true), inRunOf: seams.currentModule.moduleName)
 			let callersComputation = try await Self.seamSignatures(
 				forSeams: generatedSeamTypes,
-				construction: .ownSeams(validatedWorld.passed),
+				construction: .ownSeams(validationPassed),
 				in: callersVisibleInstantiables,
 				plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
 				fixedSignatures: seamRoots.compactMapValues(\.self),
@@ -446,7 +446,7 @@ extension DependencyTreeGenerator {
 	///   - readersOfEveryTree: What reads every root's tree this run (`TreeForcer.reader`), which keeps a root that is none
 	///     of this module's own seams from being laid out from its node records.
 	func seamWorldRootScopeGenerators(
-		validatedWorld: ValidatedWorld,
+		validationPassed: ValidationPassed,
 		foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		unreadTypeComment: UnreadTypeComment?,
 		ownAccessProof: OwnAccessProof,
@@ -461,7 +461,7 @@ extension DependencyTreeGenerator {
 		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
-		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
+		let computedSeamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
 		var (seamRoots, passLayouts) = (computedSeamRoots.seamRoots, computedSeamRoots.passLayouts)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
@@ -517,7 +517,7 @@ extension DependencyTreeGenerator {
 				} else {
 					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
 				}
-				let made = SeamWorld(validatedWorld: validatedWorld, frozenScopeMap: seamWorldFrozenScopeMap)
+				let made = SeamWorld(validationPassed: validationPassed, frozenScopeMap: seamWorldFrozenScopeMap)
 				madeSeamWorld = made
 				return made
 			}
@@ -713,11 +713,11 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.
-	/// Made only in this file, from a `ValidatedWorld`, once the seams' signatures have settled and
+	/// Made only in this file, from a `ValidationPassed`, once the seams' signatures have settled and
 	/// `validateRootsFillEveryHole` has passed, and handed to each tree of a root or seam this module generates. As
 	/// `ValidatedWorld` is, a convention the compiler enforces by access.
 	struct SeamWorld {
-		fileprivate init(validatedWorld _: ValidatedWorld, frozenScopeMap: FrozenScopeMap) {
+		fileprivate init(validationPassed _: ValidationPassed, frozenScopeMap: FrozenScopeMap) {
 			self.frozenScopeMap = frozenScopeMap
 		}
 
@@ -988,17 +988,12 @@ extension DependencyTreeGenerator {
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
 			}
-			// A level runs on more than one task only where its components reach mostly types of their own: at least half
-			// of the types they reach, counted once per component, are distinct. Components that reach the same types run
-			// several times slower side by side than one after another, all reading the same scopes and records, so they gain
-			// no wall time and spend the processor time of every task. Measured on Linux with four processors: a module of
-			// ten layers of four seams, each reaching the layers beneath it (N5i-10, whose first level reaches 75% distinct
-			// types and every level after it 47% down to 28%), took 1.39 s of CPU in parallel and 0.73 s in turn, at the same wall
-			// time; 1,200 seams that each reach a leaf of their own (E6d-1200, one level of 67% distinct types) settle in
-			// parallel 21% faster in wall time than in turn, at the same CPU. The sets are the plans' own, so this adds no walk.
-			let reachedTypeCount = inputs.reduce(0) { $0 + $1.plan.reachableTypeDescriptions.count }
-			let distinctReachedTypeCount = inputs.reduce(into: Set<TypeDescription>()) { $0.formUnion($1.plan.reachableTypeDescriptions) }.count
-			let taskCount = 2 * distinctReachedTypeCount >= reachedTypeCount ? min(width, inputs.count) : 1
+			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share: the
+			// components read the shared scopes and records and write nothing of one another's. Measured on Linux with four
+			// processors against settling in turn the levels whose components reach mostly the same types: 50 seams over one
+			// tree of 400 types took 0.75 s of wall time against 1.98 s, ten layers of four seams each reaching the layers
+			// beneath it (N5i-10) 0.44 s against 0.68 s at 1.22 times the CPU, at the same peak memory.
+			let taskCount = min(width, inputs.count)
 			SeamSignatureObservation.observesLevels?(SeamSignatureLevel(componentCount: inputs.count, taskCount: taskCount))
 			let settledInputs: [SettledSeamComponent]
 			if taskCount <= 1 {

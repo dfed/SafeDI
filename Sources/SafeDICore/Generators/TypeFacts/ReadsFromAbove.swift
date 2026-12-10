@@ -279,12 +279,25 @@ struct BitColumnSpace: Sendable {
 		if zip(ids, ids.dropFirst()).contains(where: { $0 >= $1 }) {
 			ids = Array(Set(ids)).sorted()
 		}
-		var slotByID = [Int32: Int32](minimumCapacity: ids.count)
-		for (slot, id) in ids.enumerated() {
-			slotByID[id] = Int32(slot)
-		}
 		self.ids = ids
-		self.slotByID = slotByID
+		// A world's IDs mostly lie close together in its module's tables, so the slots are held by ID from the first, which
+		// a lookup reads without hashing; IDs spread over more than a few times their number are looked up by hash, so the
+		// space never holds more than a few entries per ID.
+		let first = ids.first ?? 0
+		let span = Int(ids.last ?? 0) - Int(first) + 1
+		if span <= 4 * ids.count + 64 {
+			var slotByOffset = [Int32](repeating: -1, count: span)
+			for (slot, id) in ids.enumerated() {
+				slotByOffset[Int(id - first)] = Int32(slot)
+			}
+			slots = .byOffset(first: first, slotByOffset)
+		} else {
+			var slotByID = [Int32: Int32](minimumCapacity: ids.count)
+			for (slot, id) in ids.enumerated() {
+				slotByID[id] = Int32(slot)
+			}
+			slots = .byID(slotByID)
+		}
 	}
 
 	/// The IDs, in increasing order, one per slot.
@@ -292,7 +305,14 @@ struct BitColumnSpace: Sendable {
 
 	/// The slot of `id`, where the space holds it.
 	func slot(of id: Int32) -> Int32? {
-		slotByID[id]
+		switch slots {
+		case let .byOffset(first, slotByOffset):
+			let offset = Int(id) - Int(first)
+			guard offset >= 0, offset < slotByOffset.count, slotByOffset[offset] >= 0 else { return nil }
+			return slotByOffset[offset]
+		case let .byID(slotByID):
+			return slotByID[id]
+		}
 	}
 
 	/// The entries the space holds, for a test to count: each ID in its list and in its lookup.
@@ -300,7 +320,13 @@ struct BitColumnSpace: Sendable {
 		2 * ids.count
 	}
 
-	private let slotByID: [Int32: Int32]
+	private enum Slots {
+		/// The slot of each ID from `first` on, by its offset from `first`, or -1 where the space holds no ID.
+		case byOffset(first: Int32, [Int32])
+		case byID([Int32: Int32])
+	}
+
+	private let slots: Slots
 }
 
 /// What a test watches of rows whose columns a `BitColumnSpace` numbers. Neither finding ever happens: a space's maker
