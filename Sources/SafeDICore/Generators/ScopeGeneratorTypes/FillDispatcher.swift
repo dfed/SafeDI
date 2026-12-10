@@ -590,11 +590,6 @@ struct FillDispatcher: Sendable {
 		func takesPassUp(_ key: SeamSignature.ScopeEnum.Key, onRoutesOf family: Bool?) -> Bool {
 			!calledBuilders.reachesOnly(filledSiteNumbers, from: key, onRoutesOf: routeRootKey(of: key, family: family))
 		}
-		/// The instance that dispatches the enum of `key`: one serves every family that reaches the enum, which a caller
-		/// fills on every family's routes alike.
-		func dispatcherInstance(of key: SeamSignature.ScopeEnum.Key) -> Instance {
-			keyedInstance(of: key).instance
-		}
 		// Each enum's instance with its dispatcher's key, made once for the call, though every case that holds the enum asks.
 		var keyedInstanceByKey = [SeamSignature.ScopeEnum.Key: (instance: Instance, dispatcherKey: String)]()
 		func keyedInstance(of key: SeamSignature.ScopeEnum.Key) -> (instance: Instance, dispatcherKey: String) {
@@ -607,26 +602,39 @@ struct FillDispatcher: Sendable {
 				return keyed
 			}
 		}
-		let instancesToDeclare = reachedKeys.map(dispatcherInstance(of:))
+		// The instance that dispatches each reached enum, with its dispatcher's key, spelled once: one instance serves every
+		// family that reaches the enum, which a caller fills on every family's routes alike.
+		let instancesToDeclare = reachedKeys.map(keyedInstance(of:))
 		// The call's own dispatchers' names, read before the enclosing calls', which they hide: the enclosing calls' are read
 		// where they are, never copied, since a call deep in a chain of fills has every call above it enclosing it.
 		var dispatcherNames = [String: String]()
-		var dispatcherNameStems = [String: String]()
-		for instance in instancesToDeclare {
-			guard let scopeEnum = enumsByKey[instance.enumKey] else { continue }
-			// An enum nested by type is named after its own enum too.
-			let enumName = scopeEnum.rootTypeName == nil ? "" : "_\(scopeEnum.typeName)"
-			let stem = ScopeGenerator.functionName(toBuildPropertyNamed: "\(scopeEnum.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: instance.enumKey.seamType))\(enumName)".spelledAsIdentifier)
-			dispatcherNameStems[instance.dispatcherKey] = stem
-			dispatcherNames[instance.dispatcherKey] = names.claim(stem)
+		// Each declared instance's name stem, in the order of `instancesToDeclare`: `nil` for one of no enum of the call.
+		var dispatcherNameStems = [String?]()
+		for (instance, dispatcherKey) in instancesToDeclare {
+			let stem = enumsByKey[instance.enumKey].map { scopeEnum in
+				// An enum nested by type is named after its own enum too.
+				let enumName = scopeEnum.rootTypeName == nil ? "" : "_\(scopeEnum.typeName)"
+				return ScopeGenerator.functionName(toBuildPropertyNamed: "\(scopeEnum.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: instance.enumKey.seamType))\(enumName)".spelledAsIdentifier)
+			}
+			dispatcherNameStems.append(stem)
+			if let stem {
+				dispatcherNames[dispatcherKey] = names.claim(stem)
+			}
 		}
-		// The places a case nested by type stands for are filled by the fill of the first that the builders reach.
-		let holeIndexBySite = Dictionary(calledBuilders.holes.enumerated().map { ($0.element.site, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		// The places a case nested by type stands for are filled by the fill of the first that the builders reach: each hole's
+		// index by its site, the first at a site, found the first time a case has two filled sites to order.
+		var holeIndexBySite: [SeamSignature.Hole.Site: Int]?
+		func holeIndex(of site: SeamSignature.Hole.Site) -> Int {
+			let found = holeIndexBySite ?? Dictionary(calledBuilders.holes.enumerated().map { ($0.element.site, $0.offset) }, uniquingKeysWith: { first, _ in first })
+			holeIndexBySite = found
+			return found[site, default: .max]
+		}
 		var dispatcherKeys = [String: SeamSignature.ScopeEnum.Key]()
-		for instance in instancesToDeclare {
-			dispatcherKeys[instance.dispatcherKey] = instance.enumKey
+		for (instance, dispatcherKey) in instancesToDeclare {
+			dispatcherKeys[dispatcherKey] = instance.enumKey
 		}
-		var dispatchers = instancesToDeclare.compactMap { instance -> FillDispatcher? in
+		var dispatchers = zip(instancesToDeclare, dispatcherNameStems).compactMap { declared, functionNameStem -> FillDispatcher? in
+			let (instance, dispatcherKey) = declared
 			let key = instance.enumKey
 			let family = instance.family
 			guard let scopeEnum = enumsByKey[key] else { return nil }
@@ -637,13 +645,9 @@ struct FillDispatcher: Sendable {
 					// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
 					// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves:
 					// the first in hole order, of the case's sites in their order.
-					var filledSite: (site: SeamSignature.Hole.Site, holeIndex: Int)?
-					for site in sites where filledSites.contains(site) && rootKey.map({ CalledBuilders.isSite(site, onRoutesOf: $0, holeBySite: holesBySite) }) ?? true {
-						let holeIndex = holeIndexBySite[site, default: .max]
-						guard filledSite.map({ holeIndex < $0.holeIndex }) ?? true else { continue }
-						filledSite = (site, holeIndex)
-					}
-					guard let site = filledSite?.site, let hole = holesBySite[site] else { return nil }
+					let candidateSites = sites.filter { site in filledSites.contains(site) && rootKey.map { CalledBuilders.isSite(site, onRoutesOf: $0, holeBySite: holesBySite) } ?? true }
+					let filledSite = candidateSites.count < 2 ? candidateSites.first : candidateSites.min { holeIndex(of: $0) < holeIndex(of: $1) }
+					guard let site = filledSite, let hole = holesBySite[site] else { return nil }
 					let targetKey = ScopeGenerator.fillKey(of: hole)
 					return Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: hole.forwardedType != nil, target: Case.Target(name: fillNames[targetKey] ?? "", key: targetKey, takesPassUp: false), values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 				case let .nested(innerKey, _, _),
@@ -670,7 +674,6 @@ struct FillDispatcher: Sendable {
 					)
 				}
 			}
-			let dispatcherKey = instance.dispatcherKey
 			// A seam's enum of a seam the called seam calls carries the deferred parameters that call passed.
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
 			// The enum's level among its seam's carriers' levels, found once for the enum, the first time a case carries values.
@@ -679,7 +682,7 @@ struct FillDispatcher: Sendable {
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
 				functionName: dispatcherNames[dispatcherKey] ?? "",
-				functionNameStem: dispatcherNameStems[dispatcherKey] ?? "",
+				functionNameStem: functionNameStem ?? "",
 				enumType: scopeEnum.type,
 				// The most explicit of the places' spellings, as the called seam's builder spells it (`builtTypeByHoleType`).
 				returnType: builtTypeByHoleType[key.holeType] ?? key.holeType.builtType,
