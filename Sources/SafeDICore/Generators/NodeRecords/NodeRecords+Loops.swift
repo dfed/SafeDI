@@ -861,6 +861,8 @@ extension NodeRecords {
 	/// binds (`mockLoopSendableStructBindings(atLevel:in:levels:slots:fieldsReadOfOverrides:)`), as an argument or as a cycle parameter of the
 	/// function's, which the level then binds ahead of the call.
 	static func readsSendableStructLocal(_ record: PlaceRecord?, levels: MockLoopLevels) -> Bool {
+		// A world whose loops bind no such struct, as every production world's, has none to read.
+		guard !levels.sendableStructByLevel.isEmpty else { return false }
 		let names = Set(levels.sendableStructByLevel.values.map(\.parameterName))
 		let (cycleArguments, passedArguments): ([PlaceRead], [PassedArgument]) = switch record {
 		case let .closer(call): (call.cycleArguments, call.passedArguments)
