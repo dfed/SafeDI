@@ -396,13 +396,19 @@ extension NodeRecords {
 			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's
 			// configuration afresh and evaluate defaults no construction keeps. So the body reads `nil` where the place was
 			// entered so: in the argument it hands the node's function, or in the closure a node built in place tries first.
-			let unlessEnteredLeftOut = { (value: ValuePath, leftOut: ValuePath) in
-				ValuePath.choice(
-					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
-					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-					whenSet: leftOut,
-					otherwise: value,
-				)
+			let unlessEnteredLeftOut = { (value: ValuePath, leftOut: ValuePath) -> ValuePath in
+				// A call of another module's public mock may read its override so already
+				// (`readingNoOverrideWhereParentIsEnteredLeftOut`), and a second choice would ask again.
+				if case let .spliced(segments) = value, segments.count == 5, segments[0] == .value(.member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))), segments[2] == .value(leftOut) {
+					value
+				} else {
+					ValuePath.choice(
+						byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+						of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+						whenSet: leftOut,
+						otherwise: value,
+					)
+				}
 			}
 			let literalNil = ValuePath.spliced([.text("nil")])
 			// A node built in a `@Sendable` function reads its override from a local its parent's body binds just before it
