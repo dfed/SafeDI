@@ -329,10 +329,12 @@ extension TypeFactsGraph {
 			}
 			return (componentByState, membersByComponent, isSimpleByComponent)
 		}
-		/// Whether the fold answers the sets of `cycles(reaching:)` that are not one simple cycle: each set is entered at one
-		/// state only, the one target of steps into it from states outside it, holds no cycle without that state, and the
-		/// function of each state a walk enters a set at takes the same parameters at each of its places. The steps alone decide it, each step and state once.
-		func foldsAtOneEntry(reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]], components: [Int]) -> Bool {
+		/// How the fold answers the sets of `cycles(reaching:)` that are not one simple cycle: a set entered at one state only,
+		/// the one target of steps into it from states outside it, that holds no cycle without that state, is folded at its
+		/// entry; any other is a path set, whose states' steps follow the path (`pathSetEntries`), by the set's index. Either
+		/// way the function of each state a walk enters a set at must take the same parameters at each of its places, or the
+		/// fold answers `nil`. The steps alone decide it, each step and state once.
+		func pathSetEntries(reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]], components: [Int]) -> [Int: Set<Int>]? {
 			// No step reaches the fill's root (below), so it is a member of no set, and every entry is a step's target.
 			var entriesByComponent = [Set<Int>](repeating: [], count: membersByComponent.count)
 			for state in reached {
@@ -342,9 +344,17 @@ extension TypeFactsGraph {
 					entriesByComponent[component].insert(step.target)
 				}
 			}
+			var entriesByPathSet = [Int: Set<Int>]()
 			for component in components {
 				let members = membersByComponent[component]
-				guard entriesByComponent[component].count == 1, let entry = entriesByComponent[component].first else { return false }
+				let entries = entriesByComponent[component]
+				for entry in entries.sorted() {
+					guard case .same = entryParameters(of: entry) else { return nil }
+				}
+				guard entries.count == 1, let entry = entries.first else {
+					entriesByPathSet[component] = entries
+					continue
+				}
 				// Kahn's walk of the set without its entry: it holds no cycle exactly when it visits every other member.
 				let rest = members.filter { $0 != entry }
 				let restSet = Set(rest)
@@ -367,11 +377,12 @@ extension TypeFactsGraph {
 						}
 					}
 				}
-				// The set holds a cycle without its entry, or the entry's function takes different parameters at its places,
-				// which the fold does not model: the tree answers.
-				guard visitedCount == rest.count, case .same = entryParameters(of: entry) else { return false }
+				// A set that holds a cycle without its entry is a path set.
+				if visitedCount != rest.count {
+					entriesByPathSet[component] = entries
+				}
 			}
-			return true
+			return entriesByPathSet
 		}
 		// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
 		// facts, solved once, where a fill holds a cycle: a world without them has no function that takes a parameter.
@@ -519,8 +530,64 @@ extension TypeFactsGraph {
 			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
 			// walk keeps none, which only `placeEntered` reads, and `foldsAtOneEntry` holds no entry that would.
 			let keepsMembersOnPath = allSimple
-			if !allSimple, !foldsAtOneEntry(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) {
-				return .closesCycle
+			var entriesByPathSet = [Int: Set<Int>]()
+			if !allSimple {
+				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
+				entriesByPathSet = found
+			}
+			/// The states of path set `component` with a property step to `reentering`, a re-entering state of the set, that a
+			/// path entering the set at `entry` reaches before `reentering`: those `entry` reaches in the set without
+			/// `reentering`, each state and step once. A walk that avoids `reentering` shortens to a path that visits no state
+			/// twice, which the tree walks, so the parents are exactly the tree's.
+			var parentsByEntryAndReentering = [[Int]: [Int]]()
+			func pathSetParents(of reentering: Int, enteredAt entry: Int, in component: Int) -> [Int] {
+				if let known = parentsByEntryAndReentering[[entry, reentering]] {
+					return known
+				} else {
+					var isReached: Set<Int> = [entry]
+					var pending = [entry]
+					var parents = [Int]()
+					while let state = pending.popLast() {
+						work += 1
+						for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component {
+							if step.target == reentering {
+								parents.append(state)
+							} else if isReached.insert(step.target).inserted {
+								pending.append(step.target)
+							}
+						}
+					}
+					let sorted = Array(Set(parents)).sorted()
+					parentsByEntryAndReentering[[entry, reentering]] = sorted
+					return sorted
+				}
+			}
+			/// Whether a path from `start` inside path set `component` that passes no `avoided` reaches `target`, each state and
+			/// step once.
+			func pathSetReaches(_ target: Int, from start: Int, avoiding avoided: Int, in component: Int) -> Bool {
+				guard start != avoided else { return false }
+				var isReached: Set<Int> = [start]
+				var pending = [start]
+				while let state = pending.popLast() {
+					work += 1
+					guard state != target else { return true }
+					for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component && step.target != avoided && isReached.insert(step.target).inserted {
+						pending.append(step.target)
+					}
+				}
+				return false
+			}
+			/// The states of path set `component` whose scopes declare `label`, which add it on the steps out of them, each by the
+			/// index of its declaration in `declarations`.
+			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int] {
+				var declarers = [Int: Int]()
+				for member in membersByComponent[component] {
+					work += 1
+					if let step = steps(of: member).first(where: { !$0.entersFill }), let index = step.addedDeclarations.first(where: { declarations[$0].property.label == label }) {
+						declarers[member] = index
+					}
+				}
+				return declarers
 			}
 			var visited = Set<Int>()
 			var pending = [root]
@@ -599,7 +666,71 @@ extension TypeFactsGraph {
 						}
 					}
 					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: frame.membersOnPath)).inserted else { continue }
+					/// The steps the walk takes from `frame`, with the frame they are taken from: its own, and, for a step into a path
+					/// set, the steps out of the set from each of its states, each from a frame of that state carrying the label's
+					/// first declaration on every path through the set, or `nil` where that follows the path.
+					var takenSteps = [(frame: Frame, step: Step)]()
 					for step in steps(of: frame.state).reversed() where reachesReentry.contains(step.target) {
+						guard let component = componentByState[step.target], let entries = entriesByPathSet[component], step.entersFill || componentByState[frame.state] != component else {
+							takenSteps.append((frame, step))
+							continue
+						}
+						let entry = step.target
+						var entryDeclarations = [Int]()
+						if case let .same(parameters) = entryParameters(of: entry) {
+							entryDeclarations = parameters
+						}
+						let firstAbove = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
+						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
+						let declarers = pathSetDeclarers(of: label, in: component)
+						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
+						/// state of the set other than the entry, before `target` adds its own: `.some(nil)` for none, and `nil` where
+						/// that follows the path, which the fold does not decide: two states of the set on such paths declare it, or
+						/// one that some of them pass and others do not.
+						func firstDeclaration(reaching target: Int) -> Int?? {
+							if let firstAbove {
+								return .some(firstAbove)
+							} else {
+								// A declarer is on a path to the target only where the entry reaches it without the target, and it
+								// reaches the target without the entry, back to which the step closes.
+								let onPaths = declarers.filter { declarer, _ in
+									declarer != target && (declarer == entry || pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component))
+								}
+								guard let (declarer, declaration) = onPaths.first, onPaths.count == 1 else { return onPaths.isEmpty ? .some(nil) : nil }
+								// The entry, or a declarer every path to the target passes, comes first on each; one that only some pass
+								// is first on those and absent on the rest.
+								return declarer == entry || !pathSetReaches(target, from: entry, avoiding: declarer, in: component) ? .some(declaration) : nil
+							}
+						}
+						let members = membersByComponent[component].sorted()
+						for reentering in members where !reenteringEdges(of: reentering).isEmpty {
+							// A path that enters the set at the re-entering state meets no state of the set before it.
+							guard let first = reentering == entry ? .some(firstAbove) : firstDeclaration(reaching: reentering) else { return .closesCycle }
+							guard let first, let property = property(of: stateKeys[reentering].declaration) else { continue }
+							let parents = reentering == entry ? [frame.state] : pathSetParents(of: reentering, enteredAt: entry, in: component)
+							let calledType = scope(of: stateKeys[reentering].declaration).instantiable.concreteInstantiable
+							for parent in parents {
+								let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
+								for fillEdge in reenteringEdges(of: reentering) {
+									var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
+									hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[first], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+									hiddenByFillKey[fillEdge.key] = hidden
+								}
+							}
+						}
+						for member in members {
+							// A path leaves the set from any of its states, each of which the entry reaches.
+							var firstBeforeMember: Int??
+							for exit in steps(of: member).reversed() where reachesReentry.contains(exit.target) && (exit.entersFill || componentByState[exit.target] != component) {
+								if firstBeforeMember == nil {
+									firstBeforeMember = member == entry ? .some(firstAbove) : firstDeclaration(reaching: member)
+								}
+								guard let first = firstBeforeMember ?? nil else { return .closesCycle }
+								takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
+							}
+						}
+					}
+					for (frame, step) in takenSteps {
 						let cycleEntry: Int?
 						// The parameters of the function of the state where the step enters a cycle, declared at its level.
 						var entryDeclarations = [Int]()
