@@ -1129,7 +1129,7 @@ struct TypeFactsGraph: Sendable {
 				hasRoot: false,
 				rootHandsValues: false,
 			)
-			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
+			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true)
 			edgeOpens = graph.edgeFacts.map(\.opens)
 		}
 
@@ -1166,7 +1166,7 @@ struct TypeFactsGraph: Sendable {
 					fields.labelTexts = TypeFactsSharedValues(labelValues)
 					fields.labelIDsByText = labelIDsByText
 				}
-				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true))
 				fields.outcomes = TypeFactsOutcomes.Rounds().outcomes
 			}
 			let family = TypeFactsGraph.familyOfCall(forMockGeneration: copy.forMockGeneration, holesArePlaces: copy.holesArePlaces, casesBeneath: copy.casesBeneath, edgeTargets: copy.graph.edgeTargets, edgeOpens: edgeOpens)
@@ -1544,6 +1544,7 @@ struct TypeFactsGraph: Sendable {
 			// overrides it binds), so what reaches a read from above the root is a value, never `nil` (rule A).
 			rootHandsValues: forMockGeneration,
 			seeds: seeds,
+			forMockGeneration: forMockGeneration,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
 		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && seeds == nil), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
@@ -1690,6 +1691,7 @@ struct TypeFactsGraph: Sendable {
 		rootDeclarations: [(property: Property, id: Int32)],
 		rootHandsValues: Bool,
 		seeds: [Seed]?,
+		forMockGeneration: Bool,
 	) -> (variants: TypeFactsVariants, table: AnswerTable) {
 		var table = AnswerTable(
 			of: graph,
@@ -1708,7 +1710,7 @@ struct TypeFactsGraph: Sendable {
 			rootHandsValues: rootHandsValues,
 		)
 		if let seeds {
-			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
+			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true)
 			table.run(seeds, on: &worklist, ids: inputs.ids, family: family)
 			return (TypeFactsVariants(finishing: worklist, graph: graph), table)
 		}
@@ -1722,6 +1724,7 @@ struct TypeFactsGraph: Sendable {
 			// table for each call, retaining every column (Swift 6.2).
 			key: { table.keyInPlace($0, $1, $2) },
 			madeAgain: madeAgain,
+			keepsCycleApartBeneathMember: forMockGeneration,
 		)
 		return (variants, table)
 	}
