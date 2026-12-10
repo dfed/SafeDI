@@ -220,6 +220,31 @@ struct MockEnteredSlots: Sendable {
 				declarationsBySlot[slot] = []
 			}
 		}
+		// A function inside a `@Sendable` one is called there (`isInsideSendableFunction`): a `Sendable` wrapper's node, and
+		// every node beneath it. Empty where the world builds no such wrapper.
+		let sendableFunctions = declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) }
+		var isInsideSendableFunction = [Bool](repeating: false, count: sendableFunctions.isEmpty ? 0 : world.declarationCount)
+		var pendingInside = sendableFunctions
+		while let declaration = pendingInside.popLast() {
+			walkStepCount += 1
+			guard !isInsideSendableFunction[Int(declaration)] else { continue }
+			isInsideSendableFunction[Int(declaration)] = true
+			pendingInside.append(contentsOf: world.edges(from: declaration))
+		}
+		// A declaration on no cycle that builds nothing, holds no slot and enters no nearest place, built both inside a
+		// `@Sendable` function and outside every one, reads its parent's field of its configuration, as 2.4.6 builds it in
+		// each parent, and is never entered left out: it would take the places only to read whether it was, and its one
+		// function, handed the places of the `@Sendable` group and of the plain one, would join the two, so every
+		// configuration of the plain group would have to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
+		// Its parent's place entered left out holds a configuration made afresh, whose field holds the defaults the
+		// declaration's initializer would use, and a declaration that builds nothing holds no other configuration whose
+		// defaults reading that field would evaluate.
+		for declaration in declarations where !isInsideSendableFunction.isEmpty && isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && !world.isOnCycle(declaration) && slotIndexByDeclaration[Int(declaration)] < 0 && nearestEnteredByDeclaration[Int(declaration)] == nil && world.edges(from: declaration).isEmpty {
+			walkStepCount += 1
+			if world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) {
+				mayBeEnteredLeftOut[Int(declaration)] = false
+			}
+		}
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
 		var takes = declarations.map { declaration in
@@ -255,17 +280,7 @@ struct MockEnteredSlots: Sendable {
 		// function that takes the places inside one is handed `Sendable` places: so is every function its group hands them
 		// to. A function beneath the wrapper's node that takes them, though the node and its children take none, is called
 		// by a function the wrapper's captures, which captures `mock()`'s places.
-		let sendableFunctions = declarations.filter { NodeRecords.isBuiltInSendableFunction($0, in: world) }
-		var isInsideSendableFunction = [Bool](repeating: false, count: sendableFunctions.isEmpty ? 0 : world.declarationCount)
-		var pendingInside = sendableFunctions
-		var takesPlacesInsideSendableFunction = false
-		while let declaration = pendingInside.popLast() {
-			walkStepCount += 1
-			guard !isInsideSendableFunction[Int(declaration)] else { continue }
-			isInsideSendableFunction[Int(declaration)] = true
-			takesPlacesInsideSendableFunction = takesPlacesInsideSendableFunction || takesEnteredPlaces[Int(declaration)]
-			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
+		let takesPlacesInsideSendableFunction = isInsideSendableFunction.indices.contains { isInsideSendableFunction[$0] && takesEnteredPlaces[$0] }
 		handsPlacesToSendableFunction = takesPlacesInsideSendableFunction
 		placesMustBeSendable = takesPlacesInsideSendableFunction || declarations.contains { declaration in
 			takesEnteredPlaces[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
