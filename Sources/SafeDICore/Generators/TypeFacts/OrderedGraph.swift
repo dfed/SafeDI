@@ -311,9 +311,13 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// edge leaves a node on a cycle, the only way a route from beneath a fill returns to the call that passes it. A key
 	/// on one fill edge whose source is on no cycle reaches only nodes beneath that edge, never its source, so the fold
 	/// leaves it out, and where every key is such a key, as in nearly every world, nothing is folded.
-	/// - Parameter edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
-	///   (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
-	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32]) {
+	/// - Parameters:
+	///   - edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
+	///     (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
+	///   - keysTakenBeneathFillsByCall: For a call that declares again, in its own place, the levels of an enclosing call
+	///     of another call's type that a call inside its fills re-enters (`NodeRecords.callsReenteredBeneath`), the keys of
+	///     that enclosing call's fills, which its fills take beside their own.
+	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32], keysTakenBeneathFillsByCall: [Int: [Int32]] = [:]) {
 		// Key IDs are dense (an interner's), so each key's facts are an array's elements, never a hashed table's.
 		let keyCount = Int(edgeFillKeys.max() ?? -1) + 1
 		var fillEdgeCountByKey = [Int32](repeating: 0, count: keyCount)
@@ -361,6 +365,9 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			beneathFills = above
 			for edge in edgeIndices(from: source) where edgeBits[edge] >= 0 {
 				beneathFills[edgeBits[edge] / 64] |= 1 << UInt64(edgeBits[edge] % 64)
+			}
+			for key in keysTakenBeneathFillsByCall[source] ?? [] where bitByKey[Int(key)] >= 0 {
+				beneathFills[bitByKey[Int(key)] / 64] |= 1 << UInt64(bitByKey[Int(key)] % 64)
 			}
 			for edge in edgeIndices(from: source) where edgeBits[edge] < 0 || above[edgeBits[edge] / 64] & (1 << UInt64(edgeBits[edge] % 64)) == 0 {
 				let target = Int(edgeTargets[edge])

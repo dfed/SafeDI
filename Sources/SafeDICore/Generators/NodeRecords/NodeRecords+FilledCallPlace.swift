@@ -320,8 +320,7 @@ extension FilledCallRecords.Fill {
 	/// - Parameter functionsDeclaredOutside: The functions of places above the call that the fill's tree closes a cycle on,
 	///   declared where the fill can call them (`TypeKeyLayout.functionsDeclaredOutside`).
 	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> GeneratedCode {
-		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		guard let body = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
 	}
 
@@ -350,10 +349,10 @@ extension FilledCallRecords.Fill {
 	}
 
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`'s lines, for a fill a dispatcher's case holds, whose
-	/// body it takes as lines (`TypeKeyBody.lines(ofBodyHolding:outerDeclarations:namesInScope:)`, a bridge).
+	/// body it takes as lines (`TypeKeyBody.lines(of:)`, a bridge).
 	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> [String] {
-		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let body = TypeKeyBody.lines(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		guard let statements = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
+		let body = TypeKeyBody.lines(of: statements)
 		let indent = ScopeGenerator.standardIndent
 		var lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent)
 		lines += body.map { indent + $0 }
@@ -362,6 +361,18 @@ extension FilledCallRecords.Fill {
 		}
 		lines.append("}")
 		return lines
+	}
+
+	/// The statements of the fill's body, unindented, whose one statement is `place`, or `nil` where the layout keeps the
+	/// path key's body: a constant built in line that reads nothing is spelled as the layout spells it, with nothing around
+	/// it gathered (`TypeKeyBody.statementBuiltInLineReadingNothing(_:)`), and any other place is laid out with what the
+	/// fill binds and takes declared around it (`TypeKeyBody.statements(ofBodyHolding:outerDeclarations:namesInScope:)`).
+	private func bodyStatements(place: GeneratedCode, namesInScope: Set<String>, functionsDeclaredOutside: Set<String>, functionNamesCallsReferTo: Set<String>, reenteredCalls: [String: AliasPlaceRecord], variants: [CycleVariantRecord]) -> [GeneratedCode]? {
+		if let statement = TypeKeyBody.statementBuiltInLineReadingNothing(place) {
+			return [statement]
+		}
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		return TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants)
 	}
 
 	/// What a fill's body is laid out with: the declarations around it (`outerDeclarations`), and the names in scope

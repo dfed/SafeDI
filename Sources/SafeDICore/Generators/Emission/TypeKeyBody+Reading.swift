@@ -24,7 +24,7 @@ extension TypeKeyLayout {
 	/// Reads the places of the root's body, `rootBody`, depth first; `false` where a place records nothing.
 	/// Declares the root's body, whose first statements are `properties`, the declarations in scope before it.
 	mutating func declareOuter(_ properties: [Property]) {
-		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [:], forwardedLabels: [], cycleParameters: []))
+		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [String: PathValue](), forwardedLabels: [], cycleParameters: []))
 		for property in properties {
 			bodies[0].positionsByLabel[property.label, default: []].append(bodies[0].statements.count)
 			bodies[0].statements.append(.alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "")))
@@ -222,14 +222,8 @@ extension TypeKeyLayout {
 							// place (`functionsDeclaredOutside`), handing its cycle parameters what the closer reads where it is, as the
 							// place's own call hands them its declarations. The reads are the statement's, so two closers alike in text
 							// that read other declarations stay apart.
-							// A passed argument the closer hands is read of the function declared around the body (the places a mock's
-							// cycle entered above it), so it is spelled as it reads nothing the body declares.
-							guard !closer.rebindsLoopMember, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
-							var arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
-							for argument in closer.passedArguments {
-								guard argument.value.reads.isEmpty, argument.value.declaredFunctionNames.isEmpty, let value = argument.value.spelled(spellingRead: { _ in nil }) else { return false }
-								arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
-							}
+							guard !closer.rebindsLoopMember, closer.passedArguments.isEmpty, functionsDeclaredOutside.contains(closer.closedOnFunctionName) else { return false }
+							let arguments = closer.cycleArguments.map { CallArgument(label: $0.argumentLabel, source: $0.source).spelled }
 							statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: Self.spelledCall(ofFunctionNamed: closer.closedOnFunctionName, binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, triedFirst: closer.wrapperValueTriedFirst, isErased: closer.isErased, isExtension: closer.isExtension, handing: arguments, forwarding: closer.forwardedProperties, onOneLine: true), reads: closer.cycleArguments))
 						}
 					}
@@ -462,7 +456,7 @@ extension TypeKeyLayout {
 				for target in targets {
 					labels.formUnion(bodies[target].domainLabels)
 				}
-				return (labels, [], Array(repeating: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
+				return (labels, [], Array(repeatedly: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
 			}
 		}
 		let closesBeneathItsBody = placeDomain.closesBeneathItsBody

@@ -72,7 +72,7 @@ extension TypeFactsDeclaration {
 			case let .hole(property, erasedToConcreteExistential):
 				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false, moduleID: slotID(index))
 			}
-			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil))
+			edges.append(Edge(target: target.reached(from: self), entry: Int32(index), filledHole: nil))
 		}
 		let fillSlotOffset = record.propertiesToGenerate.count
 		for case let (index, .fill(hole, id, fillContext)) in record.holeArguments.enumerated() {
@@ -86,7 +86,7 @@ extension TypeFactsDeclaration {
 				moduleID: childID(fillSlotOffset + index, child: child, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true),
 				baseRecordIndex: child,
 			)
-			edges.append(Edge(target: target, entry: Int32(index), filledHole: hole))
+			edges.append(Edge(target: target.reached(from: self), entry: Int32(index), filledHole: hole))
 		}
 		return edges
 	}
