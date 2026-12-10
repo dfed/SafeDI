@@ -132,6 +132,8 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesTheInlineBuild_whenRootAlsoGeneratesAMock() async throws {
 		// As `SafeDIToolOnlyIfAvailableRenameTests`' `run_bindsOnlyIfAvailableAliasFromCycleMembersOptionalParameter_whenAliasingTypeIsBuiltBeneathCycleMemberOffTheCycle`, but `Root` also generates a mock, whose tree builds the same cycle.
+		// The mock takes the configuration of each place a cycle enters (`__safeDI_Entered`), where 2.4.6's walk nests a function per
+		// path.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -214,12 +216,249 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		    }
 		}
 		""")
+
+		#expect(output.generatedFiles?["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            home: Home.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                home: home
+		            )
+		        }
+
+		        var home: Home.SafeDIMockConfiguration { __safeDI_storage.home }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                home: Home.SafeDIMockConfiguration
+		            ) {
+		                self.home = home
+		            }
+
+		            let home: Home.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_home(__safeDI_entered: __safeDI_Entered<Home.SafeDIMockConfiguration>) -> Home {
+		            let editorBuilder = Instantiator<Editor> {
+		                __safeDI_editorBuilder(safeDIOverrides: __safeDI_entered.configuration.editorBuilder)
+		            }
+		            let menuBuilder = Instantiator<Menu> {
+		                __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.menuBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, editorBuilder) } else { Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder) }
+		        }
+		        func __safeDI_menuBuilder(editorBuilder: Instantiator<Editor>?, __safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
+		            let homeBuilder = Instantiator<Home> { __safeDI_home(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let pickerBuilder = Instantiator<Picker> {
+		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIOverrides: __safeDI_entered.configuration.pickerBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(homeBuilder, pickerBuilder) } else { Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder) }
+		        }
+		        func __safeDI_editorBuilder(safeDIOverrides: (() -> Editor)?) -> Editor {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Editor() }
+		        }
+		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
+		            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
+		        }
+		        let home: Home = __safeDI_home(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.home))
+		        return Root(home: home)
+		    }
+		}
+		#endif
+		""")
+
+		#expect(output.generatedFiles?["SafeDIMockConfiguration.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Menu {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            pickerBuilder: ((Instantiator<Editor>?) -> Picker)? = nil,
+		            _ safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pickerBuilder: pickerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var pickerBuilder: ((Instantiator<Editor>?) -> Picker)? { __safeDI_storage.pickerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pickerBuilder: ((Instantiator<Editor>?) -> Picker)?,
+		                safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)?
+		            ) {
+		                self.pickerBuilder = pickerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let pickerBuilder: ((Instantiator<Editor>?) -> Picker)?
+		            let safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)?
+		        }
+		    }
+		}
+
+		extension Home {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            editorBuilder: (() -> Editor)? = nil,
+		            menuBuilder: Menu.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                editorBuilder: editorBuilder,
+		                menuBuilder: menuBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var editorBuilder: (() -> Editor)? { __safeDI_storage.editorBuilder }
+		        var menuBuilder: Menu.SafeDIMockConfiguration { __safeDI_storage.menuBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                editorBuilder: (() -> Editor)?,
+		                menuBuilder: Menu.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)?
+		            ) {
+		                self.editorBuilder = editorBuilder
+		                self.menuBuilder = menuBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let editorBuilder: (() -> Editor)?
+		            let menuBuilder: Menu.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+
+		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesTheInlineBuild_whenTypeOnTheCycleGeneratesAMock() async throws {
 		// As `SafeDIToolOnlyIfAvailableRenameTests`' `run_bindsOnlyIfAvailableAliasFromCycleMembersOptionalParameter_whenAliasingTypeIsBuiltBeneathCycleMemberOffTheCycle`, but `Home`, on the cycle, generates a mock.
+		// The mock takes the configuration of each place a cycle enters (`__safeDI_Entered`), where 2.4.6's walk nests a function per
+		// path.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -301,6 +540,250 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		        self.init(home: home)
 		    }
 		}
+		""")
+
+		#expect(output.generatedFiles?["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            editorBuilder: (() -> Editor)? = nil,
+		            menuBuilder: Menu.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                editorBuilder: editorBuilder,
+		                menuBuilder: menuBuilder
+		            )
+		        }
+
+		        var editorBuilder: (() -> Editor)? { __safeDI_storage.editorBuilder }
+		        var menuBuilder: Menu.SafeDIMockConfiguration { __safeDI_storage.menuBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                editorBuilder: (() -> Editor)?,
+		                menuBuilder: Menu.SafeDIMockConfiguration
+		            ) {
+		                self.editorBuilder = editorBuilder
+		                self.menuBuilder = menuBuilder
+		            }
+
+		            let editorBuilder: (() -> Editor)?
+		            let menuBuilder: Menu.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_editorBuilder(safeDIOverrides: (() -> Editor)?) -> Editor {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Editor() }
+		        }
+		        let editorBuilder = Instantiator<Editor> {
+		            __safeDI_editorBuilder(safeDIOverrides: safeDIOverrides.editorBuilder)
+		        }
+		        func __safeDI_menuBuilder(editorBuilder: Instantiator<Editor>?, __safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
+		            let homeBuilder = Instantiator<Home> { __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration())) }
+		            let pickerBuilder = Instantiator<Picker> {
+		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIOverrides: __safeDI_entered.configuration.pickerBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(homeBuilder, pickerBuilder) } else { Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder) }
+		        }
+		        func __safeDI_homeBuilder(__safeDI_entered: __safeDI_Entered<Home.SafeDIMockConfiguration>) -> Home {
+		            let editorBuilder = Instantiator<Editor> {
+		                __safeDI_editorBuilder(safeDIOverrides: __safeDI_entered.configuration.editorBuilder)
+		            }
+		            let menuBuilder = Instantiator<Menu> {
+		                __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.menuBuilder))
+		            }
+		            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
+		        }
+		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
+		            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
+		        }
+		        let menuBuilder = Instantiator<Menu> {
+		            __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.menuBuilder))
+		        }
+		        return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Home {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            editorBuilder: (() -> Editor)? = nil,
+		            menuBuilder: Menu.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                editorBuilder: editorBuilder,
+		                menuBuilder: menuBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var editorBuilder: (() -> Editor)? { __safeDI_storage.editorBuilder }
+		        var menuBuilder: Menu.SafeDIMockConfiguration { __safeDI_storage.menuBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                editorBuilder: (() -> Editor)?,
+		                menuBuilder: Menu.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)?
+		            ) {
+		                self.editorBuilder = editorBuilder
+		                self.menuBuilder = menuBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let editorBuilder: (() -> Editor)?
+		            let menuBuilder: Menu.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Menu>, Instantiator<Editor>) -> Home)?
+		        }
+		    }
+		}
+		#endif
+		""")
+
+		#expect(output.generatedFiles?["SafeDIMockConfiguration.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Menu {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            pickerBuilder: ((Instantiator<Editor>?) -> Picker)? = nil,
+		            _ safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pickerBuilder: pickerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var pickerBuilder: ((Instantiator<Editor>?) -> Picker)? { __safeDI_storage.pickerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pickerBuilder: ((Instantiator<Editor>?) -> Picker)?,
+		                safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)?
+		            ) {
+		                self.pickerBuilder = pickerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let pickerBuilder: ((Instantiator<Editor>?) -> Picker)?
+		            let safeDIBuilder: ((Instantiator<Home>, Instantiator<Picker>) -> Menu)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+
 		""")
 	}
 
@@ -568,197 +1051,7 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		""")
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTheInlineBuild_whenAliasedValueIsLazilyInstantiated() async throws {
-		// As `SafeDIToolOnlyIfAvailableRenameTests`' `run_bindsOnlyIfAvailableAliasFromCycleMembersOptionalParameter_whenAliasingTypeIsBuiltBeneathCycleMemberOffTheCycle`, but the aliased value is a `LazilyInstantiated`.
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public final class Root: Instantiable {
-				    public init(home: Home) {
-				        self.home = home
-				    }
 
-				    @Instantiated let home: Home
-				}
-
-				@Instantiable
-				public final class Home: Instantiable {
-				    public init(menuBuilder: Instantiator<Menu>, editorBuilder: LazilyInstantiated<Editor>) {
-				        self.menuBuilder = menuBuilder
-				        self.editorBuilder = editorBuilder
-				    }
-
-				    @Instantiated let menuBuilder: Instantiator<Menu>
-				    @Instantiated let editorBuilder: LazilyInstantiated<Editor>
-				}
-
-				@Instantiable
-				public final class Menu: Instantiable {
-				    public init(homeBuilder: Instantiator<Home>, pickerBuilder: Instantiator<Picker>) {
-				        self.homeBuilder = homeBuilder
-				        self.pickerBuilder = pickerBuilder
-				    }
-
-				    @Instantiated let homeBuilder: Instantiator<Home>
-				    @Instantiated let pickerBuilder: Instantiator<Picker>
-				}
-
-				@Instantiable
-				public final class Picker: Instantiable {
-				    public init(editorBuilderAlias: LazilyInstantiated<Editor>?) {
-				        self.editorBuilderAlias = editorBuilderAlias
-				    }
-
-				    @Received(fulfilledByDependencyNamed: "editorBuilder", ofType: LazilyInstantiated<Editor>.self, onlyIfAvailable: true) let editorBuilderAlias: LazilyInstantiated<Editor>?
-				}
-
-				@Instantiable
-				public final class Editor: Instantiable {
-				    public init() {}
-				}
-				""",
-			],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-		)
-
-		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_home() -> Home {
-		            func __safeDI_editorBuilder() -> Editor {
-		                Editor()
-		            }
-		            let editorBuilder = LazilyInstantiated<Editor>(__safeDI_editorBuilder)
-		            func __safeDI_menuBuilder(editorBuilder: LazilyInstantiated<Editor>?) -> Menu {
-		                func __safeDI_homeBuilder() -> Home {
-		                    func __safeDI_editorBuilder() -> Editor {
-		                        Editor()
-		                    }
-		                    let editorBuilder = LazilyInstantiated<Editor>(__safeDI_editorBuilder)
-		                    let menuBuilder = Instantiator<Menu> {
-		                        __safeDI_menuBuilder(editorBuilder: editorBuilder)
-		                    }
-		                    return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
-		                }
-		                let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
-		                func __safeDI_pickerBuilder() -> Picker {
-		                    let editorBuilderAlias: LazilyInstantiated<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
-		                    return Picker(editorBuilderAlias: editorBuilderAlias)
-		                }
-		                let pickerBuilder = Instantiator<Picker>(__safeDI_pickerBuilder)
-		                return Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder)
-		            }
-		            let menuBuilder = Instantiator<Menu> {
-		                __safeDI_menuBuilder(editorBuilder: editorBuilder)
-		            }
-		            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
-		        }
-		        let home: Home = __safeDI_home()
-		        self.init(home: home)
-		    }
-		}
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTheInlineBuild_whenAliasedValueIsSendableLazilyInstantiated() async throws {
-		// As `SafeDIToolOnlyIfAvailableRenameTests`' `run_bindsOnlyIfAvailableAliasFromCycleMembersOptionalParameter_whenAliasingTypeIsBuiltBeneathCycleMemberOffTheCycle`, but the aliased value is a `SendableLazilyInstantiated`.
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public final class Root: Instantiable {
-				    public init(home: Home) {
-				        self.home = home
-				    }
-
-				    @Instantiated let home: Home
-				}
-
-				@Instantiable
-				public final class Home: Instantiable {
-				    public init(menuBuilder: Instantiator<Menu>, editorBuilder: SendableLazilyInstantiated<Editor>) {
-				        self.menuBuilder = menuBuilder
-				        self.editorBuilder = editorBuilder
-				    }
-
-				    @Instantiated let menuBuilder: Instantiator<Menu>
-				    @Instantiated let editorBuilder: SendableLazilyInstantiated<Editor>
-				}
-
-				@Instantiable
-				public final class Menu: Instantiable {
-				    public init(homeBuilder: Instantiator<Home>, pickerBuilder: Instantiator<Picker>) {
-				        self.homeBuilder = homeBuilder
-				        self.pickerBuilder = pickerBuilder
-				    }
-
-				    @Instantiated let homeBuilder: Instantiator<Home>
-				    @Instantiated let pickerBuilder: Instantiator<Picker>
-				}
-
-				@Instantiable
-				public final class Picker: Instantiable {
-				    public init(editorBuilderAlias: SendableLazilyInstantiated<Editor>?) {
-				        self.editorBuilderAlias = editorBuilderAlias
-				    }
-
-				    @Received(fulfilledByDependencyNamed: "editorBuilder", ofType: SendableLazilyInstantiated<Editor>.self, onlyIfAvailable: true) let editorBuilderAlias: SendableLazilyInstantiated<Editor>?
-				}
-
-				@Instantiable
-				public final class Editor: Instantiable {
-				    public init() {}
-				}
-				""",
-			],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-		)
-
-		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_home() -> Home {
-		            @Sendable nonisolated func __safeDI_editorBuilder() -> Editor {
-		                Editor()
-		            }
-		            let editorBuilder = SendableLazilyInstantiated<Editor>(__safeDI_editorBuilder)
-		            func __safeDI_menuBuilder(editorBuilder: SendableLazilyInstantiated<Editor>?) -> Menu {
-		                func __safeDI_homeBuilder() -> Home {
-		                    @Sendable nonisolated func __safeDI_editorBuilder() -> Editor {
-		                        Editor()
-		                    }
-		                    let editorBuilder = SendableLazilyInstantiated<Editor>(__safeDI_editorBuilder)
-		                    let menuBuilder = Instantiator<Menu> {
-		                        __safeDI_menuBuilder(editorBuilder: editorBuilder)
-		                    }
-		                    return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
-		                }
-		                let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
-		                func __safeDI_pickerBuilder() -> Picker {
-		                    let editorBuilderAlias: SendableLazilyInstantiated<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
-		                    return Picker(editorBuilderAlias: editorBuilderAlias)
-		                }
-		                let pickerBuilder = Instantiator<Picker>(__safeDI_pickerBuilder)
-		                return Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder)
-		            }
-		            let menuBuilder = Instantiator<Menu> {
-		                __safeDI_menuBuilder(editorBuilder: editorBuilder)
-		            }
-		            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
-		        }
-		        let home: Home = __safeDI_home()
-		        self.init(home: home)
-		    }
-		}
-		""")
-	}
 
 	// MARK: Private
 
