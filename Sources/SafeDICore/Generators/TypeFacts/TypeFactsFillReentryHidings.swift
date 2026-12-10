@@ -581,12 +581,12 @@ extension TypeFactsGraph {
 			/// every step's child is no declaration on the paths through the state (2.4.5's builder of the child is declared
 			/// before it, and reads the label from above). One built before only some is counted too: any declarer on the paths
 			/// to a call refuses (`firstDeclaration(reaching:)`), so counting it can only refuse.
-			func pathSetDeclarers(of label: String, in component: Int) -> Set<Int> {
-				var declarers = Set<Int>()
+			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int] {
+				var declarers = [Int: Int]()
 				for member in membersByComponent[component] {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
-					guard stepsIntoSet.first?.addedDeclarations.contains(where: { declarations[$0].property.label == label }) == true else { continue }
+					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { continue }
 					let declaration = stateKeys[member].declaration
 					let children = edges(from: declaration)
 					let edgeFacts = edgeFacts(from: Int(declaration))
@@ -596,7 +596,7 @@ extension TypeFactsGraph {
 					// A forwarded property, which is no child, is declared before every child.
 					let labelPosition = children.first { property(of: $0)?.label == label }.flatMap(position(ofChild:)) ?? -1
 					if stepsIntoSet.contains(where: { (position(ofChild: stateKeys[$0.target].declaration) ?? -1) > labelPosition }) {
-						declarers.insert(member)
+						declarers[member] = index
 					}
 				}
 				return declarers
@@ -705,12 +705,14 @@ extension TypeFactsGraph {
 							} else {
 								// A declarer is on a path to the target only where the entry reaches it without the target, and it
 								// reaches the target without the entry, back to which the step closes.
-								let declarerOnPaths = declarers.contains { declarer in
+								let onPaths = declarers.filter { declarer, _ in
 									declarer != target && (declarer == entry || pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component))
 								}
-								// A declaration inside the set is not one the call's closing call passes as 2.4.5 does: its function
-								// takes the label, so a call closing from a later state passes that state's own, not the first one.
-								return declarerOnPaths ? nil : .some(nil)
+								guard let (declarer, declaration) = onPaths.first, onPaths.count == 1 else { return onPaths.isEmpty ? .some(nil) : nil }
+								// The entry, or a declarer every path to the target passes, comes first on each; one that only some pass
+								// is first on those and absent on the rest. A call closing on the target from a state of the set beneath
+								// that declares the label again passes the target's own (`NodeRecords`' closed-on arguments).
+								return declarer == entry || !pathSetReaches(target, from: entry, avoiding: declarer, in: component) ? .some(declaration) : nil
 							}
 						}
 						let members = membersByComponent[component].sorted()
