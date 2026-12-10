@@ -791,8 +791,11 @@ jobs:
 
   # With `release_acceptance`, release-acceptance.yml's jobs, in this run:
   # they build the older release and this commit and compare the two.
+  # The name carries the seed, so that the run's record says which seeds it
+  # judged: publish.yml publishes a commit only after this job's "Check
+  # Release Acceptance on Linux" passed on it from the seed its cut recorded.
   release-acceptance:
-    name: Release Acceptance
+    name: Release Acceptance from Seed ${{ inputs.starting_seed || '0' }}
     if: ${{ inputs.release_acceptance }}
     permissions:
       contents: read
