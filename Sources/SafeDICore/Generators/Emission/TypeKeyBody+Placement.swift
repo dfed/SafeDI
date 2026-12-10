@@ -117,8 +117,8 @@ extension TypeKeyLayout {
 	/// Declares each class's function in the root's body, a cycle's functions together.
 	mutating func computePlacement() -> Bool {
 		let classCount = membersByClass.count
-		calleesByClass = Array(repeating: [], count: classCount)
-		callSitesByClass = Array(repeating: [], count: classCount)
+		calleesByClass = Array(repeatedly: [], count: classCount)
+		callSitesByClass = Array(repeatedly: [], count: classCount)
 		for owner in 0..<classCount {
 			for (index, statement) in statements(ofClass: owner).enumerated() {
 				guard let callee = callee(of: statement) else { continue }
@@ -132,9 +132,9 @@ extension TypeKeyLayout {
 		for owner in 1..<max(classCount, 1) {
 			classesByComponent[componentByClass[owner], default: []].append(owner)
 		}
-		placementOwner = Array(repeating: -1, count: classCount)
-		placementIndex = Array(repeating: 0, count: classCount)
-		placementDepth = Array(repeating: 0, count: classCount)
+		placementOwner = Array(repeatedly: -1, count: classCount)
+		placementIndex = Array(repeatedly: 0, count: classCount)
+		placementDepth = Array(repeatedly: 0, count: classCount)
 		placementOwner[0] = 0
 		// A function a place written as text declares is placed at its statement, in the body of its first member's: the
 		// members of its class spell one function, each at its own statement (`spelledStatement`), where it reads what the
@@ -296,7 +296,7 @@ extension TypeKeyLayout {
 				pending.append((built.member, member))
 			}
 		}
-		var span = [Int](repeating: 1, count: walkOrder.count)
+		var span = [Int](repeatedly: 1, count: walkOrder.count)
 		for (position, member) in walkOrder.enumerated().reversed() {
 			if let owner = declaringOwner[member], let ownerIndex = walkIndex[owner] {
 				span[ownerIndex] += span[position]
@@ -349,11 +349,11 @@ extension TypeKeyLayout {
 	func latestCapturesInReach() -> [[Int: Int]] {
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		// Tarjan's algorithm finishes a component after every component it reaches, so a component's callees come first.
-		var classesByComponent = [[Int]](repeating: [], count: componentByClass.count)
+		var classesByComponent = [[Int]](repeatedly: [], count: componentByClass.count)
 		for (owner, component) in componentByClass.enumerated() {
 			classesByComponent[component].append(owner)
 		}
-		var latestCaptures = [[Int: Int]](repeating: [:], count: componentByClass.count)
+		var latestCaptures = [[Int: Int]](repeatedly: [Int: Int](), count: componentByClass.count)
 		var work = 0
 		for classes in classesByComponent where !classes.isEmpty {
 			var latest = [Int: Int]()
@@ -380,7 +380,7 @@ extension TypeKeyLayout {
 	func classesReachingCallingFunctions() -> [Int] {
 		var pending = membersByClass.indices.filter { isCallingFunctionClass($0) }
 		guard !pending.isEmpty else { return [] }
-		var callersByClass = [[Int]](repeating: [], count: membersByClass.count)
+		var callersByClass = [[Int]](repeatedly: [], count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for callee in calleesByClass[owner] {
 				callersByClass[callee].append(owner)

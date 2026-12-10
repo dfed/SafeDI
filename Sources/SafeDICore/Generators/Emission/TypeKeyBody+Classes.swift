@@ -41,7 +41,7 @@ extension TypeKeyLayout {
 		let count = bodies.count
 		let families = bodies.map(\.isInSendableFamily)
 		var structuralKeys = [[Int]: Int]()
-		var classes = [Int](repeating: 0, count: count)
+		var classes = [Int](repeatedly: 0, count: count)
 		var parts = StructuralKeyParts()
 		// A row read from the module's pass is keyed by the pass's key, unless a body this layout read itself builds
 		// alike, whose key it then takes so the two can share a class: places alike start with one header.
@@ -66,7 +66,7 @@ extension TypeKeyLayout {
 		// Places alike in every other way are one class only where each read resolves to declarations of one form, or none.
 		var groupsByClass = [Int: [FormGroup]]()
 		var groupedClasses = [[Int]: Int]()
-		var classesWithForms = [Int](repeating: 0, count: count)
+		var classesWithForms = [Int](repeatedly: 0, count: count)
 		for body in bodies.indices.dropFirst() {
 			// A read a place written as text lists (`AliasPlaceRecord.listedReads`) shares only where its declaration spells
 			// one type at every member (`everyReadChecks`), so a read that resolves to nothing at one place and to a
@@ -116,7 +116,7 @@ extension TypeKeyLayout {
 		refined = refine(classesWithForms)
 		// Classes are numbered in the order the walk first reaches a member.
 		var numbering = [Int: Int]()
-		classByBody = [Int](repeating: 0, count: count)
+		classByBody = [Int](repeatedly: 0, count: count)
 		membersByClass = [[]]
 		for body in bodies.indices.dropFirst() {
 			let id = numbering[refined[body]] ?? {
@@ -230,6 +230,11 @@ extension TypeKeyLayout {
 	func appendStatementParts(ofBody body: Int, to key: inout [Int], parts: inout StructuralKeyParts) {
 		for (index, statement) in bodies[body].statements.enumerated() {
 			key.append(parts.id(of: statementPart(statement, parts: &parts)))
+			// A statement that reads its value apart inside `@Sendable` functions reads it as the functions around it are
+			// decorated, which a second reading keys (`decoratedVariants`).
+			if decoratedVariants != nil, case let .alias(record) = statement, record.textInsideSendableFunctions != nil {
+				key.append(parts.id(of: .text("insideDecorated|\(bodies[body].isInsideDecoratedFunction)")))
+			}
 			let passedArguments = passedArguments(ofStatementAt: index, inBody: body)
 			key.append(parts.id(of: .passedArgumentCount(passedArguments.count)))
 			if case .closer = statement {
@@ -323,7 +328,7 @@ extension TypeKeyLayout {
 	/// One pass of `refine`: each place's class is joined by the classes its body's calls reach, with the count of classes.
 	func refinementPass(of previous: [Int]) -> (classes: [Int], count: Int) {
 		var interned = [[Int]: Int]()
-		var next = [Int](repeating: 0, count: bodies.count)
+		var next = [Int](repeatedly: 0, count: bodies.count)
 		for body in bodies.indices.dropFirst() {
 			var key = [previous[body]]
 			for statement in bodies[body].statements {
