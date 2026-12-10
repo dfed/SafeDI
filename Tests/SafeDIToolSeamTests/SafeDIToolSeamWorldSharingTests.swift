@@ -59,6 +59,7 @@ struct SafeDIToolSeamWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.seam) == seamNames.sorted())
 		#expect(report.worlds.allSatisfy { $0.rowsTaken > 0 })
 		#expect(report.differences == [])
+		#expect(report.declarationsMissingBeforeSettle == 0)
 	}
 
 	@Test
@@ -87,6 +88,7 @@ struct SafeDIToolSeamWorldSharingTests: ~Copyable {
 		] + Self.sharedSubtree)
 		#expect(report.worlds.map(\.seam) == ["Building", "Taking"])
 		#expect(report.differences == [])
+		#expect(report.declarationsMissingBeforeSettle == 0)
 	}
 
 	@Test
@@ -108,6 +110,7 @@ struct SafeDIToolSeamWorldSharingTests: ~Copyable {
 		])
 		#expect(report.worlds.map(\.seam) == seamNames)
 		#expect(report.differences == [])
+		#expect(report.declarationsMissingBeforeSettle == 0)
 	}
 
 	@Test
@@ -138,6 +141,7 @@ struct SafeDIToolSeamWorldSharingTests: ~Copyable {
 		continuation.finish()
 		for await report in stream {
 			#expect(report.differences == [])
+			#expect(report.declarationsMissingBeforeSettle == 0)
 		}
 	}
 

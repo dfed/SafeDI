@@ -286,6 +286,12 @@ struct MockWorldsTable: Sendable {
 		interning.declarationID(of: declaration)
 	}
 
+	/// Whether the declaration `declaration`, an ID of this table, is shareable: no world's root, and nothing at or beneath
+	/// it that the type's documentation excludes.
+	func isShareable(_ declaration: Int32) -> Bool {
+		shareableByDeclaration[Int(declaration)]
+	}
+
 	/// The declaration whose ID is `id`, an ID of this table.
 	func declaration(ofID id: Int32) -> TypeFactsDeclaration {
 		interning.declaration(ofID: id)

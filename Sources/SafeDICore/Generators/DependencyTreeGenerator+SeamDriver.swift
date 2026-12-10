@@ -950,6 +950,7 @@ extension DependencyTreeGenerator {
 			))
 		}
 		plans = Self.markingComponentsThatMayShareOwnRootRows(plans, instantiables: instantiables, isSeam: { knownSeamRoots[$0] != nil })
+		let preSettleTable = Self.preSettleTable(of: plans, baseScopeMap: baseScopeMap, baseFrozenScopeMap: baseFrozenScopeMap)
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -962,6 +963,7 @@ extension DependencyTreeGenerator {
 			declaredTypeNames: declaredTypeNames,
 			ownRootLayout: ownRootLayout,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
+			preSettleTable: preSettleTable,
 			// Only the records of the types some component reaches: a module's other types no pass reads. A record of the
 			// module's own seam, or of a seam call, is one no pass reads either: each pass freezes its seams' roots and the
 			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
@@ -1112,6 +1114,21 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// The table of the declarations the own-root trees of `plans`' seams share (`SeamPreSettleTable`), over the seams of
+	/// the components that may share a row, in plan order, each seam's root as the base map holds it, whose children's
+	/// records every pass's table overlays; `nil` where no component may share.
+	private static func preSettleTable(of plans: [SeamComponentPlan], baseScopeMap: [TypeDescription: Scope], baseFrozenScopeMap: FrozenScopeMap) -> SeamPreSettleTable? {
+		guard plans.contains(where: \.mayShareOwnRootRows) else { return nil }
+		var seamRoots = [(seamType: TypeDescription, root: ConstructionScope)]()
+		for plan in plans where plan.mayShareOwnRootRows {
+			for seam in plan.seams {
+				guard let scope = baseScopeMap[seam.concreteInstantiable], let record = baseFrozenScopeMap.record(of: scope) else { continue }
+				seamRoots.append((seam.concreteInstantiable, ConstructionScope(table: baseFrozenScopeMap.table, record: record)))
+			}
+		}
+		return SeamPreSettleTable(seamRoots: seamRoots, mayShareByComponent: plans.map(\.mayShareOwnRootRows))
+	}
+
 	/// What a component is computed from: its plan, and the roots and enums of the seams it reaches as the levels before
 	/// it left them.
 	private struct SeamComponentInput: Sendable {
@@ -1133,6 +1150,9 @@ extension DependencyTreeGenerator {
 		let declaredTypeNames: DeclaredTypeNames
 		let ownRootLayout: OwnSeamRootLayoutInPass?
 		let seamsReachingThemselves: Set<TypeDescription>
+		/// The declarations the own-root trees of the seams of components that may share a row share, made before any
+		/// component settles, or `nil` where no two components may share.
+		let preSettleTable: SeamPreSettleTable?
 		/// The facts of every record of the base map, which every table of every pass shares (`FrozenScopeMap.overlaying`):
 		/// made once per run, before the components fan out, so that a pass makes only those of the records it freezes
 		/// anew, its seams' roots and the seam calls they reach, where a store per pass made every record's again.
@@ -1211,7 +1231,19 @@ extension DependencyTreeGenerator {
 			worlds.append(SeamWorldSharingReport.World(seam: seamType.asSource, rowsTaken: shared.frontierRows.rowByVariant.count { $0 != nil }))
 			differences += text(of: passLayout) == text(of: layoutsBuiltWhole[seamType]) ? [] : [seamType.asSource]
 		}
-		return SeamWorldSharingReport(worlds: worlds.sorted { $0.seam < $1.seam }, differences: differences.sorted())
+		var sharedSeamRoots = [(mockedType: TypeDescription, root: ConstructionScope)]()
+		for pending in pendingLayouts {
+			for seam in pending.componentSeams where sharedWorlds[seam.concreteInstantiable] != nil {
+				if let held = pending.heldWorlds[seam.concreteInstantiable] {
+					sharedSeamRoots.append((seam.concreteInstantiable, held.constructionScope))
+				}
+			}
+		}
+		let settledTable = MockWorldsTable(worlds: sharedSeamRoots)
+		let declarationsMissingBeforeSettle = (0..<Int32(settledTable.declarationCount)).count { id in
+			settledTable.isShareable(id) && context.preSettleTable?.id(of: settledTable.declaration(ofID: id).key) == nil
+		}
+		return SeamWorldSharingReport(worlds: worlds.sorted { $0.seam < $1.seam }, differences: differences.sorted(), declarationsMissingBeforeSettle: declarationsMissingBeforeSettle)
 	}
 
 	/// The seams' own-root worlds a module lays out after settle, made once for the module in one serial pass: the table of

@@ -44,4 +44,7 @@ public struct SeamWorldSharingReport: Equatable, Sendable {
 	/// The seams whose layout from the shared graph differs from their layout from the world built whole, in the order of
 	/// `worlds`.
 	public let differences: [String]
+	/// How many declarations the shared worlds' table counts shareable after the signatures settle that the table made
+	/// before they settle does not hold (`SeamPreSettleTable`), whose keys must be those every pass gives a declaration.
+	public let declarationsMissingBeforeSettle: Int
 }
