@@ -60,7 +60,7 @@ extension SeamSignature.Places {
 
 extension SeamSignature {
 	/// The holes of every route to each case of `holes`, in place of the case's one hole; a hole of no case stays.
-	func routeHoles(stepTable: SeamRouteStepTable) -> [Hole] {
+	func routeHoles(stepTable: SeamRouteStepTable, cycleLabels: SeamRouteCycleLabels) -> [Hole] {
 		guard !places.levels.isEmpty, caseIndexByHole.contains(where: { $0 >= 0 }) else { return holes }
 		let query = Places.Query(of: places)
 		let trie = SeamRouteTrie(signature: self, edgesByCase: stepTable.edgesByCase)
@@ -72,7 +72,7 @@ extension SeamSignature {
 			}
 			let placeCase = places.cases[caseIndex]
 			for route in places.routes(toLevel: placeCase.ownerLevel, edges: stepTable.edgesByCase[caseIndex] ?? []) {
-				let answers = Places.RouteAnswers(route: route, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, places: places)
+				let answers = Places.RouteAnswers(route: route, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, places: places, cycleParameterLabelsAtPosition: cycleLabels.labelsAtPosition(along: route.levels))
 				let stack = query.stack(along: route)
 				let sitePath = route.levels.flatMap { places.levels[$0].pathSegment } + [hole.property]
 				let uncarried = answers.uncarried.map { answer in
@@ -83,7 +83,7 @@ extension SeamSignature {
 					return withPlaces
 				}
 				var enumPlace = hole.enumPlace
-				if let namingPlace = hole.enumPlace, let steps = stepTable.steps(along: route.levels, places: places, builderLabel: hole.builderLabel) {
+				if let namingPlace = hole.enumPlace, let steps = stepTable.steps(along: route.levels, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, places: places, builderLabel: hole.builderLabel) {
 					enumPlace = SeamSignature.Hole.EnumPlace(
 						nestedByTypeIn: namingPlace.enumTypeName,
 						rootEnumTypeName: namingPlace.rootEnumTypeName,
@@ -268,16 +268,51 @@ struct SeamRouteStepTable {
 	private struct Key: Hashable {
 		let level: Int
 		let builderLabel: String
+		/// Whether a level beneath this one on the route, or the site, opens a `@Sendable` function: a fill's case on such a
+		/// route carries no inner scope.
+		let opensSendableBeneath: Bool
+		/// For a fill's call, whether the type the fill builds is built in a `@Sendable` function of its own, which makes the
+		/// call's case one that carries no inner scope.
+		let fulfillerOpensSendable: Bool
 	}
 
-	private var stepByKey = [Key: SeamSignature.Hole.RouteStep]()
+	/// A step with its route-dependent length as an offset from the length of the route's path through its level.
+	private struct Entry {
+		let step: SeamSignature.Hole.RouteStep
+		let callPathOffset: Int?
+	}
+
+	private var entryByKey = [Key: Entry]()
 	private var stepEncodingByKey = [Key: Data]()
+	private var routeDescriptionByKey = [Key: String]()
 	private(set) var mismatches = 0
 	private(set) var mismatchDescriptions = [String]()
 
-	/// The levels of `route` that add a step: all but the owner's, and but a fill's entry level, whose step is its call's.
+	/// The levels of `route` that add a step: all but the owner's, a fill's entry level, and the level that builds a call of
+	/// a seam whose fill the route enters, whose step is the call's own level's.
 	static func stepLevels(of levels: [Int], in places: SeamSignature.Places) -> [Int] {
-		levels.dropLast().filter { places.levels[$0].key.builtType != nil && places.levels[$0].key.nextProperty != nil }
+		levels.indices.dropLast().filter { position in
+			let key = places.levels[levels[position]].key
+			guard key.builtType != nil else { return false }
+			let nextKey = places.levels[levels[position + 1]].key
+			return !(nextKey.builtType != nil && nextKey.nextProperty == nil)
+		}.map { levels[$0] }
+	}
+
+	/// Each step level of `levels` with its key facts: whether a deeper level opens a `@Sendable` function, and the length of
+	/// the route's path through it.
+	private static func keyedStepLevels(of levels: [Int], siteOpensSendableFunction: Bool, in places: SeamSignature.Places, builderLabel: String) -> [(key: Key, pathLength: Int)] {
+		var result = [(key: Key, pathLength: Int)]()
+		var pathLength = 0
+		let stepLevels = Set(stepLevels(of: levels, in: places))
+		for (position, level) in levels.enumerated() {
+			pathLength += places.levels[level].pathSegment.count
+			guard stepLevels.contains(level) else { continue }
+			let opensBeneath = siteOpensSendableFunction || levels[(position + 1)...].contains { places.levels[$0].opensSendableFunction != nil }
+			let fulfillerOpens = position + 2 < levels.count && places.levels[levels[position + 1]].key.builtType == nil && places.levels[levels[position + 2]].opensSendableFunction != nil
+			result.append((Key(level: level, builderLabel: builderLabel, opensSendableBeneath: opensBeneath, fulfillerOpensSendable: fulfillerOpens), pathLength))
+		}
+		return result
 	}
 
 	/// The edges between levels that the routes to each case take, by the case.
@@ -289,35 +324,44 @@ struct SeamRouteStepTable {
 		}
 	}
 
-	mutating func record(levels allLevels: [Int], places: SeamSignature.Places, enumPlace: SeamSignature.Hole.EnumPlace, builderLabel: String) {
-		let levels = Self.stepLevels(of: allLevels, in: places)
-		guard levels.count == enumPlace.route.count else {
+	mutating func record(levels allLevels: [Int], caseIndex: Int, places: SeamSignature.Places, enumPlace: SeamSignature.Hole.EnumPlace, builderLabel: String) {
+		let siteOpens = places.cases.indices.contains(caseIndex) ? places.cases[caseIndex].siteOpensSendableFunction : false
+		let keyed = Self.keyedStepLevels(of: allLevels, siteOpensSendableFunction: siteOpens, in: places, builderLabel: builderLabel)
+		guard keyed.count == enumPlace.route.count else {
 			mismatches += 1
-			mismatchDescriptions.append("count levels \(allLevels) step levels \(levels.count) steps \(enumPlace.route.map(\.caseName))")
+			mismatchDescriptions.append("count levels \(allLevels) step levels \(keyed.count) steps \(enumPlace.route.map(\.caseName))")
 			return
 		}
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
-		for (level, step) in zip(levels, enumPlace.route) {
-			let key = Key(level: level, builderLabel: builderLabel)
-			let encoding = (try? encoder.encode(step)) ?? Data()
+		let routeDescription = allLevels.map { level in
+			let placed = places.levels[level]
+			return "\(level)[\(placed.key.builtType?.asSource ?? "-")>\(placed.key.nextProperty?.label ?? "-")\(placed.opensSendableFunction != nil ? " S" : "")]"
+		}.joined(separator: " ")
+		for ((key, pathLength), step) in zip(keyed, enumPlace.route) {
+			let offset = step.innerScope.map { $0.callPathLength - pathLength }
+			let normalized = step.atBindingPathLength(0)
+			var encoding = (try? encoder.encode(normalized)) ?? Data()
+			encoding.append(contentsOf: Array("offset \(offset.map(String.init) ?? "-")".utf8))
 			if let known = stepEncodingByKey[key] {
 				if known != encoding {
 					mismatches += 1
-					mismatchDescriptions.append("step level \(level) \(builderLabel) known \(String(decoding: known.prefix(400), as: UTF8.self)) new \(String(decoding: encoding.prefix(400), as: UTF8.self))")
+					mismatchDescriptions.append("route known \(routeDescriptionByKey[key] ?? "") new \(routeDescription)")
+					mismatchDescriptions.append("step level \(key.level) \(builderLabel) beneath \(key.opensSendableBeneath) known \(String(decoding: known.prefix(300), as: UTF8.self))...\(String(decoding: known.suffix(12), as: UTF8.self)) new \(String(decoding: encoding.prefix(300), as: UTF8.self))...\(String(decoding: encoding.suffix(12), as: UTF8.self))")
 				}
 			} else {
-				stepByKey[key] = step
+				entryByKey[key] = Entry(step: normalized, callPathOffset: offset)
 				stepEncodingByKey[key] = encoding
+				routeDescriptionByKey[key] = routeDescription
 			}
 		}
 	}
 
-	func steps(along levels: [Int], places: SeamSignature.Places, builderLabel: String) -> [SeamSignature.Hole.RouteStep]? {
+	func steps(along levels: [Int], siteOpensSendableFunction: Bool, places: SeamSignature.Places, builderLabel: String) -> [SeamSignature.Hole.RouteStep]? {
 		var steps = [SeamSignature.Hole.RouteStep]()
-		for level in Self.stepLevels(of: levels, in: places) {
-			guard let step = stepByKey[Key(level: level, builderLabel: builderLabel)] else { return nil }
-			steps.append(step)
+		for (key, pathLength) in Self.keyedStepLevels(of: levels, siteOpensSendableFunction: siteOpensSendableFunction, in: places, builderLabel: builderLabel) {
+			guard let entry = entryByKey[key] else { return nil }
+			steps.append(entry.callPathOffset.map { entry.step.atBindingPathLength(pathLength + $0) } ?? entry.step)
 		}
 		return steps
 	}
@@ -383,4 +427,61 @@ struct SeamRouteTrie {
 struct SeamRouteEdge: Hashable {
 	let parent: Int
 	let child: Int
+}
+
+/// EXPERIMENT: a level's declaration in its cycle group.
+struct SeamRouteCycleMember: Hashable {
+	let group: Int32
+	let declaration: Int32
+}
+
+/// EXPERIMENT: the labels a level's function takes as cycle parameters at its place, by the level and the declarations of
+/// its group the route builds above it: what `TypeFactsVariantCycleParameters.parameterLabelsAtEachPlace` reads.
+struct SeamRouteCycleLabels {
+	private struct Key: Hashable {
+		let level: Int
+		let membersAbove: [Int32]
+	}
+
+	let memberByLevel: [Int: SeamRouteCycleMember]
+	private var labelsByKey = [Key: [String]]()
+	/// Whether any route's levels list the labels their places take (else every cycle parameter of a level is taken).
+	private(set) var isListed = false
+	private(set) var mismatchDescriptions = [String]()
+
+	init(memberByLevel: [Int: SeamRouteCycleMember]) {
+		self.memberByLevel = memberByLevel
+	}
+
+	private func keys(along levels: [Int]) -> [Key] {
+		var membersAboveByGroup = [Int32: [Int32]]()
+		return levels.map { level in
+			guard let member = memberByLevel[level] else { return Key(level: level, membersAbove: []) }
+			let above = membersAboveByGroup[member.group, default: []]
+			membersAboveByGroup[member.group, default: []].append(member.declaration)
+			return Key(level: level, membersAbove: above)
+		}
+	}
+
+	mutating func record(levels: [Int], labelsAtPosition: [[String]]) {
+		isListed = true
+		guard levels.count == labelsAtPosition.count else {
+			mismatchDescriptions.append("cycle count levels \(levels.count) labels \(labelsAtPosition.count)")
+			return
+		}
+		for (key, labels) in zip(keys(along: levels), labelsAtPosition) {
+			if let known = labelsByKey[key] {
+				if known != labels {
+					mismatchDescriptions.append("cycle level \(key.level) above \(key.membersAbove) known \(known) new \(labels)")
+				}
+			} else {
+				labelsByKey[key] = labels
+			}
+		}
+	}
+
+	func labelsAtPosition(along levels: [Int]) -> [[String]]? {
+		guard isListed else { return nil }
+		return keys(along: levels).map { labelsByKey[$0] ?? [] }
+	}
 }

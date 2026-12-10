@@ -106,6 +106,10 @@ extension DependencyTreeGenerator {
 		var sitePathsInWalkOrder = [[Property]]()
 		/// EXPERIMENT: each own site's route in the place graph.
 		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
+		/// EXPERIMENT: the labels each level of each own site's route takes as cycle parameters.
+		var cycleLabelsBySite = [SeamSignature.Hole.Site: [[String]]]()
+		/// EXPERIMENT: each level's declaration and cycle group, for a level whose declaration is in a group.
+		var cycleMemberByLevel = [Int: SeamRouteCycleMember]()
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
 		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {
@@ -265,6 +269,7 @@ extension DependencyTreeGenerator {
 		// EXPERIMENT: the assembled place graph and each own site's case.
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
+		var cycleLabelsBySite = [SeamSignature.Hole.Site: [[String]]]()
 		for placedSite in placedSites {
 			let site = SeamSignature.Hole.Site(seamType: seam.concreteInstantiable, path: placedSite.path)
 			if let caseIndex = placedSite.caseIndex {
@@ -273,8 +278,20 @@ extension DependencyTreeGenerator {
 			if let route = placedSite.route {
 				routeLevelsBySite[site] = route.levels
 			}
+			if let labels = placedSite.cycleParameterLabelsAtPosition {
+				cycleLabelsBySite[site] = labels
+			}
 		}
-		return HolesAndPlaces(holes: order.map { holes[$0] }, places: assembledPlaces.places, caseIndexBySite: caseIndexBySite, sitePathsInWalkOrder: placedSites.map(\.path), routeLevelsBySite: routeLevelsBySite)
+		var cycleMemberByLevel = [Int: SeamRouteCycleMember]()
+		if let cycleParameters = assembledPlaces.variantCycleParameters {
+			for (draft, level) in assembledPlaces.inLineLevelByDraft {
+				let declaration = assembledPlaces.drafts.world.declaration(of: draft.variant)
+				let group = cycleParameters.cycleGroups[Int(declaration)]
+				guard group >= 0 else { continue }
+				cycleMemberByLevel[level] = SeamRouteCycleMember(group: group, declaration: declaration)
+			}
+		}
+		return HolesAndPlaces(holes: order.map { holes[$0] }, places: assembledPlaces.places, caseIndexBySite: caseIndexBySite, sitePathsInWalkOrder: placedSites.map(\.path), routeLevelsBySite: routeLevelsBySite, cycleLabelsBySite: cycleLabelsBySite, cycleMemberByLevel: cycleMemberByLevel)
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths
