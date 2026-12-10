@@ -56,6 +56,24 @@ extension TypeKeyBody {
 		return unindented
 	}
 
+	/// The statement of a body whose one statement is `place`, unindented, where `place` builds a constant in line with no
+	/// function, child, cycle parameter, argument or value of its construction other than its call of its target: spelled as
+	/// the layout spells such a statement (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), which reads nothing of the body
+	/// for it. `nil` for any other place, which the layout lays out.
+	static func statementBuiltInLineReadingNothing(_ place: GeneratedCode) -> GeneratedCode? {
+		guard place.isPlaceTheTypeKeyLaysOut,
+		      case let .built(record)? = place.placeRecord,
+		      !record.hasFunction,
+		      !record.declaresOnlyItsFunction,
+		      record.children.isEmpty,
+		      record.cycleParameters.isEmpty,
+		      record.arguments.isEmpty,
+		      record.sharingFields == nil,
+		      !place.holdsRootFunction
+		else { return nil }
+		return .text(TypeKeyLayout.spelledInlineBinding(of: record, to: TypeKeyLayout.spelledInlineCall(of: record, arguments: "")))
+	}
+
 	/// `statements(ofBodyHolding:outerDeclarations:namesInScope:)`, where the root declares at its top every root function
 	/// `place` holds, as the path key declares a nested call's: the body leaves each out, and each is returned, as the code
 	/// that holds it, for the caller to hand the root (`RootFunctionHoisting.outermostRootFunctions(in:)`).
@@ -83,11 +101,10 @@ extension TypeKeyBody {
 		return (unindented, RootFunctionHoisting.outermostRootFunctions(in: body))
 	}
 
-	/// The lines of `statements(ofBodyHolding:outerDeclarations:namesInScope:)`. A bridge, until a dispatcher's case holds
-	/// an inlined body as code (`ScopeGenerator.FillDispatcher.InlinedFill`), which takes the body's lines.
-	static func lines(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) -> [String]? {
-		statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants).map { statements in
-			GeneratedCodeText.lines(of: GeneratedCode.lines(statements).spelled())
-		}
+	/// The lines of a body's statements (`statements(ofBodyHolding:outerDeclarations:namesInScope:)`). A bridge, until a
+	/// dispatcher's case holds an inlined body as code (`ScopeGenerator.FillDispatcher.InlinedFill`), which takes the body's
+	/// lines.
+	static func lines(of statements: [GeneratedCode]) -> [String] {
+		GeneratedCodeText.lines(of: GeneratedCode.lines(statements).spelled())
 	}
 }

@@ -31,6 +31,8 @@ extension DependencyTreeGenerator {
 	///     `typeDescriptionToScopeMap`, which the mock validation fills.
 	///   - validatesAdditionalMockRootsForCycles: Whether the trees of `additionalMockRootScopes` are validated for cycles too,
 	///     each as the tree of a type with `generateMock` is, binding every property it receives from above it.
+	///   - receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes, folded once for every call that shares
+	///     them, or `nil` for the fold to fold them itself.
 	func validatePropertiesAreFulfillable(
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		additionalMockRootScopes: Set<Scope> = [],
@@ -38,6 +40,7 @@ extension DependencyTreeGenerator {
 		cyclesOnly: Bool,
 		excludingMockRootsOf typesExcludedAsMockRoots: Set<TypeDescription> = [],
 		validatesAdditionalMockRootsForCycles: Bool = false,
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
 		// Every tree is validated, and the errors are reported in source order, so neither depends on the order of the
 		// trees; they are validated in type order regardless. A root receives nothing, so its tree binds nothing above
@@ -88,6 +91,7 @@ extension DependencyTreeGenerator {
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 	}
 
@@ -224,7 +228,7 @@ extension DependencyTreeGenerator {
 
 	/// The foreign seams whose initializers take a builder, in type order, among the signatures of the foreign seams this
 	/// module's trees reach.
-	private func foreignSeamTypesWithHoles(among foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
+	func foreignSeamTypesWithHoles(among foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
 		guard !seams.foreignSeams.isEmpty else { return [] }
 		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sortedBySpelling()
 	}

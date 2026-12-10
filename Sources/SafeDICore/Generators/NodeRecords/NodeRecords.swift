@@ -764,20 +764,8 @@ struct NodeRecords: Sendable {
 				readsOverrideOutsideFills.append(filledCalls.isBuiltBeneathFill(declaration, in: world) && !filledCalls.readsNoOverrideBeneathFill(declaration, in: world))
 			}
 		}
-		if let enteredSlots {
-			if let whole = world.wholeWorld, Self.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in: whole, slots: enteredSlots, levels: mockLoopLevels) {
-				throw NodeRecordRefusal.builderLoop
-			}
-			if let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
-				throw NodeRecordRefusal.builderLoop
-			}
-			// A loop member's function that takes the places entered above it is handed them only where its level hands its
-			// rebindings their arguments (`loopRebindings(of:functionName:…)`): a member another member makes again without a
-			// level would be called without them, so such a world keeps its tree, which reads the root's overrides there.
-			for variant in 0..<Int32(world.variantCount) {
-				let declaration = world.declaration(of: variant)
-				guard Self.mockLoopLevelArgument(of: declaration, variant: variant, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) == nil else { continue }
-			}
+		if enteredSlots != nil, let whole = world.wholeWorld, Self.mockLoopHandsSharedStructFieldItsLevelLacks(in: whole, levels: mockLoopLevels) {
+			throw NodeRecordRefusal.builderLoop
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
@@ -806,6 +794,9 @@ struct NodeRecords: Sendable {
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
+		if world.isMockWorld, world.cycleFacts == nil {
+			mockNamesReadApart.passLabelsReadSeenApartAsParameters()
+		}
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [],
@@ -999,9 +990,10 @@ struct NodeRecords: Sendable {
 			if case let .alias(alias) = record, let callRecord = alias.call?.record, world.scope(of: declaration).publicMockCall?.takesOverrides == false, !callRecord.alternatives.contains(where: { $0.bindingName == ReservedName.configurationBuilderPropertyName }) {
 				callsNothingConfigures.insert(declaration)
 			}
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
-			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local.
+			// No override reaches a fill or a node its tree builds (`insideFillClaim(of:in:filledCalls:)`), so neither binds a local,
+			// a public mock's among them.
 			let readsNoOverride = world.construction(of: declaration) == .fill || filledCalls.readsNoOverrideBeneathFill(declaration, in: world)
+			let publicMockBindings = readsNoOverride ? nil : Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, slots: enteredSlots, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, callsNothingConfigures: callsNothingConfigures)
 			var bindingRecord = publicMockBindings == nil && !readsNoOverride ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
@@ -1807,18 +1799,11 @@ struct NodeRecords: Sendable {
 		}
 		// A variant whose calls see a label under different names apart, where no parent binds the name again
 		// (`MockNamesReadApart.labelsReadSeenApart`), takes the label as a cycle parameter, which each call passes the name
-		// its body sees (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk passes it, or under the name the mock root
-		// binds its wrapper apart, which the variant's body reads (`MockNamesReadApart.wrapperArgumentNames`). One function built two ways, or
-		// one that captures the label, cannot be passed it per call, so that world keeps the refusal.
+		// its body sees (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk passes it, or, on a cycle, under the name the
+		// mock root binds its wrapper apart, which the variant's body reads (`MockNamesReadApart.wrapperArgumentNames`); a
+		// mock world with no cycle reads the parameter instead (`passLabelsReadSeenApartAsParameters()`). One function built
+		// two ways, or one that captures the label, cannot be passed it per call, so that world keeps the refusal.
 		for (variant, labels) in mockNamesReadApart.labelsReadSeenApart.sorted(by: { $0.key < $1.key }) {
-			// A mock world with no cycle passes each body's name of a label its calls see apart as a parameter of the variant's
-			// function (`cycleParameters(of:)`), but the variant's body reads a label whose wrapper the mock root binds apart
-			// under that wrapper's name (`MockNamesReadApart.wrapperArgumentNames`), which no parameter answers: each call would
-			// read the root's wrapper, where 2.4.5 hands a call beneath a declaration of the label that declaration (families
-			// seed 748: `M0`'s own `x0` against `mock()`'s `x0_sendableLazilyInstantiated`). That world keeps the refusal.
-			guard !world.isMockWorld || world.cycleFacts != nil || !mockNamesReadApart.wrapperArgumentNames[Int(variant)].keys.contains(where: { labels.contains($0.label) }) else {
-				throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
-			}
 			// A rename in a mock world with no cycle, or a constant of a mock world built in its caller's body
 			// (`isBuiltInCallersBody(_:)`), is built there, and reads
 			// the label itself where the function of each variant above it, up to the nearest whose function takes the labels
@@ -1873,7 +1858,12 @@ struct NodeRecords: Sendable {
 				let someCallPassesNil = callersOfVariant[Int(variant)].contains { caller in
 					Self.labelsPassedNil(byCallOf: variant, from: caller, in: world, amongLabels: [label]).contains(label)
 				}
-				guard someCallPassesNil || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
+				// A constant built in its caller's body (`isBuiltInCallersBody(_:)`) has no function: it reads what its caller's
+				// body sees, so the read is answered per call where every caller's function takes the label.
+				let everyCallerTakesLabel = isBuiltInCallersBody(variant) && !callersOfVariant[Int(variant)].isEmpty && callersOfVariant[Int(variant)].allSatisfy { caller in
+					cycleParameters(of: caller).contains(where: { names.contains($0.property.label) })
+				}
+				guard someCallPassesNil || everyCallerTakesLabel || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
 					throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
 				}
 			}
@@ -3019,6 +3009,9 @@ struct NodeRecords: Sendable {
 					let firstParentsLevelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.parents(of: world.declaration(of: callee)).first?.parent ?? world.rootDeclaration, in: world, levels: mockLoopLevels)
 					if let levelValue {
 						record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
+					}
+					if let placeLevelValue = Self.mockLoopPlaceLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels) {
+						record = Self.mockLoopRecord(record, handingPlaceLevelValue: placeLevelValue.value, replacingOnlyHandedOverrides: placeLevelValue.replacesOnlyHandedOverrides, of: world.declaration(of: callee), levels: mockLoopLevels)
 					}
 					// A `@Sendable` member a level of another type than its home builds is handed the struct made of that level's
 					// overrides, as a call there that closes a cycle on a member is.

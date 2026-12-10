@@ -61,6 +61,10 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Listing the variants of each declaration of a world, in variant order, for why node records leave each filled seam
+		/// call to the tree (`FilledCallRecordsMemo.variants(of:in:)`): one element per variant each time. A world lists them
+		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.
+		case listingVariantsOfFilledCalls
 		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
 		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
 		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
@@ -380,7 +384,8 @@ public struct GenerationWork: Sendable {
 		/// the roots named are the worlds laid out.
 		case namingMockRoots
 		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.oracleOfLoweringWithoutNames(_:of:nameRoot:cleanWorld:prelaidRows:context:oracle:)`):
-		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
+		/// each root named. The oracle names one uncounted; generation names one only where the module's pass of rows spells
+		/// no home the root may call (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
 		case namingMockRootsLeftOutOfRows
 		/// Folding what a root's tree names read beneath each declaration of the mock worlds' rows graph, once per module,
 		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:)`):

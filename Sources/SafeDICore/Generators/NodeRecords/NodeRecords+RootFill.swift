@@ -1191,12 +1191,6 @@ struct FillCallerSources {
 		holdsPlaceByDeclaration[Int(node)]
 	}
 
-	/// The variants `declaration` is reached as, in variant order: one per route of a call of another module's public mock,
-	/// whose records are made per route (`FilledCallRecordsMemo.publicMockRecords(of:variant:in:)`).
-	func variants(of declaration: DeclarationID) -> [VariantID] {
-		variantsByDeclaration[declaration] ?? []
-	}
-
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
 	func of(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [ArgumentSource] {
 		zip(declarations(facts: facts, call: call, variant: variant), facts.parametersTakenOfCallerReads).map { declared, parameter in
@@ -1373,8 +1367,9 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
-	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers.
-	private let variantsByDeclaration: [DeclarationID: [VariantID]]
+	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers: a filled
+	/// call that passes a place up is refused when it is reached on more than one route.
+	let variantsByDeclaration: [DeclarationID: [VariantID]]
 	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
 	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
 	/// declares.
@@ -1749,7 +1744,7 @@ extension NodeRecords {
 		if NodeRecordsObservation.recordsFilledCalls {
 			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
 			// passes by name, which is never spelled.
-			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration && !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
+			filledCalls.variants(of: declaration, in: world).filter { !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
 				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
 				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
 				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))

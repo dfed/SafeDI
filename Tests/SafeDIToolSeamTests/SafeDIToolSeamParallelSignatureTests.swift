@@ -73,11 +73,11 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesLevelOnOneTask_whenItsSeamsReachMostlyTheSameTypes() async throws {
+	mutating func generate_settlesEveryLevelOnSeveralTasks_whenItsSeamsReachMostlyTheSameTypes() async throws {
 		// Three layers of three seams, each seam opening every seam of the layer beneath it. The bottom layer's seams each
 		// reach their own leaf (six distinct types of six); the middle layer's each reach the bottom layer and its leaves
-		// (nine of twenty-one), and the top layer's both layers beneath (twelve of thirty), so only the bottom layer is
-		// settled on several tasks.
+		// (nine of twenty-one), and the top layer's both layers beneath (twelve of thirty), and every layer is settled on
+		// several tasks however many types its seams share.
 		let leaves = (0..<3).map { seamFixtureType(named: "Leaf\($0)", declarations: []) }
 		let bottom = (0..<3).map { seamFixtureType(named: "Bottom\($0)", isSeam: true, declarations: ["@Instantiated let leaf\($0): Leaf\($0)"]) }
 		let middle = (0..<3).map { index in
@@ -99,8 +99,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 		}
 		#expect(levels == [
 			SeamSignatureLevel(componentCount: 3, taskCount: 3),
-			SeamSignatureLevel(componentCount: 3, taskCount: 1),
-			SeamSignatureLevel(componentCount: 3, taskCount: 1),
+			SeamSignatureLevel(componentCount: 3, taskCount: 3),
+			SeamSignatureLevel(componentCount: 3, taskCount: 3),
 		])
 	}
 

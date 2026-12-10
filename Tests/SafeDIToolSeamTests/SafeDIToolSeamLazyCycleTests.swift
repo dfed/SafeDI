@@ -1851,105 +1851,15 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 		#endif
 		""" + "\n"])
-		// The build in `Core`'s package, whose values these agreed with, is refused for now
-		// (`mock_refusesOnlyIfAvailableAnsweredApart_…InCoresPackage`), so the values are written out.
-		let description = try await DifferentialValueOracle.describe(
-			Self.differentialValuePath(of: output, modules: modules),
+		guard compileVerificationIsEnabled else { return }
+		let samePackageModules = Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles)
+		let samePackageOutput = try await executeSafeDIToolMultiModuleTest(modules: samePackageModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: Self.differentialValuePath(of: output, modules: modules),
+			knownRight: Self.differentialValuePath(of: samePackageOutput, modules: samePackageModules),
 			probes: [DifferentialValueProbe("Screen.mock()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
-		#expect(description == """
-		probe Screen.mock()
-		Screen
-		  aBuilder: <1> Instantiator<A>
-		    instantiate(): A
-		      service: Service
-		        tokenCache: TokenCache
-		          filter: nil
-		      midBuilder: <2> Instantiator<Mid>
-		        instantiate(): Mid
-		          filter: AppFilter
-		            aBuilder: <3> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <4> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <5> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <6> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		                        instantiate() again: A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <7> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		                  instantiate() again: Mid
-		                    filter: AppFilter
-		                      aBuilder: <8> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <9> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		              instantiate() again: A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <10> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <11> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <12> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		        instantiate() again: Mid
-		          filter: AppFilter
-		            aBuilder: <13> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <14> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <15> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <16> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		    instantiate() again: A
-		      service: Service
-		        tokenCache: TokenCache
-		          filter: nil
-		      midBuilder: <17> Instantiator<Mid>
-		        instantiate(): Mid
-		          filter: AppFilter
-		            aBuilder: <18> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <19> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <20> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <21> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-
-		""")
 	}
 
 	@Test
@@ -2255,116 +2165,26 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 		#endif
 		""" + "\n"])
-		// The build in `Core`'s package, whose values these agreed with, is refused for now
-		// (`mock_refusesOnlyIfAvailableAnsweredApart_…InCoresPackage`), so the values are written out.
-		let description = try await DifferentialValueOracle.describe(
-			Self.differentialValuePath(of: output, modules: modules),
+		guard compileVerificationIsEnabled else { return }
+		let samePackageModules = Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles)
+		let samePackageOutput = try await executeSafeDIToolMultiModuleTest(modules: samePackageModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: Self.differentialValuePath(of: output, modules: modules),
+			knownRight: Self.differentialValuePath(of: samePackageOutput, modules: samePackageModules),
 			probes: [DifferentialValueProbe("Screen.mock()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
-		#expect(description == """
-		probe Screen.mock()
-		Screen
-		  aBuilder: <1> Instantiator<A>
-		    instantiate(): A
-		      service: Service
-		        tokenCache: TokenCache
-		          filter: nil
-		      midBuilder: <2> Instantiator<Mid>
-		        instantiate(): Mid
-		          filter: AppFilter
-		            aBuilder: <3> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <4> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <5> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <6> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		                        instantiate() again: A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <7> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		                  instantiate() again: Mid
-		                    filter: AppFilter
-		                      aBuilder: <8> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <9> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		              instantiate() again: A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <10> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <11> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <12> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		        instantiate() again: Mid
-		          filter: AppFilter
-		            aBuilder: <13> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <14> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <15> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <16> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-		    instantiate() again: A
-		      service: Service
-		        tokenCache: TokenCache
-		          filter: nil
-		      midBuilder: <17> Instantiator<Mid>
-		        instantiate(): Mid
-		          filter: AppFilter
-		            aBuilder: <18> Instantiator<A>
-		              instantiate(): A
-		                service: Service
-		                  tokenCache: TokenCache
-		                    filter: nil
-		                midBuilder: <19> Instantiator<Mid>
-		                  instantiate(): Mid
-		                    filter: AppFilter
-		                      aBuilder: <20> Instantiator<A>
-		                        instantiate(): A
-		                          service: Service
-		                            tokenCache: TokenCache
-		                              filter: nil
-		                          midBuilder: <21> Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
-
-		""")
 	}
 
 	@Test(arguments: ["true", ".public"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesOnlyIfAvailableAnsweredApart_whenMockBuildsPublicMocksTreeWithLabelDeclaredBetweenInCoresPackage(generateMock: String) async {
-		// The two tests above, with `App` in `Core`'s package: `Screen`'s mock builds `Service`'s tree itself, and the cycle closes on
-		// `A` inside the tree of `Mid`'s `filter`, which is still being built there, so one call of `A`'s function sees `filter`
-		// hidden by a scope being built and the other sees `Mid`'s. The records refuse the mock, which 2.4.6 generates, passing
-		// `nil` at the cycle-closing scope.
+	mutating func mock_refusesOnlyIfAvailableAnsweredApart_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async {
+		// The two tests above in `Core`'s package, with `Screen` also building `Service`'s tree outside the cycle. `TokenCache`
+		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart, so its read is
+		// answered per call only where every caller's function takes `filter`; `Screen`'s, which builds `otherService`, takes
+		// none, so the records refuse the mock, which 2.4.5 generates.
 		let appFiles = [
-			Self.screen(generateMock: generateMock),
+			Self.screen(generateMock: generateMock, declarations: ["@Instantiated let otherService: Service"]),
 			Self.aCallingPublicMock,
 			Self.midInstantiatingFilter,
 			Self.appFilter,
@@ -3549,11 +3369,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	}
 	"""
 
-	/// `hubsModule`; `Core`, in package `pkg`, with `coreWhosePublicMockOmitsFilter` as its file `Service.swift`, and
-	/// `Hub.Space` and `Hub.Space.FilterProtocol`, a `public` protocol in an extension of `Hub.Space`, which `Core` declares
-	/// `@Instantiable` in an extension of another module's `Hub` (`hubTheme(named:declarations:)`): SafeDI proves
-	/// `Hub.Space`, and so the protocol, narrower than `public`, while a module in another package can conform to it; and
-	/// `App`, in package `appPackage`, with `appFiles`.
 	/// The errors `generate` reports for `modules` under the module-info integration, without their locations, or none
 	/// where it generates every module.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3570,6 +3385,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 	}
 
+	/// `hubsModule`; `Core`, in package `pkg`, with `coreWhosePublicMockOmitsFilter` as its file `Service.swift`, and
+	/// `Hub.Space` and `Hub.Space.FilterProtocol`, a `public` protocol in an extension of `Hub.Space`, which `Core` declares
+	/// `@Instantiable` in an extension of another module's `Hub` (`hubTheme(named:declarations:)`): SafeDI proves
+	/// `Hub.Space`, and so the protocol, narrower than `public`, while a module in another package can conform to it; and
+	/// `App`, in package `appPackage`, with `appFiles`.
 	private static func hubSpaceFilterModules(appPackage: String = "app", appFiles: [String]) -> [ModuleFixture] {
 		[
 			hubsModule,

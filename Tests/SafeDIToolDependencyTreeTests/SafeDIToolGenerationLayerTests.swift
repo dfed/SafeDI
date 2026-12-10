@@ -148,8 +148,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
-			"Feature: frozen scope map": 1,
-			"App: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"App: seam signatures of App": 1,
@@ -187,8 +185,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
-			"Feature: frozen scope map": 1,
-			"App: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"App: seam signatures of App": 1,
@@ -223,7 +219,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
-			"Feature: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: seam signatures of Feature in its callers’ view": 1,
 			"Feature: access proof of Feature": 1,
