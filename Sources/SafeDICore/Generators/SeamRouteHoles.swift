@@ -204,7 +204,7 @@ extension SeamSignature {
 					fillConcreteTypeStack: stack.map(\.concreteType),
 					typesToOwner: query.typesToOwner(along: route),
 					fields: answers.fields,
-					uncarriedDeclarations: uncarried,
+					uncarriedDeclarations: lookup.uncarriedBySitePath[sitePath] ?? uncarried,
 					declarationsHiddenByFields: answers.hiddenByFields,
 					enumPlace: enumPlace,
 					cycleReentryDeclarations: cycleReentries,
@@ -383,6 +383,8 @@ enum SeamRouteHolesOracle {
 enum SeamRouteKeys {
 	struct StepKey: Hashable {
 		let level: Int
+		/// The level above a call's level, whose enum the call's case is of; `-1` for another level.
+		let parentLevel: Int
 		let builderLabel: String
 		let opensSendableFunctionBeneath: Bool
 		let fillBuildsInSendableFunction: Bool
@@ -421,7 +423,8 @@ enum SeamRouteKeys {
 		return stepLevelPositions(of: levels, in: places).map { position in
 			let opensBeneath = siteOpensSendableFunction || levels[(position + 1)...].contains { places.levels[$0].opensSendableFunction != nil }
 			let fillOpens = position + 2 < levels.count && places.levels[levels[position + 1]].key.builtType == nil && places.levels[levels[position + 2]].opensSendableFunction != nil
-			return (StepKey(level: levels[position], builderLabel: builderLabel, opensSendableFunctionBeneath: opensBeneath, fillBuildsInSendableFunction: fillOpens), pathLengths[position])
+			let isCallLevel = places.levels[levels[position]].key.nextProperty == nil && position > 0
+			return (StepKey(level: levels[position], parentLevel: isCallLevel ? levels[position - 1] : -1, builderLabel: builderLabel, opensSendableFunctionBeneath: opensBeneath, fillBuildsInSendableFunction: fillOpens), pathLengths[position])
 		}
 	}
 
@@ -487,6 +490,7 @@ struct SeamRouteTablesRecorder {
 	private var reentriesByKey = [SeamRouteKeys.ReentryKey: [SeamSignature.Hole.CycleReentryDeclaration]]()
 	private var reentryEncodingByKey = [SeamRouteKeys.ReentryKey: Data]()
 	private(set) var mismatchDescriptions = [String]()
+	private var routeUncarried = [SeamSignature.RouteTables.RouteUncarried]()
 
 	private static func encoding(of value: some Encodable) -> Data {
 		let encoder = JSONEncoder()
@@ -494,8 +498,11 @@ struct SeamRouteTablesRecorder {
 		return (try? encoder.encode(value)) ?? Data()
 	}
 
-	mutating func record(hole: SeamSignature.Hole, caseIndex: Int, levels: [Int], cycleParameterLabelsAtPosition: [[String]]?, cycleReentryCandidates: [SeamSignature.Hole.CycleReentryCandidates]) {
+	mutating func record(hole: SeamSignature.Hole, caseIndex: Int, levels: [Int], cycleParameterLabelsAtPosition: [[String]]?, cycleReentryCandidates: [SeamSignature.Hole.CycleReentryCandidates], storesUncarried: Bool) {
 		guard caseIndex >= 0, places.cases.indices.contains(caseIndex) else { return }
+		if storesUncarried {
+			routeUncarried.append(SeamSignature.RouteTables.RouteUncarried(sitePath: hole.sitePath, declarations: hole.uncarriedDeclarations))
+		}
 		let stateIndices = zip(levels, SeamRouteKeys.allMembersAbove(along: levels, memberByLevel: memberByLevel)).map { level, membersAbove in
 			let state = SeamSignature.RouteTables.RouteState(level: level, membersAbove: membersAbove)
 			if let index = stateIndexByState[state] {
@@ -562,6 +569,7 @@ struct SeamRouteTablesRecorder {
 		for ((key, pathLength), step) in zip(keyed, enumPlace.route) {
 			let entry = SeamSignature.RouteTables.Step(
 				level: key.level,
+				parentLevel: key.parentLevel,
 				builderLabel: key.builderLabel,
 				opensSendableFunctionBeneath: key.opensSendableFunctionBeneath,
 				fillBuildsInSendableFunction: key.fillBuildsInSendableFunction,
@@ -574,7 +582,7 @@ struct SeamRouteTablesRecorder {
 					stepEncodingByKey[key] = Self.encoding(of: entry)
 				}
 			} else if checks, stepEncodingByKey[key] != Self.encoding(of: entry) {
-				mismatchDescriptions.append("step level \(key.level) \(key.builderLabel) differs on \(SeamRouteHolesOracle.describe(levels: levels, in: places)): known \(String(decoding: (stepEncodingByKey[key] ?? Data()).prefix(400), as: UTF8.self)) new \(String(decoding: Self.encoding(of: entry).prefix(400), as: UTF8.self))")
+				mismatchDescriptions.append("step level \(key.level) \(key.builderLabel) differs on \(SeamRouteHolesOracle.describe(levels: levels, in: places)): \(SeamRouteHolesOracle.jsonDifferences(stepEncodingByKey[key] ?? Data(), Self.encoding(of: entry)))")
 			}
 		}
 	}
@@ -586,8 +594,8 @@ struct SeamRouteTablesRecorder {
 			routeEdges: edges,
 			routeEdgesByCase: places.cases.indices.map { (edgesByCase[$0] ?? []).sorted() },
 			steps: stepByKey.values.sorted { first, second in
-				(first.level, first.builderLabel, first.opensSendableFunctionBeneath ? 1 : 0, first.fillBuildsInSendableFunction ? 1 : 0)
-					< (second.level, second.builderLabel, second.opensSendableFunctionBeneath ? 1 : 0, second.fillBuildsInSendableFunction ? 1 : 0)
+				(first.level, first.parentLevel, first.builderLabel, first.opensSendableFunctionBeneath ? 1 : 0, first.fillBuildsInSendableFunction ? 1 : 0)
+					< (second.level, second.parentLevel, second.builderLabel, second.opensSendableFunctionBeneath ? 1 : 0, second.fillBuildsInSendableFunction ? 1 : 0)
 			},
 			cycleMembers: memberByLevel.keys.sorted().compactMap { level in
 				memberByLevel[level].map { SeamSignature.RouteTables.CycleMember(level: level, group: $0.group, declaration: $0.declaration) }
@@ -600,6 +608,7 @@ struct SeamRouteTablesRecorder {
 				if first.parentLevel != second.parentLevel { return first.parentLevel < second.parentLevel }
 				return first.membersAbove.lexicographicallyPrecedes(second.membersAbove)
 			},
+			routeUncarried: routeUncarried,
 		)
 	}
 }
@@ -619,7 +628,7 @@ struct SeamRouteTablesLookup {
 		}
 		var stepByKey = [SeamRouteKeys.StepKey: SeamSignature.RouteTables.Step]()
 		for step in tables.steps {
-			stepByKey[SeamRouteKeys.StepKey(level: step.level, builderLabel: step.builderLabel, opensSendableFunctionBeneath: step.opensSendableFunctionBeneath, fillBuildsInSendableFunction: step.fillBuildsInSendableFunction)] = step
+			stepByKey[SeamRouteKeys.StepKey(level: step.level, parentLevel: step.parentLevel, builderLabel: step.builderLabel, opensSendableFunctionBeneath: step.opensSendableFunctionBeneath, fillBuildsInSendableFunction: step.fillBuildsInSendableFunction)] = step
 		}
 		self.stepByKey = stepByKey
 		var memberByLevel = [Int: (group: Int, declaration: Int)]()
@@ -630,6 +639,7 @@ struct SeamRouteTablesLookup {
 		labelsByKey = tables.cycleParameterLabels.map { listed in
 			Dictionary(listed.map { (SeamRouteKeys.CycleKey(level: $0.level, membersAbove: $0.membersAbove), $0.labels) }, uniquingKeysWith: { first, _ in first })
 		}
+		uncarriedBySitePath = Dictionary(tables.routeUncarried.map { ($0.sitePath, $0.declarations) }, uniquingKeysWith: { first, _ in first })
 		reentriesByKey = Dictionary(tables.cycleReentries.map { (SeamRouteKeys.ReentryKey(parentLevel: $0.parentLevel, level: $0.level, membersAbove: $0.membersAbove), $0.declarations) }, uniquingKeysWith: { first, _ in first })
 	}
 
@@ -642,6 +652,8 @@ struct SeamRouteTablesLookup {
 	private let memberByLevel: [Int: (group: Int, declaration: Int)]
 	private let labelsByKey: [SeamRouteKeys.CycleKey: [String]]?
 	private let reentriesByKey: [SeamRouteKeys.ReentryKey: [SeamSignature.Hole.CycleReentryDeclaration]]
+	/// The uncarried declarations the tables list whole, by the route's site path (`RouteTables.routeUncarried`).
+	let uncarriedBySitePath: [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]
 
 	/// Every route from the seam's root level to the owner level of the case at `caseIndex` along the edges between route
 	/// states its routes take, root first, in the order the seam's tree reaches them, with that order's key: the rank of
@@ -770,6 +782,31 @@ struct SeamRouteTrie {
 }
 
 extension SeamRouteHolesOracle {
+	/// The paths at which two JSON encodings differ, with both values, cut short.
+	static func jsonDifferences(_ first: Data, _ second: Data) -> String {
+		var found = [String]()
+		func visit(_ a: Any?, _ b: Any?, _ path: String) {
+			guard found.count < 6 else { return }
+			if let a = a as? [String: Any], let b = b as? [String: Any] {
+				for key in Set(a.keys).union(b.keys).sorted() {
+					visit(a[key], b[key], path + "." + key)
+				}
+			} else if let a = a as? [Any], let b = b as? [Any], a.count == b.count {
+				for index in a.indices {
+					visit(a[index], b[index], path + "[\(index)]")
+				}
+			} else {
+				let aText = a.flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }.map { String(decoding: $0, as: UTF8.self) } ?? "nil"
+				let bText = b.flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }.map { String(decoding: $0, as: UTF8.self) } ?? "nil"
+				if aText != bText {
+					found.append("\(path): \(aText.prefix(300)) VS \(bText.prefix(300))")
+				}
+			}
+		}
+		visit(try? JSONSerialization.jsonObject(with: first), try? JSONSerialization.jsonObject(with: second), "")
+		return found.joined(separator: " | ")
+	}
+
 	/// Compares the enums' place sites a stored signature's expansion gives with those computed.
 	static func compareEnums(computed: [SeamSignature.ScopeEnum], rebuilt: [SeamSignature.ScopeEnum], seamType: TypeDescription) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] else { return }

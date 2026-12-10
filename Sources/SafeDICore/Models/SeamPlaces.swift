@@ -483,7 +483,7 @@ extension SeamSignature {
 	/// table is keyed by a level and what decides its entry, never by a route, so it grows with the seam's types, its
 	/// builders and its cycles, never with the paths that reach a place.
 	public struct RouteTables: Codable, Sendable {
-		public init(routeStates: [RouteState] = [], routeEdges: [Edge] = [], routeEdgesByCase: [[Int]] = [], steps: [Step] = [], cycleMembers: [CycleMember] = [], cycleParameterLabels: [CycleParameterLabels]? = nil, cycleReentries: [CycleReentries] = []) {
+		public init(routeStates: [RouteState] = [], routeEdges: [Edge] = [], routeEdgesByCase: [[Int]] = [], steps: [Step] = [], cycleMembers: [CycleMember] = [], cycleParameterLabels: [CycleParameterLabels]? = nil, cycleReentries: [CycleReentries] = [], routeUncarried: [RouteUncarried] = []) {
 			self.routeStates = routeStates
 			self.routeEdges = routeEdges
 			self.routeEdgesByCase = routeEdgesByCase
@@ -491,6 +491,7 @@ extension SeamSignature {
 			self.cycleMembers = cycleMembers
 			self.cycleParameterLabels = cycleParameterLabels
 			self.cycleReentries = cycleReentries
+			self.routeUncarried = routeUncarried
 		}
 
 		/// Each level a route reaches with the declarations of cycle groups it built above it, in route order
@@ -517,6 +518,10 @@ extension SeamSignature {
 		/// `placeIsInFurtherSendableFunction` unset: a place reads them as `SeamSignature.Hole.cycleReentries(from:siteLabel:
 		/// answers:placeIsInFurtherSendableFunction:)` does.
 		public let cycleReentries: [CycleReentries]
+		/// The declarations a fill of the place at the end of a route cannot read, for each route whose place a call presents
+		/// back or a call inside a fill around it takes a copy of: what those calls add follows from the calls, not from the
+		/// levels, so the route lists them all.
+		public let routeUncarried: [RouteUncarried]
 
 		/// A level as a route reaches it beneath the declarations of cycle groups it built above it.
 		public struct RouteState: Codable, Hashable, Sendable {
@@ -542,8 +547,9 @@ extension SeamSignature {
 
 		/// The step of a route through a level.
 		public struct Step: Codable, Sendable {
-			public init(level: Int, builderLabel: String, opensSendableFunctionBeneath: Bool, fillBuildsInSendableFunction: Bool, step: Hole.RouteStep, callPathOffset: Int?) {
+			public init(level: Int, parentLevel: Int, builderLabel: String, opensSendableFunctionBeneath: Bool, fillBuildsInSendableFunction: Bool, step: Hole.RouteStep, callPathOffset: Int?) {
 				self.level = level
+				self.parentLevel = parentLevel
 				self.builderLabel = builderLabel
 				self.opensSendableFunctionBeneath = opensSendableFunctionBeneath
 				self.fillBuildsInSendableFunction = fillBuildsInSendableFunction
@@ -552,6 +558,9 @@ extension SeamSignature {
 			}
 
 			public let level: Int
+			/// For the level of a call, the level above it on the route, whose enum the call's case is of; `-1` for another
+			/// level, whose step follows from the level alone.
+			public let parentLevel: Int
 			public let builderLabel: String
 			/// Whether a level beneath this one on the route, or the place itself, opens a `@Sendable` function.
 			public let opensSendableFunctionBeneath: Bool
@@ -606,6 +615,17 @@ extension SeamSignature {
 			public let level: Int
 			public let membersAbove: [Int]
 			public let declarations: [Hole.CycleReentryDeclaration]
+		}
+
+		/// The declarations a fill of the place at the end of the route to `sitePath` cannot read.
+		public struct RouteUncarried: Codable, Sendable {
+			public init(sitePath: [Property], declarations: [Hole.UncarriedDeclaration]) {
+				self.sitePath = sitePath
+				self.declarations = declarations
+			}
+
+			public let sitePath: [Property]
+			public let declarations: [Hole.UncarriedDeclaration]
 		}
 	}
 }

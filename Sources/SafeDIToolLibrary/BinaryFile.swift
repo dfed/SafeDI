@@ -205,6 +205,7 @@ enum BinaryFile {
 			SeamSignature.RouteTables.CycleMember.self,
 			SeamSignature.RouteTables.CycleParameterLabels.self,
 			SeamSignature.RouteTables.CycleReentries.self,
+			SeamSignature.RouteTables.RouteUncarried.self,
 			TypeAccessProof.Cause.self,
 			TypeAccessProof.Prover.self,
 			TypeAccessProof.MemberKind.self,

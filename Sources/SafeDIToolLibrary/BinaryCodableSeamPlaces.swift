@@ -491,6 +491,7 @@ extension SeamSignature.RouteTables: BinarySchemaMember {
 				BinaryLayoutField("cycleMembers", \.cycleMembers),
 				BinaryLayoutField("cycleParameterLabels", \.cycleParameterLabels),
 				BinaryLayoutField("cycleReentries", \.cycleReentries),
+				BinaryLayoutField("routeUncarried", \.routeUncarried),
 			],
 			unwrittenProperties: [],
 		)
@@ -505,6 +506,7 @@ extension SeamSignature.RouteTables: BinarySchemaMember {
 			cycleMembers: reader.read(),
 			cycleParameterLabels: reader.read() as [SeamSignature.RouteTables.CycleParameterLabels]?,
 			cycleReentries: reader.read(),
+			routeUncarried: reader.read(),
 		)
 	}
 
@@ -516,6 +518,7 @@ extension SeamSignature.RouteTables: BinarySchemaMember {
 		writer.write(cycleMembers)
 		writer.write(cycleParameterLabels)
 		writer.write(cycleReentries)
+		writer.write(routeUncarried)
 	}
 }
 
@@ -572,6 +575,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("parentLevel", \.parentLevel),
 				BinaryLayoutField("builderLabel", \.builderLabel),
 				BinaryLayoutField("opensSendableFunctionBeneath", \.opensSendableFunctionBeneath),
 				BinaryLayoutField("fillBuildsInSendableFunction", \.fillBuildsInSendableFunction),
@@ -585,6 +589,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			level: reader.read(),
+			parentLevel: reader.read(),
 			builderLabel: reader.read(),
 			opensSendableFunctionBeneath: reader.read(),
 			fillBuildsInSendableFunction: reader.read(),
@@ -595,6 +600,7 @@ extension SeamSignature.RouteTables.Step: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(level)
+		writer.write(parentLevel)
 		writer.write(builderLabel)
 		writer.write(opensSendableFunctionBeneath)
 		writer.write(fillBuildsInSendableFunction)
@@ -683,6 +689,30 @@ extension SeamSignature.RouteTables.CycleReentries: BinarySchemaMember {
 		writer.write(parentLevel)
 		writer.write(level)
 		writer.write(membersAbove)
+		writer.write(declarations)
+	}
+}
+
+extension SeamSignature.RouteTables.RouteUncarried: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("sitePath", \.sitePath),
+				BinaryLayoutField("declarations", \.declarations),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			sitePath: reader.read(),
+			declarations: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(sitePath)
 		writer.write(declarations)
 	}
 }

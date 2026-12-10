@@ -112,6 +112,9 @@ extension DependencyTreeGenerator {
 		var cycleMemberByLevel = [Int: SeamRouteCycleMember]()
 		/// EXPERIMENT: the cycle re-entry candidates of each frame of each own site's route.
 		var cycleReentryCandidatesBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.CycleReentryCandidates]]()
+		/// The own sites whose holes' uncarried declarations calls add to, which presented back the place or take a copy of it
+		/// inside fills around it: the route tables list theirs whole (`SeamSignature.RouteTables.routeUncarried`).
+		var sitesStoringUncarried = Set<SeamSignature.Hole.Site>()
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
 		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {
@@ -268,6 +271,10 @@ extension DependencyTreeGenerator {
 			))
 		}
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
+		var sitesStoringUncarried = Set<SeamSignature.Hole.Site>()
+		for (ownSite, contents) in zip(ownSites, siteContents) where !contents.calledCopyDeclarations.isEmpty || presented.ownSiteAdditions[ownSite.sitePath] != nil {
+			sitesStoringUncarried.insert(SeamSignature.Hole.Site(seamType: seam.concreteInstantiable, path: ownSite.sitePath))
+		}
 		// EXPERIMENT: the assembled place graph and each own site's case.
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
@@ -295,7 +302,7 @@ extension DependencyTreeGenerator {
 				cycleMemberByLevel[level] = SeamRouteCycleMember(group: group, declaration: declaration)
 			}
 		}
-		return HolesAndPlaces(holes: order.map { holes[$0] }, places: assembledPlaces.places, caseIndexBySite: caseIndexBySite, sitePathsInWalkOrder: placedSites.map(\.path), routeLevelsBySite: routeLevelsBySite, cycleLabelsBySite: cycleLabelsBySite, cycleMemberByLevel: cycleMemberByLevel, cycleReentryCandidatesBySite: cycleReentryCandidatesBySite)
+		return HolesAndPlaces(holes: order.map { holes[$0] }, places: assembledPlaces.places, caseIndexBySite: caseIndexBySite, sitePathsInWalkOrder: placedSites.map(\.path), routeLevelsBySite: routeLevelsBySite, cycleLabelsBySite: cycleLabelsBySite, cycleMemberByLevel: cycleMemberByLevel, cycleReentryCandidatesBySite: cycleReentryCandidatesBySite, sitesStoringUncarried: sitesStoringUncarried)
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths

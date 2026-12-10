@@ -2380,9 +2380,12 @@ extension DependencyTreeGenerator {
 			let right = walkPositionBySitePath[$1.element.0.site.path] ?? Int.max
 			return left == right ? $0.offset < $1.offset : left < right
 		}.map(\.element)
+		// A place a call passes up is in no case's route, so the tables list whole the uncarried declarations of a route
+		// whose places in the tree include one.
+		let passedUpSites = Set(zip(holes, holeCaseIndices).filter { $0.1 < 0 }.map(\.0.site))
 		for (hole, caseIndex) in holesInWalkOrder {
 			guard let levels = holesAndPlaces.routeLevelsBySite[hole.site] else { continue }
-			routeTablesRecorder.record(hole: hole, caseIndex: caseIndex, levels: levels, cycleParameterLabelsAtPosition: holesAndPlaces.cycleLabelsBySite[hole.site], cycleReentryCandidates: holesAndPlaces.cycleReentryCandidatesBySite[hole.site] ?? [])
+			routeTablesRecorder.record(hole: hole, caseIndex: caseIndex, levels: levels, cycleParameterLabelsAtPosition: holesAndPlaces.cycleLabelsBySite[hole.site], cycleReentryCandidates: holesAndPlaces.cycleReentryCandidatesBySite[hole.site] ?? [], storesUncarried: holesAndPlaces.sitesStoringUncarried.contains(hole.site) || hole.uncarriedDeclarations.contains { $0.placesInTree.contains(where: passedUpSites.contains) })
 		}
 		let routeTables = routeTablesRecorder.tables
 		if checksRoutes, let walkPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_WALK"] {
