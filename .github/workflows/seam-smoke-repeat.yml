@@ -187,7 +187,7 @@ jobs:
         with:
           command: xcrun swift package resolve
       - name: Download SafeDITool
-        if: ${{ inputs.ref == '' }}
+        if: ${{ inputs.ref == '' || inputs.build_run != 'build' }}
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-tool
@@ -195,7 +195,7 @@ jobs:
           run-id: ${{ inputs.build_run == 'build' && github.run_id || inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Put SafeDITool Beside the Test Build
-        if: ${{ inputs.ref == '' }}
+        if: ${{ inputs.ref == '' || inputs.build_run != 'build' }}
         run: |
           products=$(xcrun swift build $SWIFT_TEST_ARGUMENTS --show-bin-path)
           cp -f "$RUNNER_TEMP/xcode-test-tool/SafeDITool" "$products/SafeDITool"
