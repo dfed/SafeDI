@@ -344,16 +344,13 @@ extension NodeRecords {
 	/// builds the call is not entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): there the walk builds
 	/// the parent with no override, so the call reads none, and reading its field would make the parent's configuration,
 	/// evaluating its defaults before the walk does. A call some parent of which takes no places, whose body has no places
-	/// to ask, is read as it is.
+	/// to ask, is read as it is, and so is a call built in a function of its own, which is handed its override as an
+	/// argument, which no graph reaches beneath a place that may be entered left out: the two such graphs tried, a call held
+	/// in an `Instantiator` and in a `SendableInstantiator`, are refused (`notLaidOut`).
 	private static func readingNoOverrideWhereParentIsEnteredLeftOut(_ slot: (value: ValuePath, passedArguments: [PassedArgument]), of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (value: ValuePath, passedArguments: [PassedArgument]) {
 		let parents = world.parents(of: declaration).map(\.parent)
-		guard let slots, let none = publicMockCallEnteredOverrides(of: declaration, in: world)?.none, parents.allSatisfy({ takesMockEnteredPlaces($0, in: slots) }), parents.contains(where: { slots.mayBeEnteredLeftOutByDeclaration[Int($0)] }) else { return slot }
-		func readingNone(_ value: ValuePath) -> ValuePath {
-			.choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: none, otherwise: value)
-		}
-		return (readingNone(slot.value), slot.passedArguments.map { argument in
-			PassedArgument(parameterName: argument.parameterName, type: argument.type, value: readingNone(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-		})
+		guard let slots, slot.passedArguments.isEmpty, let none = publicMockCallEnteredOverrides(of: declaration, in: world)?.none, parents.allSatisfy({ takesMockEnteredPlaces($0, in: slots) }), parents.contains(where: { slots.mayBeEnteredLeftOutByDeclaration[Int($0)] }) else { return slot }
+		return (.choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: none, otherwise: slot.value), [])
 	}
 
 	/// The overrides `declaration`, a call of another module's public mock, is handed with the places entered where its

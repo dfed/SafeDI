@@ -399,7 +399,7 @@ extension NodeRecords {
 			let unlessEnteredLeftOut = { (value: ValuePath, leftOut: ValuePath) -> ValuePath in
 				// A call of another module's public mock may read its override so already
 				// (`readingNoOverrideWhereParentIsEnteredLeftOut`), and a second choice would ask again.
-				if case let .spliced(segments) = value, segments.count == 5, segments[0] == .value(.member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))), segments[2] == .value(leftOut) {
+				if case let .spliced(segments) = value, segments.count == 5, segments.first == .value(.member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))), segments.dropFirst(2).first == .value(leftOut) {
 					value
 				} else {
 					ValuePath.choice(
