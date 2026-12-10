@@ -110,6 +110,55 @@ extension ValuePath {
 		}
 	}
 
+	/// The path spelled with each read it makes spelled by `spelledRead`, or `nil` where a read cannot be spelled.
+	func spelled(spellingRead spelledRead: (PlaceRead) -> String?) -> String? {
+		switch self {
+		case let .rootDeclaration(name),
+		     let .passedArgument(name):
+			return name
+		case let .read(read):
+			return spelledRead(read)
+		case let .emptyInitialization(type):
+			return "\(type.asSource)()"
+		case let .memberRead(name, base):
+			return base.value.spelled(spellingRead: spelledRead).map { "\($0).\(name)" }
+		case let .call(name, value, arguments, argumentsWrapper):
+			guard let receiver = value.spelled(spellingRead: spelledRead) else { return nil }
+			var spelledArguments = [String]()
+			for argument in arguments {
+				guard let value = spelledRead(argument) else { return nil }
+				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
+			}
+			let joined = spelledArguments.joined(separator: ", ")
+			if let argumentsWrapper {
+				return "\(receiver).\(name)(\(argumentsWrapper.asSource)(\(joined)))"
+			} else {
+				return "\(receiver).\(name)(\(joined))"
+			}
+		case let .implicitMemberCall(name, arguments):
+			var spelledArguments = [String]()
+			for argument in arguments {
+				guard let value = spelledRead(argument) else { return nil }
+				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
+			}
+			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
+		case let .spliced(segments):
+			var spelled = ""
+			for segment in segments {
+				switch segment {
+				case let .text(text):
+					spelled += text
+				case let .value(value):
+					guard let value = value.spelled(spellingRead: spelledRead) else { return nil }
+					spelled += value
+				case let .declaredFunction(name):
+					spelled += name
+				}
+			}
+			return spelled
+		}
+	}
+
 	/// The functions the path names that a statement before it declares (`ValueSegment.declaredFunction`), in the order
 	/// it is spelled.
 	var declaredFunctionNames: [String] {
@@ -313,51 +362,7 @@ extension TypeKeyLayout {
 
 	/// `path` as a statement before `index` of `owner`'s body spells it, or `nil` where a read cannot be spelled.
 	func spelledValuePath(_ path: ValuePath, inClass owner: Int, before index: Int) -> String? {
-		switch path {
-		case let .rootDeclaration(name),
-		     let .passedArgument(name):
-			return name
-		case let .read(read):
-			return spelledValue(of: read, inClass: owner, before: index)
-		case let .emptyInitialization(type):
-			return "\(type.asSource)()"
-		case let .memberRead(name, base):
-			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
-		case let .call(name, value, arguments, argumentsWrapper):
-			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
-			var spelledArguments = [String]()
-			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
-				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
-			}
-			let joined = spelledArguments.joined(separator: ", ")
-			if let argumentsWrapper {
-				return "\(receiver).\(name)(\(argumentsWrapper.asSource)(\(joined)))"
-			} else {
-				return "\(receiver).\(name)(\(joined))"
-			}
-		case let .implicitMemberCall(name, arguments):
-			var spelledArguments = [String]()
-			for argument in arguments {
-				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
-				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
-			}
-			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
-		case let .spliced(segments):
-			var spelled = ""
-			for segment in segments {
-				switch segment {
-				case let .text(text):
-					spelled += text
-				case let .value(value):
-					guard let value = spelledValuePath(value, inClass: owner, before: index) else { return nil }
-					spelled += value
-				case let .declaredFunction(name):
-					spelled += name
-				}
-			}
-			return spelled
-		}
+		path.spelled { read in spelledValue(of: read, inClass: owner, before: index) }
 	}
 
 	/// The value `read` passes where a statement before `index` of `owner`'s body makes it.
