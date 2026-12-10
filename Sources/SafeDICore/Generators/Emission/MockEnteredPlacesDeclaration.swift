@@ -344,42 +344,41 @@ extension MockEnteredSlot {
 
 /// The form a `mock()` declares the places its cycles enter in (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`).
 enum MockEnteredPlacesDeclarationForm: Hashable, Sendable {
-	/// The places of every cycle, plain.
+	/// The places of every cycle whose functions build no value an actor is sent and take none inside a `@Sendable`
+	/// function.
 	case plain
-	/// The places of every cycle, `Sendable`.
+	/// The `Sendable` places of the cycles whose functions build a value an actor is sent or take them inside a
+	/// `@Sendable` function, named apart from the plain places, so that the module declares each form once, a function
+	/// handed plain places holds no configuration of the `Sendable` form, and one handed `Sendable` places none of the
+	/// plain form (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`).
 	case sendable
-	/// The `Sendable` places of the cycles whose functions build a value an actor is sent, declared after the plain places
-	/// of the mock's other cycles and named apart from them, so that a function handed plain places holds no
-	/// configuration of the `Sendable` form, and one handed `Sendable` places none of the plain form
-	/// (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`).
-	case sendableBesidePlain
 
 	var placeTypeName: String {
 		switch self {
-		case .plain, .sendable: ReservedName.mockEnteredPlaceTypeName
-		case .sendableBesidePlain: ReservedName.mockEnteredSendablePlaceTypeName
+		case .plain: ReservedName.mockEnteredPlaceTypeName
+		case .sendable: ReservedName.mockEnteredSendablePlaceTypeName
 		}
 	}
 
 	var configuredTypeName: String {
 		switch self {
-		case .plain, .sendable: ReservedName.mockEnteredConfiguredTypeName
-		case .sendableBesidePlain: ReservedName.mockEnteredSendableConfiguredTypeName
+		case .plain: ReservedName.mockEnteredConfiguredTypeName
+		case .sendable: ReservedName.mockEnteredSendableConfiguredTypeName
 		}
 	}
 
 	var enteredTypeName: String {
 		switch self {
-		case .plain, .sendable: ReservedName.mockEnteredTypeName
-		case .sendableBesidePlain: ReservedName.mockEnteredSendableTypeName
+		case .plain: ReservedName.mockEnteredTypeName
+		case .sendable: ReservedName.mockEnteredSendableTypeName
 		}
 	}
 
 	/// The name of the value `mock()` binds with none entered.
 	var noneEnteredName: String {
 		switch self {
-		case .plain, .sendable: ReservedName.mockEnteredPlacesParameterName
-		case .sendableBesidePlain: ReservedName.mockEnteredSendablePlacesName
+		case .plain: ReservedName.mockEnteredPlacesParameterName
+		case .sendable: ReservedName.mockEnteredSendablePlacesName
 		}
 	}
 }

@@ -715,8 +715,7 @@ public enum MockProgramComparison {
 	}
 }
 
-/// The two forms of entered places a mock declares (`MockEnteredPlacesDeclarationForm`): `.sendable` declares the plain
-/// names.
+/// The two forms of entered places a mock declares (`MockEnteredPlacesDeclarationForm`), each under names of its own.
 public enum MockProgramEnteredFormName: Sendable {
 	case plain
 	case sendableBesidePlain

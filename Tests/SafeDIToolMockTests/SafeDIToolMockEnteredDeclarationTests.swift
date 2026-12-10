@@ -353,22 +353,22 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 	@Test
 	func mockEnteredPlacesDeclaration_declaresBothTypesSendableAndNonisolated_whenAFunctionHandedThePlacesIsSendable() {
 		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(form: .sendable, entersNearest: true, passes: true, leavesOut: false, slotCount: 65).joined(separator: "\n") == """
-		nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
 		    let configuration: Configuration
 		}
-		nonisolated final class __safeDI_Place: Sendable {
+		nonisolated final class __safeDI_SendablePlace: Sendable {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: any Sendable
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
+		    let above: __safeDI_SendablePlace?
+		    let jump: __safeDI_SendablePlace?
+		    let nearestOfTypeAbove: __safeDI_SendablePlace?
 		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
 		    let depth: Int
 		    let entered0: UInt64
 		    let entered1: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		    init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
@@ -402,41 +402,41 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		        }
 		    }
 		}
-		nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
 		    let configuration: Configuration
-		    var top: __safeDI_Place?
+		    var top: __safeDI_SendablePlace?
 		    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
 		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		        if let candidate = place, candidate.configuredType != type {
 		            place = candidate.nearestOfEachTypeAbove[type]
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
 		        return found.configuration
 		    }
-		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
 		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		            if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
 		                return .init(configuration: found.configuration, top: place)
 		            }
 		        }
 		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		            return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
 		        }
 		        let configuration = handed()
-		        return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		        return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
 		    }
-		    func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		        .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		    func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
+		        .init(configuration: handed, top: __safeDI_SendablePlace(slot: nil, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: handed), above: top))
 		    }
-		    func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		    func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
 		        .init(configuration: handed, top: top)
 		    }
 		}
-		let __safeDI_entered = __safeDI_Entered(configuration: ())
+		let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		""")
 	}
 
@@ -739,16 +739,18 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		/// Whether the function is `@Sendable nonisolated`, and built in a `SendableBuilder`.
 		var isSendable = false
 
-		/// What a call hands the function for the places, where the caller's own are `__safeDI_entered`.
-		/// - Parameter slot: The function's position among the program's functions, which numbers its slot.
-		func entered(handing configuration: String, slot: Int) -> String {
+		/// What a call hands the function for the places, where the caller's own are `places`.
+		/// - Parameters:
+		///   - slot: The function's position among the program's functions, which numbers its slot.
+		///   - places: The caller's entered places: a function's `__safeDI_entered`, or the root's binding of the form.
+		func entered(handing configuration: String, slot: Int, from places: String) -> String {
 			switch entry {
 			case let .slot(nearestOfType):
-				"__safeDI_entered.entering(\(slot), \(configuration)\(nearestOfType ? ", nearestOfType: true" : ""))"
+				"\(places).entering(\(slot), \(configuration)\(nearestOfType ? ", nearestOfType: true" : ""))"
 			case .nearest:
-				"__safeDI_entered.enteringNearest(\(configuration))"
+				"\(places).enteringNearest(\(configuration))"
 			case .passing:
-				"__safeDI_entered.passing(\(configuration))"
+				"\(places).passing(\(configuration))"
 			}
 		}
 	}
@@ -781,13 +783,14 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 	///   declaration takes from one place to another while it looks a slot or the nearest place of a type up: the test
 	///   adds the count to each line of the declaration that takes a step, the lines that set `place`.
 	private static func program(functions: [Function], isSendable: Bool, countsPlacesLookedAt: Bool = false) -> String {
-		func calls(on configuration: String, insideSendableFunction: Bool, indent: String) -> [String] {
+		let form: MockEnteredPlacesDeclarationForm = isSendable ? .sendable : .plain
+		func calls(on configuration: String, from places: String, insideSendableFunction: Bool, indent: String) -> [String] {
 			["\(indent)switch route.first {"]
 				+ functions.enumerated().filter { !insideSendableFunction || $0.element.isSendable }.flatMap { slot, function in
 					[
 						"\(indent)case \"\(function.name)\":",
 						"\(indent)    let next = route.dropFirst()",
-						"\(indent)    return reads + \(function.isSendable ? "SendableBuilder" : "PlainBuilder")<[String]> { __safeDI_\(function.name)(__safeDI_entered: \(function.entered(handing: "\(configuration).\(function.name)", slot: slot)), route: next) }.build()",
+						"\(indent)    return reads + \(function.isSendable ? "SendableBuilder" : "PlainBuilder")<[String]> { __safeDI_\(function.name)(__safeDI_entered: \(function.entered(handing: "\(configuration).\(function.name)", slot: slot, from: places)), route: next) }.build()",
 					]
 				}
 				+ ["\(indent)default:", "\(indent)    return reads", "\(indent)}"]
@@ -815,7 +818,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		lines.append("    static func reads(along route: ArraySlice<String>) -> [String] {")
 		lines.append("        let safeDIOverrides = Root.SafeDIMockConfiguration(name: \"root\")")
 		lines += MockEnteredSlot.mockEnteredPlacesDeclaration(
-			form: isSendable ? .sendable : .plain,
+			form: form,
 			entersNearest: functions.contains {
 				if case .nearest = $0.entry {
 					true
@@ -835,14 +838,14 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		).map { "        " + (countsPlacesLookedAt && $0.trimmingCharacters(in: .whitespaces).hasPrefix("place = ") ? $0 + "; placesLookedAt += 1" : $0) }
 		for function in functions {
 			lines += [
-				"        \(function.isSendable ? "@Sendable nonisolated " : "")func __safeDI_\(function.name)(__safeDI_entered: __safeDI_Entered<\(function.typeName).SafeDIMockConfiguration>, route: ArraySlice<String>) -> [String] {",
+				"        \(function.isSendable ? "@Sendable nonisolated " : "")func __safeDI_\(function.name)(__safeDI_entered: \(form.enteredTypeName)<\(function.typeName).SafeDIMockConfiguration>, route: ArraySlice<String>) -> [String] {",
 				"            let reads = [\"\(function.name) reads \\(__safeDI_entered.configuration.name)\"]",
 			]
-			lines += calls(on: "__safeDI_entered.configuration", insideSendableFunction: function.isSendable, indent: "            ")
+			lines += calls(on: "__safeDI_entered.configuration", from: "__safeDI_entered", insideSendableFunction: function.isSendable, indent: "            ")
 			lines.append("        }")
 		}
 		lines.append("        let reads = [String]()")
-		lines += calls(on: "safeDIOverrides", insideSendableFunction: false, indent: "        ")
+		lines += calls(on: "safeDIOverrides", from: form.noneEnteredName, insideSendableFunction: false, indent: "        ")
 		lines += ["    }", "}"]
 		return lines.joined(separator: "\n") + "\n"
 	}

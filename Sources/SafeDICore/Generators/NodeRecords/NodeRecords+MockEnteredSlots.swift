@@ -66,9 +66,11 @@ extension NodeRecords {
 	/// it here and shares no variant whose declarations differ in it.
 	/// The form of the places `declaration`'s function is handed, where it takes them (`takesMockEnteredPlaces(_:in:)`):
 	/// the `Sendable` twin where its group's are (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`), and
-	/// otherwise the one form `mock()` declares, whose names the plain and `Sendable` forms share.
+	/// otherwise the one form `mock()` declares: the `Sendable` one where the places must be `Sendable`, whose names are
+	/// the `Sendable` twin's, so that the module declares each form once under names of its own.
 	static func mockEnteredPlacesDeclarationForm(handedTo declaration: DeclarationID, in slots: MockEnteredSlots) -> MockEnteredPlacesDeclarationForm {
-		slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty || !slots.isHandedSendablePlacesBesidePlainByDeclaration[Int(declaration)] ? .plain : .sendableBesidePlain
+		guard !slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty else { return slots.placesMustBeSendable ? .sendable : .plain }
+		return slots.isHandedSendablePlacesBesidePlainByDeclaration[Int(declaration)] ? .sendable : .plain
 	}
 
 	/// Whether `parent`'s function hands `declaration`'s the places it was handed: where both take the places in one form.
@@ -319,7 +321,7 @@ struct MockEnteredSlots: Sendable {
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	let placesMustBeSendable: Bool
 	/// By declaration: whether its function is handed the `Sendable` twin of the places
-	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`). Empty where `mock()` declares one form of the places: every
+	/// (`MockEnteredPlacesDeclarationForm.sendable`). Empty where `mock()` declares one form of the places: every
 	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being
 	/// in one group where one builds the other, so each group's functions hand one another its places, and `mock()`
 	/// hands each group's first functions its value with none entered; a group in which an actor built with its
@@ -558,6 +560,13 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let readsFieldBeforeNearest: Bool
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
+}
+
+/// What a root's calls use of the places the module declares once for every root, and the forms it declares them in
+/// (`MockEnteredPlacesDeclarationForm`): the module declares each form for the roots of that form.
+struct MockModuleEnteredPlaces: Hashable, Sendable {
+	let use: MockEnteredPlacesUse
+	let forms: [MockEnteredPlacesDeclarationForm]
 }
 
 /// A configuration a new place of a mock's cycle may read (`MockEnteredSlots`): a concrete type, built the one way.

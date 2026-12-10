@@ -4797,21 +4797,21 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        apiSendableBuilder __safeDI_apiSendableBuilder: Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Hub {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
+		        nonisolated final class __safeDI_SendablePlace: Sendable {
 		            let slot: Int?
 		            let isNearestOfType: Bool
 		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
+		            let above: __safeDI_SendablePlace?
+		            let jump: __safeDI_SendablePlace?
+		            let nearestOfTypeAbove: __safeDI_SendablePlace?
 		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
 		            let depth: Int
 		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
 		                self.slot = slot
 		                self.isNearestOfType = isNearestOfType
 		                self.configured = configured
@@ -4843,47 +4843,47 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		                }
 		            }
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
-		            var top: __safeDI_Place?
+		            var top: __safeDI_SendablePlace?
 		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
 		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		                if let candidate = place, candidate.configuredType != type {
 		                    place = candidate.nearestOfEachTypeAbove[type]
 		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
 		                return found.configuration
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
 		                if var place = top, place.has(slot) {
 		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                        place = next
 		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
 		                        return .init(configuration: found.configuration, top: place)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
 		                }
 		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
 		            }
 		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_A_MockConfiguration>) -> A {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
 		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return A.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_a_Sendable.bBuilder(SafeDISendableMockScope_Api.A_Scope.bBuilder_Values())
 		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a))
 		            return B.__safeDI_init(api: api, a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a))
 		        return Hub(a: a)
 		    }
 		}
@@ -5172,21 +5172,21 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        apiSendableBuilder __safeDI_apiSendableBuilder: Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Hub {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
+		        nonisolated final class __safeDI_SendablePlace: Sendable {
 		            let slot: Int?
 		            let isNearestOfType: Bool
 		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
+		            let above: __safeDI_SendablePlace?
+		            let jump: __safeDI_SendablePlace?
+		            let nearestOfTypeAbove: __safeDI_SendablePlace?
 		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
 		            let depth: Int
 		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
 		                self.slot = slot
 		                self.isNearestOfType = isNearestOfType
 		                self.configured = configured
@@ -5218,53 +5218,53 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		                }
 		            }
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
-		            var top: __safeDI_Place?
+		            var top: __safeDI_SendablePlace?
 		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
 		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		                if let candidate = place, candidate.configuredType != type {
 		                    place = candidate.nearestOfEachTypeAbove[type]
 		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
 		                return found.configuration
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
 		                if var place = top, place.has(slot) {
 		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                        place = next
 		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
 		                        return .init(configuration: found.configuration, top: place)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
 		                }
 		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
 		            }
 		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_A_MockConfiguration>) -> A {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
 		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
 		            return A.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
+		        @Sendable nonisolated func __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let __safeDI_apiSendableBuilder_c_Sendable = __safeDI_apiSendableBuilder_a_Sendable.c_Sendable(SafeDISendableMockScope_Api.A_Scope.c_Sendable_Values())
 		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: __safeDI_apiSendableBuilder_c_Sendable, __safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return C.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: SafeDISendableMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: SafeDISendableMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_c_Sendable.bBuilder(SafeDISendableMockScope_Api.C_Scope.bBuilder_Values())
 		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
 		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a, c: c))
 		            return B.__safeDI_init(api: api, a: a, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a))
 		        return Hub(a: a)
 		    }
 		}
@@ -5569,21 +5569,21 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        a: A? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Hub {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
+		        nonisolated final class __safeDI_SendablePlace: Sendable {
 		            let slot: Int?
 		            let isNearestOfType: Bool
 		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
+		            let above: __safeDI_SendablePlace?
+		            let jump: __safeDI_SendablePlace?
+		            let nearestOfTypeAbove: __safeDI_SendablePlace?
 		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
 		            let depth: Int
 		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
 		                self.slot = slot
 		                self.isNearestOfType = isNearestOfType
 		                self.configured = configured
@@ -5615,47 +5615,47 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		                }
 		            }
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
 		            let configuration: Configuration
-		            var top: __safeDI_Place?
+		            var top: __safeDI_SendablePlace?
 		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
 		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		                if let candidate = place, candidate.configuredType != type {
 		                    place = candidate.nearestOfEachTypeAbove[type]
 		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
 		                return found.configuration
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
 		                if var place = top, place.has(slot) {
 		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                        place = next
 		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
 		                        return .init(configuration: found.configuration, top: place)
 		                    }
 		                }
 		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
 		                }
 		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
 		            }
 		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_A_MockConfiguration>) -> A {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
 		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return A.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_a_Sendable.bBuilder(SafeDISendableMockScope_Api.A_Scope.bBuilder_Values())
 		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a))
 		            return B.__safeDI_init(api: api, a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = if let a { a } else { __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)) }
+		        let a: A = if let a { a } else { __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a)) }
 		        return Hub(a: a)
 		    }
 		}

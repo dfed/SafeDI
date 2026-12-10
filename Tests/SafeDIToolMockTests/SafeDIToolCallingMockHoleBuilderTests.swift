@@ -882,89 +882,12 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	        plugApiSendableBuilder: (@Sendable () -> any PlugApi)? = nil,
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> RingHost {
-	        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-	            let configuration: Configuration
-	        }
-	        nonisolated final class __safeDI_Place: Sendable {
-	            let slot: Int?
-	            let isNearestOfType: Bool
-	            let configured: any Sendable
-	            let above: __safeDI_Place?
-	            let jump: __safeDI_Place?
-	            let nearestOfTypeAbove: __safeDI_Place?
-	            let configuredType: ObjectIdentifier
-	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-	            let depth: Int
-	            let entered0: UInt64
-	            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-	                self.slot = slot
-	                self.isNearestOfType = isNearestOfType
-	                self.configured = configured
-	                self.above = above
-	                let depthAbove = above?.depth ?? 0
-	                let near = above?.jump
-	                let nearDepth = near?.depth ?? 0
-	                depth = depthAbove + 1
-	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-	                nearestOfTypeAbove = nearestAbove
-	                configuredType = ObjectIdentifier(type(of: configured))
-	                if isNearestOfType, let nearestAbove {
-	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-	                    nearestOfEachTypeAbove = nearestOfEachType
-	                } else {
-	                    nearestOfEachTypeAbove = [:]
-	                }
-	                let word = slot.map { $0 >> 6 } ?? -1
-	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-	            }
-	            func has(_ slot: Int) -> Bool {
-	                let bit: UInt64 = 1 << UInt64(slot & 63)
-	                switch slot >> 6 {
-	                case 0: return entered0 & bit != 0
-	                default: return false
-	                }
-	            }
-	        }
-	        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-	            let configuration: Configuration
-	            var top: __safeDI_Place?
-	            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-	                if let candidate = place, candidate.configuredType != type {
-	                    place = candidate.nearestOfEachTypeAbove[type]
-	                }
-	                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-	                return found.configuration
-	            }
-	            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-	                if var place = top, place.has(slot) {
-	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-	                        place = next
-	                    }
-	                    if let found = place.configured as? __safeDI_Configured<Handed> {
-	                        return .init(configuration: found.configuration, top: place)
-	                    }
-	                }
-	                if nearestOfType, let nearest = nearest(Handed.self) {
-	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-	                }
-	                let configuration = handed()
-	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
-	            }
-	            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-	                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
-	            }
-	        }
-	        let __safeDI_entered = __safeDI_Entered(configuration: ())
-	        @Sendable nonisolated func __safeDI_ringStep(__safeDI_entered: __safeDI_Entered<RingStep.SafeDIMockConfiguration>) -> RingStep {
+	        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+	        @Sendable nonisolated func __safeDI_ringStep(__safeDI_entered: __safeDI_SendableEntered<RingStep.SafeDIMockConfiguration>) -> RingStep {
 	            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.entering(1, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
 	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ringBuilder) } else { RingStep(ringBuilder: ringBuilder) }
 	        }
-	        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
+	        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_SendableEntered<Ring.SafeDIMockConfiguration>) -> Ring {
 	            let ringStep: RingStep = __safeDI_ringStep(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ringStep))
 	            let ringInner: RingInner = __safeDI_ringInner(safeDIOverrides: __safeDI_entered.configuration.ringInner)
 	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ringStep, ringInner) } else { Ring(ringStep: ringStep, ringInner: ringInner) }
@@ -999,12 +922,12 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	            let plug: Plug = __safeDI_plug()
 	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(plug) } else { RingInner(plug: plug) }
 	        }
-	        func __safeDI_ring(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
+	        func __safeDI_ring(__safeDI_entered: __safeDI_SendableEntered<Ring.SafeDIMockConfiguration>) -> Ring {
 	            let ringStep: RingStep = __safeDI_ringStep(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ringStep))
 	            let ringInner: RingInner = __safeDI_ringInner_(safeDIOverrides: __safeDI_entered.configuration.ringInner)
 	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ringStep, ringInner) } else { Ring(ringStep: ringStep, ringInner: ringInner) }
 	        }
-	        let ring: Ring = __safeDI_ring(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.ring))
+	        let ring: Ring = __safeDI_ring(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.ring))
 	        return RingHost(ring: ring)
 	    }
 	}
@@ -1110,6 +1033,84 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	            let ringInner: RingInner.SafeDIMockConfiguration
 	            let safeDIBuilder: (@Sendable (RingStep, RingInner) -> Ring)?
 	        }
+	    }
+	}
+
+	nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+	    let configuration: Configuration
+	}
+	nonisolated final class __safeDI_SendablePlace: Sendable {
+	    let slot: Int?
+	    let isNearestOfType: Bool
+	    let configured: any Sendable
+	    let above: __safeDI_SendablePlace?
+	    let jump: __safeDI_SendablePlace?
+	    let nearestOfTypeAbove: __safeDI_SendablePlace?
+	    let configuredType: ObjectIdentifier
+	    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
+	    let depth: Int
+	    let entered0: UInt64
+	    init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+	        self.slot = slot
+	        self.isNearestOfType = isNearestOfType
+	        self.configured = configured
+	        self.above = above
+	        let depthAbove = above?.depth ?? 0
+	        let near = above?.jump
+	        let nearDepth = near?.depth ?? 0
+	        depth = depthAbove + 1
+	        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        nearestOfTypeAbove = nearestAbove
+	        configuredType = ObjectIdentifier(type(of: configured))
+	        if isNearestOfType, let nearestAbove {
+	            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	            nearestOfEachTypeAbove = nearestOfEachType
+	        } else {
+	            nearestOfEachTypeAbove = [:]
+	        }
+	        let word = slot.map { $0 >> 6 } ?? -1
+	        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	    }
+	    func has(_ slot: Int) -> Bool {
+	        let bit: UInt64 = 1 << UInt64(slot & 63)
+	        switch slot >> 6 {
+	        case 0: return entered0 & bit != 0
+	        default: return false
+	        }
+	    }
+	}
+	nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+	    let configuration: Configuration
+	    var top: __safeDI_SendablePlace?
+	    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+	        let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
+	        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        if let candidate = place, candidate.configuredType != type {
+	            place = candidate.nearestOfEachTypeAbove[type]
+	        }
+	        guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
+	        return found.configuration
+	    }
+	    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+	        if var place = top, place.has(slot) {
+	            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                place = next
+	            }
+	            if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+	                return .init(configuration: found.configuration, top: place)
+	            }
+	        }
+	        if nearestOfType, let nearest = nearest(Handed.self) {
+	            return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
+	        }
+	        let configuration = handed()
+	        return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+	    }
+	    func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
+	        .init(configuration: handed, top: __safeDI_SendablePlace(slot: nil, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: handed), above: top))
 	    }
 	}
 	#endif

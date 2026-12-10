@@ -1021,19 +1021,23 @@ extension DependencyTreeGenerator {
 		mockWorldsActorScan = nil
 		cleanLoweringOracle = nil
 		topGraphNaming = nil
-		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
-		// once for the module, at file scope in the module's mock configuration file, which no rename of a type or a file
-		// moves, whether or not a root kept its tree: each member a root's calls use, with a bit word for every 64 slots the
-		// most of any root enters.
-		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
-		let enteredPlacesDeclaration = enteredPlacesUses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
-			form: .plain,
-			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
-			passes: enteredPlacesUses.contains(where: \.passes),
-			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
-			readsFieldBeforeNearest: enteredPlacesUses.contains(where: \.readsFieldBeforeNearest),
-			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
-		).dropLast().joined(separator: "\n")
+		// Each form of the types the roots laid out from node records enter the places of their cycles with is declared once
+		// for the module, plain first, at file scope in the module's mock configuration file, which no rename of a type or a
+		// file moves, whether or not a root kept its tree: each member the calls of a root of that form use, with a bit word
+		// for every 64 slots the most of any such root enters.
+		let moduleEnteredPlaces = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlaces)
+		let enteredPlacesDeclarations = [MockEnteredPlacesDeclarationForm.plain, .sendable].compactMap { form -> String? in
+			let uses = moduleEnteredPlaces.filter { $0.forms.contains(form) }.map(\.use)
+			guard !uses.isEmpty else { return nil }
+			return MockEnteredSlot.mockEnteredPlacesDeclaration(
+				form: form,
+				entersNearest: uses.contains(where: \.entersNearest),
+				passes: uses.contains(where: \.passes),
+				leavesOut: uses.contains(where: \.leavesOut),
+				readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
+				slotCount: uses.map(\.slotCount).max() ?? 0,
+			).dropLast().joined(separator: "\n")
+		}
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
 			for root in laidOutUnbuiltMockRoots {
@@ -1045,7 +1049,7 @@ extension DependencyTreeGenerator {
 		laidOutUnbuiltMockRoots = []
 		let (rootedConfigurationCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
 			of: loweredRoots.map(\.lowered),
-			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
+			moduleDeclarations: enteredPlacesDeclarations,
 			mockConditionalCompilation: mockConditionalCompilation,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,

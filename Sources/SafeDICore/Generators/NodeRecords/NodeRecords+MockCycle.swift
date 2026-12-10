@@ -489,12 +489,12 @@ extension NodeRecords {
 		/// The kind the world is refused as where one of the types' configurations is not of the `Sendable` form.
 		let refusalWhereOneIsNot: NodeRecordRefusal
 		/// Whether `mock()` declares the `Sendable` places beside plain places of its other cycles
-		/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
+		/// (`MockEnteredPlacesDeclarationForm.sendable`).
 		let declaresPlainPlacesBeside: Bool
 
 		/// The forms `mock()` declares the places in, in the order it declares them.
 		var placesDeclarationForms: [MockEnteredPlacesDeclarationForm] {
-			declaresPlainPlacesBeside ? [.plain, .sendableBesidePlain] : [.sendable]
+			declaresPlainPlacesBeside ? [.plain, .sendable] : [.sendable]
 		}
 
 		/// The kind the world is refused as, or none where every type's configuration is among

@@ -34,7 +34,7 @@ extension ScopeGenerator {
 	/// `refused` is handed the refusal where the records refuse the root, which a root built after its records refused
 	/// carries (`UnbuiltMockRootLowering.refusal`).
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, mockRootHoles: SeamHoles? = nil, refused: (NodeRecordRefusal) -> Void = { _ in }) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, mockRootHoles: SeamHoles? = nil, refused: (NodeRecordRefusal) -> Void = { _ in }) throws -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlaces: MockModuleEnteredPlaces?)? {
 		var world = world
 		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
@@ -118,15 +118,14 @@ extension ScopeGenerator {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
-		// Where the module declares the plain form of the places' types once for every root (`declaresEnteredPlacesInModule`),
-		// `mock()` binds only the plain form's value with none entered; the `Sendable` form, named apart from the plain one,
-		// stays `mock()`'s own.
+		// Where the module declares the places' types once for every root (`declaresEnteredPlacesInModule`), in each form
+		// under names of its own, `mock()` binds only each form's value with none entered.
 		let placesForms = placesThatMustBeSendable?.placesDeclarationForms ?? [.plain]
-		let moduleEnteredPlacesUse = declaresEnteredPlacesInModule && placesForms.contains(.plain) ? nodeRecords.mockEnteredPlacesUse : nil
+		let moduleEnteredPlaces = declaresEnteredPlacesInModule ? nodeRecords.mockEnteredPlacesUse.map { MockModuleEnteredPlaces(use: $0, forms: placesForms) } : nil
 		let enteredPlacesDeclarations: [String] = nodeRecords.mockEnteredPlacesUse.map { use in
 			placesForms.flatMap { form -> [String] in
 				let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: form, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, readsFieldBeforeNearest: use.readsFieldBeforeNearest, slotCount: use.slotCount)
-				return form == .plain && moduleEnteredPlacesUse != nil ? Array(declaration.suffix(1)) : declaration
+				return moduleEnteredPlaces != nil ? Array(declaration.suffix(1)) : declaration
 			}
 		} ?? []
 		let enteredPlaces: [GeneratedCode] = (enteredPlacesDeclarations + nodeRecords.mockLoopSendableStructDeclarations)
@@ -143,7 +142,7 @@ extension ScopeGenerator {
 			// A world with variants of a cycle reads no prelaid rows, which lay out no variant.
 			((nodeRecords.cycleVariants.isEmpty ? prelaidRows : nil).flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid, mockAttributes: instantiable.mockAttributes) }
 				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true, hidesDeclarationsAboveLaterOnes: true, nestsLoopMembersWhereReadsResolveOtherwise: true, variants: nodeRecords.cycleVariants).map { (text: GeneratedCode.lines(enteredPlaces + $0).spelled(), calledHomeRows: [], homeClaims: nil) })
-				.map { (statements: $0.text, surface: surface, bindings: bindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlacesUse: moduleEnteredPlacesUse) }
+				.map { (statements: $0.text, surface: surface, bindings: bindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlaces: moduleEnteredPlaces) }
 		}
 		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
 		// A root whose own type's home also captures values its level binds as nodes keeps the statements that bind them,
@@ -156,7 +155,7 @@ extension ScopeGenerator {
 		let homeCall = MockHomes.ownHomeCall(of: ownHome, after: layout.statements, fields: homeSurface.overridesFields, indent: TypeKeyBody.rootStatementIndentation)
 		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
 		guard let homeCall else { return layout }
-		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
+		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlaces: nil)
 	}
 }
 
@@ -164,7 +163,7 @@ extension MockLowering {
 	/// What a mock root's records lay out (`ScopeGenerator.nodeRecordsMockStatements`): its statements, its surface, what it
 	/// binds beside its nodes, the rows of the homes it calls, its home claims, whether it calls its own type's home, and its
 	/// use of the module's entered places.
-	typealias RootStatements = (statements: String, surface: RootSurface, bindings: RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)
+	typealias RootStatements = (statements: String, surface: RootSurface, bindings: RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlaces: MockModuleEnteredPlaces?)
 
 	/// The statements of a root that is one call of its own type's home, `ownHome`, or `nil` where it is none: it binds
 	/// nothing before its nodes but what its signature binds (`bindings`), the home captures no node of its
@@ -178,6 +177,6 @@ extension MockLowering {
 		// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
 		// `mock()`'s.
 		let homeClaims = !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
-		return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlacesUse: nil)
+		return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlaces: nil)
 	}
 }

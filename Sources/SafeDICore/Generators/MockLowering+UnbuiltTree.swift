@@ -693,7 +693,7 @@ extension ScopeGenerator {
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
-			return (MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, homeClaims: homeClaims, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole), nil)
+			return (MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, homeClaims: homeClaims, moduleEnteredPlaces: layout.moduleEnteredPlaces, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole), nil)
 		}
 		return (
 			MockLowering.Result(
@@ -701,7 +701,7 @@ extension ScopeGenerator {
 				configurations: layout.surface.configurations,
 				calledHomeRows: layout.calledHomeRows,
 				homeClaims: homeClaims,
-				moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
+				moduleEnteredPlaces: layout.moduleEnteredPlaces,
 			),
 			layout.surface.cleanConfigurationWalk,
 		)

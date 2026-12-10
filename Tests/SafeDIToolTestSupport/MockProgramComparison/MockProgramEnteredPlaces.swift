@@ -26,10 +26,9 @@ public enum MockProgramEnteredPlaces {
 	public enum Form: CaseIterable, Sendable {
 		case plain
 		case sendable
-		case sendableBesidePlain
 
 		var isPlain: Bool {
-			self != .sendableBesidePlain
+			self == .plain
 		}
 
 		var placeTypeName: String {
@@ -56,7 +55,7 @@ public enum MockProgramEnteredPlaces {
 			for entersNearest in [false, true] {
 				for passes in [false, true] {
 					for leavesOut in [false, true] where Self.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: words * 64) == lines {
-						return form == .sendableBesidePlain ? .sendableBesidePlain : .plain
+						return form == .plain ? .plain : .sendableBesidePlain
 					}
 				}
 			}

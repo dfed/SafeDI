@@ -210,7 +210,7 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"
 	/// The names of the `Sendable` twins of those three types, which such a `mock()` declares beside them where the
 	/// places of some of its cycles take their `Sendable` form and the places of others do not
-	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
+	/// (`MockEnteredPlacesDeclarationForm.sendable`).
 	static let mockEnteredSendablePlaceTypeName = "\(builderFunctionNamePrefix)SendablePlace"
 	static let mockEnteredSendableConfiguredTypeName = "\(builderFunctionNamePrefix)SendableConfigured"
 	static let mockEnteredSendableTypeName = "\(builderFunctionNamePrefix)SendableEntered"
