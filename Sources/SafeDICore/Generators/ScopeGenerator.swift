@@ -1344,6 +1344,15 @@ actor ScopeGenerator: Sendable {
 		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
 		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
 		var unavailableDependencyProperties = [Property]()
+		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
+		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
+		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it
+		/// (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
+		var unavailableDependencyPropertiesUncertainVisitsName = [Property]()
+		/// Those of `unavailableDependencyPropertiesUncertainVisitsName` that no certain visit outside every `@Sendable`
+		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
+		/// that no body reads, refuses the root.
+		var unavailableDependencyPropertiesOnlyUncertainVisitsName = [Property]()
 		/// The places inside the fills of the tree's calls of other modules' public mocks (`FillPlace`), in the order the calls
 		/// are generated, each a place of a builder `mock()` takes. The query and a public mock's promotion read a tree that
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).

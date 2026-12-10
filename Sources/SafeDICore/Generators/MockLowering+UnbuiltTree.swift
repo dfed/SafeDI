@@ -36,7 +36,7 @@ struct UnbuiltMockRoot: Sendable {
 	/// made from the rows graph, which its world's top graph names once its world is laid out (`MockWorldsSharing.NamingLater`).
 	private(set) var namedFrom: NamingGraph?
 	/// The names of the root's tree and the inputs of its parameters, both read from its world.
-	let treeNames: ScopeGenerator.TreeNames
+	private(set) var treeNames: ScopeGenerator.TreeNames
 	private(set) var inputs: MockRootParameterInputs
 	/// The children the root's level builds, in build order, read off the world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`).
 	let childrenInBuildOrder: [Property]
@@ -99,6 +99,19 @@ struct UnbuiltMockRoot: Sendable {
 		var root = self
 		root.inputs.mockBuilders = builders
 		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: treeNames, inputs: root.inputs)
+		return root
+	}
+
+	/// This root with no override of `dropped`, properties its tree instantiates only if available that nothing fulfills,
+	/// its signature lowered again without them, so that every type that declares one binds it to `nil`.
+	func droppingOverrides(of dropped: Set<Property>, of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
+		var names = treeNames.names
+		names.unavailableDependencyProperties.removeAll { dropped.contains($0) }
+		names.unavailableDependencyPropertiesUncertainVisitsName = []
+		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = []
+		var root = self
+		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
+		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
 		return root
 	}
 
@@ -702,6 +715,7 @@ extension ScopeGenerator {
 				calledHomeRows: layout.calledHomeRows,
 				homeClaims: homeClaims,
 				moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
+				laidOutStatements: layout.statements,
 			),
 			layout.surface.cleanConfigurationWalk,
 		)
