@@ -166,7 +166,7 @@ extension NodeRecords {
 			filledLabels: Set(records.rootCallsByLabel.keys),
 			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
 			isSpelledInPlace: true,
-			isInsideFillTree: isInsideFillTree,
+			isInsideFillTree: isInsideFillTree && !FillInnerScopes.isReachedThroughNoFill(declaration, in: world),
 			ownStructRoute: ownStructRoute,
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
@@ -286,7 +286,9 @@ extension NodeRecords {
 		}
 		// A fill whose tree builds this call again declares it in its place, naming the call's level functions rather than
 		// declaring its fills again, and naming no guard, as 2.4.5 writes it (`TypeKeyLayout.reenteredCalls`).
-		var reenteredRecord = record
+		// It reads no override either: no configuration holds a field for a place a fill builds, so a call whose one
+		// declaration the root's own tree builds too with its override reads none where a fill builds it again.
+		var reenteredRecord = record.callingPublicMockWithNoOverride
 		reenteredRecord.callFields = CallFields(leadingStatement: nil, closureArguments: [])
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
