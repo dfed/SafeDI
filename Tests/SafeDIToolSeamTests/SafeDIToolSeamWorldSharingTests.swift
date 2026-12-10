@@ -110,6 +110,37 @@ struct SafeDIToolSeamWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesEverySeamOfModule_whenFillOfSendablePlaceBuildsTypeAnotherSeamBuilds() async throws {
+		// `Outer0` calls `Inner`, whose place `router` is built inside `profileBuilder`'s `@Sendable` builder function, so
+		// `App` fills it in a `@Sendable` function, whose tree builds `Shared`; `Outer1` builds `Shared` too, and `Outer0`'s
+		// `Box` builds it again, so the two seams' own roots may share rows. Each module's
+		// generated code compiles, and every seam laid out from shared rows is laid out as from its world built whole.
+		let feature = [
+			"public protocol Router: Sendable {}",
+			seamFixtureType(named: "Profile", declarations: ["@Instantiated let router: any Router"], conformances: ", Sendable"),
+			seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let profileBuilder: SendableInstantiator<Profile>"], conformances: ", Sendable"),
+		]
+		let app = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"], conformances: ", Sendable"),
+			seamFixtureType(named: "Leaf", declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "Box", declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Outer0", isSeam: true, declarations: ["@Instantiated let inner: Inner", "@Instantiated let box: Box"]),
+			seamFixtureType(named: "Outer1", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outer0: Outer0", "@Instantiated let outer1: Outer1"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamWorldSharingReport.self)
+		_ = try await SeamWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		for await report in stream {
+			#expect(report.differences == [])
+		}
+	}
+
 	// MARK: Fixtures
 
 	/// `Shared`, which receives `token` and builds `Leaf` behind an instantiator, and `Leaf`, which receives `token` too.
