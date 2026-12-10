@@ -98,6 +98,17 @@ extension NodeRecords {
 		/// takes the name apart as its cycle parameter, which each call passes the binding nearest it.
 		var labelsSeenApartByCalls: Set<String> = []
 
+		/// Leaves each variant's construction no label it reads seen apart (`labelsReadSeenApart`) under the name the mock root
+		/// binds its wrapper apart (`wrapperArgumentNames`), which every call of the variant's one function would read: in a
+		/// world with no cycle the function takes the label as a parameter, which each call passes the name its body sees,
+		/// the root's call that wrapper's name, so a call beneath a declaration of the label is handed that declaration, as
+		/// 2.4.5 hands it (families seed 748).
+		mutating func passLabelsReadSeenApartAsParameters() {
+			for (variant, labels) in labelsReadSeenApart {
+				wrapperArgumentNames[Int(variant)] = wrapperArgumentNames[Int(variant)].filter { !labels.contains($0.key.label) }
+			}
+		}
+
 		/// Leaves each variant only the receives it binds again or reads by a wrapper's name that it is not passed `nil` for:
 		/// a receive only if available whose name apart is not built where the variant is, as `answers` find it, binds and
 		/// reads nothing, as the walk binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
