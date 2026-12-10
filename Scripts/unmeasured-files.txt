@@ -21,6 +21,7 @@ Sources/SafeDICore/Generators/Emission/Answer.swift: an enum of cases only, whic
 Sources/SafeDICore/Generators/Emission/FillInlining.swift: stored properties only, which compile to no executable code
 Sources/SafeDICore/Generators/MockLowering+CycleOverrides.swift: stored properties only, which compile to no executable code
 Sources/SafeDICore/Generators/NodeRecords/MockWorldSharingObservation.swift: an enum of a @TaskLocal declaration and structs of stored properties only, which compile to no executable lines a coverage report records
+Sources/SafeDICore/Generators/NodeRecords/SeamWorldSharingObservation.swift: an enum of a @TaskLocal declaration and structs of stored properties only, which compile to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuilderCallArgument.swift: stored properties only, which compile to no executable code
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuiltDeclaration.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/CodeGeneration.swift: an enum of cases only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
