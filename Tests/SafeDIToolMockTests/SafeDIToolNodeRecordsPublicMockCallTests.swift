@@ -13240,12 +13240,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenFillOfPublicMockCallBuildsTypeTheRootBuildsToo() async {
+	mutating func mock_buildsFillsOwnDialReadingNoOverride_whenFillOfPublicMockCallBuildsTypeTheRootBuildsToo() async throws {
 		// `Router` calls `Feed`'s public mock `Panel`, whose `Hub` takes `any Navigator`, which `App` fills with
-		// `LiveNavigator`; the fill builds `Dial`, which `Root` builds too and which builds a child, so the fill's tree holds a
-		// node a body outside it builds, which the records of a filled call do not make yet: generation refuses the root
-		// rather than write the fill's tree another way than the walk.
-		let messages = await errorMessagesOfMockOfRoot(
+		// `LiveNavigator`; the fill builds `Dial`, which `Root` builds too and which builds a child. The fill's tree builds its
+		// own `Dial`, reading no override, as 2.4.5 builds it, while the root's reads `safeDIOverrides.dial`.
+		let (output, reports) = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13279,6 +13278,343 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			final class Dial: Instantiable {
 			    init(meter: Meter) { self.meter = meter }
 			    @Instantiated let meter: Meter
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(dial: Dial) { self.dial = dial }
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+			    @Instantiated let router: Router
+			    @Instantiated let dial: Dial
+			}
+			""",
+		)
+		#expect(reports.map(\.everyRefusal) == [[]])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            router: Router.SafeDIMockConfiguration = .init(),
+		            dial: Dial.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                router: router,
+		                dial: dial
+		            )
+		        }
+
+		        var router: Router.SafeDIMockConfiguration { __safeDI_storage.router }
+		        var dial: Dial.SafeDIMockConfiguration { __safeDI_storage.dial }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                router: Router.SafeDIMockConfiguration,
+		                dial: Dial.SafeDIMockConfiguration
+		            ) {
+		                self.router = router
+		                self.dial = dial
+		            }
+
+		            let router: Router.SafeDIMockConfiguration
+		            let dial: Dial.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        navigatorBuilder: (() -> any Navigator)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_router(safeDIOverrides: Router.SafeDIMockConfiguration) -> Router {
+		            func __safeDI_panel() -> Panel {
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(_ scope: Panel.SafeDIMockScope_Navigator.Hub_Scope.navigator_Values) -> any Navigator {
+		                    func __safeDI_navigator() -> LiveNavigator {
+		                        func __safeDI_dial() -> Dial {
+		                            let meter = Meter()
+		                            return Dial(meter: meter)
+		                        }
+		                        let dial: Dial = __safeDI_dial()
+		                        return LiveNavigator(dial: dial)
+		                    }
+		                    let navigator: any Navigator = __safeDI_navigator()
+		                    return navigator
+		                }
+		                func __safeDI_navigatorBuilder_Panel() -> Panel.SafeDIMockScope_Navigator.__safeDI_Builder<any Navigator> {
+		                    .init(hub: { _ in __safeDI_navigatorBuilder_Panel_Hub_Scope() })
+		                }
+		                func __safeDI_navigatorBuilder_Panel_Hub_Scope() -> Panel.SafeDIMockScope_Navigator.Hub_Scope.__safeDI_Builder<any Navigator> {
+		                    .init(navigator: { scope in __safeDI_navigatorBuilder_Panel_Hub_Scope_navigator(scope) })
+		                }
+		                _ = Panel.__safeDI_Panel_mock_38126D1977C07E35.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Panel.__safeDI_mock(navigatorBuilder: navigatorBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_navigatorBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
+		            }
+		            let panel: Panel = __safeDI_panel()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Router(panel: panel) }
+		        }
+		        let router: Router = __safeDI_router(safeDIOverrides: safeDIOverrides.router)
+		        func __safeDI_dial(safeDIOverrides: Dial.SafeDIMockConfiguration) -> Dial {
+		            let meter = if let safeDIBuilder = safeDIOverrides.meter { safeDIBuilder() } else { Meter() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(meter) } else { Dial(meter: meter) }
+		        }
+		        let dial: Dial = __safeDI_dial(safeDIOverrides: safeDIOverrides.dial)
+		        return Root(router: router, dial: dial)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Router {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panel: Panel.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Panel) -> Router)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIOverrides { __safeDI_storage.panel }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Panel) -> Router)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIOverrides,
+		                safeDIBuilder: ((Panel) -> Router)?
+		            ) {
+		                self.panel = panel
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: Panel.SafeDIOverrides
+		            let safeDIBuilder: ((Panel) -> Router)?
+		        }
+		    }
+		}
+
+		extension Dial {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            meter: (() -> Meter)? = nil,
+		            _ safeDIBuilder: ((Meter) -> Dial)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                meter: meter,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var meter: (() -> Meter)? { __safeDI_storage.meter }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Meter) -> Dial)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                meter: (() -> Meter)?,
+		                safeDIBuilder: ((Meter) -> Dial)?
+		            ) {
+		                self.meter = meter
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let meter: (() -> Meter)?
+		            let safeDIBuilder: ((Meter) -> Dial)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenFillOfPublicMockCallBuildsTypeAroundTheCallAgain() async {
+		// `Router` calls `Feed`'s public mock `Panel`, whose `Hub` takes `any Navigator`, which `App` fills with
+		// `LiveNavigator`; the fill's `Dial` builds `Router` again, so the call is placed both inside its own fill's tree and
+		// outside the fills. The records lay the outer call out reading no override, so generation refuses the root.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class Dial: Instantiable {
+			    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
+			    @Instantiated let routerBuilder: Instantiator<Router>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(dial: Dial) { self.dial = dial }
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(router: Router) { self.router = router }
+			    @Instantiated let router: Router
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenLoopOfBuildersInsideFillOfPublicMockCallHoldsTypeTheRootBuildsToo() async {
+		// The fill `LiveNavigator` of `Panel`'s place builds `Dial`, whose builder of `Meter` builds `Dial` again, and `Root`
+		// builds `Dial` too: the records share one configuration down the loop's laps, so generation refuses the root.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class Dial: Instantiable {
+			    init(meterBuilder: Instantiator<Meter>) { self.meterBuilder = meterBuilder }
+			    @Instantiated let meterBuilder: Instantiator<Meter>
+			}
+
+			@Instantiable
+			final class Meter: Instantiable {
+			    init(dial: Dial) { self.dial = dial }
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+			final class LiveNavigator: Navigator, Instantiable {
+			    init(dial: Dial) { self.dial = dial }
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			final class Router: Instantiable {
+			    init(panel: Panel) { self.panel = panel }
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(generateMock: true)
+			final class Root: Instantiable {
+			    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+			    @Instantiated let router: Router
+			    @Instantiated let dial: Dial
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenLoopOfBuildersThroughFillOfPublicMockCallHoldsTypeTheRootBuildsToo() async {
+		// The fill `LiveNavigator` builds `Dial`, whose builder of `LiveNavigator` closes the loop through the fill itself, and
+		// `Root` builds `Dial` too: generation refuses the root, as where the loop lies beneath the fill.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let hub: Hub
+			}
+
+			public protocol Navigator: AnyObject {}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    init(navigator: any Navigator) { self.navigator = navigator }
+			    @Instantiated public let navigator: any Navigator
+			}
+			""",
+			app: """
+			@Instantiable
+			final class Dial: Instantiable {
+			    init(navigatorBuilder: Instantiator<LiveNavigator>) { self.navigatorBuilder = navigatorBuilder }
+			    @Instantiated let navigatorBuilder: Instantiator<LiveNavigator>
 			}
 
 			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])

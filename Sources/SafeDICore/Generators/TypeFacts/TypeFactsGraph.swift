@@ -41,6 +41,9 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		/// Whether the declaration is a fill a call passes for a hole, which reads the fields of the case it fills, rather
 		/// than a child the record's type instantiates.
 		let isFill: Bool
+		/// Whether the declaration is a fill's own copy of one a body outside the fills builds too (`FillCopies`): beneath
+		/// the fill, it reads no override, as 2.4.5 builds it there, while the body outside reads its overrides.
+		let isFillCopy: Bool
 		let leaf: Leaf
 		/// A leaf's position among its record's properties to generate, or -1.
 		let leafIndex: Int32
@@ -50,14 +53,51 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	///   - moduleID: The declaration's module ID where the freeze gave one (`FrozenModuleDeclarations`), and -1 otherwise.
 	///   - baseRecordIndex: The position of `scope`'s record among its map's own records, or -1 for a record that is not one.
 	init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, erasedToConcreteExistential: Bool, isFill: Bool, moduleID: Int32 = -1, baseRecordIndex: Int32 = -1) {
-		payload = Payload(scope: scope, property: property, propertyID: propertyID, alias: nil, isOnlyIfAvailableAlias: false, moduleID: moduleID, baseRecordIndex: baseRecordIndex)
-		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, leaf: .none, leafIndex: -1)
+		payload = Payload(scope: scope, property: property, propertyID: propertyID, alias: nil, isOnlyIfAvailableAlias: false, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: false, fillCopies: nil)
+		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, isFillCopy: false, leaf: .none, leafIndex: -1)
 	}
 
 	/// A leaf `scope` declares: an alias of `fulfillingProperty`, or a hole where that is `nil`.
 	init(leafOf scope: ConstructionScope, property: Property, at index: Int, erasedToConcreteExistential: Bool, aliasOf fulfillingProperty: Property?, onlyIfAvailable: Bool, moduleID: Int32) {
-		payload = Payload(scope: scope, property: property, propertyID: nil, alias: fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }, isOnlyIfAvailableAlias: onlyIfAvailable, moduleID: moduleID, baseRecordIndex: -1)
-		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
+		payload = Payload(scope: scope, property: property, propertyID: nil, alias: fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }, isOnlyIfAvailableAlias: onlyIfAvailable, moduleID: moduleID, baseRecordIndex: -1, isBeneathFill: false, fillCopies: nil)
+		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, isFillCopy: false, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
+	}
+
+	private init(key: Key, payload: Payload) {
+		self.key = key
+		self.payload = payload
+	}
+
+	/// This declaration as a child of `parent`: beneath a fill where the parent is a fill or beneath one, a copy of its
+	/// own where the parent is one or the walk's fill copies name it there, and carrying the walk's fill copies on.
+	func reached(from parent: TypeFactsDeclaration) -> TypeFactsDeclaration {
+		let isBeneathFill = parent.key.isFill || parent.isBeneathFill
+		let fillCopies = parent.payload.fillCopies
+		guard isBeneathFill || fillCopies != nil else { return self }
+		let isFillCopy = parent.key.isFillCopy || isBeneathFill && fillCopies?.keys.contains(key) == true
+		let key = Key(record: key.record, property: key.property, erasedToConcreteExistential: key.erasedToConcreteExistential, isFill: key.isFill, isFillCopy: isFillCopy, leaf: key.leaf, leafIndex: key.leafIndex)
+		return TypeFactsDeclaration(key: key, payload: Payload(scope: scope, property: property, propertyID: propertyID, alias: alias, isOnlyIfAvailableAlias: isOnlyIfAvailableAlias, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: isBeneathFill, fillCopies: fillCopies))
+	}
+
+	/// This root declaration, whose walk makes a copy of each of `fillCopies` beneath a fill.
+	func splitting(_ fillCopies: FillCopies) -> TypeFactsDeclaration {
+		TypeFactsDeclaration(key: key, payload: Payload(scope: scope, property: property, propertyID: propertyID, alias: alias, isOnlyIfAvailableAlias: isOnlyIfAvailableAlias, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: isBeneathFill, fillCopies: fillCopies))
+	}
+
+	/// Whether a fill's tree builds the declaration, beneath the fill.
+	var isBeneathFill: Bool {
+		payload.isBeneathFill
+	}
+
+	/// The declarations of a mock root's world, by key, that the tree of a fill of another module's public mock call builds
+	/// and a body outside the fills builds too, each of which a fill's tree builds as a copy of its own
+	/// (`TypeFactsWalk.fillCopies(of:)`).
+	final class FillCopies: Sendable {
+		init(keys: Set<Key>) {
+			self.keys = keys
+		}
+
+		let keys: Set<Key>
 	}
 
 	let key: Key
@@ -106,7 +146,9 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	/// holds a declaration per node, and a copy of the payload in each would cost every copy of the node its size.
 	/// Nothing compares it, since a declaration's identity is its key; it lives as long as the last node that holds it.
 	private final class Payload: Sendable {
-		init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, alias: Alias?, isOnlyIfAvailableAlias: Bool, moduleID: Int32, baseRecordIndex: Int32) {
+		init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, alias: Alias?, isOnlyIfAvailableAlias: Bool, moduleID: Int32, baseRecordIndex: Int32, isBeneathFill: Bool, fillCopies: FillCopies?) {
+			self.isBeneathFill = isBeneathFill
+			self.fillCopies = fillCopies
 			self.scope = scope
 			self.property = property
 			self.propertyID = propertyID
@@ -123,6 +165,8 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		let isOnlyIfAvailableAlias: Bool
 		let moduleID: Int32
 		let baseRecordIndex: Int32
+		let isBeneathFill: Bool
+		let fillCopies: FillCopies?
 	}
 
 	private let payload: Payload
@@ -1085,7 +1129,7 @@ struct TypeFactsGraph: Sendable {
 				hasRoot: false,
 				rootHandsValues: false,
 			)
-			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
+			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true)
 			edgeOpens = graph.edgeFacts.map(\.opens)
 		}
 
@@ -1122,7 +1166,7 @@ struct TypeFactsGraph: Sendable {
 					fields.labelTexts = TypeFactsSharedValues(labelValues)
 					fields.labelIDsByText = labelIDsByText
 				}
-				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true))
 				fields.outcomes = TypeFactsOutcomes.Rounds().outcomes
 			}
 			let family = TypeFactsGraph.familyOfCall(forMockGeneration: copy.forMockGeneration, holesArePlaces: copy.holesArePlaces, casesBeneath: copy.casesBeneath, edgeTargets: copy.graph.edgeTargets, edgeOpens: edgeOpens)
@@ -1500,6 +1544,7 @@ struct TypeFactsGraph: Sendable {
 			// overrides it binds), so what reaches a read from above the root is a value, never `nil` (rule A).
 			rootHandsValues: forMockGeneration,
 			seeds: seeds,
+			forMockGeneration: forMockGeneration,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
 		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && seeds == nil), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
@@ -1646,6 +1691,7 @@ struct TypeFactsGraph: Sendable {
 		rootDeclarations: [(property: Property, id: Int32)],
 		rootHandsValues: Bool,
 		seeds: [Seed]?,
+		forMockGeneration: Bool,
 	) -> (variants: TypeFactsVariants, table: AnswerTable) {
 		var table = AnswerTable(
 			of: graph,
@@ -1664,7 +1710,7 @@ struct TypeFactsGraph: Sendable {
 			rootHandsValues: rootHandsValues,
 		)
 		if let seeds {
-			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
+			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [], keepsCycleApartBeneathMember: true)
 			table.run(seeds, on: &worklist, ids: inputs.ids, family: family)
 			return (TypeFactsVariants(finishing: worklist, graph: graph), table)
 		}
@@ -1678,6 +1724,7 @@ struct TypeFactsGraph: Sendable {
 			// table for each call, retaining every column (Swift 6.2).
 			key: { table.keyInPlace($0, $1, $2) },
 			madeAgain: madeAgain,
+			keepsCycleApartBeneathMember: forMockGeneration,
 		)
 		return (variants, table)
 	}
@@ -4096,6 +4143,67 @@ struct TypeFactsWalk {
 	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it. The dispatchers
 	/// of each call it reaches are read from, and made into, `recordFacts`.
 	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(building: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+		// A declaration a fill's tree builds and a body outside the fills builds too reads its overrides outside alone: the
+		// walk is made again, with a copy of it beneath the fills (`fillCopies(of:)`), where there is one.
+		if let fillCopies = walk.fillCopies(fromRoots: roots) {
+			self = TypeFactsWalk(building: roots.map { $0.splitting(fillCopies) }, frontierRows: frontierRows, recordFacts: &recordFacts)
+		} else {
+			self = walk
+		}
+	}
+
+	/// The declarations of the walk a fill of another module's public mock call builds in its tree and a route from a root
+	/// that enters no fill reaches too, which build a child, are on no cycle, and beneath which nothing is on a cycle,
+	/// calls a seam or a public mock, or is a fill: a copy of each beneath the fills reads no override, as 2.4.5 builds the
+	/// fill's tree, while the body outside reads its overrides. `nil` where there is none.
+	private func fillCopies(fromRoots roots: [TypeFactsDeclaration]) -> TypeFactsDeclaration.FillCopies? {
+		guard !fillsOfCalls.isEmpty else { return nil }
+		let nodes = graph.nodes
+		var isReachedOutsideFills = [Bool](repeating: false, count: nodes.count)
+		var isBeneathFill = [Bool](repeating: false, count: nodes.count)
+		var pendingOutside = [Int]()
+		var pendingBeneath = [Int]()
+		pendingOutside.append(contentsOf: roots.compactMap(graph.index(of:)))
+		while let node = pendingOutside.popLast() {
+			guard !isReachedOutsideFills[node] else { continue }
+			isReachedOutsideFills[node] = true
+			for target in graph.targets(from: node) {
+				if nodes[target].key.isFill {
+					if nodes[node].scope.publicMockCall != nil {
+						pendingBeneath.append(contentsOf: graph.targets(from: target))
+					}
+				} else {
+					pendingOutside.append(target)
+				}
+			}
+		}
+		while let node = pendingBeneath.popLast() {
+			guard !isBeneathFill[node] else { continue }
+			isBeneathFill[node] = true
+			pendingBeneath.append(contentsOf: graph.targets(from: node))
+		}
+		var keys = Set<TypeFactsDeclaration.Key>()
+		for node in nodes.indices where isBeneathFill[node] && isReachedOutsideFills[node] && !graph.edges(from: node).isEmpty && isCopiedBeneathFill(node) {
+			keys.insert(nodes[node].key)
+		}
+		return keys.isEmpty ? nil : TypeFactsDeclaration.FillCopies(keys: keys)
+	}
+
+	/// Whether `node` and every declaration beneath it are on no cycle, call no seam or public mock, and are no fill.
+	private func isCopiedBeneathFill(_ node: Int) -> Bool {
+		var isVisited = Set<Int>()
+		var pending = [node]
+		while let next = pending.popLast() {
+			guard isVisited.insert(next).inserted else { continue }
+			let declaration = graph.nodes[next]
+			guard !graph.isOnCycle(next), !declaration.key.isFill, declaration.scope.seamCall == nil, declaration.scope.publicMockCall == nil else { return false }
+			pending.append(contentsOf: graph.targets(from: next))
+		}
+		return true
+	}
+
+	private init(building roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -4146,7 +4254,7 @@ struct TypeFactsWalk {
 					edgeFillKeys[Int(fill.edge)] = fill.key
 				}
 			}
-			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys, keysTakenBeneathFillsByCall: Self.keysTakenBeneathFills(of: sendabilityCalls, in: graph))
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
@@ -4157,6 +4265,64 @@ struct TypeFactsWalk {
 		self.sendabilityCalls = sendabilityCalls
 		self.fillKeys = fillKeys
 		self.frontiers = frontiers
+	}
+
+	/// The keys of the fills a call's fills take beside their own: where a call inside a fill of the call is of another
+	/// call's type, on a cycle, and a call of its type encloses it through a fill on its first route without enclosing the
+	/// call, the call declares that enclosing call's levels again in its own place, which the inner call re-enters as it
+	/// does beneath the enclosing call itself (`NodeRecords.callsReenteredBeneath`): so the inner call's fills of those
+	/// keys are re-entered on every route, whichever call's fill holds it. Empty in nearly every world: only a call inside
+	/// a fill of a call of another type makes an entry.
+	static func keysTakenBeneathFills(of calls: [TypeFactsFillSendability.Call], in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int: [Int32]] {
+		var fillKeysByCall = [Int: [Int32]]()
+		for call in calls {
+			fillKeysByCall[Int(call.node), default: []] += call.fills.map(\.key)
+		}
+		func isPublicMockCall(_ node: Int) -> Bool {
+			TypeFactsGraph.construction(of: graph.nodes[node], forMockGeneration: true) == .publicMockCall
+		}
+		func calledType(of node: Int) -> TypeDescription {
+			graph.nodes[node].scope.instantiable.concreteInstantiable
+		}
+		var parents: [[Int]]?
+		var keysByCall = [Int: [Int32]]()
+		for call in calls {
+			let node = Int(call.node)
+			guard isPublicMockCall(node) else { continue }
+			var enclosingCalls = [Int]()
+			for fill in call.fills {
+				let fillNode = Int(graph.edgeTargets[Int(fill.edge)])
+				for inner in graph.edges(from: fillNode).map(Int.init) where fillKeysByCall[inner] != nil && isPublicMockCall(inner) && graph.isOnCycle(inner) && calledType(of: inner) != calledType(of: node) {
+					let route = graph.firstRoute(to: inner)
+					for (caller, child) in zip(route, route.dropFirst()) where caller != node && !enclosingCalls.contains(caller) && isPublicMockCall(caller) && graph.nodes[child].key.isFill && calledType(of: caller) == calledType(of: inner) {
+						enclosingCalls.append(caller)
+					}
+				}
+			}
+			guard !enclosingCalls.isEmpty else { continue }
+			// A call above the call on some route is left out: the call declares no level of it again, as its record
+			// re-enters only a call outside its own.
+			if parents == nil {
+				var made = [[Int]](repeating: [], count: graph.nodes.count)
+				for source in graph.nodes.indices {
+					for target in graph.edges(from: source) {
+						made[Int(target)].append(source)
+					}
+				}
+				parents = made
+			}
+			var isAncestor = [Bool](repeating: false, count: graph.nodes.count)
+			var nodesToVisit = parents?[node] ?? []
+			while let ancestor = nodesToVisit.popLast() {
+				guard !isAncestor[ancestor] else { continue }
+				isAncestor[ancestor] = true
+				nodesToVisit += parents?[ancestor] ?? []
+			}
+			for enclosing in enclosingCalls where !isAncestor[enclosing] {
+				keysByCall[node, default: []] += fillKeysByCall[enclosing] ?? []
+			}
+		}
+		return keysByCall
 	}
 
 	/// What a world's cycles are, as the per-type plan of cycles reads them (`NodeRecords.cycleVariants`).

@@ -83,6 +83,12 @@ enum SourceRule: String, CaseIterable {
 	/// freed out of order with the async frame's allocations. The scope goes in a synchronous function that is never
 	/// inlined (`GenerationWork.unobserved(_:)`, `MockWorldsSharedGraph.standingInForTests(_:)`).
 	case syncTaskLocalScopeInAsync
+	/// An `async let` in shipped code. Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open
+	/// while the child runs: a debug build of the tests running four modules' `generate` at once aborted when the task
+	/// freed the child's context ("freed pointer was not the last allocation"), from the `async let` that generated a
+	/// module's mocks beside its trees. Work runs one after another, or in a task group; a site where no task-local scope
+	/// opens while the child runs is waived with why.
+	case asyncLet
 	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
 	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
 	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
@@ -157,7 +163,7 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("TuistPlugins/")
 		case .testableImport:
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
-		case .uncheckedConcurrency, .taskGroupTupleElement:
+		case .uncheckedConcurrency, .taskGroupTupleElement, .asyncLet:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
@@ -682,6 +688,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			for binding in node.bindings where Self.holdsFunction(binding) {
 				record(.taskLocalFunction, at: binding.pattern, "a task-local function crashes Swift 6.3’s release builds in `swift_task_localValuePush` when `withValue` binds it: hold it in a `TaskLocalFunction`")
 			}
+		}
+		if node.modifiers.contains(where: { $0.name.tokenKind == .keyword(.async) }) {
+			record(.asyncLet, at: node.bindingSpecifier, "Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open while the child runs (“freed pointer was not the last allocation”): run the work in turn or in a task group, or waive a site where no scope opens with why")
 		}
 		return .visitChildren
 	}

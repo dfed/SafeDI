@@ -7763,8 +7763,8 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_439,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xABB7443A9FB333E6),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
 		mirroredPairCount: 7_179,
 		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
@@ -7775,8 +7775,8 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_914,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 284,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
@@ -7787,21 +7787,21 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_816,
-		overridePairCount: 9_258,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x77B827FCB6D6DFE5),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_260,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
 			.builder: 5_689,
-			.configuration: 3_569,
+			.configuration: 3_571,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_985,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xD67E30933B3E8FE3),
-		everyDepthOverrideFieldCount: 28_763,
-		everyDepthOverrideNestedFieldCount: 9_633,
-		everyDepthOverrideInstantiatedFieldCount: 13_422,
-		everyDepthOverrideEveryLapFieldCount: 6_008,
-		everyDepthOverrideLeafPairCount: 4_550,
+		everyDepthOverridePairCount: 7_987,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
+		everyDepthOverrideFieldCount: 28_781,
+		everyDepthOverrideNestedFieldCount: 9_642,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
+		everyDepthOverrideLeafPairCount: 4_552,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -8868,9 +8868,6 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Transitional: owned by the change that hands every seam builder structs, which empties these seeds.
 	private static let remedyBuilderKindFlipReason = "A transitional builder-kind flip: a seam takes builder structs only while its builders reach no place that forwards a value and hold no scope of another seam, so the remedy of places that forward other values, whose places forward the same values, flips a builder between a struct and a closure over a scope enum, keeping its label, until every seam takes builder structs"
 
-	/// Why the edit that adds a place of a new builder of an existing filling type fails in seeds 465 and 866: the tool refuses
-	/// the edited graph, where the drawn graph generates.
-	static let addedHoleOfReenteringFillRefusedReason = "Node records cannot yet lay out a mock whose call of another module's public mock fills two holes of the called type with one fill type whose tree builds the called type again: the twin call's fills are then cycle members its body closes on rather than places, so the re-entered call's fills have no place to be declared (`publicMockFilledCallRecord`'s `reenteredOutsideTheirCalls`), and a cycle member is built two ways (`cycleMemberBuiltTwoWays`); the tool refuses the edited graph, where the drawn graph with one hole generates (seed 465: `S465_T9` calls `S465_T6.mock` and `S465_T6Twin.mock`, each of whose holes `holeBuilder` and the added `holeBuilderOther` `S465_HoleFill` fills, and `S465_HoleFill` builds `t6Builder: Instantiator<S465_T6>`)"
 	private static let addedSupplyReason = "A builder takes `<fillingType>_<ReturnedType>Builder` only once a second returned type of its filling type appears, so adding a place of a new builder of an existing filling type renames the existing builder"
 
 	private static let forwardingOtherValuesReason = "Places of one builder that forward other values are merged into one builder rather than rejected, so the builder cannot take only what each place forwards"
@@ -9704,7 +9701,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xC7746B11B4FEC0FC
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x962DFB81F3E11B85
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -9815,11 +9812,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: "\(passedUpBuildersNamedApartReason); and \(lazyCycleConfigurationFieldReason), in a mock that `mockConditionalCompilation: nil` puts in its type's dependency tree file",
 			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`"), .renamedGraphDiffers(.mockConfigurationFieldPresence), .renamedGraphDiffers(.dependencyTreeCode)],
 			seeds: [658],
-		),
-		GraphFuzzerKnownIssue(
-			reason: addedHoleOfReenteringFillRefusedReason,
-			signatures: [.builderSurface(.addedBuilderChangesExistingBuilder)],
-			seeds: [465, 866],
 		),
 	]
 
@@ -10119,6 +10111,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	static let remedyDeclarationClosesCycleThroughRootReason = "An error advises declaring a property on a root whose own properties the declared type's tree receives and that require the declaration, so the declaration closes a dependency cycle there (remedyRuns_leaveNoErrorAtTheReceive_whenTheDeclaredTypesTreeReceivesARootPropertyThatRequiresTheDeclaration: Root builds `t2: T2`, which requires `t0Builder: Instantiator<T0>`, and T0 receives `t2`)"
 
+	static let mockClosesLoopOnNearestPlaceWhereProductionSharesItReason = "A root's mock that closes a loop of builders on the nearest place of a member hands a member made beneath it the builders that place holds, as 2.4.5's mock does, where the production build of the same tree, laid out from a shared loop, hands one made once for the root (seed 4738: `S4738_T3` made beneath `S4738_T4` beneath `S4738_T0` in `S4738_T2`'s tree is handed the `t5Builder` that place holds; seed 2675, listed under `queryLoopMemberBuiltTwiceInOneSharedBodyReason`: `t1BuilderAlias`). Production holds an accepted instantiator-identity difference from 2.4.5 there (`queryLoopMemberBuiltTwiceInOneSharedBodyReason`), so the mock, which builds 2.4.5's values, differs from it. Fixed when production keeps the loop apart beneath a member made again too (2.4.8 refusal row 4)"
 	static let compileTimeAssertionsDifferBetweenIntegrationsReason = "The two multi-module integrations emit other compile-time assertions for a module whose declarations sit inside `#if` blocks, in a build that reports its conditions (the graphs `addingGuardedMockParameterShapes` draws, the first the fuzzer runs with conditions): a module that generates nothing else gets its assertions from the module-info flow and no generate run from the SwiftPM plugin flow (seed 4880: Alpha holds `Guarded` alone, and only the module-info flow emits `#if !(!FUZZ_GUARD)` `#error`), and a condition two blocks of one declaration test is asserted twice by the plugin flow and once by the module-info flow (seed 2915: `FUZZ_OTHER`). Left as it is: the flows differ in assertions only, never in code that does not compile or in a value; the first loses a check only in a module that generates nothing depending on it, and the second states one check twice. Revisit if an adopter reports a condition SwiftPM missed"
 
 	static let remedyHidingDeclarationMasksMockTreeReceiveReason = "In a mock whose tree a cycle builds again, the error for a receive that a declaration of its label hides names a declaration that a type above the receive also receives, so relabeling it leaves that type’s receive of the label, which the mock’s tree then reports as hiding the receive (\"Receive … under different labels\"), an error the first one masked (remedyRuns_relabelTheHidingDeclarationAndLeaveNoErrorAtTheReceive_whenAMockWhoseTreeACycleBuildsAgainReceivesTheLabelInTheHidingForm: S1_T1, which generates a mock, declares `t3: S1_T4` and builds S1_T2 through an instantiator, which generates a mock, receives `t3: S1_T4` and builds S1_T0, which receives `t3: S1_T3` and builds S1_T1 again; once S1_T1’s declaration is relabeled, both mocks report S1_T0’s receive hidden by S1_T2’s). The advice fixes the error it states; the error it uncovers is another one, which a root reports only once its first is gone"
@@ -10127,9 +10120,8 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedySeamFillBuilderPassedOnReason = "A fill's error for a value a type receives beneath a builder that a type in the seam's tree passes on from its own caller advises receiving the value on the seam, or instantiating it outside the seam, which leaves that builder passed on, so the error stays (\"passes the builder … on from its own caller\", or, where the builder is `@Sendable`, \"would get another value\"; seed 614: `S614_HoleRelay` passes the builder for `S614_HoleStageOwner`’s `holeService` on from its own caller, and the error at `S614_HoleImpl` says to declare `@Received let holeLogger: S614_HoleLogger` on `S614_HoleSeam`)"
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
-	static let valueOracleMockLoopLeftOutFieldReason = "A root's mock that node records cannot yet lay out: in a loop of builders whose home is the root, a level of another type leaves out of its configuration a member the root's configuration holds, and a member's function takes no places entered, so it would need the root's loop configuration, which the level does not hand it (`NodeRecords.mockLoopHandsLeftOutFieldToMemberTakingNoPlaces(in:slots:levels:)`); the tool refuses the root's mock, and production accepts the graph (seed 4738: `S4738_Root0` builds `t3Builder`, `t5Builder` and `t2Builder`, and `S4738_T3` builds `t0Builder: Instantiator<S4738_T0>`, whose `anyT4Builder` builds `S4738_T4`, which builds `t3Builder` again). The fix hands each such member the root's loop configuration"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
-	static let queryLoopMemberBuiltTwiceInOneSharedBodyReason = "A root that holds two builders of one type that is a member of a loop of received builders generates in production, where the two builders are one shared body (instantiator identity accepted: the second chain holds a fresh `Instantiator` where 2.4.5 holds the one above, with the same values), so the `query graph` export, which is right, names a supplier the shared body’s code does not spell (Accepted difference; seed 2675: `S2675_Root0` holds `t1Builder: Instantiator<S2675_T1>` and two builders of `S2675_T3`; `S2675_T3` receives `t1Builder` and builds `S2675_T0`, which builds `S2675_T3` again, and `S2675_T1` receives `t3Builder`)"
+	static let queryLoopMemberBuiltTwiceInOneSharedBodyReason = "A root that holds two builders of one type that is a member of a loop of received builders generates in production, where the two builders are one shared body (instantiator identity accepted: the second chain holds a fresh `Instantiator` where 2.4.5 holds the one above, with the same values), so the `query graph` export, which is right, names a supplier the shared body’s code does not spell (Accepted difference; seed 2675: `S2675_Root0` holds `t1Builder: Instantiator<S2675_T1>` and two builders of `S2675_T3`; `S2675_T3` receives `t1Builder` and builds `S2675_T0`, which builds `S2675_T3` again, and `S2675_T1` receives `t3Builder`); the mock, which closes the loop on the nearest place of a member as 2.4.5's does, holds the one above, so it differs from production there (`mockClosesLoopOnNearestPlaceWhereProductionSharesItReason`)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
@@ -10392,8 +10384,8 @@ struct SafeDIToolGraphFuzzerTests {
 			seeds: [1_436, 4_829],
 		),
 		GraphFuzzerKnownIssue(
-			reason: valueOracleMockLoopLeftOutFieldReason,
-			signatures: [.valueOracleFixtureRejected(containing: "mock built after records refused (builderLoop)")],
+			reason: mockClosesLoopOnNearestPlaceWhereProductionSharesItReason,
+			signatures: [.mockBuildsOtherValuesThanProduction(containing: "Instantiator<S4738_T5>")],
 			seeds: [4_738],
 		),
 		GraphFuzzerKnownIssue(
@@ -10403,7 +10395,7 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 		GraphFuzzerKnownIssue(
 			reason: queryLoopMemberBuiltTwiceInOneSharedBodyReason,
-			signatures: [.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder")],
+			signatures: [.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder"), .mockBuildsOtherValuesThanProduction(containing: "Instantiator<S2675_T1>")],
 			seeds: [2_675],
 		),
 		GraphFuzzerKnownIssue(
