@@ -1171,6 +1171,15 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    }
 		}
 		#endif
+
+		#if DEBUG
+		extension Feature {
+		    nonisolated static func __safeDI_sendableMockBuilder(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Feature(leaf: leaf) }
+		    }
+		}
+		#endif
 		""")
 	}
 
@@ -1278,14 +1287,17 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    }
 		}
 
+		extension Gizmo {
+		    nonisolated static func __safeDI_sendableMockBuilder(safeDIOverrides: Gizmo.SafeDIMockConfiguration) -> Gizmo {
+		        if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Gizmo(count: safeDIOverrides.count()) }
+		    }
+		}
+
 		extension Holder {
 		    static func __safeDI_mockBuilder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-		        @Sendable nonisolated func __safeDI_gizmoBuilder(safeDIOverrides: Gizmo.SafeDIMockConfiguration) -> Gizmo {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Gizmo(count: safeDIOverrides.count()) }
-		        }
 		        let __safeDI_gizmoBuilder__overrides = safeDIOverrides.gizmoBuilder
 		        let gizmoBuilder = SendableInstantiator<Gizmo> {
-		            __safeDI_gizmoBuilder(safeDIOverrides: __safeDI_gizmoBuilder__overrides)
+		            Gizmo.__safeDI_sendableMockBuilder(safeDIOverrides: __safeDI_gizmoBuilder__overrides)
 		        }
 		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gizmoBuilder) } else { Holder(gizmoBuilder: gizmoBuilder) }
 		    }

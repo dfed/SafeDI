@@ -33,6 +33,9 @@ struct MockHomes: Sendable {
 		let row: Int32
 		let type: TypeDescription
 		let mockAttributes: String
+		/// Whether the home is of a row built in the `@Sendable` family (`MockBuilderHome.isSendable`): `nonisolated`, spelled
+		/// from the row's `@Sendable` text, and callable from any caller.
+		let isSendable: Bool
 		/// The labels the row's function captures, which the home takes first and each call hands as `label: label`.
 		let capturedLabels: [String]
 		let capturedTypes: [TypeDescription]
@@ -41,11 +44,16 @@ struct MockHomes: Sendable {
 		let takesOnlyItsConfiguration: Bool
 		/// The text of the row's function the home is spelled from, which a world's reference must name to call it.
 		let key: RowTextKey
+
+		/// The name the home is declared under: a type may have one home of each family.
+		var functionName: String {
+			isSendable ? ReservedName.sendableMockBuilderFunctionName : ReservedName.mockBuilderFunctionName
+		}
 	}
 
 	/// The homes, by row.
 	let homeByRow: [Int32: Home]
-	/// The homes, by the type each is of: a type has at most one.
+	/// The homes outside the `@Sendable` family, by the type each is of: a type has at most one.
 	let homeByType: [TypeDescription: Home]
 	/// Each home's declaration, by row.
 	let declarationByRow: [Int32: Declaration]
@@ -76,8 +84,8 @@ struct MockHomes: Sendable {
 			// What only the pass's layout knows: the row's skeleton, whether its class is `Sendable` of itself, and its text.
 			guard let skeleton = prelaid.skeletons[row] else { continue }
 			let prelaidClass = prelaid.classes[skeleton.passClass]
-			let key = RowTextKey(row: row, isSendable: false, parameters: prelaidClass.parameters)
-			guard !prelaidClass.isSendableOfItself, prelaid.texts[key] != nil else { continue }
+			let key = RowTextKey(row: row, isSendable: home.isSendable, parameters: prelaidClass.parameters)
+			guard home.isSendable || !prelaidClass.isSendableOfItself, prelaid.texts[key] != nil else { continue }
 			// The pass's text takes a label as a parameter where its calls pass the function other declarations of it, as a
 			// call from a function placed beside the one that declares it does, though the row's own reads, of one world's
 			// variant, capture it. The text's parameter is what its body reads, so the home takes the label once, as that
@@ -88,6 +96,7 @@ struct MockHomes: Sendable {
 				row: row,
 				type: home.type,
 				mockAttributes: home.mockAttributes,
+				isSendable: home.isSendable,
 				capturedLabels: capturedParameters.map(\.label),
 				capturedTypes: capturedParameters.map(\.typeDescription),
 				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
@@ -108,8 +117,9 @@ struct MockHomes: Sendable {
 		guard !homeByRow.isEmpty else { return nil }
 		self.homeByRow = homeByRow
 		self.declarationByRow = declarationByRow
-		// Only a type with one row that could have a home has one, so no two homes share a type.
-		homeByType = Dictionary(homeByRow.values.map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
+		// Only a type with one row of a family that could have a home has one of that family, so no two homes share a type
+		// and a family. A `mock()` is one call of its type's home of the plain family alone.
+		homeByType = Dictionary(homeByRow.values.filter { !$0.isSendable }.map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
 	}
 
 	/// A `mock()` that is one call of its own type's home: the home, the name in `mock()`'s scope of the value it hands
@@ -255,8 +265,9 @@ struct MockHomes: Sendable {
 	/// caller's: in a module whose declarations default to the main actor, a home of a type that spells no attributes is
 	/// isolated as its type is, while a caller spelling `@MainActor` reads its configuration's fields there, so a caller
 	/// of other attributes builds the row in a local function of its own `mock()`, which takes the `mock()`'s isolation.
+	/// A `Sendable` home is `nonisolated`, so any caller may call it.
 	static func may(callFromAttributes callerAttributes: String, _ home: Home) -> Bool {
-		may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
+		home.isSendable || may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
 	}
 
 	/// The same, for a home that spells `homeAttributes`.
@@ -267,7 +278,7 @@ struct MockHomes: Sendable {
 	/// The call of `home` that replaces a call of the function named `name`: `name(` becomes this text, which hands the
 	/// home each label it captures under the label, before the function's own arguments.
 	static func callOpening(of home: Home) -> String {
-		var opening = "\(home.type.asSource).\(ReservedName.mockBuilderFunctionName)("
+		var opening = "\(home.type.asSource).\(home.functionName)("
 		for label in home.capturedLabels {
 			opening += "\(label): \(label), "
 		}
@@ -287,10 +298,11 @@ struct MockHomes: Sendable {
 		// only its representative's, which is the first member in the module's row order.
 		func calledHome(ofClass passClass: Int, isSendable: Bool) -> Home? {
 			let homed = classes[passClass].rows.compactMap { homes[$0] }
-			guard !isSendable, homed.count == 1, let callee = homed.first, callee.row != home.row, may(callFromAttributes: home.mockAttributes, callee), Set(callee.capturedLabels).isSubset(of: captured) else { return nil }
+			guard homed.count == 1, let callee = homed.first, callee.isSendable == isSendable, callee.row != home.row, may(callFromAttributes: home.mockAttributes, callee), Set(callee.capturedLabels).isSubset(of: captured) else { return nil }
 			return callee
 		}
-		var sendableClasses = Set<Int>()
+		// A `Sendable` home's own function is `@Sendable`, so what it declares is too.
+		var sendableClasses: Set<Int> = home.isSendable ? [skeleton.passClass] : []
 		var localClasses = [Int]()
 		while true {
 			localClasses = []
@@ -302,10 +314,11 @@ struct MockHomes: Sendable {
 				for callee in classes[passClass].calleeClasses.reversed() {
 					guard let callee else { continue }
 					let calleeIsSendable = isSendable || classes[callee].isSendableOfItself
-					guard calledHome(ofClass: callee, isSendable: calleeIsSendable) == nil else { continue }
+					// A callee called through a home keeps its family too, which names the home it is called through.
 					if calleeIsSendable, sendableClasses.insert(callee).inserted {
 						addsSendable = true
 					}
+					guard calledHome(ofClass: callee, isSendable: calleeIsSendable) == nil else { continue }
 					if reached.insert(callee).inserted {
 						pending.append(callee)
 					}
@@ -359,18 +372,18 @@ struct MockHomes: Sendable {
 		      let ownFunction = NameSlots.replacingRowReferences(in: indentation + NameSlots.rowReference(0), references: [ownReference], texts: prelaid.texts),
 		      let localFunctions = NameSlots.replacingRowReferences(in: markedLines.joined(separator: "\n"), references: references, texts: prelaid.texts),
 		      let ownName = functionNames[skeleton.passClass],
-		      let (parameters, _, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
+		      let (parameters, _, body) = splitFunction(ownFunction, named: ownName, attributes: home.isSendable ? sendableFunctionAttributes : "", indentation: indentation)
 		else { return nil }
 		var homeParameters = zip(home.capturedLabels, home.capturedTypes).map { "\($0): \($1.asSource)" }
 		if !parameters.isEmpty {
 			homeParameters.append(parameters)
 		}
-		let attributesPrefix = home.mockAttributes.isEmpty ? "" : "\(home.mockAttributes) "
+		let attributesPrefix = home.isSendable ? "nonisolated " : home.mockAttributes.isEmpty ? "" : "\(home.mockAttributes) "
 		// The home returns the type whose extension declares it, whichever place the pass laid its row out for first: a
 		// row built for an erased instantiator returns the existential, which the type's own `mock()`, calling the home,
 		// does not, and each erased place converts the value where it hands it on. The row's body builds the type itself.
 		let homeType = home.type.asSource
-		var text = "    \(attributesPrefix)static func \(ReservedName.mockBuilderFunctionName)(\(homeParameters.joined(separator: ", "))) -> \(homeType) {\n"
+		var text = "    \(attributesPrefix)static func \(home.functionName)(\(homeParameters.joined(separator: ", "))) -> \(homeType) {\n"
 		if !localFunctions.isEmpty {
 			text += localFunctions + "\n"
 		}
@@ -394,13 +407,17 @@ struct MockHomes: Sendable {
 		}.joined(separator: "\n")
 	}
 
-	/// `function`, a function's text whose first line declares `name` at `indentation` and whose last line closes it there:
-	/// its parameters' text, its return type and the lines between; `nil` for any other text.
-	private static func splitFunction(_ function: String, named name: String, indentation: String) -> (parameters: String, returnType: String, body: String)? {
+	/// How the pass spells a `@Sendable` row's function before `func` (`ScopeGenerator.localFunctionPrefix(isSendable:)`
+	/// in a mock).
+	private static let sendableFunctionAttributes = "@Sendable nonisolated "
+
+	/// `function`, a function's text whose first line declares `name` after `attributes` at `indentation` and whose last
+	/// line closes it there: its parameters' text, its return type and the lines between; `nil` for any other text.
+	private static func splitFunction(_ function: String, named name: String, attributes: String, indentation: String) -> (parameters: String, returnType: String, body: String)? {
 		let bytes = Array(function.utf8)
 		guard let firstLineEnd = bytes.firstIndex(of: UInt8(ascii: "\n")), let lastLineStart = bytes.lastIndex(of: UInt8(ascii: "\n")) else { return nil }
 		let header = Array(bytes[..<firstLineEnd])
-		let opening = Array("\(indentation)func \(name)(".utf8)
+		let opening = Array("\(indentation)\(attributes)func \(name)(".utf8)
 		let returnArrow = Array(") -> ".utf8)
 		let closing = Array(" {".utf8)
 		guard header.starts(with: opening), header.reversed().starts(with: closing.reversed()), String(decoding: bytes[(lastLineStart + 1)...], as: UTF8.self) == "\(indentation)}" else { return nil }
@@ -585,7 +602,7 @@ struct MockHomes: Sendable {
 				guard let worldName = worldNameByKey[key] ?? (keptNames.contains(homeName) ? homeName : nil) else { return nil }
 				renamed[homeName] = worldName
 			}
-			homes[name] = MockHomeClaims.Home(type: home.type.asSource, home: ReservedName.mockBuilderFunctionName, declaration: declaration.text, captures: home.capturedLabels, calls: declaration.callNames, renamed: renamed)
+			homes[name] = MockHomeClaims.Home(type: home.type.asSource, home: home.functionName, declaration: declaration.text, captures: home.capturedLabels, calls: declaration.callNames, renamed: renamed)
 		}
 		return MockHomeClaims(order: order, calls: callNames, homes: homes)
 	}
@@ -652,12 +669,15 @@ struct MockHomes: Sendable {
 			}
 		}
 		hostingCalls()
-		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]]()
+		var textsByHost = [TypeDescription: [(type: TypeDescription, isSendable: Bool, text: String, rows: [Int32])]]()
 		for row in queue {
 			guard let home = homeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
-			textsByHost[host, default: []].append((type: home.type, text: declaration.text, rows: declaration.heldRows))
+			textsByHost[host, default: []].append((type: home.type, isSendable: home.isSendable, text: declaration.text, rows: declaration.heldRows))
 		}
-		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
+		// A type's plain home comes before its `Sendable` one.
+		return textsByHost.mapValues { texts in
+			texts.sorted { ($0.type, $0.isSendable ? 1 : 0) < ($1.type, $1.isSendable ? 1 : 0) }.map { (type: $0.type, text: $0.text, rows: $0.rows) }
+		}
 	}
 }
 
@@ -791,9 +811,10 @@ extension MockHomes {
 			for (row, decision) in decisions {
 				guard case let .home(home) = decision else { continue }
 				homingDecisionByRow[row] = home
-				homedRowsByType[home.type, default: []].append(row)
-				// A type's second homed row takes the first's home away; any later one has none to take.
-				if let rows = homedRowsByType[home.type], rows.count <= 2 {
+				let family = HomeFamily(type: home.type, isSendable: home.isSendable)
+				homedRowsByType[family, default: []].append(row)
+				// A type's second homed row of a family takes the first's home away; any later one has none to take.
+				if let rows = homedRowsByType[family], rows.count <= 2 {
 					touched += rows
 				}
 			}
@@ -834,7 +855,8 @@ extension MockHomes {
 		/// (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:rootNodeProperties:)`), which these facts do not class yet, so a caller
 		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
 		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
-			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
+			// A `mock()` is no `@Sendable` function, so only a home of the plain family can be all of one.
+			guard let home = homeByRow[row], !home.isSendable else { return .laidOut(.noHome) }
 			guard MockHomes.may(callFromAttributes: mockAttributes, homeAttributes: home.mockAttributes) else { return .laidOut(.mockAttributesDiffer) }
 			guard home.capturedParameters.isEmpty else { return .laidOut(.captureBoundByNode) }
 			return .oneCall
@@ -844,15 +866,21 @@ extension MockHomes {
 		private var reachingInputsByRow = [Int32: [Int32]]()
 		private var placedRowsByInput = [Int32: [Int32]]()
 		private var homingDecisionByRow = [Int32: MockBuilderHome]()
-		private var homedRowsByType = [TypeDescription: [Int32]]()
+		private var homedRowsByType = [HomeFamily: [Int32]]()
 		private var capturedLabelsByRow = [Int32: [String]]()
 		private var rowsByCapturedLabel = [String: [Int32]]()
 		private var typeSourcesByLabel = [String: Set<String>]()
 
+		/// A type and a family of its rows, `@Sendable` or not: each may have one home.
+		private struct HomeFamily: Hashable, Sendable {
+			let type: TypeDescription
+			let isSendable: Bool
+		}
+
 		/// Whether `row` may have a home: its decision homes it, no other row of its type has such a decision, and it is an
 		/// input the pass takes or a row placed by one.
 		private func mayHaveHome(_ row: Int32) -> Bool {
-			guard let home = homingDecisionByRow[row], homedRowsByType[home.type]?.count == 1 else { return false }
+			guard let home = homingDecisionByRow[row], homedRowsByType[HomeFamily(type: home.type, isSendable: home.isSendable)]?.count == 1 else { return false }
 			return isTakenInput(row) || (reachingInputsByRow[row] ?? []).contains(where: isTakenInput)
 		}
 

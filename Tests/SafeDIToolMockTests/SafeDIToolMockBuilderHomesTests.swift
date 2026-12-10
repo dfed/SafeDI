@@ -866,7 +866,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func homes_keepRowLocal_whenMockedTypeIsBuiltInSendableFamily() async throws {
+	mutating func homes_giveRowSendableHome_whenMockedTypeIsBuiltInSendableFamily() async throws {
 		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: SendableInstantiator<Feature>", featureDeclaration: """
 		@Instantiable(generateMock: true)
 		public struct Feature: Instantiable, Sendable {
@@ -880,7 +880,28 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		""")
 		#expect(rows == [
-			"0 featureBuilder: SendableInstantiator<Feature>: local, built in the Sendable family",
+			"0 featureBuilder: SendableInstantiator<Feature>: Feature Sendable home(captured token: Token | own safeDIOverrides: Feature.SafeDIMockConfiguration)",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenMockedTypeBuiltInSendableFamilySpellsMockAttributes() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: SendableInstantiator<Feature>", featureDeclaration: """
+		@Instantiable(mockAttributes: "@available(macOS 13.0, iOS 16.0, *)", generateMock: true)
+		public struct Feature: Instantiable, Sendable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 featureBuilder: SendableInstantiator<Feature>: local, built in the Sendable family with mock attributes",
 			"1 leaf: Leaf: local, no function",
 		])
 	}
@@ -1680,7 +1701,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsRowLocal_whenRowIsBuiltInsideSendableFunction() async throws {
+	mutating func mock_callsSendableHome_whenRowIsBuiltInsideSendableFunction() async throws {
 		let output = try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1785,14 +1806,10 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> AlphaRoot {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        @Sendable nonisolated func __safeDI_featureBuilder(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
-		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
 		            let __safeDI_featureBuilder__overrides = safeDIOverrides.featureBuilder
 		            let featureBuilder = SendableInstantiator<Feature> {
-		                __safeDI_featureBuilder(safeDIOverrides: __safeDI_featureBuilder__overrides)
+		                Feature.__safeDI_sendableMockBuilder(token: token, safeDIOverrides: __safeDI_featureBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(featureBuilder) } else { Screen(featureBuilder: featureBuilder) }
 		        }
@@ -1878,6 +1895,15 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		            let leaf: (@Sendable () -> Leaf)?
 		            let safeDIBuilder: (@Sendable (Token, Leaf) -> Feature)?
 		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    nonisolated static func __safeDI_sendableMockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
 		    }
 		}
 		#endif
@@ -3255,7 +3281,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	/// What `body` returns with mock roots laid out from records, sharing on and homes written.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_declaresRowsHomeCannotCallAsItsLocalFunctions_whenHomedTypeBuildsUnmockedTypeInSendableFunction() async throws {
+	mutating func mock_callsSendableHomeOfUnmockedType_whenHomedTypeBuildsUnmockedTypeInSendableFunction() async throws {
 		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		let output = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(
@@ -3348,13 +3374,14 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 				claims[type.asSource] = claim
 			}
 		}
-		// The home declares the `@Sendable` row it cannot call through a home as its own local function, which the review
-		// puts back beside the home's own.
+		// The home calls the `@Sendable` row's own home, of the `@Sendable` family, which the review puts back as the home's
+		// local function.
 		#expect(ExpectationRecording.homeClaims(of: try #require(output.mockFiles["AlphaRoot+SafeDIMock.swift"]), among: claims) == [ExpectationRecording.RecordedHomeClaims(
 			order: [["S"], ["R", "__safeDI_feature"], ["R", "__safeDI_panelBuilder"], ["K", "__safeDI_screen"], ["S"]],
 			calls: ["__safeDI_feature"],
 			homes: [
-				"__safeDI_feature": MockHomeClaims.Home(type: "Feature", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {\n        @Sendable nonisolated func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {\n            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }\n            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }\n        }\n        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder\n        let panelBuilder = SendableInstantiator<Panel> {\n            __safeDI_panelBuilder(safeDIOverrides: __safeDI_panelBuilder__overrides)\n        }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panelBuilder) } else { Feature(token: token, panelBuilder: panelBuilder) }\n    }", captures: ["token"], calls: [], renamed: ["__safeDI_feature": "__safeDI_feature", "__safeDI_panelBuilder": "__safeDI_panelBuilder"]),
+				"__safeDI_feature": MockHomeClaims.Home(type: "Feature", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {\n        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder\n        let panelBuilder = SendableInstantiator<Panel> {\n            Panel.__safeDI_sendableMockBuilder(token: token, safeDIOverrides: __safeDI_panelBuilder__overrides)\n        }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panelBuilder) } else { Feature(token: token, panelBuilder: panelBuilder) }\n    }", captures: ["token"], calls: ["__safeDI_panelBuilder"], renamed: ["__safeDI_feature": "__safeDI_feature", "__safeDI_panelBuilder": "__safeDI_panelBuilder"]),
+				"__safeDI_panelBuilder": MockHomeClaims.Home(type: "Panel", home: "__safeDI_sendableMockBuilder", declaration: "    nonisolated static func __safeDI_sendableMockBuilder(token: Token, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {\n        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }\n    }", captures: ["token"], calls: [], renamed: ["__safeDI_panelBuilder": "__safeDI_panelBuilder"]),
 			],
 			prefix: 0,
 		)])
@@ -3482,15 +3509,18 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 		extension Feature {
 		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		        @Sendable nonisolated func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
-		        }
 		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
 		        let panelBuilder = SendableInstantiator<Panel> {
-		            __safeDI_panelBuilder(safeDIOverrides: __safeDI_panelBuilder__overrides)
+		            Panel.__safeDI_sendableMockBuilder(token: token, safeDIOverrides: __safeDI_panelBuilder__overrides)
 		        }
 		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panelBuilder) } else { Feature(token: token, panelBuilder: panelBuilder) }
+		    }
+		}
+
+		extension Panel {
+		    nonisolated static func __safeDI_sendableMockBuilder(token: Token, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
 		    }
 		}
 		""")

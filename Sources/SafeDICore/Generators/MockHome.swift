@@ -28,7 +28,10 @@
 /// 1. B's construction (its initializer, `instantiate()`, or the hand-written mock a generated mock calls) is not spelled
 ///    `nonisolated`: a main-actor B's nonisolated initializer can be called from a nonisolated mock, its home cannot.
 /// 2. The calling mock spells the same attributes as B's, compared as text, none and none alike.
-/// 3. The call is not inside a `@Sendable` function: a home on the main actor cannot be called from one.
+/// 3. The call is not inside a `@Sendable` function: a home on the main actor cannot be called from one. Inside one, B has
+///    a `nonisolated` home of the `@Sendable` family instead (`MockBuilderHome.isSendable`) where B spells no
+///    `mockAttributes`, whichever its construction and its caller's attributes: generated code spells the function
+///    `@Sendable nonisolated`, so what it builds inline already compiles in a `nonisolated` function.
 /// 4. The module run writes B's own `mock()`, the witness that B's extension, with B's attributes, builds everything
 ///    beneath B as this module sees it. A type another module mocks has no home here.
 ///
@@ -47,7 +50,7 @@ enum MockHome {
 		case constructionSpelledNonisolated
 		/// Condition 2.
 		case attributesDiffer
-		/// Condition 3.
+		/// Condition 3: inside a `@Sendable` function, the type spells `mockAttributes`.
 		case insideSendableFunction
 	}
 
@@ -128,6 +131,7 @@ enum MockHome {
 
 	private static func refusal(ofCallTo called: Instantiable, from caller: Instantiable, isInsideSendableFunction: Bool, mockedTypes: Set<TypeDescription>) -> CallRefusal? {
 		guard mockedTypes.contains(called.concreteInstantiable) else { return .notMockedByThisModule }
+		guard !isInsideSendableFunction else { return called.mockAttributes.isEmpty ? nil : .insideSendableFunction }
 		switch typeRefusal(of: called) {
 		case .constructionSpelledNonisolated:
 			return .constructionSpelledNonisolated
@@ -135,7 +139,6 @@ enum MockHome {
 			break
 		}
 		guard called.mockAttributes == caller.mockAttributes else { return .attributesDiffer }
-		guard !isInsideSendableFunction else { return .insideSendableFunction }
 		return nil
 	}
 }
