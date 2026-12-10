@@ -377,11 +377,12 @@ extension TypeKeyLayout {
 		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
 		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
 		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
-		// function takes it from its calls.
+		// function takes it from its calls. A declaration the function's own place sees too is no value the closer hands it:
+		// the function's reads resolve to that declaration where the function is declared, so it takes nothing from calls.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
 				let value = lookUp(label, inBody: body, before: index)
-				if value != PathValue.none {
+				if value != PathValue.none, value != lookUp(label, inBody: bodies[target].parent, before: bodies[target].position) {
 					escaping[label] = value
 				}
 			}

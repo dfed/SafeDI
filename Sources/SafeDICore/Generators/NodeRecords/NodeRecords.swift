@@ -4061,13 +4061,21 @@ extension NodeRecords {
 			guard let answered = labelsAnsweredByVariantsBuiltAlike(variant) else { return false }
 			return !answered.contains(label)
 		}
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.nilValue) {
+		var labelsReadOtherwise = Set<String>()
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
 			let label = world.text(ofLabel: world.read(read).label)
+			guard answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)), world.callAnswers(of: callee, at: position).contains(.nilValue) else {
+				labelsReadOtherwise.insert(label)
+				continue
+			}
 			if world.callAnswers(of: callee, at: position) != .nilValue || label == boundLabel {
 				labels.insert(label)
 			}
 		}
-		return labels
+		// The call passes `nil` under a label, so it passes it to every read of the label beneath: a label the callee also
+		// reads in another form, which the call answers otherwise (a required read, or one only if available that it hands a
+		// value), is passed what the call holds, and the read it answers `nil` finds that value of another type.
+		return labels.subtracting(labelsReadOtherwise)
 	}
 
 	/// Of `labels`, those `variant`'s call of `callee` passes `nil` in a mock's world, at a read the callee's calls answer
