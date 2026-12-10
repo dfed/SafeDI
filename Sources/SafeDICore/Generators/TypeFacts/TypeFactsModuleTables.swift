@@ -82,9 +82,11 @@ struct TypeFactsModuleTables: Sendable {
 
 	/// The facts of every property the tables hold (`TypeFactsPropertyFacts`), each made once for every world of the
 	/// tables: those of the properties since the last call, and of the forms and properties they name, which the tables
-	/// then hold too. Each property's forms are made, whether or not a world compares them, so the facts of a property are
-	/// the same for every world.
-	mutating func publishedPropertyFacts(hashed: inout Int) -> TypeFactsPropertyFacts {
+	/// then hold too. A property's forms are made once a world that compares them asks (`withForms`), so a world that
+	/// compares none, as a production world, makes and interns none of them; one that does makes first those of the
+	/// properties published without them, in order, so the facts of a property are the same for every world that reads its
+	/// forms.
+	mutating func publishedPropertyFacts(hashed: inout Int, withForms: Bool) -> TypeFactsPropertyFacts {
 		let firstProperty = propertyFacts.count
 		// The forms a property adds are interned as it is read, so each column holds room for the properties given before
 		// this call, with two forms read and up to four provided by each, and grows past it only for those forms.
@@ -99,14 +101,15 @@ struct TypeFactsModuleTables: Sendable {
 		instances.reserveCapacity(given)
 		var isBuilder = [Bool]()
 		isBuilder.reserveCapacity(given)
-		var formsRead = [Int32]()
-		formsRead.reserveCapacity(2 * given)
-		var formsReadCounts = [Int32]()
-		formsReadCounts.reserveCapacity(given)
-		var formsProvided = [Int32]()
-		formsProvided.reserveCapacity(4 * given)
-		var formsProvidedCounts = [Int32]()
-		formsProvidedCounts.reserveCapacity(given)
+		var forms = FormColumns(reserving: withForms ? properties.values.count - propertyFacts.formsCount : 0)
+		if withForms {
+			// The forms of the properties published to worlds that compared none.
+			var index = propertyFacts.formsCount
+			while index < firstProperty {
+				makeForms(of: index, unwrappedID: propertyFacts.unwrapped[index], instanceID: propertyFacts.instances[index], into: &forms, hashed: &hashed)
+				index += 1
+			}
+		}
 		var index = firstProperty
 		while index < properties.values.count {
 			let property = properties.values[index]
@@ -121,47 +124,75 @@ struct TypeFactsModuleTables: Sendable {
 			let propertyID = properties.id(ofValue: property, hashed: &hashed)
 			let unwrappedID = propertyIsOptional ? properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed) : propertyID
 			unwrapped.append(unwrappedID)
-			let instance = property.asLazilyInstantiatedInstanceProperty
-			let instanceID = instance.map { properties.id(ofValue: $0, hashed: &hashed) } ?? -1
+			let instanceID = property.asLazilyInstantiatedInstanceProperty.map { properties.id(ofValue: $0, hashed: &hashed) } ?? -1
 			instances.append(instanceID)
-			if propertyIsOptional {
-				// `formsReadByOnlyIfAvailableReceive`: the property and its unwrapped form. A declaration of an optional
-				// property provides that property alone.
-				formsRead.append(propertyID)
-				formsRead.append(unwrappedID)
-				formsProvided.append(propertyID)
-				formsProvidedCounts.append(1)
-			} else {
-				// `formsReadByOnlyIfAvailableReceive`: the property and its optional form, both of which it provides, with the
-				// instance and its optional form where it is lazily instantiated, in the order of their values.
-				let optional = property.asOptionalProperty
-				let optionalID = properties.id(ofValue: optional, hashed: &hashed)
-				formsRead.append(propertyID)
-				formsRead.append(optionalID)
-				var provided = [(form: Property, id: Int32)]()
-				provided.reserveCapacity(4)
-				provided.append((property, propertyID))
-				provided.append((optional, optionalID))
-				if let instance {
-					let optionalInstance = instance.asOptionalProperty
-					provided.append((instance, instanceID))
-					provided.append((optionalInstance, properties.id(ofValue: optionalInstance, hashed: &hashed)))
-				}
-				// The forms share the property's label, so they are ordered by their types' source text, each spelled once.
-				let ordered = provided.map { (source: $0.form.typeDescription.asSource, id: $0.id) }.sorted {
-					$0.source != $1.source ? $0.source < $1.source : $0.id < $1.id
-				}
-				for form in ordered {
-					formsProvided.append(form.id)
-				}
-				formsProvidedCounts.append(Int32(ordered.count))
+			if withForms {
+				makeForms(of: index, unwrappedID: unwrappedID, instanceID: instanceID, into: &forms, hashed: &hashed)
 			}
-			formsReadCounts.append(2)
 			index += 1
 		}
 		GenerationWork.record(labelIDs.count, by: .makingModulePropertyFacts)
-		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsReadCounts: formsReadCounts, formsProvided: formsProvided, formsProvidedCounts: formsProvidedCounts)
+		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder)
+		if withForms {
+			propertyFacts.appendForms(read: forms.read, readCounts: forms.readCounts, provided: forms.provided, providedCounts: forms.providedCounts)
+		}
 		return propertyFacts
+	}
+
+	/// The forms of each property, in the order of the properties, as `TypeFactsPropertyFacts.appendForms` takes them.
+	private struct FormColumns {
+		init(reserving count: Int) {
+			read.reserveCapacity(2 * count)
+			readCounts.reserveCapacity(count)
+			provided.reserveCapacity(4 * count)
+			providedCounts.reserveCapacity(count)
+		}
+
+		var read = [Int32]()
+		var readCounts = [Int32]()
+		var provided = [Int32]()
+		var providedCounts = [Int32]()
+	}
+
+	/// Appends to `forms` the forms of the property of ID `index`, whose unwrapped form and instance have the IDs given,
+	/// interning those it names that the tables do not hold.
+	private mutating func makeForms(of index: Int, unwrappedID: Int32, instanceID: Int32, into forms: inout FormColumns, hashed: inout Int) {
+		let property = properties.values[index]
+		let propertyID = Int32(index)
+		if property.typeDescription.isOptional {
+			// `formsReadByOnlyIfAvailableReceive`: the property and its unwrapped form. A declaration of an optional
+			// property provides that property alone.
+			forms.read.append(propertyID)
+			forms.read.append(unwrappedID)
+			forms.provided.append(propertyID)
+			forms.providedCounts.append(1)
+		} else {
+			// `formsReadByOnlyIfAvailableReceive`: the property and its optional form, both of which it provides, with the
+			// instance and its optional form where it is lazily instantiated, in the order of their values.
+			let optional = property.asOptionalProperty
+			let optionalID = properties.id(ofValue: optional, hashed: &hashed)
+			forms.read.append(propertyID)
+			forms.read.append(optionalID)
+			var provided = [(form: Property, id: Int32)]()
+			provided.reserveCapacity(4)
+			provided.append((property, propertyID))
+			provided.append((optional, optionalID))
+			if instanceID >= 0 {
+				let instance = properties.values[Int(instanceID)]
+				let optionalInstance = instance.asOptionalProperty
+				provided.append((instance, instanceID))
+				provided.append((optionalInstance, properties.id(ofValue: optionalInstance, hashed: &hashed)))
+			}
+			// The forms share the property's label, so they are ordered by their types' source text, each spelled once.
+			let ordered = provided.map { (source: $0.form.typeDescription.asSource, id: $0.id) }.sorted {
+				$0.source != $1.source ? $0.source < $1.source : $0.id < $1.id
+			}
+			for form in ordered {
+				forms.provided.append(form.id)
+			}
+			forms.providedCounts.append(Int32(ordered.count))
+		}
+		forms.readCounts.append(2)
 	}
 
 	private var declarationIDs = TypeFactsModuleIDs.DeclarationBuilder()

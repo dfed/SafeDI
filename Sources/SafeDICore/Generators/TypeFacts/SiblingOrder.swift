@@ -24,7 +24,7 @@
 /// (`Property.formsReadByOnlyIfAvailableReceive`) and the forms a declaration of it provides
 /// (`CycleParameter.forms(providedBy:)`), each a run in one flat column. Made once per property of the tables, from the
 /// properties' spellings, so no fold reads one, and published in runs every world of the tables shares
-/// (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`).
+/// (`TypeFactsModuleTables.publishedPropertyFacts(hashed:withForms:)`).
 struct TypeFactsPropertyFacts: Sendable {
 	private(set) var labels = TypeFactsSharedValues<Int32>()
 	private(set) var unwrapped = TypeFactsSharedValues<Int32>()
@@ -48,24 +48,24 @@ struct TypeFactsPropertyFacts: Sendable {
 		labels.count
 	}
 
-	/// The facts extended by those of the properties after the last they describe, made of each property's columns, with
-	/// each property's forms read and provided as runs of `formsRead` and `formsProvided` of the counts given.
-	mutating func append(
-		labels: [Int32],
-		unwrapped: [Int32],
-		isOptional: [Bool],
-		instances: [Int32],
-		isBuilder: [Bool],
-		formsRead: [Int32],
-		formsReadCounts: [Int32],
-		formsProvided: [Int32],
-		formsProvidedCounts: [Int32],
-	) {
+	/// How many properties the facts give the forms of: the first ones, since a property's forms are made only once a
+	/// world that compares them asks (`TypeFactsModuleTables.publishedPropertyFacts(hashed:withForms:)`).
+	var formsCount: Int {
+		formsReadStarts.count
+	}
+
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns.
+	mutating func append(labels: [Int32], unwrapped: [Int32], isOptional: [Bool], instances: [Int32], isBuilder: [Bool]) {
 		self.labels.append(contentsOf: labels[...])
 		self.unwrapped.append(contentsOf: unwrapped[...])
 		self.isOptional.append(contentsOf: isOptional[...])
 		self.instances.append(contentsOf: instances[...])
 		self.isBuilder.append(contentsOf: isBuilder[...])
+	}
+
+	/// The facts extended by the forms of the properties after the last they give the forms of: each property's forms read
+	/// and provided, as runs of `formsRead` and `formsProvided` of the counts given.
+	mutating func appendForms(read: [Int32], readCounts: [Int32], provided: [Int32], providedCounts: [Int32]) {
 		func appendRuns(_ forms: [Int32], counts: [Int32], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
 			var runStarts = [Int32]()
 			runStarts.reserveCapacity(counts.count)
@@ -77,8 +77,8 @@ struct TypeFactsPropertyFacts: Sendable {
 			starts.append(contentsOf: runStarts[...])
 			column.append(contentsOf: forms[...])
 		}
-		appendRuns(formsRead, counts: formsReadCounts, to: &self.formsRead, starts: &formsReadStarts)
-		appendRuns(formsProvided, counts: formsProvidedCounts, to: &self.formsProvided, starts: &formsProvidedStarts)
+		appendRuns(read, counts: readCounts, to: &formsRead, starts: &formsReadStarts)
+		appendRuns(provided, counts: providedCounts, to: &formsProvided, starts: &formsProvidedStarts)
 	}
 
 	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {

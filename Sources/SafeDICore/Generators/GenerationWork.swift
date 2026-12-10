@@ -491,7 +491,7 @@ public struct GenerationWork: Sendable {
 		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
 		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).
 		case holdingEdgeColumns
-		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`),
+		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:withForms:)`),
 		/// once per property for the module however many worlds give it an ID: each property whose facts are made.
 		case makingModulePropertyFacts
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
