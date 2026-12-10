@@ -13186,6 +13186,35 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
+	/// The values of `probes` of `Root`'s mock laid out from node records, compared with the walk's, and whether `Root` is
+	/// laid out from node records.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func comparisonWithTheWalk(feed: String, app: String, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [Bool]) {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var isLaidOutFromNodeRecords = [Bool]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			isLaidOutFromNodeRecords.append(report.isLaidOutFromNodeRecords)
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
+		return (comparison, isLaidOutFromNodeRecords)
+	}
+
 	/// `App`'s generated mock file as the walk writes it, from the modules `mockOfRoot(feed:app:)` generates.
 	private mutating func walkMockOfRoot(feed: String, app: String) async throws -> String? {
 		let modules = [
@@ -13459,61 +13488,80 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenFillOfPublicMockCallBuildsTypeAroundTheCallAgain() async {
+	mutating func mock_buildsTheWalksValues_whenFillOfPublicMockCallBuildsTypeAroundTheCallAgain() async throws {
 		// `Router` calls `Feed`'s public mock `Panel`, whose `Hub` takes `any Navigator`, which `App` fills with
 		// `LiveNavigator`; the fill's `Dial` builds `Router` again, so the call is placed both inside its own fill's tree and
-		// outside the fills. The records lay the outer call out reading no override, so generation refuses the root.
-		let messages = await errorMessagesOfMockOfRoot(
-			feed: """
-			import SafeDI
+		// outside the fills. Inside the fill the walk builds each type with no override, so the records enter those places
+		// left out, the inner call reads no override, and each default-valued `serial` is drawn when the walk draws it.
+		let feed = """
+		import SafeDI
 
-			@Instantiable
-			public final class Stage: Instantiable {
-			    public init() {}
-			}
+		public enum Counter {
+		    nonisolated(unsafe) static var value = 0
+		    public static func next() -> Int {
+		        value += 1
+		        return value
+		    }
+		}
 
-			@Instantiable(generateMock: .public)
-			public final class Panel: Instantiable {
-			    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
-			    @Instantiated public let stage: Stage
-			    @Instantiated public let hub: Hub
-			}
+		@Instantiable
+		public final class Stage: Instantiable {
+		    public init() {}
+		}
 
-			public protocol Navigator: AnyObject {}
+		@Instantiable(generateMock: .public)
+		public final class Panel: Instantiable {
+		    init(stage: Stage, hub: Hub) { self.stage = stage; self.hub = hub }
+		    @Instantiated public let stage: Stage
+		    @Instantiated public let hub: Hub
+		}
 
-			@Instantiable
-			public final class Hub: Instantiable {
-			    init(navigator: any Navigator) { self.navigator = navigator }
-			    @Instantiated public let navigator: any Navigator
-			}
-			""",
-			app: """
-			@Instantiable
-			final class Dial: Instantiable {
-			    init(routerBuilder: Instantiator<Router>) { self.routerBuilder = routerBuilder }
-			    @Instantiated let routerBuilder: Instantiator<Router>
-			}
+		public protocol Navigator: AnyObject {}
 
-			@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
-			final class LiveNavigator: Navigator, Instantiable {
-			    init(dial: Dial) { self.dial = dial }
-			    @Instantiated let dial: Dial
-			}
+		@Instantiable
+		public final class Hub: Instantiable {
+		    init(navigator: any Navigator) { self.navigator = navigator }
+		    @Instantiated public let navigator: any Navigator
+		}
+		"""
+		let app = """
+		@Instantiable
+		final class Dial: Instantiable {
+		    init(routerBuilder: Instantiator<Router>, serial: Int = Counter.next()) { self.routerBuilder = routerBuilder; self.serial = serial }
+		    @Instantiated let routerBuilder: Instantiator<Router>
+		    let serial: Int
+		}
 
-			@Instantiable
-			final class Router: Instantiable {
-			    init(panel: Panel) { self.panel = panel }
-			    @Instantiated let panel: Panel
-			}
+		@Instantiable(fulfillingAdditionalTypes: [(any Navigator).self])
+		final class LiveNavigator: Navigator, Instantiable {
+		    init(dial: Dial, serial: Int = Counter.next()) { self.dial = dial; self.serial = serial }
+		    @Instantiated let dial: Dial
+		    let serial: Int
+		}
 
-			@Instantiable(generateMock: true)
-			final class Root: Instantiable {
-			    init(router: Router) { self.router = router }
-			    @Instantiated let router: Router
-			}
-			""",
-		)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+		@Instantiable
+		final class Router: Instantiable {
+		    init(panel: Panel, serial: Int = Counter.next()) { self.panel = panel; self.serial = serial }
+		    @Instantiated let panel: Panel
+		    let serial: Int
+		}
+
+		@Instantiable(generateMock: true)
+		final class Root: Instantiable {
+		    init(router: Router, dial: Dial) { self.router = router; self.dial = dial }
+		    @Instantiated let router: Router
+		    @Instantiated let dial: Dial
+		}
+		"""
+		let (comparison, isLaidOutFromNodeRecords) = try await comparisonWithTheWalk(feed: feed, app: app, probes: [
+			DifferentialValueProbe("Root.mock()"),
+			DifferentialValueProbe("Root.mock().dial.routerBuilder.instantiate()"),
+			DifferentialValueProbe(name: "overridden router", expression: "Root.mock(safeDIOverrides: .init(router: .init(serial: 100)))"),
+			DifferentialValueProbe(name: "overridden dial", expression: "Root.mock(safeDIOverrides: .init(dial: .init(serial: 200))).dial.routerBuilder.instantiate()"),
+		])
+		#expect(isLaidOutFromNodeRecords == [true])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
