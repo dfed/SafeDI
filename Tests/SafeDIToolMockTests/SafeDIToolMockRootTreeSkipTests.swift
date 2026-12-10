@@ -2072,23 +2072,27 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_leavesTreesUnbuilt_whenFillHoldsCyclesEnteredAtTwoStatesAndBuildsNoCalledMockAgain() async throws {
-		// The fill's tree enters the cycles through `A` at `A` and at `B`, which the fold does not model, but no call inside
-		// the fill re-enters the called mock, so no step hides anything from it whichever closes: the roots are left unbuilt
-		// with the trees' code.
+	mutating func mock_leavesTreesUnbuilt_whenFillBesideOneBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
+		// The fill of `Screen`'s `service` builds `Screen` again through `screenBuilder`. The fill of its `other` enters the
+		// cycles through `A` at `A` and at `B`, which the fold does not model, but no call inside that fill re-enters the
+		// called mock, so no step hides anything from it whichever closes: the roots are left unbuilt with the trees' code.
 		try await expectFilledCallReports(
 			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
 
+			public protocol Other {}
+
 			@Instantiable(generateMock: .public)
 			public final class Screen: Instantiable {
-			    init(service: Service) {
+			    init(service: Service, other: Other) {
 			        self.service = service
+			        self.other = other
 			    }
 
 			    @Instantiated let service: Service
+			    @Instantiated let other: Other
 			}
 
 			""",
@@ -2113,6 +2117,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			@Instantiable(fulfillingAdditionalTypes: [Service.self])
 			public final class DefaultService: Service, Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Other.self])
+			public final class DefaultOther: Other, Instantiable {
 			    public init(a: A, bBuilder: Instantiator<B>) {
 			        self.a = a
 			        self.bBuilder = bBuilder
