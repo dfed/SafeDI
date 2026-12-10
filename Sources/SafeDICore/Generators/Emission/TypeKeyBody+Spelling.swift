@@ -613,6 +613,11 @@ extension TypeKeyLayout {
 			let memberSpelling: String?
 			if case let .inPlaceCall(sibling) = resolved {
 				memberSpelling = Self.spelledRebinding(closer, callingInPlace: sibling)
+			} else if case let .callingFunction(declaringBody, statementIndex, _) = resolved {
+				// A call of a seam in a loop of builders whose parent wraps a mate through a `_received` function rebinds the mate
+				// around that function, as the tree does.
+				guard case let .function(_, target) = bodies[declaringBody].statements[statementIndex] else { return nil }
+				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
 			} else {
 				guard case let .statement(declaringBody, statementIndex, _) = resolved, case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
 				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
