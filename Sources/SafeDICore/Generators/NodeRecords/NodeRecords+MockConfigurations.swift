@@ -45,8 +45,9 @@ extension NodeRecords {
 	struct MockConfigurationFrontier: Sendable {
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own (`FrontierRowRecords.rowByVariant`).
 		let rowByVariant: [Int32?]
-		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`).
-		let enteredCountByRow: [Int]
+		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`), `nil` where
+		/// they are more than an `Int` counts.
+		let enteredCountByRow: [Int?]
 		/// Whether each row's node is overridden by its configuration, by row ID, as the shared graph answers it.
 		let isOverriddenByConfigurationByRow: [Bool]
 	}
@@ -126,19 +127,21 @@ extension NodeRecords {
 					ancestorTypesEntered: configuredAncestorTypes.intersection(mockConfiguredTypes(beneath: child, frontier: frontier, keeping: typesOfTwoVariants, in: world, memo: &typesBeneathByVariant).union([concreteType])),
 				)
 				if let frontier, let row = frontier.rowByVariant[Int(child)] {
+					guard let rowEnteredCount = frontier.enteredCountByRow[Int(row)], let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: rowEnteredCount) else { return nil }
 					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
 					pairsByFrontierVariant[child, default: []].append(pair)
 					// A row entered again in a state it was entered in before is recorded once, as the walk of the world built
 					// whole enters the subtree it stands for once.
 					if walkedSubtrees[key] == nil {
 						items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
-						walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: frontier.enteredCountByRow[Int(row)], finishedChild: nil)
+						walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: rowEnteredCount, finishedChild: nil)
 					}
-					walkOrder += frontier.enteredCountByRow[Int(row)]
+					walkOrder = advancedWalkOrder
 					continue
 				}
 				if let walked = walkedSubtrees[key] {
-					walkOrder += walked.enteredCount
+					guard let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: walked.enteredCount) else { return nil }
+					walkOrder = advancedWalkOrder
 					if let finishedChild = walked.finishedChild {
 						stack[stack.count - 1].finishedChildren.append(finishedChild)
 					}
@@ -160,7 +163,8 @@ extension NodeRecords {
 					walkOrder: walkOrder,
 					key: key,
 				))
-				walkOrder += 1
+				guard let advancedWalkOrder = Self.walkOrder(walkOrder, advancedBy: 1) else { return nil }
+				walkOrder = advancedWalkOrder
 				isBeneathRepeatedAncestor = isBeneathRepeatedAncestor || repeatsAncestor
 				continue
 			}
@@ -451,6 +455,18 @@ extension NodeRecords {
 		let isReachable: Bool
 		let isBeneathRepeatedAncestor: Bool
 		let ancestorTypesEntered: Set<String>
+	}
+
+	/// `order` advanced by `count` places, `nil` where the sum is more than an `Int` holds. The walk's order counts every
+	/// place the tree would enter, once per path, though the walk enters each subtree once per state: in a chain whose
+	/// levels each enter the next at two types (nested cycles, or plain types that each build both types of the next
+	/// level), the count doubles with each level, so about sixty levels count more places than an `Int` holds. The order
+	/// only sorts the constructions the configurations record (`MockLowering.configurationsBuiltTwoWays`), and an order
+	/// that wrapped or stopped at the largest `Int` would sort them wrongly, so the walk says it does not record such a
+	/// world yet, and its mock is refused.
+	static func walkOrder(_ order: Int, advancedBy count: Int) -> Int? {
+		let (advanced, overflows) = order.addingReportingOverflow(count)
+		return overflows ? nil : advanced
 	}
 
 	/// What entering a subtree again hands the walk: how many places it enters, which advance the walk order, and the
