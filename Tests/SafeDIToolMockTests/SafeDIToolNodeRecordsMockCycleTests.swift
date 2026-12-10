@@ -5597,7 +5597,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                    .init(plugApi: { _ in __safeDI_plugApiBuilder_Plug_plugApi() })
 		                }
 		                _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiSendableBuilder { plugApiSendableBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
+		                return if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiSendableBuilder { plugApiSendableBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
 		            }
 		            let plug: Plug = __safeDI_plug()
 		            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
@@ -5613,7 +5613,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                    .init(plugApi: { _ in __safeDI_plugApiBuilder_Plug_plugApi() })
 		                }
 		                _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
+		                return if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
 		            }
 		            let plug: Plug = __safeDI_plug()
 		            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
