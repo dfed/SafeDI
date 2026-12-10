@@ -30,11 +30,20 @@
 #       Appends the next unused range and prints its first seed. Commit the
 #       file as the cut's last commit, then dispatch
 #       `gh workflow run graph-fuzzer.yml --ref <branch> -f release_acceptance=true -f starting_seed=<seed>`.
+#   release-acceptance-inputs.sh judged-commit VERSION COMMIT WORKFLOW
+#       Passes when the file's last row is labelled VERSION and a run of
+#       WORKFLOW (a workflow's file name) on exactly COMMIT passed with a
+#       passed "Release Acceptance from Seed <the row's first seed> / Check
+#       Release Acceptance on Linux" job: the commit about to be published is
+#       the one judged on its cut's new seeds. Reads the runs with `gh api`
+#       (GH_TOKEN, GITHUB_REPOSITORY).
 #   release-acceptance-inputs.sh --self-test
 #
-# RELEASE_ACCEPTANCE_ROOT names another directory holding the two files and
-# RELEASE_ACCEPTANCE_TAGS a file of `git ls-remote --tags` lines, for the
-# self-test.
+# RELEASE_ACCEPTANCE_ROOT names another directory holding the two files,
+# RELEASE_ACCEPTANCE_TAGS a file of `git ls-remote --tags` lines, and
+# RELEASE_ACCEPTANCE_RUNS a directory holding `runs.tsv` (a run's id and
+# conclusion a line) and each run's `jobs-<id>.tsv` (a job's name and
+# conclusion a line), for the self-test.
 
 set -euo pipefail
 
@@ -119,6 +128,53 @@ next_seeds() {
     echo "$next"
 }
 
+# A run of the workflow on the commit a line: id, conclusion.
+runs_of() {
+    if [ -n "${RELEASE_ACCEPTANCE_RUNS:-}" ]; then
+        cat "$RELEASE_ACCEPTANCE_RUNS/runs.tsv"
+    else
+        gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$2/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | [.id, .conclusion // "none"] | @tsv'
+    fi
+}
+
+# A job of the run's latest attempt a line: name, conclusion.
+jobs_of() {
+    if [ -n "${RELEASE_ACCEPTANCE_RUNS:-}" ]; then
+        cat "$RELEASE_ACCEPTANCE_RUNS/jobs-$1.tsv"
+    else
+        gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=latest&per_page=100" --jq '.jobs[] | [.name, .conclusion // "none"] | @tsv'
+    fi
+}
+
+judged_commit() {
+    version=${1:-}
+    commit=${2:-}
+    workflow=${3:-}
+    [ -n "$version" ] || fail "judged-commit needs the version being published."
+    [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "judged-commit needs the full commit being published; it got: $commit"
+    [[ $workflow =~ ^[A-Za-z0-9._-]+$ ]] || fail "judged-commit needs the file name of the workflow whose runs judge a cut."
+    problems=$(check_rows) || fail ".github/release-acceptance-seed-ranges.tsv: $problems"
+    last=$(rows | tail -n 1)
+    how="Run .github/scripts/release-acceptance-inputs.sh next-seeds $version, commit the file as the cut's last commit, dispatch $workflow with release_acceptance and the seed it prints, and publish that commit once the run passes."
+    [ -n "$last" ] && [ "$(cut -f 3 <<< "$last")" = "$version" ] || fail "The last row of .github/release-acceptance-seed-ranges.tsv is not labelled $version (${last:-the file has no row}), so no run judged this release on seeds of its own. $how"
+    seed=$(cut -f 1 <<< "$last")
+    verdict="Release Acceptance from Seed $seed / Check Release Acceptance on Linux"
+    runs=$(runs_of "$commit" "$workflow")
+    seen=""
+    while IFS=$'\t' read -r run conclusion; do
+        [ -n "$run" ] || continue
+        jobs=$(jobs_of "$run")
+        state=$(awk -F '\t' -v name="$verdict" '$1 == name { print $2 }' <<< "$jobs" | tail -n 1)
+        [ -n "$state" ] || continue
+        if [ "$conclusion" = success ] && [ "$state" = success ]; then
+            echo "Run $run of $workflow judged $commit on seeds $seed to $((seed + range_count - 1)) and passed."
+            return 0
+        fi
+        seen="$seen run $run (run: $conclusion, its check: $state)"
+    done <<< "$runs"
+    fail "No run of $workflow on $commit passed release acceptance from seed $seed, the range .github/release-acceptance-seed-ranges.tsv records for $version.${seen:+ Found:$seen.} A commit is published only after the run that judged that exact commit on its cut's seeds passed. $how"
+}
+
 self_test() {
     script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
     scratch=$(mktemp -d "${RUNNER_TEMP:-$HOME}/release-acceptance-inputs.XXXXXX")
@@ -165,6 +221,38 @@ self_test() {
     printf '100002500\t5000\toverlap\n' >> "$scratch/.github/release-acceptance-seed-ranges.tsv"
     expect fail check-seeds 100002500
     expect fail next-seeds 2.4.8
+    # A publish: the last row is the version's, and a run on that commit passed from its seed.
+    commit=ffffffffffffffffffffffffffffffffffffffff
+    export RELEASE_ACCEPTANCE_RUNS=$scratch/runs
+    mkdir -p "$scratch/runs"
+    printf '# comment\n100000000\t5000\t2.4.6\n100005000\t5000\t2.4.7\n' > "$scratch/.github/release-acceptance-seed-ranges.tsv"
+    passed='Release Acceptance from Seed 100005000 / Check Release Acceptance on Linux'
+    printf '11\tsuccess\n' > "$scratch/runs/runs.tsv"
+    printf 'Fuzz Dependency Graphs on Linux\tskipped\n%s\tsuccess\n' "$passed" > "$scratch/runs/jobs-11.tsv"
+    expect pass judged-commit 2.4.7 "$commit" judging.yml
+    # Another version's row, an older row's seeds, and a short commit are no record.
+    expect fail judged-commit 2.4.8 "$commit" judging.yml
+    grep -q 'not labelled 2.4.8' "$scratch/err" || { echo "self-test: the unlabelled message is missing"; exit 1; }
+    expect fail judged-commit 2.4.7 ffffffff judging.yml
+    printf 'Release Acceptance from Seed 100000000 / Check Release Acceptance on Linux\tsuccess\n' > "$scratch/runs/jobs-11.tsv"
+    expect fail judged-commit 2.4.7 "$commit" judging.yml
+    # A run that failed, was cancelled or is in flight is no record, and neither is no run at all.
+    printf '%s\tfailure\n' "$passed" > "$scratch/runs/jobs-11.tsv"
+    printf '11\tfailure\n' > "$scratch/runs/runs.tsv"
+    expect fail judged-commit 2.4.7 "$commit" judging.yml
+    grep -q 'run 11 (run: failure, its check: failure)' "$scratch/err" || { echo "self-test: the failed run is not named"; exit 1; }
+    printf '%s\tsuccess\n' "$passed" > "$scratch/runs/jobs-11.tsv"
+    printf '11\tcancelled\n' > "$scratch/runs/runs.tsv"
+    expect fail judged-commit 2.4.7 "$commit" judging.yml
+    printf '11\tnone\n' > "$scratch/runs/runs.tsv"
+    expect fail judged-commit 2.4.7 "$commit" judging.yml
+    : > "$scratch/runs/runs.tsv"
+    expect fail judged-commit 2.4.7 "$commit" judging.yml
+    # A later run that passed counts beside an earlier one that failed.
+    printf '11\tfailure\n12\tsuccess\n' > "$scratch/runs/runs.tsv"
+    printf '%s\tfailure\n' "$passed" > "$scratch/runs/jobs-11.tsv"
+    printf '%s\tsuccess\n' "$passed" > "$scratch/runs/jobs-12.tsv"
+    expect pass judged-commit 2.4.7 "$commit" judging.yml
     echo "release-acceptance-inputs.sh: self-test passed"
 }
 
@@ -172,9 +260,10 @@ case "${1:-}" in
     last-release) last_release ;;
     check-seeds) check_seeds "${2:-}" ;;
     next-seeds) next_seeds "${2:-}" ;;
+    judged-commit) judged_commit "${2:-}" "${3:-}" "${4:-}" ;;
     --self-test) self_test ;;
     *)
-        sed -n '3,37p' "$0" >&2
+        sed -n '3,46p' "$0" >&2
         exit 2
         ;;
 esac

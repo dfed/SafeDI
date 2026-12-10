@@ -16,8 +16,50 @@ on:
         type: boolean
         required: false
         default: false
+      skip-release-acceptance:
+        description: 'Publish without a passed release acceptance run on this commit (only for a fix that cannot wait for the run)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
+  # A release is published only from a commit that release acceptance judged
+  # against the last stable release on seeds no run drew before, and passed:
+  # the fixed seeds every pull request draws stay green once their defects are
+  # fixed, so they say nothing about the graphs nobody has drawn yet. The cut's
+  # last commit records its seeds (.github/scripts/release-acceptance-inputs.sh
+  # next-seeds) and a graph-fuzzer.yml run with `release_acceptance` judges
+  # that commit from them. The build jobs wait for this one. It has no
+  # container and runs on Linux: it only reads this repository's runs.
+  release-acceptance-record:
+    name: Check This Commit Passed Release Acceptance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Find the Run That Judged This Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ github.sha }}
+          SKIP: ${{ inputs.skip-release-acceptance }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [ "$SKIP" = true ]; then
+            echo "::warning::skip-release-acceptance is set: $VERSION is published from $COMMIT without a passed release acceptance run on it."
+          elif .github/scripts/release-acceptance-inputs.sh judged-commit "$VERSION" "$COMMIT" graph-fuzzer.yml; then
+            :
+          elif [ "$DRY_RUN" = true ]; then
+            echo "::warning::A real publish of $VERSION from $COMMIT would stop here. A dry run publishes nothing, so it goes on."
+          else
+            exit 1
+          fi
+
   # Publish builds SafeDITool against the *latest* Swift toolchain,
   # not the project's minimum (declared in Package.swift's
   # `swift-tools-version` at the top of
@@ -41,6 +83,7 @@ jobs:
   # release-tool-build.yml, and the pre-review script's release build together.
   build-macos:
     name: Build macOS
+    needs: release-acceptance-record
     runs-on: xcode-27
     strategy:
       matrix:
@@ -153,6 +196,7 @@ jobs:
 
   build-linux-x86_64:
     name: Build Linux x86_64
+    needs: release-acceptance-record
     runs-on: ubuntu-latest
     container: swift:6.4-noble
     permissions:
@@ -197,6 +241,7 @@ jobs:
 
   build-linux-arm64:
     name: Build Linux arm64
+    needs: release-acceptance-record
     runs-on: ubuntu-24.04-arm
     container: swift:6.4-noble
     permissions:
