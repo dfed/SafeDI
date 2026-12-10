@@ -177,6 +177,17 @@ extension NodeRecords {
 		return visited.filter { world.construction(of: $0) == .publicMockCall }.sorted()
 	}
 
+	/// The declarations some route from the root reaches through no fill, a walk that enters no fill, each node once.
+	private static func declarationsReachedThroughNoFill(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Set<DeclarationID> {
+		var reached = Set<DeclarationID>()
+		var pending = [world.rootDeclaration]
+		while let node = pending.popLast() {
+			guard reached.insert(node).inserted else { continue }
+			pending += world.edges(from: node).filter { world.construction(of: $0) != .fill }
+		}
+		return reached
+	}
+
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
 	/// is built with the initializer or hand-written mock of a type that declares no public mock, of any wrapper and
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
@@ -208,10 +219,19 @@ extension NodeRecords {
 		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
 		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree). A node on a cycle that a body outside the tree
 		// builds too is a node of the mock's cycle, whose one function the fill's place enters with no configuration
-		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`).
+		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`). A node that another fill, or a node built only beneath
+		// fills, builds too reads no override there either: a copy of the fill's tree beneath a call the tree builds again
+		// (`TypeFactsDeclaration.reached(from:)`) is such a node.
+		var reachedThroughNoFill: Set<DeclarationID>?
+		func readsNoOverride(_ parent: DeclarationID) -> Bool {
+			guard world.construction(of: parent) != .fill else { return true }
+			let reached = reachedThroughNoFill ?? declarationsReachedThroughNoFill(in: world)
+			reachedThroughNoFill = reached
+			return !reached.contains(parent)
+		}
 		return tree.allSatisfy { node in
 			node == fill
-				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+				|| world.parents(of: node).allSatisfy { tree.contains($0.parent) || readsNoOverride($0.parent) }
 				|| world.edges(from: node).isEmpty && world.construction(of: node) == .initializer
 				|| world.isOnCycle(node)
 				|| world.construction(of: node) == .fill

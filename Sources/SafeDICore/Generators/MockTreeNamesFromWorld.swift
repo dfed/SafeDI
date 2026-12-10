@@ -326,8 +326,7 @@ enum MockTreeNamesFromWorld {
 		/// through the uncovered dependencies it instantiates: it binds a property to `nil`, is a frontier, whose subtree may
 		/// do either or instantiate one, or is a call that fills or passes up builders.
 		func readsWhetherInsideSendableFunctionBesideUncoveredDependencies(_ declaration: DeclarationID) -> Bool {
-			!childrenOf(declaration).unavailable.isEmpty
-				|| world.frontierTreeNames(of: declaration) != nil
+			world.frontierTreeNames(of: declaration) != nil
 				|| Self.isCallThatFillsBuilders(declaration, in: world)
 				|| Self.isCallThatPassesUpBuilders(declaration, in: world)
 		}
@@ -373,6 +372,8 @@ enum MockTreeNamesFromWorld {
 		// is inside one, so the uncertain visit decides nothing where the walk also visits the declaration inside one.
 		var visitedOutsideUncertain = [Bool](repeating: false, count: declarationCount)
 		var uncertainCreators = [DeclarationID]()
+		var unavailablePropertiesUncertainVisitsName = [Property]()
+		var unavailablePropertiesCertainVisitsName = Set<Property>()
 		// A declaration on a mixed cycle every variant of which is built inside a `@Sendable` function, its own made so by a
 		// call that closes a cycle on it or one it is called inside, is built inside one on every path, as the tree's closer
 		// makes the builder function it refers to `@Sendable`
@@ -399,7 +400,17 @@ enum MockTreeNamesFromWorld {
 				if !uncoveredDependencies(of: visit.declaration).isEmpty {
 					uncertainCreators.append(visit.declaration)
 				}
-				// What remains of an outside visit is the same on every path: the declaration binds nothing to `nil`.
+				// An uncertain visit names what an outside visit names, so that `mock()` takes an override for each property it
+				// may bind outside every `@Sendable` function. Where no body of the tree reads one outside, its lowering drops
+				// it again (`MockTreeNames.unavailableDependencyPropertiesUncertainVisitsName`).
+				for property in childrenOf(visit.declaration).unavailable where !unavailablePropertiesUncertainVisitsName.contains(property) {
+					unavailablePropertiesUncertainVisitsName.append(property)
+				}
+				if !visitedOutside[index] {
+					for property in childrenOf(visit.declaration).unavailable where !unavailableProperties.contains(property) {
+						unavailableProperties.append(property)
+					}
+				}
 				visitedOutside[index] = true
 			} else {
 				guard !visitedOutside[index] else { continue }
@@ -448,6 +459,7 @@ enum MockTreeNamesFromWorld {
 				// Inside a `@Sendable` function where the walk enters the frontier inside one, or where the subtree builds it in one.
 				propertiesInstantiatedInSendableFunction.formUnion(beneath.uncoveredDependencies.lazy.filter { visit.isInside || $0.isInstantiatedInSendableFunctionBeneath }.map(\.dependency.property))
 				if !visit.isInside {
+					unavailablePropertiesCertainVisitsName.formUnion(beneath.unavailablePropertiesOutsideSendableFunctions)
 					for property in beneath.unavailablePropertiesOutsideSendableFunctions where !unavailableProperties.contains(property) {
 						unavailableProperties.append(property)
 					}
@@ -547,6 +559,24 @@ enum MockTreeNamesFromWorld {
 			builderFunctionNames: builderFunctionNames,
 		)
 		names.unavailableDependencyProperties = unavailableProperties
+		if !unavailablePropertiesUncertainVisitsName.isEmpty {
+			// Those a certain visit outside every `@Sendable` function names too stay: one walk over such visits alone, each
+			// declaration once, which an uncertain visit met first may have kept the walk above from making.
+			var visitedCertainly = [Bool](repeating: false, count: declarationCount)
+			var certainVisits = rootChildren.built.filter { child in
+				!child.property.propertyType.isSendable && !isBuiltInsideSendableFunctionOnEveryPath(child.declaration) && !reach.isOnMixedSendableCycle[Int(child.declaration)]
+			}.map(\.declaration)
+			while let declaration = certainVisits.popLast() {
+				guard !visitedCertainly[Int(declaration)] else { continue }
+				visitedCertainly[Int(declaration)] = true
+				unavailablePropertiesCertainVisitsName.formUnion(childrenOf(declaration).unavailable)
+				for child in childrenOf(declaration).built where !child.property.propertyType.isSendable && !isBuiltInsideSendableFunctionOnEveryPath(child.declaration) && !reach.isOnMixedSendableCycle[Int(child.declaration)] {
+					certainVisits.append(child.declaration)
+				}
+			}
+		}
+		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
+		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {

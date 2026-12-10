@@ -118,6 +118,7 @@ struct TypeFactsVariants: Sendable {
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 		madeAgain: MadeAgainEdges? = nil,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
+		keepsCycleApartBeneathMember: Bool = false,
 	) {
 		var rootKeys = [Int32]()
 		var rootSources = [AnswerSource]()
@@ -126,7 +127,7 @@ struct TypeFactsVariants: Sendable {
 			rootKeys.append(key(read, answer?.answer ?? -1, 0))
 			rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
 		}
-		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
+		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
 	}
 
 	/// A body the worklist starts from where no root of the graph is: a call made from outside the graph, of `node` in
@@ -165,8 +166,9 @@ struct TypeFactsVariants: Sendable {
 		madeAgain: MadeAgainEdges?,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
+		keepsCycleApartBeneathMember: Bool,
 	) {
-		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources)
+		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
 		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 		self.init(finishing: worklist, graph: graph)
 	}
@@ -213,10 +215,17 @@ struct TypeFactsVariants: Sendable {
 	/// It holds the variants' columns, the buckets that intern them and the loop contexts, for as long as its owner keeps
 	/// adding rounds: the mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
 	struct Worklist: Sendable {
-		init(tracksOffered: Bool, rootSources: [AnswerSource]) {
+		/// - Parameter keepsCycleApartBeneathMember: Whether a member made again keeps the nodes of its cycle beneath it
+		///   apart from other variants of them (`run(seeds:graph:reads:binding:family:key:madeAgain:bucket:offeredClass:)`):
+		///   a mock root's world's, whose records close a cycle on the nearest place of a member as 2.4.5's mock does. A
+		///   production root's world shares them, as its records lay the shared loop out.
+		init(tracksOffered: Bool, rootSources: [AnswerSource], keepsCycleApartBeneathMember: Bool = false) {
 			columns = Columns(tracksOffered: tracksOffered)
 			columns.rootSources = rootSources
+			self.keepsCycleApartBeneathMember = keepsCycleApartBeneathMember
 		}
+
+		private let keepsCycleApartBeneathMember: Bool
 
 		/// Interns `seeds` as variants and walks every variant not walked yet, the ones they reach included, to the end.
 		mutating func run(
@@ -275,9 +284,26 @@ struct TypeFactsVariants: Sendable {
 						}
 					}
 				}
+				// A member that makes a set again is told apart from another variant of its node beneath its own place, so the
+				// nodes of its cycle beneath it, down to the member's node met again, are too: a call there that closes the cycle
+				// closes on the nearest place of the member's node, which differs between the two (`NodeRecords`' walk closes on
+				// the place on the path), so one body cannot serve both.
+				var beneathMember: (marker: Int32, node: Int32)?
+				if keepsCycleApartBeneathMember, madeAgain != nil {
+					if columns.sets[caller] != 0 {
+						beneathMember = (-2 - Int32(caller), Int32(node))
+					} else if columns.loopContexts[caller] <= -2 {
+						beneathMember = (columns.loopContexts[caller], columns.nodes[Int(-2 - columns.loopContexts[caller])])
+					}
+				}
 				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
 					let edge = graph.edgeOffset(of: node) + edgeIndex
-					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+					let marker: Int32 = if let beneathMember, target != beneathMember.node, graph.componentByNode[Int(target)] == graph.componentByNode[Int(beneathMember.node)], graph.isOnCycle(Int(target)) {
+						beneathMember.marker
+					} else {
+						-1
+					}
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, beneathMember: marker, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 				}
 				if let madeAgain {
 					columns.madeAgainOffsets.append(Int32(columns.callees.count))
@@ -357,6 +383,7 @@ struct TypeFactsVariants: Sendable {
 			family calleeFamily: () -> VariantFamily,
 			set: Int32,
 			loopContext: Int32,
+			beneathMember: Int32 = -1,
 			binding: (_ read: Int32) -> VariantBinding?,
 			reads: TypeFactsWorldReads,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -367,7 +394,7 @@ struct TypeFactsVariants: Sendable {
 			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, offeredClass: offeredClass)
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
-			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? -1 : loopContext, madeAgain: madeAgain, bucket: bucket)
+			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? beneathMember : loopContext, madeAgain: madeAgain, bucket: bucket)
 			columns.callees.append(callee)
 		}
 
