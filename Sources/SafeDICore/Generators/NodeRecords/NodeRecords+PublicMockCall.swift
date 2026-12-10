@@ -353,6 +353,21 @@ extension NodeRecords {
 	/// function takes them (`takesMockEnteredPlaces(_:in:)`), in place of a configuration of the call's type, which has none:
 	/// the called mock's own overrides, or the closure that overrides the call where the mock takes none, with the value a
 	/// call along an edge the configurations leave out hands. `nil` for any other node.
+	/// `slot`, the override a call of another module's public mock reads, read only where the place of each parent that
+	/// builds the call is not entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): there the walk builds
+	/// the parent with no override, so the call reads none, and reading its field would make the parent's configuration,
+	/// evaluating its defaults before the walk does. A call some parent of which takes no places is read as it is.
+	private static func readingNoOverrideWhereParentIsEnteredLeftOut(_ slot: (value: ValuePath, passedArguments: [PassedArgument]), of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> (value: ValuePath, passedArguments: [PassedArgument]) {
+		let parents = world.parents(of: declaration).map(\.parent)
+		guard let slots, let none = publicMockCallEnteredOverrides(of: declaration, in: world)?.none, !parents.isEmpty, parents.allSatisfy({ takesMockEnteredPlaces($0, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int($0)] }) else { return slot }
+		func readingNone(_ value: ValuePath) -> ValuePath {
+			.choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName), whenSet: none, otherwise: value)
+		}
+		return (readingNone(slot.value), slot.passedArguments.map { argument in
+			PassedArgument(parameterName: argument.parameterName, type: argument.type, value: readingNone(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		})
+	}
+
 	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
 		let scope = world.scope(of: declaration)
 		guard world.construction(of: declaration) == .publicMockCall, let call = scope.publicMockCall, let property = world.property(of: declaration), let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
@@ -668,9 +683,9 @@ extension NodeRecords {
 			// call, as any node's function that takes them is (`mockConstructionRecord`).
 			(mockEnteredConfiguration, mockArgumentsHanded(to: declaration, labeled: property.label, by: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots))
 		} else {
-			readInPlace(
+			readingNoOverrideWhereParentIsEnteredLeftOut(readInPlace(
 				mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction || isSendable, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots),
-			)
+			), of: declaration, in: world, slots: enteredSlots)
 		}
 		return PublicMockCallInputs(
 			scope: scope,

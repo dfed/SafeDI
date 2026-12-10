@@ -76,10 +76,22 @@ extension NodeRecords {
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
-		let held: ValuePath = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
-			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-			: .rootDeclaration(form.noneEnteredName)
-		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
+		// `mock()`'s value with none entered shares its name with the argument a function that takes the places is handed,
+		// so inside a fill, which a function that takes them can enclose and whose tree can build that function's type
+		// again, the name would read the places entered above the fill. No override reaches a fill's tree, so a call
+		// there hands a value with none entered of its own, as the walk builds the fill's tree with no override.
+		let handsPlaces = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
+		let isCalledInsideFill = !handsPlaces && slots.isHandedFromInsideFill(declaration, by: parent, in: world)
+		let held: ValuePath = if handsPlaces {
+			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
+		} else if isCalledInsideFill {
+			.spliced([.text("\(form.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())")])
+		} else {
+			.rootDeclaration(form.noneEnteredName)
+		}
+		// Inside a fill no configuration holds the node's field, as along an edge the configurations leave out: its place is
+		// entered left out, so its construction leaves each default to itself, as the walk's does.
+		let leavesOut = isCalledInsideFill || mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
 		// with no configuration has none to read: each call hands a new one, and the place entered above, where there is one.

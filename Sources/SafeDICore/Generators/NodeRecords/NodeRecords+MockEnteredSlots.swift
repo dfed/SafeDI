@@ -108,6 +108,7 @@ struct MockEnteredSlots: Sendable {
 		// type no other declaration builds, reads no configuration: it holds no slot and takes no places, and a closer inside
 		// the fill hands the function it closes on the places that function's call was entered with.
 		let isReachedOutsideFills = Self.isReachedOutsideFillsByDeclaration(in: world, walkStepCount: &walkStepCount)
+		isBuiltInsideFillByDeclaration = Self.isBuiltInsideFillByDeclaration(in: world, walkStepCount: &walkStepCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in isReachedOutsideFills[Int(declaration)] ? world.property(of: declaration).map { (declaration, $0) } : nil }
 		func configurationBuilt(by declaration: DeclarationID) -> MockEnteredConfiguration {
@@ -150,8 +151,9 @@ struct MockEnteredSlots: Sendable {
 		// where its place is entered so, and it matters where a construction there, its own or one beneath it, reads a
 		// field of its configuration: each declaration between the two hands on whether its place was.
 		var isBuiltBeneathEdgeLeftOut = [Bool](repeating: false, count: world.declarationCount)
+		let isBuiltInsideFill = isBuiltInsideFillByDeclaration
 		var pendingLeftOut = declarations.filter { declaration in
-			world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) }
+			world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) || Self.isBuiltInsideFill(byParent: $0.parent, isBuiltInsideFill: isBuiltInsideFill, in: world) }
 		}
 		while let declaration = pendingLeftOut.popLast() {
 			walkStepCount += 1
@@ -312,6 +314,10 @@ struct MockEnteredSlots: Sendable {
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record
 	/// reads none of.
 	let hasConfigurationByDeclaration: [Bool]
+	/// By declaration: whether some path from the root reaches it beneath a fill, whose code a function that takes the
+	/// places can enclose, so that a call there names no value of `mock()`'s under the name of that function's argument
+	/// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
+	let isBuiltInsideFillByDeclaration: [Bool]
 	/// Whether some function inside a `@Sendable` one takes the entered places: that function itself, or a function it,
 	/// or a function beneath it, builds. The closure
 	/// that calls a function that takes them captures the places it hands, and a `@Sendable` function that takes none
@@ -553,6 +559,31 @@ struct MockEnteredSlots: Sendable {
 			isReachedOutsideFills[Int(declaration)] = typesReachedOutsideFills.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
 		}
 		return isReachedOutsideFills
+	}
+
+	/// Whether a call in the body of `parent` is made inside a fill: `parent` is a fill or is built beneath one. A call there
+	/// that hands no places on enters its place left out (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
+	func isHandedFromInsideFill(_ declaration: DeclarationID, by parent: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		Self.isBuiltInsideFill(byParent: parent, isBuiltInsideFill: isBuiltInsideFillByDeclaration, in: world)
+	}
+
+	private static func isBuiltInsideFill(byParent parent: DeclarationID, isBuiltInsideFill: [Bool], in world: some NodeRecordVariantFacts) -> Bool {
+		world.construction(of: parent) == .fill || isBuiltInsideFill[Int(parent)]
+	}
+
+	/// By declaration: whether it is built beneath a fill on some path from the root, each edge followed once, counted in
+	/// `walkStepCount`. A world that holds no fill reads nothing but each declaration's construction.
+	static func isBuiltInsideFillByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, walkStepCount: inout Int) -> [Bool] {
+		var isBuiltInsideFill = [Bool](repeating: false, count: world.declarationCount)
+		var pending = (0..<DeclarationID(world.declarationCount)).filter { world.construction(of: $0) == .fill }
+		while let declaration = pending.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !isBuiltInsideFill[Int(child)] {
+				isBuiltInsideFill[Int(child)] = true
+				pending.append(child)
+			}
+		}
+		return isBuiltInsideFill
 	}
 
 	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
