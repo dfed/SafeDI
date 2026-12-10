@@ -1160,8 +1160,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What settling one component found: the latest root of each of its seams, in the component's order, and the errors of
-	/// its last pass, with the seams they belong to.
-	private struct SettledSeamComponent: Sendable {
+	/// its last pass, with the seams they belong to. A class, so that the module's sort of its settled components moves one
+	/// reference per component rather than copy each component's fields; it lives until the module's components are joined.
+	private final class SettledSeamComponent: Sendable {
 		let seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)]
 		let errors: [DependencyTreeGeneratorError]
 		let failedSeams: Set<TypeDescription>
@@ -1172,6 +1173,14 @@ extension DependencyTreeGenerator {
 		/// its own roots out from their worlds (`OwnSeamRootLayoutInPass`) and its roots may share a row: laid out once every
 		/// component is settled.
 		let pendingLayouts: PendingOwnRootLayouts?
+
+		init(seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)], errors: [DependencyTreeGeneratorError], failedSeams: Set<TypeDescription>, passLayouts: [(TypeDescription, SeamOwnRootPassLayout)], pendingLayouts: PendingOwnRootLayouts?) {
+			self.seamRoots = seamRoots
+			self.errors = errors
+			self.failedSeams = failedSeams
+			self.passLayouts = passLayouts
+			self.pendingLayouts = pendingLayouts
+		}
 	}
 
 	/// The seams of one settled component with the roots and worlds of its settling pass, which the layout of their own roots
