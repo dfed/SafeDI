@@ -807,7 +807,7 @@ extension NodeRecords {
 	/// place hands the overrides its body hands its children, as every level of the home's type does, hands a value made of
 	/// its fields instead, as a call there that closes a cycle on the member does (`mockLoopCloserLevelValue(of:closedFrom:in:levels:)`).
 	/// `nil` where the place's own value serves.
-	static func mockLoopPlaceLevelValue(of member: DeclarationID, placedBy level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> (value: ValuePath, replacesOnlyHandedOverrides: Bool)? {
+	static func mockLoopPlaceLevelValue(of member: DeclarationID, placedBy level: DeclarationID, carriedLevel: PassedArgument?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> (value: ValuePath, replacesOnlyHandedOverrides: Bool)? {
 		guard level != world.rootDeclaration,
 		      let home = levels.homeLevelByMember[member],
 		      let component = levels.componentByMember[member],
@@ -815,6 +815,8 @@ extension NodeRecords {
 		      levels.sendableStructByLevel[home] == nil
 		else { return nil }
 		guard component.contains(where: { levels.loopLevelsByMember[$0]?.contains(level) == true }) else {
+			// Only a body whose function takes the level's overrides hands them on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
+			guard carriedLevel?.parameterName == parameterName else { return nil }
 			return (.passedArgument(parameterName), false)
 		}
 		guard levels.plainStructByLevel[home] == nil,
@@ -1189,6 +1191,7 @@ extension NodeRecords {
 		property: Property,
 		named name: String,
 		callingFunctionNamed functionName: String,
+		returnsPropertyType: Bool = false,
 		arguments: [PlaceRead],
 		passedArguments: [PassedArgument] = [],
 		rebindings: [ClosingPlaceRecord],
@@ -1216,6 +1219,7 @@ extension NodeRecords {
 			rebindings: rebindings,
 			isSendable: isSendable,
 			typesDeclaredEscaping: typesDeclaredEscaping,
+			returnsPropertyType: returnsPropertyType,
 			in: world,
 		)
 	}
@@ -1232,6 +1236,7 @@ extension NodeRecords {
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		bindsNothing: Bool = false,
+		returnsPropertyType: Bool = false,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		// What a mock's call hands its function beside the forwarded values (the places entered, a level's overrides), the
@@ -1274,10 +1279,12 @@ extension NodeRecords {
 			isSendable: isSendable,
 			parameters: call.forwardedProperties,
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			returnType: world.scope(of: declaration).instantiable.concreteInstantiable,
+			// A function that returns the property's type, as a mock's of an erased member does (`mockErasedDecoration(of:)`),
+			// is returned as it is: its binding erases nothing.
+			returnType: returnsPropertyType ? property.typeDescription.asInstantiatedTypeSpelledAsDeclared : world.scope(of: declaration).instantiable.concreteInstantiable,
 			rebindings: rebindings,
 			returnedCall: call,
-			bindingIsErased: world.isErased(declaration),
+			bindingIsErased: world.isErased(declaration) && !returnsPropertyType,
 			bindingArguments: bindingArguments,
 		)
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))
@@ -1350,9 +1357,9 @@ extension NodeRecords {
 	/// function nested in the member's reads the member's. Where some path climbs to anything but such a member (a level,
 	/// or the root) the chain takes nothing, and the closer's read keeps the world refused. Each declaration is climbed
 	/// once per level parameter.
-	static func mockLoopLevelCarriers(entries: [[BodyEntry]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> [DeclarationID: PassedArgument] {
+	static func mockLoopLevelCarriers(entries: [[BodyEntry]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> [DeclarationID: MockLoopLevelCarrier] {
 		guard !levels.takingLevel.isEmpty else { return [:] }
-		var carried = [DeclarationID: PassedArgument]()
+		var carried = [DeclarationID: MockLoopLevelCarrier]()
 		for (variant, variantEntries) in entries.enumerated() {
 			let caller = world.declaration(of: VariantID(variant))
 			for case let .closer(closingOn: callee, building: _) in variantEntries {
@@ -1361,7 +1368,7 @@ extension NodeRecords {
 				      case let .passedArgument(name) = argument.value,
 				      name == argument.parameterName,
 				      !takesLevel(named: name, caller, in: world, levels: levels),
-				      carried[caller]?.parameterName != name
+				      carried[caller]?.argument.parameterName != name
 				else { continue }
 				let handedOn = PassedArgument(parameterName: name, type: argument.type, value: .passedArgument(name), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				// Climb from the caller to the members that take the level, every path. A declaration the level itself builds,
@@ -1381,24 +1388,54 @@ extension NodeRecords {
 						builtByLevel.insert(declaration)
 						continue
 					}
-					for parent in parents where !takesLevel(named: name, parent, in: world, levels: levels) && visited.insert(parent).inserted {
+					// A level of the loop among other parents builds the declaration beside the chain, and its place there hands the
+					// level's own overrides (`mockLoopPlaceCarriedLevelValue(_:placedBy:levels:)`), as the level hands a member its own.
+					for parent in parents where !takesLevel(named: name, parent, in: world, levels: levels) && levels.parameterNameByLevel[parent] != name && visited.insert(parent).inserted {
 						chain.append(parent)
 					}
 				}
 				guard !chain.contains(where: { world.parents(of: $0).isEmpty }),
-				      !chain.dropFirst().contains(where: { levels.parameterNameByLevel[$0] != nil || carried[$0].map { $0.parameterName != name } == true })
+				      !chain.dropFirst().contains(where: { levels.parameterNameByLevel[$0] != nil || carried[$0].map { $0.argument.parameterName != name } == true })
 				else { continue }
 				// The level hands the declaration what it hands the member itself: its overrides, or the struct of the loop's
 				// fields its body makes (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
 				let handedByLevel = mockLoopLevelArgument(of: member, variant: nil, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: levels).flatMap { $0.parameterName == name ? $0.value : nil } ?? .handedToChildrenByPlacingBody
 				for declaration in chain {
-					carried[declaration] = builtByLevel.contains(declaration)
-						? PassedArgument(parameterName: name, type: argument.type, value: handedByLevel, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-						: handedOn
+					carried[declaration] = MockLoopLevelCarrier(
+						argument: builtByLevel.contains(declaration)
+							? PassedArgument(parameterName: name, type: argument.type, value: handedByLevel, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+							: handedOn,
+						handedByLevel: handedByLevel,
+					)
 				}
 			}
 		}
 		return carried
+	}
+
+	/// The level's overrides a declaration takes only to hand on (`mockLoopLevelCarriers(entries:in:levels:slots:)`): what each
+	/// call of its function hands it, and what a level of the loop that builds it beside the chain hands it there.
+	struct MockLoopLevelCarrier {
+		/// The argument each call hands: the level the calling body was handed, or, for a declaration only the level builds,
+		/// the level's own overrides.
+		let argument: PassedArgument
+		/// What the level hands where it builds the declaration: its overrides, or the struct of the loop's fields its body
+		/// makes.
+		let handedByLevel: ValuePath
+	}
+
+	/// `record`, the record of a declaration that carries a level's overrides placed in the body of `level`, handing the
+	/// level's own overrides where `level` is that level, as a level hands a member its own, rather than the level the body
+	/// was handed, which a level's body takes none of.
+	static func mockLoopPlaceCarriedLevelValue(_ record: PlaceRecord?, carrier: MockLoopLevelCarrier?, placedBy level: DeclarationID, levels: MockLoopLevels) -> PlaceRecord? {
+		guard let carrier,
+		      levels.parameterNameByLevel[level] == carrier.argument.parameterName,
+		      case var .built(built) = record,
+		      let index = built.passedArguments.firstIndex(where: { $0.parameterName == carrier.argument.parameterName && $0.value == .passedArgument(carrier.argument.parameterName) })
+		else { return record }
+		let argument = built.passedArguments[index]
+		built.passedArguments[index] = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: carrier.handedByLevel, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		return .built(built)
 	}
 
 	/// What a mock's call of a declaration that carries a level's overrides (`mockLoopLevelCarriers(entries:in:levels:slots:)`),

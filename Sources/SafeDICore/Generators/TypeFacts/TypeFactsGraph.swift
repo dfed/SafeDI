@@ -330,6 +330,9 @@ struct TypeFactsGraph: Sendable {
 		let builtTypes: [Int32]
 		/// What the world holds of each edge whatever the module serves (`TypeFactsEdgeFlags`).
 		let edgeFlags: [TypeFactsEdgeFlags]
+		/// Each edge's entry among its scope's properties to generate, or for a fill among its scope's hole arguments
+		/// (`TypeFactsDeclaration.Edge.entry`), parallel to `graph.edgeTargets`.
+		let edgeEntries: [Int32]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
@@ -506,6 +509,7 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
+			self.edgeEntries = edgeEntries
 			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
 			// A world that reads its places' builders from above folds every node's reads itself: the module's rows of a clean
 			// node hold no such read.
@@ -2615,6 +2619,13 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.builtTypes
 	}
 
+	/// The position among its scope's properties to generate of the property edge `edge` builds, `nil` for a fill's
+	/// edge. A mock root can list a property again, and its declaration's edges hold only the first listing
+	/// (`TypeFactsDeclaration.edges`), so an edge's index is not its property's position.
+	func propertyEntry(ofEdge edge: Int) -> Int? {
+		storage.fields.edgeFlags[edge].isFill ? nil : Int(storage.fields.edgeEntries[edge])
+	}
+
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	var edgeFacts: TypeFactsEdgeColumn {
 		TypeFactsEdgeColumn(graph: graph, rows: storage.fields.edgeRows, flags: storage.fields.edgeFlags)
@@ -4242,9 +4253,11 @@ struct TypeFactsWalk {
 	/// where the call is built again, as 2.4.5 closes it.
 	private func isCopiedBeneathFill(_ node: Int) -> Bool {
 		let start = graph.nodes[node]
-		// A call beneath its own fill that a route outside the fills reaches too is copied whole, its fills with it: the copy
-		// reads no override, as 2.4.5 builds the call inside the fill, while the call outside reads the caller's.
-		guard start.scope.publicMockCall == nil else { return true }
+		// A call that its own fill's tree builds again, through no other call, and that a route outside the fills reaches
+		// too is copied whole, its fills with it: the copy reads no override, as 2.4.5 builds the call inside the fill, while
+		// the call outside reads the caller's. A call built again through another call's fill re-enters the enclosing call's
+		// functions instead (`NodeRecords.publicMockFilledCallRecords`).
+		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node) }
 		guard !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
 		var state = [Int: Bool]()
@@ -4272,6 +4285,24 @@ struct TypeFactsWalk {
 			}
 		}
 		return true
+	}
+
+	/// Whether a fill of `call`, a call of another module's public mock, builds `call` again beneath it through no other
+	/// such call: a walk of the fills' trees that enters no call, each node once.
+	private func isBuiltAgainByOwnFill(_ call: Int) -> Bool {
+		var isVisited = Set<Int>()
+		var pending = graph.targets(from: call).filter { graph.nodes[$0].key.isFill }
+		while let node = pending.popLast() {
+			guard isVisited.insert(node).inserted else { continue }
+			for target in graph.targets(from: node) {
+				if target == call {
+					return true
+				} else if graph.nodes[target].scope.publicMockCall == nil {
+					pending.append(target)
+				}
+			}
+		}
+		return false
 	}
 
 	private init(building roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
