@@ -13760,7 +13760,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		                            let meterBuilder = Instantiator<Meter> { __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Meter.SafeDIMockConfiguration() : __safeDI_entered.configuration.meterBuilder)) }
 		                            return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder, __safeDI_entered.configuration.tag) } else { Dial(meterBuilder: meterBuilder, tag: __safeDI_entered.configuration.tag) }
 		                        }
-		                        let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
+		                        let dial: Dial = __safeDI_dial(__safeDI_entered: __safeDI_Entered(configuration: ()).leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
 		                        return LiveNavigator(dial: dial)
 		                    }
 		                    let navigator: any Navigator = __safeDI_navigator()

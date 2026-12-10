@@ -251,6 +251,117 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reusesCallOfPublicMock_whenItsFillInstantiatesWhatCallersStackBuildsAboveSecondPlace() async throws {
+		// `Live`, the fill of `F`'s `api`, builds `helperBuilder`, whose `Helper` calls `F` again. `Root0` calls `F` at its
+		// root; `Root1` builds `helperBuilder`, so its call of `F` sits beneath a `Helper` its stack builds above the call's
+		// second place, inside the fill. The mock worlds are shared, so the call's part is made once for both roots. Inside the
+		// fill the walk builds `Helper` with no override, so its default-valued `serial` is drawn when the walk draws it, and
+		// `Root1`'s own `Helper` reads the override the probes set. Every class is stamped when it is built
+		// (`DifferentialValueCreationStamp`).
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "HelperStamp")
+		let feat = """
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "HelperStamp"))
+
+		public enum Serials {
+		    nonisolated(unsafe) static var value = 0
+		    public static func next() -> Int {
+		        value += 1
+		        return value
+		    }
+		}
+
+		public protocol Api: AnyObject {}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated let api: any Api
+		    \(stamp)
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Instantiable, Api {
+		    public init(helperBuilder: Instantiator<Helper>) {
+		        self.helperBuilder = helperBuilder
+		    }
+
+		    @Instantiated let helperBuilder: Instantiator<Helper>
+		    \(stamp)
+		}
+
+		@Instantiable
+		public final class Helper: Instantiable {
+		    public init(f: F, serial: Int = Serials.next()) {
+		        self.f = f
+		        self.serial = serial
+		    }
+
+		    @Instantiated let f: F
+		    let serial: Int
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root0: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root1: Instantiable {
+		    public init(helperBuilder: Instantiator<Helper>) {
+		        self.helperBuilder = helperBuilder
+		    }
+
+		    @Instantiated let helperBuilder: Instantiator<Helper>
+		    \(stamp)
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+		]
+		// Each mode is pinned, so that the cell compares the walk with the shared worlds' records whatever the sweep's
+		// switches say.
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("Root0.mock()"),
+				DifferentialValueProbe("Root1.mock().helperBuilder.instantiate()"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(serial: 7))).helperBuilder.instantiate()"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(f: { apiBuilder in F.mock(apiBuilder: apiBuilder) }))).helperBuilder.instantiate()"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(f: { apiBuilder in F.mock(apiBuilder: apiBuilder) }, serial: 7))).helperBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

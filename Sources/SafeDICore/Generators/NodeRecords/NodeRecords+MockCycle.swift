@@ -76,10 +76,22 @@ extension NodeRecords {
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
-		let held: ValuePath = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
-			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-			: .rootDeclaration(form.noneEnteredName)
-		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
+		// `mock()`'s value with none entered shares its name with the argument a function that takes the places is handed,
+		// so inside a fill, which a function that takes them can enclose and whose tree can build that function's type
+		// again, the name would read the places entered above the fill. No override reaches a fill's tree, so a call
+		// there hands a value with none entered of its own, as the walk builds the fill's tree with no override.
+		let handsPlaces = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
+		let isCalledInsideFill = !handsPlaces && slots.isCallMadeInsideFill(inBodyOf: parent, in: world)
+		let held: ValuePath = if handsPlaces {
+			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
+		} else if isCalledInsideFill {
+			.spliced([.text("\(form.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())")])
+		} else {
+			.rootDeclaration(form.noneEnteredName)
+		}
+		// Inside a fill no configuration holds the node's field, as along an edge the configurations leave out: its place is
+		// entered left out, so its construction leaves each default to itself, as the walk's does.
+		let leavesOut = isCalledInsideFill || mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
 		// with no configuration has none to read: each call hands a new one, and the place entered above, where there is one.
@@ -386,13 +398,19 @@ extension NodeRecords {
 			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's
 			// configuration afresh and evaluate defaults no construction keeps. So the body reads `nil` where the place was
 			// entered so: in the argument it hands the node's function, or in the closure a node built in place tries first.
-			let unlessEnteredLeftOut = { (value: ValuePath, leftOut: ValuePath) in
-				ValuePath.choice(
-					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
-					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-					whenSet: leftOut,
-					otherwise: value,
-				)
+			let unlessEnteredLeftOut = { (value: ValuePath, leftOut: ValuePath) -> ValuePath in
+				// A call of another module's public mock may read its override so already
+				// (`readingNoOverrideWhereParentIsEnteredLeftOut`), and a second choice would ask again.
+				if case let .spliced(segments) = value, segments.count == 5, segments.first == .value(.member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))), segments.dropFirst(2).first == .value(leftOut) {
+					value
+				} else {
+					ValuePath.choice(
+						byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+						of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+						whenSet: leftOut,
+						otherwise: value,
+					)
+				}
 			}
 			let literalNil = ValuePath.spliced([.text("nil")])
 			// A node built in a `@Sendable` function reads its override from a local its parent's body binds just before it
