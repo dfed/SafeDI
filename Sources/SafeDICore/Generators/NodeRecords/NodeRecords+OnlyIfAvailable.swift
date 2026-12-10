@@ -509,18 +509,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
-					// In a production world, a variant whose function takes a label as a parameter is passed, by each call, the
-					// declaration that call sees, and one whose function reads nothing of the label from above it is handed none, so
-					// two calls that see other declarations of such a label answer it each for itself. So does a fill's call of a label
-					// the fill takes around it (`labelsTheFillTakes`).
-					let labelsEachCallPasses = world.isMockWorld
-						? Set<String>()
-						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) || labelsTheFillTakes.contains($0)) })
 					// A rename only if available whose label every call answers `nil` or a value is read from one optional
 					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
 					// another type: such a call hands the rename no value of that type.
 					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -848,7 +841,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, labelsEachCallPasses: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
@@ -869,12 +862,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
 					// the rename a value, whichever call is met first.
 					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: renameReadersByLabel[label], isAnsweredPerCall: renamedLabelsAnsweredPerCall.contains(label))
-				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
-					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
-					// variant sees a declaration of the label whichever each call sees: the merge of the two, as outside a mock's world.
-					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: false)
 				} else {
-					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+					Self.bindings(merging: existingBindings, with: bindings)
 				}
 			} else {
 				merged[label] = bindings
@@ -965,13 +954,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
 	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
 	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
-	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
+	/// (`declarations(merging:with:)`). The rows' walk above a read only if available folds
 	/// what each path's call sees with it (`MockWorldParents`), so a row answers as the world built whole does.
-	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) -> [Binding] {
+	static func bindings(merging existing: [Binding], with other: [Binding]) -> [Binding] {
 		if isHidden(existing) != isHidden(other) {
 			isHidden(existing) ? other : existing
 		} else {
-			bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+			declarations(merging: existing, with: other)
 		}
 	}
 
@@ -1002,45 +991,25 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return bindings.enumerated().filter { index, binding in index <= nearer || binding.state != .hiddenAvailable }.map(\.element)
 	}
 
-	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
-	/// the optional one where the calls see a declaration and its optional form, then, where
-	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
-	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
-	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
-	private static func bindings(merging existingSeen: [Binding], with otherSeen: [Binding], mergesDeclarationsOneCallLacks: Bool) -> [Binding] {
+	/// The declarations of one label two calls see, `existing` and `other`: those `existing` holds, in its order, each as
+	/// the optional one where the other call sees the same declaration in its optional form, then each declaration only
+	/// `other` sees, in its order. Two calls can see the declarations both see in another order (the mock binds its own
+	/// overrides before a receive it declares, and a call beneath that receive sees the receive nearer; two callers can
+	/// declare a label's forms in either order), so each is merged with the other call's declaration of the same property,
+	/// never with the one at its position. Merging what a variant already sees with a call that sees nothing more gives what
+	/// it sees, so the worklist of `OnlyIfAvailableAnswers.world` changes a variant's context only where it grows.
+	private static func declarations(merging existingSeen: [Binding], with otherSeen: [Binding]) -> [Binding] {
 		// A declaration a call sees only hidden behind a nearer one gives no read anything, and no look-up reaches it past the
 		// nearer one, so the calls are compared without it.
 		let existing = Self.droppingHiddenBehindNearer(existingSeen)
-		let other = Self.droppingHiddenBehindNearer(otherSeen)
-		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
-		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
-		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
-		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
-		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
-			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
-		// In a mock's world, two calls can see the declarations both see in another order, where each provides forms no other
-		// does: the mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
-		// receive nearer. A read finds the one declaration that provides a form it reads whatever the order.
-		let otherSharedInExistingOrder = mergesDeclarationsOneCallLacks && existingShared.count == otherShared.count && Self.providesDisjointForms(existingShared)
-			? existingShared.compactMap { existingBinding in otherShared.first { $0.unwrapped.comparedForMerging.property == existingBinding.unwrapped.comparedForMerging.property } }
-			: otherShared
-		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
+		var unpairedOther = Self.droppingHiddenBehindNearer(otherSeen)
+		return existing.map { existingBinding in
+			guard let index = unpairedOther.firstIndex(where: { $0.property.asUnwrappedProperty == existingBinding.property.asUnwrappedProperty }) else { return existingBinding }
+			let otherBinding = unpairedOther.remove(at: index)
 			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
 			return binding
-		} + onlyOneCallSees
-	}
-
-	/// Whether no two of `bindings` provide a form alike (`CycleParameter.forms(providedBy:)`), so that a read finds the
-	/// one that provides a form it reads whatever their order.
-	private static func providesDisjointForms(_ bindings: [Binding]) -> Bool {
-		var formsProvided = Set<Property>()
-		for binding in bindings {
-			let forms = CycleParameter.forms(providedBy: binding.property)
-			guard formsProvided.isDisjoint(with: forms) else { return false }
-			formsProvided.formUnion(forms)
-		}
-		return true
+		} + unpairedOther
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
