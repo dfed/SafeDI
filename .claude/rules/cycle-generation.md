@@ -25,7 +25,7 @@ Multiple cycle-related mechanisms coexist — keep them distinct:
 
 ## Eager instances at a lazy cycle's calls
 
-A deliberate gap, to be fixed, in a mock and in a production body the type key does not lay out (`isPlannedByTypeKey`): a call of the builder function a lazy cycle closes on passes a parameter taken by value from a `LazilyInstantiated` declaration as the wrapper's `instance` (`BuiltPlaceRecord.callCycleArguments`), so the instance is created at the call, even when nothing reads it. A body the type key lays out takes the wrapper (a call that holds a value passes `LazilyInstantiated<X> { x }`) and creates the instance at first read, as the Manual says. Receivers get one instance either way. Do not change the remaining timing piecemeal or pin it in a test.
+A deliberate gap, to be fixed, in a mock: a call of the builder function a lazy cycle closes on passes a parameter taken by value from a `LazilyInstantiated` declaration as the wrapper's `instance` (`BuiltPlaceRecord.callCycleArguments`), so the instance is created at the call, even when nothing reads it. A production body takes the wrapper (a call that holds a value passes `LazilyInstantiated<X> { x }`) and creates the instance at first read, as the Manual says: also the tree of a seam with a hole, which 2.4.6 wrote as the tree and so created at the call, and a class that is a variant of the per-type plan, whose parameter takes the wrapper a call holds (`TypeKeyBody.wrapperPassed`) rather than the value the node records solve from the receive. Receivers get one instance either way. Do not change the mock's timing piecemeal or pin it in a test.
 
 ## Walks
 

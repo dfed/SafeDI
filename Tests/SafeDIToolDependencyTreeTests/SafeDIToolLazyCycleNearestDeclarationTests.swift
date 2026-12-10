@@ -5287,6 +5287,212 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 	}
 
+	// MARK: Tests – A lazy cycle's label passed as the wrapper
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperAlongCycle_whenTypeInsideCycleDeclaresLabelAsSendableLazilyInstantiated() async throws {
+		// `Redeclarer` declares `label` lazily inside the cycle of `Outer` and `Inner`: every function of the cycle takes the
+		// wrapper, so `Reader` makes the value only when it is built, and `Root` passes its own value wrapped.
+		try await expectGeneratedTree(of: Self.lazyLabelCycleFixture(lazyDeclarer: "Redeclarer"), root: "Root", equals: """
+		extension Root {
+		    public convenience init() {
+		        let label = Label()
+		        @Sendable nonisolated func __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label>) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: label)
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label>) -> Inner {
+		            let outerBuilder = SendableInstantiator<Outer> {
+		                __safeDI_outerBuilder(label: label)
+		            }
+		            let lazyBuilder = SendableInstantiator<Redeclarer>(__safeDI_lazyBuilder)
+		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_lazyBuilder() -> Redeclarer {
+		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            return Redeclarer(label: label, innerBuilder: innerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_label() -> Label {
+		            Label()
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
+		            Reader(label: label.instance)
+		        }
+		        let outerBuilder = SendableInstantiator<Outer> {
+		            __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            }
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(label: label, outerBuilder: outerBuilder, outer: outer)
+		    }
+		}
+		""", buildsTheSameValuesAs: Self.handBuiltLazyLabelCycle(lazyDeclarer: "Redeclarer"))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperAlongCycle_whenLazyDeclarerSortsBeforePlainDeclarerAndIsDeclaredFirst() async throws {
+		try await expectLazyWrapperWins(lazyDeclarer: "Aaa", plainDeclarer: "Zzz", plainDeclaredFirst: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperAlongCycle_whenLazyDeclarerSortsAfterPlainDeclarerAndIsDeclaredFirst() async throws {
+		try await expectLazyWrapperWins(lazyDeclarer: "Zzz", plainDeclarer: "Aaa", plainDeclaredFirst: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperAlongCycle_whenLazyDeclarerSortsBeforePlainDeclarerAndIsDeclaredSecond() async throws {
+		try await expectLazyWrapperWins(lazyDeclarer: "Aaa", plainDeclarer: "Zzz", plainDeclaredFirst: true)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperAlongCycle_whenLazyDeclarerSortsAfterPlainDeclarerAndIsDeclaredSecond() async throws {
+		try await expectLazyWrapperWins(lazyDeclarer: "Zzz", plainDeclarer: "Aaa", plainDeclaredFirst: true)
+	}
+
+	/// Two types inside the cycle of `Outer` and `Inner` declare `label`, `lazyDeclarer` as `SendableLazilyInstantiated<Label>`
+	/// and `plainDeclarer` as `Label`: the cycle takes the wrapper, whatever the names and the order `Inner` declares them
+	/// in, and `plainDeclarer` wraps its own value, as 2.4.5 generates.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectLazyWrapperWins(lazyDeclarer: String, plainDeclarer: String, plainDeclaredFirst: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let lazyBuilder = "            let lazyBuilder = SendableInstantiator<\(lazyDeclarer)>(__safeDI_lazyBuilder)\n"
+		let plainBuilder = "            let plainBuilder = SendableInstantiator<\(plainDeclarer)>(__safeDI_plainBuilder)\n"
+		let lazyFunction = """
+		        @Sendable nonisolated func __safeDI_lazyBuilder() -> \(lazyDeclarer) {
+		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            return \(lazyDeclarer)(label: label, innerBuilder: innerBuilder)
+		        }
+
+		"""
+		let plainFunction = """
+		        @Sendable nonisolated func __safeDI_plainBuilder() -> \(plainDeclarer) {
+		            let label = Label()
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            }
+		            return \(plainDeclarer)(label: label, innerBuilder: innerBuilder)
+		        }
+
+		"""
+		let labelFunction = """
+		        @Sendable nonisolated func __safeDI_label() -> Label {
+		            Label()
+		        }
+
+		"""
+		try await expectGeneratedTree(of: Self.lazyLabelCycleFixture(lazyDeclarer: lazyDeclarer, plainDeclarer: plainDeclarer, plainDeclaredFirst: plainDeclaredFirst), root: "Root", equals: """
+		extension Root {
+		    public convenience init() {
+		        let label = Label()
+		        @Sendable nonisolated func __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label>) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: label)
+		            }
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: label)
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label>) -> Inner {
+		            let outerBuilder = SendableInstantiator<Outer> {
+		                __safeDI_outerBuilder(label: label)
+		            }
+		\(plainDeclaredFirst ? plainBuilder + lazyBuilder : lazyBuilder + plainBuilder)            return Inner(outerBuilder: outerBuilder, \(plainDeclaredFirst ? "plainBuilder: plainBuilder, lazyBuilder: lazyBuilder" : "lazyBuilder: lazyBuilder, plainBuilder: plainBuilder"))
+		        }
+		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
+		            Reader(label: label.instance)
+		        }
+		        let outerBuilder = SendableInstantiator<Outer> {
+		            __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            }
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            }
+		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(label: label, outerBuilder: outerBuilder, outer: outer)
+		    }
+		}
+		""", buildsTheSameValuesAs: Self.handBuiltLazyLabelCycle(lazyDeclarer: lazyDeclarer, plainDeclarer: plainDeclarer, plainDeclaredFirst: plainDeclaredFirst), sourceLocation: sourceLocation)
+	}
+
+	/// `Outer` and `Inner` build each other through `SendableInstantiator`s, and `Outer` builds `Reader`, which receives
+	/// `label`. Inside the cycle, `Inner` builds `lazyDeclarer`, which declares `label` as `SendableLazilyInstantiated<Label>`,
+	/// and `plainDeclarer`, which declares it as `Label`, each building `Inner` again; `Root` declares `label` as `Label`.
+	private static func lazyLabelCycleFixture(lazyDeclarer: String, plainDeclarer: String? = nil, plainDeclaredFirst: Bool = false) -> [String] {
+		let lazyBuilder = "@Instantiated let lazyBuilder: SendableInstantiator<\(lazyDeclarer)>"
+		let plainBuilder = plainDeclarer.map { ["@Instantiated let plainBuilder: SendableInstantiator<\($0)>"] } ?? []
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let outer: Outer"], conformances: ", Sendable"),
+			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: SendableInstantiator<Inner>", "@Instantiated let readerBuilder: SendableInstantiator<Reader>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: SendableInstantiator<Outer>"] + (plainDeclaredFirst ? plainBuilder + [lazyBuilder] : [lazyBuilder] + plainBuilder), conformances: ", Sendable"),
+			seamFixtureType(named: lazyDeclarer, isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let label: Label"], conformances: ", Sendable"),
+			seamFixtureType(named: "Label", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+		] + (plainDeclarer.map { [seamFixtureType(named: $0, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"], conformances: ", Sendable")] } ?? [])
+	}
+
+	/// A hand-built tree of `lazyLabelCycleFixture`, where each type receives `label` from the nearest declaration above
+	/// it and a lazy declaration makes its value only when a `Reader` reads it.
+	private static func handBuiltLazyLabelCycle(lazyDeclarer: String, plainDeclarer: String? = nil, plainDeclaredFirst: Bool = false) -> String {
+		let lazyArgument = """
+		lazyBuilder: SendableInstantiator<\(lazyDeclarer)> {
+		                let ownLabel = SendableLazilyInstantiated<Label> { Label() }
+		                return \(lazyDeclarer)(label: ownLabel, innerBuilder: SendableInstantiator<Inner> { inner(label: ownLabel) })
+		            }
+		"""
+		let plainArgument = plainDeclarer.map { plainDeclarer in """
+		plainBuilder: SendableInstantiator<\(plainDeclarer)> {
+		                let ownLabel = Label()
+		                return \(plainDeclarer)(label: ownLabel, innerBuilder: SendableInstantiator<Inner> { inner(label: SendableLazilyInstantiated<Label> { ownLabel }) })
+		            }
+		""" }
+		let innerArguments = ["outerBuilder: SendableInstantiator<Outer> { outer(label: label) }"] + (plainDeclaredFirst ? [plainArgument, lazyArgument].compactMap(\.self) : [lazyArgument, plainArgument].compactMap(\.self))
+		return """
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func outer(label: SendableLazilyInstantiated<Label>) -> Outer {
+		            Outer(innerBuilder: SendableInstantiator<Inner> { inner(label: label) }, readerBuilder: SendableInstantiator<Reader> { Reader(label: label.instance) })
+		        }
+		        @Sendable nonisolated func inner(label: SendableLazilyInstantiated<Label>) -> Inner {
+		            Inner(\(innerArguments.joined(separator: ", ")))
+		        }
+		        let label = Label()
+		        let wrappedLabel = SendableLazilyInstantiated<Label> { label }
+		        self.init(label: label, outerBuilder: SendableInstantiator<Outer> { outer(label: wrappedLabel) }, outer: outer(label: wrappedLabel))
+		    }
+		}
+		"""
+	}
+
 	// MARK: Private
 
 	/// What `Hub` of the tests of a type built two ways beneath a scope declaring a label generates: one function of `T`,
