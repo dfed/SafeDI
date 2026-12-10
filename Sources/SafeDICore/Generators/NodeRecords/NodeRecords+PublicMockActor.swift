@@ -603,13 +603,9 @@ extension NodeRecords {
 	/// the closure as an argument (`publicMockLeafOverrideParameterName(of:in:)`), which each of its parents hands from its
 	/// own path, as the walk's copy of the leaf in each parent's body reads it.
 	static func isLeafOverriddenByClosureAlone(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		let isBuiltInPlace = switch world.construction(of: declaration) {
-		case .initializer, .handWrittenMock, .constructionFunction:
-			true
-		case .seamCall, .publicMockCall, .fill:
-			false
-		}
-		return isBuiltInPlace
+		// A seam's call, another module's public mock's call and a fill are built as their calls build them, by no override closure.
+		let construction = world.construction(of: declaration)
+		return construction != .seamCall && construction != .publicMockCall && construction != .fill
 			&& world.kind(of: declaration) == .constant
 			&& world.edges(from: declaration).isEmpty
 			&& world.hasExactlyOneParent(declaration)
