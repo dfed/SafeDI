@@ -152,7 +152,7 @@ extension NodeRecords {
 			.callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
-				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
+				slot: slots.slotNumber(of: declaration),
 				value: configuration,
 				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
 			)
@@ -160,7 +160,7 @@ extension NodeRecords {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
 				of: entered,
-				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
+				slot: slots.slotNumber(of: declaration),
 				value: configuration,
 				flags: slot.nearestOfTypeSlotName == nil ? [] : [ReservedName.mockEnteringNearestOfTypeArgumentLabel],
 			)

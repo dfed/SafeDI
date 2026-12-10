@@ -1356,7 +1356,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        let __safeDI_lazyHolder__overrides = safeDIOverrides.lazyHolder
 		        @Sendable nonisolated func __safeDI_leaf(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let leafBuilder = Instantiator<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_entered.configuration.count()) } else { Leaf(leafBuilder: leafBuilder, count: __safeDI_entered.configuration.count()) }
 		        }
 		        @Sendable nonisolated func __safeDI_lazyHolder() -> Holder {
@@ -1366,12 +1366,12 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        }
 		        let lazyHolder = SendableLazilyInstantiated<Holder>(__safeDI_lazyHolder)
 		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_entered.configuration.count()) } else { Leaf(leafBuilder: leafBuilder, count: __safeDI_entered.configuration.count()) }
 		        }
-		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.leafBuilder, nearestOfType: true)) }
+		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.leafBuilder, nearestOfType: true)) }
 		        func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
-		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Outer.SafeDIMockConfiguration())) }
+		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Outer.SafeDIMockConfiguration())) }
 		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Holder.SafeDIMockConfiguration() : __safeDI_entered.configuration.holderBuilder)) }
 		            return if __safeDI_entered.isLeftOut { Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, holderBuilder, lazyHolder, leafBuilder) } else { Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder) }
 		        }
@@ -1380,7 +1380,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		            let leaf = SendableLazilyInstantiated<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_leaf__overrides)) }
 		            return if __safeDI_entered.isLeftOut { Holder(leaf: leaf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
 		        }
-		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder)) }
+		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.outerBuilder)) }
 		        let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.holderBuilder)) }
 		        return Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder)
 		    }

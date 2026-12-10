@@ -6116,11 +6116,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_second(__safeDI_entered: __safeDI_Entered<Second.SafeDIMockConfiguration>) -> Second {
-		            let firstBuilder = Instantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(0, First.SafeDIMockConfiguration())) }
+		            let firstBuilder = Instantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(firstBuilder) } else { Second(firstBuilder: firstBuilder) }
 		        }
 		        func __safeDI_firstBuilder(__safeDI_entered: __safeDI_Entered<First.SafeDIMockConfiguration>) -> First {
-		            let secondBuilder = Instantiator<Second> { __safeDI_second(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.secondBuilder, nearestOfType: true)) }
+		            let secondBuilder = Instantiator<Second> { __safeDI_second(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder, nearestOfType: true)) }
 		            let service: ServiceProtocol = __safeDI_service()
 		            return First(secondBuilder: secondBuilder, service: service)
 		        }
@@ -6466,11 +6466,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_second(__safeDI_entered: __safeDI_Entered<Second.SafeDIMockConfiguration>) -> Second {
-		            let firstBuilder = Instantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(0, First.SafeDIMockConfiguration())) }
+		            let firstBuilder = Instantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(firstBuilder) } else { Second(firstBuilder: firstBuilder) }
 		        }
 		        func __safeDI_firstBuilder(__safeDI_entered: __safeDI_Entered<First.SafeDIMockConfiguration>) -> First {
-		            let secondBuilder = Instantiator<Second> { __safeDI_second(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.secondBuilder, nearestOfType: true)) }
+		            let secondBuilder = Instantiator<Second> { __safeDI_second(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder, nearestOfType: true)) }
 		            let service: ServiceProtocol = __safeDI_service()
 		            return First(secondBuilder: secondBuilder, service: service)
 		        }

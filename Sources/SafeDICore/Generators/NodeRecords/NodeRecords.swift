@@ -265,12 +265,9 @@ struct NodeRecordParentChainAnswers: Sendable {
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
 /// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
-protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
+protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts {
 	/// The members any variant of `declaration` makes again (`TypeFactsWorld.madeAgainByAnyVariant(from:)`).
 	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The strongly connected component of `declaration` over the world's edges (`TypeFactsWorld.component(of:)`): a
-	/// member of a loop on a cycle is built by a parent of its own component only where a call closes the cycle on it.
-	func component(of declaration: DeclarationID) -> ComponentID
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -290,6 +287,10 @@ protocol NodeRecordLoopFacts {
 /// The cycle identity of a declaration, which the cycle kinds read.
 protocol NodeRecordCycleFacts {
 	func cycle(of declaration: DeclarationID) -> CycleID
+	/// The strongly connected component of `declaration` over the world's edges (`TypeFactsWorld.component(of:)`): a
+	/// member of a loop on a cycle is built by a parent of its own component only where a call closes the cycle on it, and
+	/// a mock's entered slots are numbered by component (`MockSlotNumbering`).
+	func component(of declaration: DeclarationID) -> ComponentID
 }
 
 /// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records

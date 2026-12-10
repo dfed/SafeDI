@@ -2153,19 +2153,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		    ) -> Holder {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(serviceAlias: Service?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 		            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 		            let serviceAlias: Service? = service // Declared as Mid.serviceAlias
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
 		        }
 		        return Holder(serviceAlias: serviceAlias, aBuilder: aBuilder)
 		    }
@@ -2302,20 +2302,20 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_renamed(__safeDI_entered: __safeDI_Entered<X.SafeDIMockConfiguration>) -> X {
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(renamed: nil, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(renamed: nil, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { X(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(renamed: X?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let leaf = Leaf(renamed: renamed)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
 		            return A(renamed: renamed, leaf: leaf, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
-		            let source: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.source, nearestOfType: true))
+		            let source: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.source, nearestOfType: true))
 		            let renamed: X? = source // Declared as Mid.renamed
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 		            }
 		            return Mid(source: source, renamed: renamed, aBuilder: aBuilder)
 		        }
@@ -4512,18 +4512,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let tag_lazilyInstantiated = tag.map { instance in LazilyInstantiated<Tag> { instance } }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_cycleABuilder(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<CycleA.SafeDIMockConfiguration>) -> CycleA {
-		            let cycleB = LazilyInstantiated<CycleB> { __safeDI_cycleB(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? CycleB.SafeDIMockConfiguration() : __safeDI_entered.configuration.cycleB)) }
+		            let cycleB = LazilyInstantiated<CycleB> { __safeDI_cycleB(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? CycleB.SafeDIMockConfiguration() : __safeDI_entered.configuration.cycleB)) }
 		            return if __safeDI_entered.isLeftOut { CycleA(cycleB: cycleB) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleB, __safeDI_entered.configuration.stamp) } else { CycleA(cycleB: cycleB, stamp: __safeDI_entered.configuration.stamp) }
 		        }
 		        func __safeDI_cycleB(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<CycleB.SafeDIMockConfiguration>) -> CycleB {
 		            let tagReader: TagReader = __safeDI_tagReader(tag: tag, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? TagReader.SafeDIMockConfiguration() : __safeDI_entered.configuration.tagReader))
-		            let cycleC: CycleC = __safeDI_cycleC(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? CycleC.SafeDIMockConfiguration() : __safeDI_entered.configuration.cycleC))
+		            let cycleC: CycleC = __safeDI_cycleC(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? CycleC.SafeDIMockConfiguration() : __safeDI_entered.configuration.cycleC))
 		            return if __safeDI_entered.isLeftOut { CycleB(tagReader: tagReader, cycleC: cycleC) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tagReader, cycleC, __safeDI_entered.configuration.stamp) } else { CycleB(tagReader: tagReader, cycleC: cycleC, stamp: __safeDI_entered.configuration.stamp) }
 		        }
 		        func __safeDI_cycleC(__safeDI_entered: __safeDI_Entered<CycleC.SafeDIMockConfiguration>) -> CycleC {
 		            let tag = LazilyInstantiated<Tag> { __safeDI_tag(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Tag.SafeDIMockConfiguration() : __safeDI_entered.configuration.tag)) }
 		            let cycleABuilder = Instantiator<CycleA> {
-		                __safeDI_cycleABuilder(tag: tag, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, CycleA.SafeDIMockConfiguration()))
+		                __safeDI_cycleABuilder(tag: tag, __safeDI_entered: __safeDI_entered.leavingOut.entering(2, CycleA.SafeDIMockConfiguration()))
 		            }
 		            return if __safeDI_entered.isLeftOut { CycleC(cycleABuilder: cycleABuilder, tag: tag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleABuilder, tag, __safeDI_entered.configuration.stamp) } else { CycleC(cycleABuilder: cycleABuilder, tag: tag, stamp: __safeDI_entered.configuration.stamp) }
 		        }
@@ -4534,7 +4534,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            if __safeDI_entered.isLeftOut { Tag() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp) } else { Tag(stamp: __safeDI_entered.configuration.stamp) }
 		        }
 		        let cycleABuilder = Instantiator<CycleA> {
-		            __safeDI_cycleABuilder(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cycleABuilder))
+		            __safeDI_cycleABuilder(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.cycleABuilder))
 		        }
 		        return Screen(cycleABuilder: cycleABuilder, stamp: stamp)
 		    }
@@ -4786,12 +4786,12 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let tag_lazilyInstantiated = tag.map { instance in LazilyInstantiated<Tag> { instance } }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_cycleABuilder(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<CycleA.SafeDIMockConfiguration>) -> CycleA {
-		            let cycleB = LazilyInstantiated<CycleB> { __safeDI_cycleB(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.cycleB)) }
+		            let cycleB = LazilyInstantiated<CycleB> { __safeDI_cycleB(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.cycleB)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleB) } else { CycleA(cycleB: cycleB) }
 		        }
 		        func __safeDI_cycleB(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<CycleB.SafeDIMockConfiguration>) -> CycleB {
 		            let tagReader = if let safeDIBuilder = __safeDI_entered.configuration.tagReader { safeDIBuilder(tag) } else { TagReader(tag: tag) }
-		            let cycleC: CycleC = __safeDI_cycleC(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.cycleC))
+		            let cycleC: CycleC = __safeDI_cycleC(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.cycleC))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tagReader, cycleC) } else { CycleB(tagReader: tagReader, cycleC: cycleC) }
 		        }
 		        func __safeDI_cycleC(__safeDI_entered: __safeDI_Entered<CycleC.SafeDIMockConfiguration>) -> CycleC {
@@ -4799,7 +4799,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		                __safeDI_tag(safeDIOverrides: __safeDI_entered.configuration.tag)
 		            }
 		            let cycleABuilder = Instantiator<CycleA> {
-		                __safeDI_cycleABuilder(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, CycleA.SafeDIMockConfiguration()))
+		                __safeDI_cycleABuilder(tag: tag, __safeDI_entered: __safeDI_entered.entering(2, CycleA.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleABuilder, tag) } else { CycleC(cycleABuilder: cycleABuilder, tag: tag) }
 		        }
@@ -4807,7 +4807,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Tag() }
 		        }
 		        let cycleABuilder = Instantiator<CycleA> {
-		            __safeDI_cycleABuilder(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cycleABuilder))
+		            __safeDI_cycleABuilder(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.cycleABuilder))
 		        }
 		        return Screen(cycleABuilder: cycleABuilder)
 		    }

@@ -832,22 +832,22 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        @Sendable nonisolated func __safeDI_t1Builder(__safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {
-		            let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(0, T1.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, T0.SafeDIMockConfiguration())) }
+		            let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(1, T1.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(2, T0.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, t0Builder) } else { T1(t1Builder: t1Builder, t0Builder: t0Builder) }
 		        }
 		        @Sendable nonisolated func __safeDI_t0Builder(__safeDI_entered: __safeDI_Entered<T0.SafeDIMockConfiguration>) -> T0 {
 		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered) }
-		            let t1Builder = SendableInstantiator<T1> { __safeDI_t1Builder_(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.t1Builder, nearestOfType: true)) }
+		            let t1Builder = SendableInstantiator<T1> { __safeDI_t1Builder_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t1Builder, nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, t0Builder) } else { T0(t1Builder: t1Builder, t0Builder: t0Builder) }
 		        }
 		        @Sendable nonisolated func __safeDI_t1Builder_(__safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {
-		            let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(0, T1.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, T0.SafeDIMockConfiguration())) }
+		            let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(1, T1.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(2, T0.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, t0Builder) } else { T1(t1Builder: t1Builder, t0Builder: t0Builder) }
 		        }
-		        let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t1Builder, nearestOfType: true)) }
-		        let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.t0Builder)) }
+		        let t1Builder = Instantiator<T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.t1Builder, nearestOfType: true)) }
+		        let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.t0Builder)) }
 		        return T1(t1Builder: t1Builder, t0Builder: t0Builder)
 		    }
 		}
