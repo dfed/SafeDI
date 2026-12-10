@@ -758,13 +758,15 @@ struct ModuleSeamSignatures: Sendable {
 	func encoding(writingPositionsAsAbsent writesPositionsAsAbsent: Bool) -> [UInt8] {
 		switch storage {
 		case let .decoded(signatures):
+			// A file holds one hole per case, from which the reader rebuilds every route's (`signatures(decodingFrom:)`).
+			let stored = signatures.map { StoredSeamSignature(seamType: $0.seamType, signature: $0.signature?.storedWithOneHolePerCase) }
 			var writer = BinaryWriter()
 			if writesPositionsAsAbsent {
 				writer.writingPositionsAsAbsent { writer in
-					writer.writeSharingSignatureValues { $0.write(signatures) }
+					writer.writeSharingSignatureValues { $0.write(stored) }
 				}
 			} else {
-				writer.writeSharingSignatureValues { $0.write(signatures) }
+				writer.writeSharingSignatureValues { $0.write(stored) }
 			}
 			return writer.encoded
 		case let .encoded(encoding):
@@ -790,7 +792,7 @@ struct ModuleSeamSignatures: Sendable {
 					try reader.read() as [StoredSeamSignature]
 				}
 				try reader.finish()
-				return signatures
+				return signatures.map { StoredSeamSignature(seamType: $0.seamType, signature: $0.signature?.expandedToEveryRoute) }
 			}
 		}.get()
 	}

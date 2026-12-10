@@ -1585,10 +1585,11 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], places: Places = Places(levels: [], cases: []), caseIndexByHole: [Int] = []) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], places: Places = Places(levels: [], cases: []), caseIndexByHole: [Int] = [], routeTables: RouteTables = RouteTables()) {
 		self.seamType = seamType
 		self.places = places
 		self.caseIndexByHole = caseIndexByHole
+		self.routeTables = routeTables
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1656,6 +1657,9 @@ public struct SeamSignature: Sendable {
 	public let places: Places
 	/// The case in `places` of each of `holes`, in its order, or `-1` for a place a call passes up, which is no case yet.
 	public let caseIndexByHole: [Int]
+	/// What each route to a case adds beyond its levels, from which a reader of a module info file, which stores one hole
+	/// per case, rebuilds the hole of every route (`RouteTables`).
+	public let routeTables: RouteTables
 	/// The seam's places by case, in builder order (`CasePlace.casePlaces(of:)`): what a reader of the signature that
 	/// needs one record per case reads, never `holes` with `caseIndexByHole`. Derived on each read.
 	public var casePlaces: [CasePlace] {
@@ -2419,6 +2423,7 @@ extension SeamSignature: Codable {
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
 			places: container.decode(Places.self, forKey: .places),
 			caseIndexByHole: container.decode([Int].self, forKey: .caseIndexByHole),
+			routeTables: container.decode(RouteTables.self, forKey: .routeTables),
 		)
 	}
 
@@ -2434,6 +2439,7 @@ extension SeamSignature: Codable {
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
 		try container.encode(places, forKey: .places)
 		try container.encode(caseIndexByHole, forKey: .caseIndexByHole)
+		try container.encode(routeTables, forKey: .routeTables)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -2448,6 +2454,7 @@ extension SeamSignature: Codable {
 		case typesDeclaredEscaping
 		case places
 		case caseIndexByHole
+		case routeTables
 	}
 }
 

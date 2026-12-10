@@ -336,6 +336,8 @@ struct SeamSiteWalk {
 		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
 		let contents: HoleContents?
+		/// EXPERIMENT: the cycle re-entry candidates of each frame of its route.
+		var cycleReentryCandidates = [SeamSignature.Hole.CycleReentryCandidates]()
 		/// The fills of calls on its route, outermost first.
 		var fillsAround = [FillAroundSite]()
 	}
@@ -548,6 +550,7 @@ struct SeamSiteWalk {
 				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole)
 				let sitePath = walk.sitePath(to: hole)
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
+				var reentryCandidates = [SeamSignature.Hole.CycleReentryCandidates]()
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
 						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
@@ -561,6 +564,8 @@ struct SeamSiteWalk {
 							}
 							uncarriedDeclarations.append(uncarried)
 						}
+						let reentries = places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo)
+						reentryCandidates = reentries.candidates
 						return HoleContents(
 							declaredPathToOwner: query.declaredPathToOwner(along: route),
 							typesToOwner: query.typesToOwner(along: route),
@@ -569,7 +574,7 @@ struct SeamSiteWalk {
 							uncarriedDeclarations: uncarriedDeclarations,
 							declarationsHiddenByFields: answers.hiddenByFields,
 							calledCopyDeclarations: [],
-							cycleReentryDeclarations: places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo),
+							cycleReentryDeclarations: reentries.reentries,
 						)
 					}
 				}
@@ -582,7 +587,7 @@ struct SeamSiteWalk {
 					nodeByChild[ChildOfScope(scope: owner, property: property)] = placeNodes.count
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, cycleReentryCandidates: reentryCandidates)
 				sites.append((placed, contents, fillContexts(along: walk.route)))
 			case .enter:
 				let parent = scopesOnRoute[scopesOnRoute.count - 1]
@@ -673,6 +678,7 @@ struct SeamSiteWalk {
 					calledCopyDeclarations: calledCopies,
 					cycleReentryDeclarations: contents.cycleReentryDeclarations,
 				),
+				cycleReentryCandidates: placed.cycleReentryCandidates,
 				fillsAround: fillContexts,
 			)
 		}

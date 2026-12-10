@@ -477,4 +477,135 @@ extension SeamSignature {
 			declarationLists[levels[level].declarationList]
 		}
 	}
+
+	/// What the route to a place adds to its hole beyond the levels on it, so that a signature a module info file stores
+	/// holds one hole per case and the reader rebuilds the hole of each route to it (`SeamSignature.Hole.alongRoute`). Each
+	/// table is keyed by a level and what decides its entry, never by a route, so it grows with the seam's types, its
+	/// builders and its cycles, never with the paths that reach a place.
+	public struct RouteTables: Codable, Sendable {
+		public init(routeStates: [RouteState] = [], routeEdges: [Edge] = [], routeEdgesByCase: [[Int]] = [], steps: [Step] = [], cycleMembers: [CycleMember] = [], cycleParameterLabels: [CycleParameterLabels]? = nil, cycleReentries: [CycleReentries] = []) {
+			self.routeStates = routeStates
+			self.routeEdges = routeEdges
+			self.routeEdgesByCase = routeEdgesByCase
+			self.steps = steps
+			self.cycleMembers = cycleMembers
+			self.cycleParameterLabels = cycleParameterLabels
+			self.cycleReentries = cycleReentries
+		}
+
+		/// Each level a route reaches with the declarations of cycle groups it built above it, in route order
+		/// (`CycleMember.declaration`): what the seam's tree beneath a scope follows from, so that every way down the edges
+		/// between them is a route of the tree, and none else is.
+		public let routeStates: [RouteState]
+		/// The edges between route states the seam's routes take, each from the state of a level to the state of the level
+		/// beneath it, in the order the seam's tree first takes them: the edges from one state are in the order the tree
+		/// visits the scopes beneath it.
+		public let routeEdges: [Edge]
+		/// For each case, by its index in `Places.cases`, the indices in `routeEdges` of the edges its routes take, ascending.
+		public let routeEdgesByCase: [[Int]]
+		/// The step each level adds to the route of an enum place, by the level, the builder whose enum the step's case is of,
+		/// and the two facts of the levels beneath it on the route that choose the case.
+		public let steps: [Step]
+		/// The level of each declaration of a cycle group, with the group and the declaration, each numbered within the seam.
+		public let cycleMembers: [CycleMember]
+		/// The labels the function of a level takes as cycle parameters at a place, by the level and the declarations of its
+		/// group built above it on the route; `nil` where no function takes one, and every cycle parameter a level lists is
+		/// a declaration of every route through it.
+		public let cycleParameterLabels: [CycleParameterLabels]?
+		/// The declarations a cycle closing on a level hands a place beneath it when it builds the place's owner again, by
+		/// the level, the level above it on the route and the declarations of its group built above it, each with
+		/// `placeIsInFurtherSendableFunction` unset: a place reads them as `SeamSignature.Hole.cycleReentries(from:siteLabel:
+		/// answers:placeIsInFurtherSendableFunction:)` does.
+		public let cycleReentries: [CycleReentries]
+
+		/// A level as a route reaches it beneath the declarations of cycle groups it built above it.
+		public struct RouteState: Codable, Hashable, Sendable {
+			public init(level: Int, membersAbove: [Int]) {
+				self.level = level
+				self.membersAbove = membersAbove
+			}
+
+			public let level: Int
+			public let membersAbove: [Int]
+		}
+
+		/// An edge from the route state of a parent level to that of a level it encloses, by their indices in `routeStates`.
+		public struct Edge: Codable, Hashable, Sendable {
+			public init(parent: Int, child: Int) {
+				self.parent = parent
+				self.child = child
+			}
+
+			public let parent: Int
+			public let child: Int
+		}
+
+		/// The step of a route through a level.
+		public struct Step: Codable, Sendable {
+			public init(level: Int, builderLabel: String, opensSendableFunctionBeneath: Bool, fillBuildsInSendableFunction: Bool, step: Hole.RouteStep, callPathOffset: Int?) {
+				self.level = level
+				self.builderLabel = builderLabel
+				self.opensSendableFunctionBeneath = opensSendableFunctionBeneath
+				self.fillBuildsInSendableFunction = fillBuildsInSendableFunction
+				self.step = step
+				self.callPathOffset = callPathOffset
+			}
+
+			public let level: Int
+			public let builderLabel: String
+			/// Whether a level beneath this one on the route, or the place itself, opens a `@Sendable` function.
+			public let opensSendableFunctionBeneath: Bool
+			/// For the level of a call whose fill the route enters, whether the type the fill builds opens a `@Sendable`
+			/// function of its own: such a call's case carries no scope value of the inner seam.
+			public let fillBuildsInSendableFunction: Bool
+			/// The step, with its inner scope's call path length zero (`RouteStep.atBindingPathLength(_:)`).
+			public let step: Hole.RouteStep
+			/// How many properties more than the route's path through the level the step's inner scope's call path holds;
+			/// `nil` where the step has no inner scope.
+			public let callPathOffset: Int?
+		}
+
+		/// A level whose declaration is a member of a cycle group.
+		public struct CycleMember: Codable, Sendable {
+			public init(level: Int, group: Int, declaration: Int) {
+				self.level = level
+				self.group = group
+				self.declaration = declaration
+			}
+
+			public let level: Int
+			public let group: Int
+			public let declaration: Int
+		}
+
+		/// The labels a level's function takes as cycle parameters where the route builds `membersAbove` above it, the
+		/// declarations of its group in route order.
+		public struct CycleParameterLabels: Codable, Sendable {
+			public init(level: Int, membersAbove: [Int], labels: [String]) {
+				self.level = level
+				self.membersAbove = membersAbove
+				self.labels = labels
+			}
+
+			public let level: Int
+			public let membersAbove: [Int]
+			public let labels: [String]
+		}
+
+		/// The declarations a cycle closing on `level`, entered from `parentLevel` beneath `membersAbove`, hands the places
+		/// beneath it.
+		public struct CycleReentries: Codable, Sendable {
+			public init(parentLevel: Int, level: Int, membersAbove: [Int], declarations: [Hole.CycleReentryDeclaration]) {
+				self.parentLevel = parentLevel
+				self.level = level
+				self.membersAbove = membersAbove
+				self.declarations = declarations
+			}
+
+			public let parentLevel: Int
+			public let level: Int
+			public let membersAbove: [Int]
+			public let declarations: [Hole.CycleReentryDeclaration]
+		}
+	}
 }

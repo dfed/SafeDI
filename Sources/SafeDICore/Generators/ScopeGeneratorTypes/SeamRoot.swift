@@ -44,12 +44,6 @@ struct SeamRoot: Sendable {
 		fixed.routeMembersBySite
 	}
 
-	/// A hole for each site of the seam's own tree, one per route to each place, which only the generation of the seam's
-	/// own tree reads: the signature holds one per case.
-	var siteHoles: [SeamSignature.Hole] {
-		fixed.siteHoles ?? fixed.signature.holes
-	}
-
 	/// The comment the generated `public` declarations' file carries, naming the types they name that SafeDI reads
 	/// no declaration of, or `nil` when the run writes none.
 	var unreadTypeComment: UnreadTypeComment?
@@ -73,9 +67,8 @@ struct SeamRoot: Sendable {
 		unreadTypeComment: UnreadTypeComment? = nil,
 		generatesPlainInitializers: Bool = false,
 		sitePathsInWalkOrder: [[Property]] = [],
-		siteHoles: [SeamSignature.Hole]? = nil,
 	) {
-		fixed = Fixed(signature: signature, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, siteHoles: siteHoles)
+		fixed = Fixed(signature: signature, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite)
 		self.unreadTypeComment = unreadTypeComment
 		self.generatesPlainInitializers = generatesPlainInitializers
 		self.sitePathsInWalkOrder = sitePathsInWalkOrder
@@ -86,13 +79,11 @@ struct SeamRoot: Sendable {
 		let signature: SeamSignature
 		let callRoutes: [SeamSignature.CallRoute]
 		let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
-		let siteHoles: [SeamSignature.Hole]?
 
-		init(signature: SeamSignature, callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]], siteHoles: [SeamSignature.Hole]?) {
+		init(signature: SeamSignature, callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) {
 			self.signature = signature
 			self.callRoutes = callRoutes
 			self.routeMembersBySite = routeMembersBySite
-			self.siteHoles = siteHoles
 		}
 	}
 

@@ -78,7 +78,29 @@ extension SeamAssembledPlaces {
 	///
 	/// Each place's declarations are read once per `memo`: the work grows with the builds on the ways down from the places
 	/// cycles close on, never with the sites.
-	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, memo: inout SeamCycleReentryMemo) -> (reentries: [SeamSignature.Hole.CycleReentryDeclaration], candidates: [SeamSignature.Hole.CycleReentryCandidates]) {
+		let world = drafts.world
+		let candidates = cycleReentryCandidates(of: walk, to: hole, memo: &memo)
+		let siteLabel = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property?.label
+		// How many `@Sendable` functions enclose what each frame binds, its own included.
+		var sendableDepthByFrame = [0]
+		for step in walk.route {
+			sendableDepthByFrame.append(sendableDepthByFrame[sendableDepthByFrame.count - 1] + (step.opensSendableFunction ? 1 : 0))
+		}
+		let siteSendableDepth = sendableDepthByFrame[sendableDepthByFrame.count - 1]
+		let reentries = SeamSignature.Hole.cycleReentries(
+			from: candidates,
+			siteLabel: siteLabel,
+			answers: answers,
+			placeIsInFurtherSendableFunction: { sendableDepthByFrame[$0] < siteSendableDepth },
+		)
+		return (reentries, candidates)
+	}
+
+	/// For each scope on the route of `hole` below the root that a call beneath closes a cycle on, outermost first, its
+	/// frame and the declarations between its function and those calls, each with `placeIsInFurtherSendableFunction`
+	/// unset: what `SeamSignature.Hole.cycleReentries(from:siteLabel:answers:placeIsInFurtherSendableFunction:)` reads.
+	func cycleReentryCandidates(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryCandidates] {
 		let world = drafts.world
 		guard let cycles = variantCycleParameters else { return [] }
 		func concreteType(of declaration: DeclarationID) -> TypeDescription {
@@ -94,16 +116,8 @@ extension SeamAssembledPlaces {
 			}
 		}
 		frameVariants.append(hole.level.variant)
-		let siteLabel = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property?.label
-		// How many `@Sendable` functions enclose what each frame binds, its own included.
-		var sendableDepthByFrame = [0]
-		for step in walk.route {
-			sendableDepthByFrame.append(sendableDepthByFrame[sendableDepthByFrame.count - 1] + (step.opensSendableFunction ? 1 : 0))
-		}
-		let siteSendableDepth = sendableDepthByFrame[sendableDepthByFrame.count - 1]
-
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
-		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
+		var candidates = [SeamSignature.Hole.CycleReentryCandidates]()
 		for (frame, variant) in frameVariants.enumerated() {
 			guard let variant else { continue }
 			let declaration = world.declaration(of: variant)
@@ -114,25 +128,24 @@ extension SeamAssembledPlaces {
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			guard declaringDeclaration >= 0 else { continue }
-			for between in declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
-				where between.property.label != siteLabel
-				&& !reentries.contains(where: { $0.property.label == between.property.label })
-				&& (answers.nearest[between.property.label]?.position ?? -1) < frame
-			{
-				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
-					property: between.property,
-					declaringType: between.declaringType,
-					declarationLocation: between.declarationLocation,
-					parameterTakingType: between.parameterTakingType,
-					closedOnProperty: between.closedOnProperty,
-					closedOnBuiltType: concreteType(of: declaration),
-					closedOnDeclaringType: concreteType(of: declaringDeclaration),
-					reenteringType: between.reenteringType,
-					placeIsInFurtherSendableFunction: sendableDepthByFrame[frame] < siteSendableDepth,
-				))
-			}
+			candidates.append(SeamSignature.Hole.CycleReentryCandidates(
+				frame: frame,
+				declarations: declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo).map { between in
+					SeamSignature.Hole.CycleReentryDeclaration(
+						property: between.property,
+						declaringType: between.declaringType,
+						declarationLocation: between.declarationLocation,
+						parameterTakingType: between.parameterTakingType,
+						closedOnProperty: between.closedOnProperty,
+						closedOnBuiltType: concreteType(of: declaration),
+						closedOnDeclaringType: concreteType(of: declaringDeclaration),
+						reenteringType: between.reenteringType,
+						placeIsInFurtherSendableFunction: false,
+					)
+				},
+			))
 		}
-		return reentries
+		return candidates
 	}
 
 	/// A scope on a route down the seam's tree that a cycle in its tree closes on: where it is on the route, the type it
@@ -426,5 +439,45 @@ extension SeamAssembledPlaces {
 		let closedOnType = world.graph.nodes[Int(closedOnDeclaration)].scope.instantiable.concreteInstantiable
 		let result = joined(rootSteps, of: closedOnType, declaring: [])
 		return (result?.declarations ?? [], result?.reenteringTypes ?? [])
+	}
+}
+
+extension SeamSignature.Hole {
+	/// The declarations a cycle closing on the scope of one frame of a site's route hands the site's owner, each with
+	/// `placeIsInFurtherSendableFunction` unset.
+	struct CycleReentryCandidates {
+		let frame: Int
+		let declarations: [CycleReentryDeclaration]
+	}
+
+	/// The site's cycle re-entries from the candidates of the frames of its route, outermost first: the first of each label,
+	/// but the site's own label and the labels whose nearest declaration at the site is at or beneath the frame.
+	static func cycleReentries(
+		from candidates: [CycleReentryCandidates],
+		siteLabel: String?,
+		answers: SeamSignature.Places.RouteAnswers,
+		placeIsInFurtherSendableFunction: (Int) -> Bool,
+	) -> [CycleReentryDeclaration] {
+		var reentries = [CycleReentryDeclaration]()
+		for candidate in candidates {
+			for declaration in candidate.declarations
+				where declaration.property.label != siteLabel
+				&& !reentries.contains(where: { $0.property.label == declaration.property.label })
+				&& (answers.nearest[declaration.property.label]?.position ?? -1) < candidate.frame
+			{
+				reentries.append(CycleReentryDeclaration(
+					property: declaration.property,
+					declaringType: declaration.declaringType,
+					declarationLocation: declaration.declarationLocation,
+					parameterTakingType: declaration.parameterTakingType,
+					closedOnProperty: declaration.closedOnProperty,
+					closedOnBuiltType: declaration.closedOnBuiltType,
+					closedOnDeclaringType: declaration.closedOnDeclaringType,
+					reenteringType: declaration.reenteringType,
+					placeIsInFurtherSendableFunction: placeIsInFurtherSendableFunction(candidate.frame),
+				))
+			}
+		}
+		return reentries
 	}
 }

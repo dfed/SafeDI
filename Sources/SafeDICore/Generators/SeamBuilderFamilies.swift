@@ -89,6 +89,8 @@ extension DependencyTreeGenerator {
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		/// The path of each place of the tree, in the order the seam's generated code reaches them.
+		var sitePathsInCodeOrder = [[Property]]()
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.
@@ -522,40 +524,23 @@ extension DependencyTreeGenerator {
 			}
 			nextEnumIndex += 1
 		}
-		// The places in the order the builders reach them, with an explicit stack: cases can recurse.
+		// The places in the order the builders reach them.
 		var orderedHoles = [SeamSignature.Hole]()
-		var seenSites = Set<SeamSignature.Hole.Site>()
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		var visitedEnums = Set<SeamSignature.ScopeEnum.Key>()
 		var builderBySite = [SeamSignature.Hole.Site: SeamSignature.Builder]()
 		var holesWithBuilders = [(hole: SeamSignature.Hole, builder: SeamSignature.Builder)]()
-		for builder in builders {
-			var keysToVisit = [builder.enumKey]
-			while let key = keysToVisit.popLast() {
-				guard visitedEnums.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
-				var innerKeys = [SeamSignature.ScopeEnum.Key]()
-				for enumCase in scopeEnum.cases {
-					var sites = [SeamSignature.Hole.Site]()
-					switch enumCase.kind {
-					case let .place(placeSites):
-						sites = placeSites
-					case let .nested(innerKey, _, _),
-					     let .inner(innerKey, _, _),
-					     let .fill(_, _, innerKey, _, _):
-						innerKeys.append(innerKey)
-					}
-					for site in sites where seenSites.insert(site).inserted {
-						if let hole = holesBySite[site] {
-							orderedHoles.append(hole)
-							builderBySite[site] = builder
-							holesWithBuilders.append((hole, builder))
-						}
-					}
-				}
-				keysToVisit.append(contentsOf: innerKeys.reversed())
+		for (site, builder) in SeamSignature.ScopeEnum.sitesInBuilderOrder(builders: builders, enumsByKey: enumsByKey) {
+			if let hole = holesBySite[site] {
+				orderedHoles.append(hole)
+				builderBySite[site] = builder
+				holesWithBuilders.append((hole, builder))
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite)
+		let sitePathsInCodeOrder = placesAndCallsOfTree.compactMap { reached -> [Property]? in
+			guard case let .place(sitePath, _) = reached else { return nil }
+			return sitePath
+		}
+		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, sitePathsInCodeOrder: sitePathsInCodeOrder)
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's
@@ -1117,7 +1102,7 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment, siteHoles: seamRoot.siteHoles)
+			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
 			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
 			return marked
 		}

@@ -62,6 +62,21 @@ enum StoredPlaceGraphChecks {
 				Pair(subject: "seam `\(read.seamType.asSource)`", computed: nil, read: read.signature?.places)
 			}
 			expectGraphsReadBackAsComputed(pairs, byRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			// A file holds one hole per case (`SeamSignature.storedWithOneHolePerCase`), from which its reader rebuilds the
+			// hole of every route: each must read back as the run computed it.
+			let readSignatureBySeam = Dictionary(readSignatures.map { ($0.seamType, $0.signature) }, uniquingKeysWith: { first, _ in first })
+			for computed in computedSignatures {
+				guard let computedSignature = computed.signature, let readSignature = readSignatureBySeam[computed.seamType] ?? nil else { continue }
+				for (subject, read, computedValue) in [
+					("holes", readSignature.holes as Any, computedSignature.holes as Any),
+					("case of each hole", readSignature.caseIndexByHole as Any, computedSignature.caseIndexByHole as Any),
+					("scope enums", readSignature.scopeEnums as Any, computedSignature.scopeEnums as Any),
+				] {
+					if let difference = firstDifference(between: read, and: computedValue, at: "the \(subject) of seam `\(computed.seamType.asSource)`") {
+						Issue.record("A seam signature the run of module `\(moduleName)` wrote reads back with other holes than the ones it computed: \(difference)", sourceLocation: sourceLocation)
+					}
+				}
+			}
 		} catch {
 			Issue.record("The seam signatures the run of module `\(moduleName)` wrote do not decode: \(error)", sourceLocation: sourceLocation)
 		}

@@ -2368,59 +2368,69 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		// EXPERIMENT: one hole per case.
+		// What each route to a case adds beyond its levels, recorded from the holes of every route, from which a reader of
+		// the module info file, which stores one hole per case, rebuilds them (`SeamSignature.storedWithOneHolePerCase`).
 		let holeCaseIndices = holesAndPlaces.caseIndices(of: holes)
-		var seenCases = Set<Int>()
-		var oneHolePerCase = [(hole: SeamSignature.Hole, caseIndex: Int)]()
-		for (hole, caseIndex) in zip(holes, holeCaseIndices) where caseIndex < 0 || seenCases.insert(caseIndex).inserted {
-			oneHolePerCase.append((hole, caseIndex))
+		let checksRoutes = ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] != nil
+		var routeTablesRecorder = SeamRouteTablesRecorder(places: holesAndPlaces.places, cycleMemberByLevel: holesAndPlaces.cycleMemberByLevel, checks: checksRoutes)
+		// In the order the seam's generated code reaches the sites, so the tables list each state's edges in that order.
+		let walkPositionBySitePath = Dictionary(shapedBuilders.sitePathsInCodeOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		let holesInWalkOrder = zip(holes, holeCaseIndices).enumerated().sorted {
+			let left = walkPositionBySitePath[$0.element.0.site.path] ?? Int.max
+			let right = walkPositionBySitePath[$1.element.0.site.path] ?? Int.max
+			return left == right ? $0.offset < $1.offset : left < right
+		}.map(\.element)
+		for (hole, caseIndex) in holesInWalkOrder {
+			guard let levels = holesAndPlaces.routeLevelsBySite[hole.site] else { continue }
+			routeTablesRecorder.record(hole: hole, caseIndex: caseIndex, levels: levels, cycleParameterLabelsAtPosition: holesAndPlaces.cycleLabelsBySite[hole.site], cycleReentryCandidates: holesAndPlaces.cycleReentryCandidatesBySite[hole.site] ?? [])
 		}
-		if ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] != nil {
-			let caseSignature = SeamSignature(
+		let routeTables = routeTablesRecorder.tables
+		if checksRoutes, let walkPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_WALK"] {
+			let walkLine: String = holesAndPlaces.sitePathsInWalkOrder.map { (path: [Property]) -> String in path.map(\.label).joined(separator: ".") }.joined(separator: " ")
+			let holesLine: String = holesInWalkOrder.map { (entry: (SeamSignature.Hole, Int)) -> String in entry.0.sitePath.map(\.label).joined(separator: ".") + "#" + String(entry.1) }.joined(separator: " ")
+			let edgesLine: String = routeTables.routeEdges.map { (edge: SeamSignature.RouteTables.Edge) -> String in (routeTables.routeStates.indices.contains(edge.parent) ? String(routeTables.routeStates[edge.parent].level) : "r") + ">" + (routeTables.routeStates.indices.contains(edge.child) ? String(routeTables.routeStates[edge.child].level) : "e" + String(-2 - edge.child)) }.joined(separator: " ")
+			let walkText: String = "WALK " + seam.concreteInstantiable.asSource + " " + walkLine + "\nHOLES " + holesLine + "\nEDGES " + edgesLine + "\n"
+			let descriptor = open(walkPath, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+			if descriptor >= 0 {
+				let data = Array(walkText.utf8)
+				_ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+				close(descriptor)
+			}
+		}
+		if checksRoutes {
+			let computed = SeamSignature(
 				seamType: seam.concreteInstantiable,
 				parameters: parameters,
 				tiers: tiers,
 				noTierParameters: noTierParameters,
-				holes: oneHolePerCase.map(\.hole),
+				holes: holes,
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
-				typesDeclaredEscaping: [],
 				places: holesAndPlaces.places,
-				caseIndexByHole: oneHolePerCase.map(\.caseIndex),
+				caseIndexByHole: holeCaseIndices,
+				routeTables: routeTables,
 			)
-			// The step each level adds to the route of an enum place, by the level and the builder's enum.
-			var stepTable = SeamRouteStepTable()
-			var cycleLabels = SeamRouteCycleLabels(memberByLevel: holesAndPlaces.cycleMemberByLevel)
-			for (hole, caseIndex) in zip(holes, holeCaseIndices) {
-				if caseIndex >= 0, let levels = holesAndPlaces.routeLevelsBySite[hole.site] {
-					stepTable.recordRoute(levels: levels, caseIndex: caseIndex)
-					if let labels = holesAndPlaces.cycleLabelsBySite[hole.site] {
-						cycleLabels.record(levels: levels, labelsAtPosition: labels)
-					}
-				}
-				guard let enumPlace = hole.enumPlace, let levels = holesAndPlaces.routeLevelsBySite[hole.site] else { continue }
-				stepTable.record(levels: levels, caseIndex: caseIndex, places: holesAndPlaces.places, enumPlace: enumPlace, builderLabel: hole.builderLabel)
-			}
-			SeamRouteHolesOracle.compare(computed: holes, rebuilt: caseSignature.routeHoles(stepTable: stepTable, cycleLabels: cycleLabels), seamType: seam.concreteInstantiable, stepTableMismatches: stepTable.mismatchDescriptions + cycleLabels.mismatchDescriptions)
+			let rebuilt = computed.storedWithOneHolePerCase.expandedToEveryRoute
+			SeamRouteHolesOracle.compare(computed: holes, rebuilt: rebuilt.holes, seamType: seam.concreteInstantiable, stepTableMismatches: routeTablesRecorder.mismatchDescriptions, routeLevelsBySite: holesAndPlaces.routeLevelsBySite, places: holesAndPlaces.places)
+			SeamRouteHolesOracle.compareEnums(computed: shapedBuilders.scopeEnums, rebuilt: rebuilt.scopeEnums, seamType: seam.concreteInstantiable)
 		}
-		let caseHoles = ProcessInfo.processInfo.environment["SAFEDI_EXP_CASES"] != nil ? oneHolePerCase.map(\.hole) : holes
 		return ScopeGenerator.SeamRoot(
 			signature: SeamSignature(
 				seamType: seam.concreteInstantiable,
 				parameters: parameters,
 				tiers: tiers,
 				noTierParameters: noTierParameters,
-				holes: caseHoles,
+				holes: holes,
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
 				places: holesAndPlaces.places,
-				caseIndexByHole: holesAndPlaces.caseIndices(of: caseHoles),
+				caseIndexByHole: holeCaseIndices,
+				routeTables: routeTables,
 			),
 			callRoutes: shapedBuilders.callRoutes,
 			routeMembersBySite: shapedBuilders.routeMembersBySite,
 			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
-			siteHoles: holes,
 		)
 	}
 

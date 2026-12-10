@@ -74,6 +74,7 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
 				BinaryLayoutField("places", \.places),
 				BinaryLayoutField("caseIndexByHole", \.caseIndexByHole),
+				BinaryLayoutField("routeTables", \.routeTables),
 			],
 			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
 		)
@@ -91,6 +92,7 @@ extension SeamSignature: BinarySchemaMember {
 			typesDeclaredEscaping: reader.read(),
 			places: reader.read(),
 			caseIndexByHole: reader.read(),
+			routeTables: reader.read(),
 		)
 	}
 
@@ -105,6 +107,7 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(typesDeclaredEscaping)
 		writer.write(places)
 		writer.write(caseIndexByHole)
+		writer.write(routeTables)
 	}
 }
 

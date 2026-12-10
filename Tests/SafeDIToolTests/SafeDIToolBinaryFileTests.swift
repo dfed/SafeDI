@@ -3341,6 +3341,13 @@ extension SeamSignature.Places.StackEntry: BinarySample {}
 extension SeamSignature.Places.Case: BinarySample {}
 extension SeamSignature.Places.Case.Access: BinarySample {}
 extension SeamSignature.Places.CalledCase: BinarySample {}
+extension SeamSignature.RouteTables: BinarySample {}
+extension SeamSignature.RouteTables.RouteState: BinarySample {}
+extension SeamSignature.RouteTables.Edge: BinarySample {}
+extension SeamSignature.RouteTables.Step: BinarySample {}
+extension SeamSignature.RouteTables.CycleMember: BinarySample {}
+extension SeamSignature.RouteTables.CycleParameterLabels: BinarySample {}
+extension SeamSignature.RouteTables.CycleReentries: BinarySample {}
 extension TypeAccessProof.Cause: BinarySample {}
 extension TypeAccessProof.Prover: BinarySample {}
 extension TypeAccessProof.MemberKind: BinarySample {}

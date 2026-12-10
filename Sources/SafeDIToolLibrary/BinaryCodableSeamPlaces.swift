@@ -477,3 +477,212 @@ extension SeamSignature.Places.Case.Access: BinarySchemaMember {
 		writer.write(cause)
 	}
 }
+
+// A seam's route tables (`SeamSignature.RouteTables`), from which a reader rebuilds the hole of every route to a case.
+
+extension SeamSignature.RouteTables: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("routeStates", \.routeStates),
+				BinaryLayoutField("routeEdges", \.routeEdges),
+				BinaryLayoutField("routeEdgesByCase", \.routeEdgesByCase),
+				BinaryLayoutField("steps", \.steps),
+				BinaryLayoutField("cycleMembers", \.cycleMembers),
+				BinaryLayoutField("cycleParameterLabels", \.cycleParameterLabels),
+				BinaryLayoutField("cycleReentries", \.cycleReentries),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			routeStates: reader.read(),
+			routeEdges: reader.read(),
+			routeEdgesByCase: reader.read(),
+			steps: reader.read(),
+			cycleMembers: reader.read(),
+			cycleParameterLabels: reader.read() as [SeamSignature.RouteTables.CycleParameterLabels]?,
+			cycleReentries: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(routeStates)
+		writer.write(routeEdges)
+		writer.write(routeEdgesByCase)
+		writer.write(steps)
+		writer.write(cycleMembers)
+		writer.write(cycleParameterLabels)
+		writer.write(cycleReentries)
+	}
+}
+
+extension SeamSignature.RouteTables.RouteState: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("membersAbove", \.membersAbove),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			level: reader.read(),
+			membersAbove: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(level)
+		writer.write(membersAbove)
+	}
+}
+
+extension SeamSignature.RouteTables.Edge: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("parent", \.parent),
+				BinaryLayoutField("child", \.child),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			parent: reader.read(),
+			child: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(parent)
+		writer.write(child)
+	}
+}
+
+extension SeamSignature.RouteTables.Step: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("builderLabel", \.builderLabel),
+				BinaryLayoutField("opensSendableFunctionBeneath", \.opensSendableFunctionBeneath),
+				BinaryLayoutField("fillBuildsInSendableFunction", \.fillBuildsInSendableFunction),
+				BinaryLayoutField("step", \.step),
+				BinaryLayoutField("callPathOffset", \.callPathOffset),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			level: reader.read(),
+			builderLabel: reader.read(),
+			opensSendableFunctionBeneath: reader.read(),
+			fillBuildsInSendableFunction: reader.read(),
+			step: reader.read(),
+			callPathOffset: reader.read() as Int?,
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(level)
+		writer.write(builderLabel)
+		writer.write(opensSendableFunctionBeneath)
+		writer.write(fillBuildsInSendableFunction)
+		writer.write(step)
+		writer.write(callPathOffset)
+	}
+}
+
+extension SeamSignature.RouteTables.CycleMember: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("group", \.group),
+				BinaryLayoutField("declaration", \.declaration),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			level: reader.read(),
+			group: reader.read(),
+			declaration: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(level)
+		writer.write(group)
+		writer.write(declaration)
+	}
+}
+
+extension SeamSignature.RouteTables.CycleParameterLabels: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("membersAbove", \.membersAbove),
+				BinaryLayoutField("labels", \.labels),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			level: reader.read(),
+			membersAbove: reader.read(),
+			labels: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(level)
+		writer.write(membersAbove)
+		writer.write(labels)
+	}
+}
+
+extension SeamSignature.RouteTables.CycleReentries: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("parentLevel", \.parentLevel),
+				BinaryLayoutField("level", \.level),
+				BinaryLayoutField("membersAbove", \.membersAbove),
+				BinaryLayoutField("declarations", \.declarations),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			parentLevel: reader.read(),
+			level: reader.read(),
+			membersAbove: reader.read(),
+			declarations: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(parentLevel)
+		writer.write(level)
+		writer.write(membersAbove)
+		writer.write(declarations)
+	}
+}
