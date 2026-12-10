@@ -171,22 +171,25 @@ extension NodeRecords {
 		return !members.contains { buildsUnavailableDependency(beneath: $0, in: world) }
 	}
 
-	/// Whether a level other than the mock root places a member of a loop of plain members whose struct of fields
-	/// (`MockLoopLevels.plainStructByLevel`) holds a field the level's configuration has none of, where the place hands the
-	/// value that serves every level (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`): that value reads each
-	/// field of the overrides the level's body hands its children, which do not compile there. A copy of the root's type
-	/// made again inside one loop that places the members of another loop the root is home to is such a level: it holds
-	/// no field of its own loop's members it receives or is, and it is entered left out where 2.4.5 makes the other loop's
-	/// members with no override, which a struct of configurations made there would not. Such a world keeps its tree.
-	static func mockLoopHandsSharedStructFieldItsLevelLacks(in world: some NodeRecordMockLoopFacts, levels: MockLoopLevels) -> Bool {
+	/// The labels of the fields of each loop of plain members' struct (`MockLoopLevels.plainStructByLevel`) that a level other
+	/// than the mock root places a member with and has no field of in its configuration, where the place would otherwise hand
+	/// the value that serves every level (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`), which reads each
+	/// field of the overrides the level's body hands its children. A copy of the root's type made again inside one loop that
+	/// places the members of another loop the root is home to is such a level: it holds no field of its own loop's members
+	/// it receives or is. No member it places reads such a field, each a member of another loop than the field's.
+	static func mockLoopPlainStructFieldsLackedByLevel(in world: some NodeRecordMockLoopFacts, levels: MockLoopLevels) -> [DeclarationID: Set<String>] {
+		var lackedByLevel = [DeclarationID: Set<String>]()
 		for (member, home) in levels.homeLevelByMember where levels.takingLevel.contains(member) {
 			guard let plainStruct = levels.plainStructByLevel[home] else { continue }
 			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && mockLoopLevelValue(of: member, placedBy: level, in: world, levels: levels) == nil {
 				let configuredLabels = Set(world.edges(from: level).filter { !mockConfigurationLeavesOut($0, builtBy: level, in: world) }.compactMap { world.property(of: $0)?.label })
-				guard plainStruct.fields.allSatisfy({ configuredLabels.contains(world.property(of: $0.member)?.label ?? $0.label) }) else { return true }
+				let lacked = plainStruct.fields.map { world.property(of: $0.member)?.label ?? $0.label }.filter { !configuredLabels.contains($0) }
+				if !lacked.isEmpty {
+					lackedByLevel[level, default: []].formUnion(lacked)
+				}
 			}
 		}
-		return false
+		return lackedByLevel
 	}
 
 	/// Whether `level`, a level of a loop whose members are `component` and whose home level is `home`, builds no member
@@ -355,6 +358,17 @@ extension NodeRecords {
 		/// copies it hands each mate, reads its level. Their functions, and every call of them, take no level, which the
 		/// world's records are made again for.
 		var membersTakingNoLevel = Set<DeclarationID>()
+		/// The labels of the fields of a loop of plain members' struct (`plainStructByLevel`) that each level other than the
+		/// mock root places members with and has no field of in its configuration
+		/// (`mockLoopPlainStructFieldsLackedByLevel(in:levels:)`): a copy of the root's type made again inside one loop that
+		/// places the members of another loop the root is home to, which neither receives nor is a field of its own
+		/// configuration. Each such level hands the struct made of its own fields, `nil` for each field it lacks.
+		var plainStructFieldsLackedByLevel = [DeclarationID: Set<String>]()
+		/// The levels of `plainStructFieldsLackedByLevel` that may be entered left out
+		/// (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): each hands `nil` for every field where it was, so that the
+		/// members it places are made with no override, as 2.4.5's walk makes them beneath the edge left out, rather than
+		/// from the empty configuration it was entered with, whose defaults the walk does not make.
+		var plainStructLevelsMayBeEnteredLeftOut = Set<DeclarationID>()
 	}
 
 	/// A `Sendable` struct `mock()` declares for a loop of `@Sendable` members: each member's override, a `@Sendable`
@@ -367,7 +381,7 @@ extension NodeRecords {
 		/// The name each level binds it under, and each member's function takes it by: the home level's argument's.
 		let parameterName: String
 		/// A field for each member whose function takes overrides, in the home level's order.
-		let fields: [Field]
+		var fields: [Field]
 		/// Whether the struct is `Sendable`, for a loop of `@Sendable` members. A loop of plain members that a level of
 		/// another type than its home builds is handed one that is not (`MockLoopLevels.plainStructByLevel`).
 		var isSendable = true
@@ -679,13 +693,22 @@ extension NodeRecords {
 		for (index, field) in plainStruct.fields.enumerated() {
 			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
 			let label = world.property(of: field.member)?.label ?? field.label
-			if let level, let component, !component.contains(field.member), level != world.rootDeclaration, !world.edges(from: level).contains(where: { world.property(of: $0)?.label == label }) {
+			if let level, levels.plainStructFieldsLackedByLevel[level]?.contains(label) == true {
+				// A field `level`'s configuration has none of is `nil` (`MockLoopLevels.plainStructFieldsLackedByLevel`).
+				segments.append(.text("nil"))
+			} else if let level, let component, !component.contains(field.member), level != world.rootDeclaration, !world.edges(from: level).contains(where: { world.property(of: $0)?.label == label }) {
 				// A field of another loop the root is home to, which `level` builds no member of, is never read beneath it: the
-				// members of this loop make none of that loop's members. It takes its default.
-				segments.append(.text(field.type.isOptional ? "nil" : ".init()"))
+				// members of this loop make none of that loop's members. It takes its default: `nil` for a closure override, and
+				// where the field is optional (`SendableLoopStruct.Field.isNilWhereLeftOut`), which makes no configuration whose
+				// defaults the walk does not make.
+				segments.append(.text(field.type.isOptional || field.isNilWhereLeftOut || !isConfigured(field.member, in: world) ? "nil" : ".init()"))
 			} else if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
+			} else if let level, levels.plainStructLevelsMayBeEnteredLeftOut.contains(level) {
+				// The field is `nil` where `level` was entered left out (`MockLoopLevels.plainStructLevelsMayBeEnteredLeftOut`).
+				segments.append(.text("\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? nil : "))
+				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			} else {
 				segments.append(.value(.member(label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
 			}
@@ -705,8 +728,14 @@ extension NodeRecords {
 	/// value the home does.
 	static func mockLoopLevelValue(of member: DeclarationID, placedBy level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath? {
 		guard let home = levels.homeLevelByMember[member],
-		      let component = levels.componentByMember[member],
-		      component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
+		      let component = levels.componentByMember[member]
+		else { return nil }
+		// A level that lacks a field of its loop's struct hands the struct made of its own fields
+		// (`MockLoopLevels.plainStructFieldsLackedByLevel`).
+		if levels.plainStructFieldsLackedByLevel[level] != nil, let plainStruct = levels.plainStructByLevel[home] {
+			return mockLoopPlainStructValue(plainStruct, placedBy: level, component: Set(component), in: world, levels: levels)
+		}
+		guard component.contains(where: { mockConfigurationLeavesOut($0, builtBy: level, in: world) && !mockConfigurationLeavesOut($0, builtBy: home, in: world) })
 		else { return nil }
 		return mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world, levels: levels)
 	}
