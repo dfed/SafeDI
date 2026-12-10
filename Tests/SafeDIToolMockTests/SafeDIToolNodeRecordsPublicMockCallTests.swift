@@ -13304,6 +13304,47 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesRoot_whenFillOfPublicMockCallBuildsTypeTakingDefaultValueInsideSendableFunction() async {
+		// `Screen`, whose mock is public, calls `Feed`'s public mock `Panel`, whose place `service` `App` fills with
+		// `DefaultService`, which holds `Part` in a `SendableInstantiator`; `Part` takes a parameter with a default value,
+		// which the records cannot lay out inside the fill's `@Sendable` function yet: generation refuses the root.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated public let service: any Service
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service {
+			    public init(part: SendableInstantiator<Part>) { self.part = part }
+			    @Instantiated public let part: SendableInstantiator<Part>
+			}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init(count: Int = 0) { self.count = count }
+			    public let count: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(panel: Panel) { self.panel = panel }
+			    @Instantiated public let panel: Panel
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Screen`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
 	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.
 	/// The message of each error generating `Root`’s modules reports, after its location, where `generate` refuses them.
 	private mutating func errorMessagesOfMockOfRoot(feed: String, app: String) async -> [String] {
