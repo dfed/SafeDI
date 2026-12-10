@@ -577,14 +577,30 @@ extension TypeFactsGraph {
 				}
 				return false
 			}
-			/// The states of path set `component` whose scopes declare `label`, which add it on the steps out of them, each by the
-			/// index of its declaration in `declarations`.
-			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int] {
+			/// The states of path set `component` whose scopes declare `label` before their steps into the set, each by the index
+			/// of its declaration in `declarations`, or `nil` where a state builds the label between two of its steps into the
+			/// set. A body builds its children in order, so a declaration built after a step's child is no declaration on the
+			/// paths through that step (2.4.5's builder of the child is declared before it, and reads the label from above);
+			/// one declared between two such steps is on the paths through one and not the other.
+			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int]? {
 				var declarers = [Int: Int]()
 				for member in membersByComponent[component] {
 					work += 1
-					if let step = steps(of: member).first(where: { !$0.entersFill }), let index = step.addedDeclarations.first(where: { declarations[$0].property.label == label }) {
+					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
+					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { continue }
+					let declaration = stateKeys[member].declaration
+					let children = edges(from: declaration)
+					let edgeFacts = edgeFacts(from: Int(declaration))
+					func position(ofChild child: DeclarationID) -> Int32? {
+						children.firstIndex(of: child).map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition }
+					}
+					// A forwarded property, which is no child, is declared before every child.
+					let labelPosition = children.first { property(of: $0)?.label == label }.flatMap(position(ofChild:)) ?? -1
+					let stepsAfterLabel = stepsIntoSet.map { (position(ofChild: stateKeys[$0.target].declaration) ?? -1) > labelPosition }
+					if stepsAfterLabel.allSatisfy(\.self) {
 						declarers[member] = index
+					} else if stepsAfterLabel.contains(true) {
+						return nil
 					}
 				}
 				return declarers
@@ -682,7 +698,7 @@ extension TypeFactsGraph {
 						}
 						let firstAbove = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
 						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
-						let declarers = pathSetDeclarers(of: label, in: component)
+						guard let declarers = pathSetDeclarers(of: label, in: component) else { return .closesCycle }
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
 						/// state of the set other than the entry, before `target` adds its own: `.some(nil)` for none, and `nil` where
 						/// that follows the path, which the fold does not decide: two states of the set on such paths declare it, or
@@ -696,10 +712,9 @@ extension TypeFactsGraph {
 								let onPaths = declarers.filter { declarer, _ in
 									declarer != target && (declarer == entry || pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component))
 								}
-								guard let (declarer, declaration) = onPaths.first, onPaths.count == 1 else { return onPaths.isEmpty ? .some(nil) : nil }
-								// The entry, or a declarer every path to the target passes, comes first on each; one that only some pass
-								// is first on those and absent on the rest.
-								return declarer == entry || !pathSetReaches(target, from: entry, avoiding: declarer, in: component) ? .some(declaration) : nil
+								// A declaration inside the set is not one the call's closing call passes as 2.4.5 does: its function
+								// takes the label, so a call closing from a later state passes that state's own, not the first one.
+								return onPaths.isEmpty ? .some(nil) : nil
 							}
 						}
 						let members = membersByComponent[component].sorted()
@@ -725,7 +740,8 @@ extension TypeFactsGraph {
 								if firstBeforeMember == nil {
 									firstBeforeMember = member == entry ? .some(firstAbove) : firstDeclaration(reaching: member)
 								}
-								guard let first = firstBeforeMember ?? nil else { return .closesCycle }
+								// No declaration before the member leaves the first to the path beneath the exit.
+								guard let first = firstBeforeMember else { return .closesCycle }
 								takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
 							}
 						}
