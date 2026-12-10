@@ -273,7 +273,19 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [SeamHoles.ValuesBinding] {
-		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties).path)
+		memberCallsReadingStructsOfRoute(to: declaration, through: [parent], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+	}
+
+	/// `memberCallsReadingStructsOfRoute(to:from:in:seamHoles:heldInstanceProperties:)` along `parents`, `declaration`'s
+	/// parent first.
+	private static func memberCallsReadingStructsOfRoute(
+		to declaration: DeclarationID,
+		through parents: [DeclarationID],
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> [SeamHoles.ValuesBinding] {
+		let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: declaration, through: parents, in: world, heldInstanceProperties: heldInstanceProperties).path)
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		return bindings.filter { !namesBoundHere.contains($0.memberCall.parentName) }
 	}
@@ -289,9 +301,10 @@ extension NodeRecords {
 	/// function that takes the places (`MockRouteParameter`): the function is declared once, at the top of the mock's body,
 	/// so it cannot read the struct each such parent's place binds, and reads the one its caller hands it instead. Each
 	/// node that takes the places and hands them on to such a node takes them too, and hands on the ones it was handed:
-	/// it is keyed here with the node's closures. A node left out, as where a node that hands the places on to such a node
-	/// is entered from outside them as well, keeps reading the struct of its first route, and the walk refuses a hole
-	/// beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:)`).
+	/// it is keyed here with the node's closures. A parent outside that enters such a node above the node hands a closure
+	/// that makes the member calls of the functions between, on its own route's struct, as those functions would. A node
+	/// left out, as where one parent enters two of the functions, keeps reading the struct of its first route, and the
+	/// walk refuses a hole beneath it (`checkPublicMockHolesBeneathEnteredPlaces(in:slots:)`).
 	static func mockRouteParameters(
 		in world: some NodeRecordSources,
 		slots: MockEnteredSlots,
@@ -306,37 +319,61 @@ extension NodeRecords {
 			// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 			// reached it: its cases carry no values (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`).
 			guard bindings.contains(where: { !namesBoundHere.contains($0.memberCall.parentName) }), bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { continue }
-			// The functions that hand the places on to the node, and the parents outside them, each of which enters the node.
+			// The functions that hand the places on to the node, each with the parents from the node's up to it, and the parents
+			// outside them, each of which enters one of them, with the parents from the node's up to it.
 			var handingOn = [node]
-			var entries = [DeclarationID]()
+			var routeByFunction: [DeclarationID: [DeclarationID]] = [node: []]
+			var entries = [(parent: DeclarationID, route: [DeclarationID])]()
 			var pending = [node]
-			var entersOnlyTheNode = true
+			var entersOnce = true
 			while let visited = pending.popLast() {
+				let route = routeByFunction[visited, default: []]
 				for parent in world.parents(of: visited).map(\.parent) {
 					if takesMockEnteredPlaces(parent, in: slots) {
 						guard !handingOn.contains(parent) else { continue }
 						handingOn.append(parent)
+						routeByFunction[parent] = route + [parent]
 						pending.append(parent)
-					} else if visited == node, !readsConfigurationOfEnteredPlaces(parent, slots: slots) {
-						guard !entries.contains(parent) else { continue }
-						entries.append(parent)
+					} else if !readsConfigurationOfEnteredPlaces(parent, slots: slots) {
+						// A parent that enters two of the functions would hand each the struct of its route to the node.
+						guard !entries.contains(where: { $0.parent == parent }) else {
+							entersOnce = false
+							continue
+						}
+						entries.append((parent, route + [parent]))
 					} else {
-						entersOnlyTheNode = false
+						entersOnce = false
 					}
 				}
 			}
-			guard entersOnlyTheNode, entries.count > 1 else { continue }
+			guard entersOnce, entries.count > 1 else { continue }
 			var calls = [(binding: SeamHoles.ValuesBinding, valueByEntry: [DeclarationID: ValuePath])]()
-			for entry in entries {
-				let routeBindings = memberCallsReadingStructsOfRoute(to: node, from: entry, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
-				let routePath = pathFacts(of: node, under: entry, in: world, heldInstanceProperties: heldInstanceProperties).path
+			var readsStructsOfItsRoute = true
+			for (entry, route) in entries {
+				let routeBindings = memberCallsReadingStructsOfRoute(to: node, through: route, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				let routePath = pathFacts(of: node, through: route, in: world, heldInstanceProperties: heldInstanceProperties).path
+				// The member calls at the top of each function the route hands the places on through, which a parent entering
+				// one above the node does not make: the closure makes them, down to the node's level.
+				var bindingsOnRoute = [String: SeamHoles.ValuesBinding]()
+				for (index, function) in route.dropLast().enumerated() {
+					let functionPath = pathFacts(of: function, through: Array(route.dropFirst(index + 1)), in: world, heldInstanceProperties: heldInstanceProperties).path
+					for binding in seamHoles.memberCallsInsideFunction(at: functionPath) {
+						bindingsOnRoute[binding.bindingName] = binding
+					}
+				}
 				for (index, binding) in routeBindings.enumerated() {
 					// The struct is read as the route's binding of it declares it, and the struct of the case's values is spelled
 					// `.init()`, since each route's level declares its own.
-					let structName = binding.memberCall.parentName
+					var structName = binding.memberCall.parentName
+					var memberCalls = ".\(binding.memberCall.caseName)(.init())"
+					while let bindingOnRoute = bindingsOnRoute.removeValue(forKey: structName) {
+						readsStructsOfItsRoute = readsStructsOfItsRoute && bindingOnRoute.fields.isEmpty && bindingOnRoute.carrierUse == nil && bindingOnRoute.formsRunAfter == nil && !bindingOnRoute.isLetChild
+						memberCalls = ".\(bindingOnRoute.memberCall.caseName)(.init())" + memberCalls
+						structName = bindingOnRoute.memberCall.parentName
+					}
 					let structType = structType(named: structName, along: routePath, seamHoles: seamHoles)
 					let structRead = PlaceRead(argumentLabel: structName, label: structName, property: Property(label: structName, typeDescription: structType), source: .binding(label: structName))
-					let value = ValuePath.spliced([.text("{ "), .value(.read(structRead)), .text(".\(binding.memberCall.caseName)(.init()) }")])
+					let value = ValuePath.spliced([.text("{ "), .value(.read(structRead)), .text("\(memberCalls) }")])
 					if index < calls.count {
 						calls[index].valueByEntry[entry] = value
 					} else {
@@ -345,7 +382,7 @@ extension NodeRecords {
 				}
 			}
 			// Parents whose routes bind one struct, above every place of the node, hand it nothing: it reads that struct.
-			guard !calls.isEmpty, calls.allSatisfy({ call in call.valueByEntry.count == entries.count && Set(call.valueByEntry.values).count > 1 }) else { continue }
+			guard readsStructsOfItsRoute, !calls.isEmpty, calls.allSatisfy({ call in call.valueByEntry.count == entries.count && Set(call.valueByEntry.values).count > 1 }) else { continue }
 			let parameters = calls.map { call in
 				MockRouteParameter(
 					name: "\(call.binding.bindingName)_route",
@@ -457,12 +494,22 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
+		pathFacts(of: declaration, through: parent.map { [$0] } ?? [], in: world, heldInstanceProperties: heldInstanceProperties)
+	}
+
+	/// `pathFacts(of:under:in:heldInstanceProperties:)` along `givenParents`, `declaration`'s parent first, then through
+	/// each node's first parent.
+	private static func pathFacts(
+		of declaration: DeclarationID,
+		through givenParents: [DeclarationID],
+		in world: some NodeRecordSources,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
 		var node = declaration
-		var givenParent = parent
-		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
-			givenParent = nil
+		var remainingParents = givenParents[...]
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = remainingParents.popFirst() ?? world.parents(of: node).first?.parent {
 			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world, isEdge: { _ in true }).reversed())
 			node = parent
 			scopesAbove.append(node)
