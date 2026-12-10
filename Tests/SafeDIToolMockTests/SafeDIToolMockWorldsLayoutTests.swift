@@ -39,6 +39,140 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		}
 	}
 
+	// MARK: Tests of a root left out with no home to call
+
+	/// `Service` has its own mock and is built twice beneath `Root`'s: plainly by `Screen`, whose row calls a row each world
+	/// spells, so it is no input of the module's pass of rows, and erased as `anyService` by `Feature`, which `Screen` receives
+	/// under another name. The layout leaves `Service`'s world out of the rows for its one homed row, which no input of the
+	/// pass lays out, so the pass spells no home: `Service`'s root is named from its world and laid out as a named root,
+	/// rather than refused, and its mock is the one 2.4.5 writes.
+	@Test
+	mutating func mock_namesRootLeftOutOfRows_whenPassOfRowsSpellsNoHomeOfItsOwn() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: [
+			"AnyService.swift": """
+			public final class AnyService {
+			    public init(_ value: Service) { self.value = value }
+			    public let value: Service
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(feature: Feature) { self.feature = feature }
+			    @Instantiated let feature: Feature
+			}
+			""",
+			"Feature.swift": """
+			@Instantiable
+			public final class Feature: Instantiable {
+			    public init(screen: Screen, anyService: AnyService) {
+			        self.screen = screen
+			        self.anyService = anyService
+			    }
+			    @Instantiated let screen: Screen
+			    @Instantiated(fulfilledByType: "Service", erasedToConcreteExistential: true) let anyService: AnyService
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(service: Service, serviceAlias: AnyService) {
+			        self.service = service
+			        self.serviceAlias = serviceAlias
+			    }
+			    @Instantiated let service: Service
+			    @Received(fulfilledByDependencyNamed: "anyService", ofType: AnyService.self) let serviceAlias: AnyService
+			}
+			""",
+			"Service.swift": """
+			@Instantiable(generateMock: true)
+			public final class Service: Instantiable {
+			    public init(engine: Engine) { self.engine = engine }
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Engine.swift": """
+			@Instantiable
+			public final class Engine: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Service+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Service {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            engine: (() -> Engine)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                engine: engine
+		            )
+		        }
+
+		        var engine: (() -> Engine)? { __safeDI_storage.engine }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                engine: (() -> Engine)?
+		            ) {
+		                self.engine = engine
+		            }
+
+		            let engine: (() -> Engine)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Service {
+		        let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Engine() }
+		        return Service(engine: engine)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Service {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            engine: (() -> Engine)? = nil,
+		            _ safeDIBuilder: ((Engine) -> Service)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                engine: engine,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var engine: (() -> Engine)? { __safeDI_storage.engine }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Engine) -> Service)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                engine: (() -> Engine)?,
+		                safeDIBuilder: ((Engine) -> Service)?
+		            ) {
+		                self.engine = engine
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let engine: (() -> Engine)?
+		            let safeDIBuilder: ((Engine) -> Service)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Tests of the loop over generated relations
 
 	/// What is true of the loop, over small relations of the kind it runs on: each world gives rows to the types of other
