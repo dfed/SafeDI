@@ -75,22 +75,39 @@ extension SeamSignature {
 		guard caseIndexByHole.count == holes.count, caseIndexByHole.contains(where: { $0 >= 0 }) else { return self }
 		let expandedByHole = routeHolesByCaseHole()
 		var routeSitesBySite = [Hole.Site: [(site: Hole.Site, key: [Int])]]()
-		var ordered = [(hole: Hole, caseIndex: Int, offset: Int)]()
-		for (hole, (caseIndex, expanded)) in zip(holes, zip(caseIndexByHole, expandedByHole)) {
-			if caseIndex >= 0 {
-				routeSitesBySite[hole.site] = expanded.compactMap { route in route.key.map { (route.hole.site, $0) } }
-			}
-			for route in expanded {
-				ordered.append((route.hole, caseIndex, ordered.count))
-			}
+		for (hole, (caseIndex, expanded)) in zip(holes, zip(caseIndexByHole, expandedByHole)) where caseIndex >= 0 {
+			routeSitesBySite[hole.site] = expanded.compactMap { route in route.key.map { (route.hole.site, $0) } }
 		}
 		let expandedScopeEnums = Self.scopeEnums(scopeEnums, expandingSitesBy: routeSitesBySite)
-		// The holes in the order the builders reach their sites, as the seam's own generation orders them.
-		let positionBySite = Dictionary(ScopeEnum.sitesInBuilderOrder(builders: builders, enumsByKey: Dictionary(expandedScopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })).enumerated().map { ($0.element.site, $0.offset) }, uniquingKeysWith: { first, _ in first })
-		ordered.sort { first, second in
-			let firstPosition = positionBySite[first.hole.site] ?? Int.max
-			let secondPosition = positionBySite[second.hole.site] ?? Int.max
-			return firstPosition == secondPosition ? first.offset < second.offset : firstPosition < secondPosition
+		// The holes in the order the builders reach their sites, as the seam's own generation orders them: each enum place
+		// case's stored sites, the routes of those of a case in the order the seam's tree reaches them where the first stood,
+		// as `scopeEnums(_:expandingSitesBy:)` expands the case, read without hashing a route's site.
+		let storedIndexBySite = Dictionary(holes.indices.map { (holes[$0].site, $0) }, uniquingKeysWith: { first, _ in first })
+		var taken = Set<Int>()
+		var ordered = [(hole: Hole, caseIndex: Int)]()
+		for sites in ScopeEnum.placeCaseSitesInBuilderOrder(builders: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })) {
+			var placed = [(hole: Hole, caseIndex: Int)]()
+			var routes = [(hole: Hole, caseIndex: Int, key: [Int], offset: Int)]()
+			var routesStart: Int?
+			for site in sites {
+				guard let index = storedIndexBySite[site], taken.insert(index).inserted else { continue }
+				let caseIndex = caseIndexByHole[index]
+				if caseIndex >= 0 {
+					routesStart = routesStart ?? placed.count
+					for route in expandedByHole[index] {
+						routes.append((route.hole, caseIndex, route.key ?? [], routes.count))
+					}
+				} else {
+					placed.append((holes[index], caseIndex))
+				}
+			}
+			routes.sort { $0.key == $1.key ? $0.offset < $1.offset : $0.key.lexicographicallyPrecedes($1.key) }
+			placed.insert(contentsOf: routes.map { ($0.hole, $0.caseIndex) }, at: routesStart ?? placed.count)
+			ordered += placed
+		}
+		// A hole no builder reaches, which the seam's own generation lists no hole of, last.
+		for index in holes.indices where !taken.contains(index) {
+			ordered += expandedByHole[index].map { ($0.hole, caseIndexByHole[index]) }
 		}
 		let expandedHoles = ordered.map(\.hole)
 		let expandedCaseIndices = ordered.map(\.caseIndex)
@@ -156,24 +173,53 @@ extension SeamSignature {
 	func routeHolesByCaseHole() -> [[(hole: Hole, key: [Int]?)]] {
 		let lookup = SeamRouteTablesLookup(tables: routeTables, places: places)
 		let query = Places.Query(of: places)
-		let trie = SeamRouteTrie(signature: self, lookup: lookup)
+		// Every route to each case hole's case, with its key and its site's path, found once.
+		let routesByHole = zip(holes, caseIndexByHole).map { hole, caseIndex -> [(route: Places.Route, key: [Int], sitePath: [Property])] in
+			guard caseIndex >= 0, places.cases.indices.contains(caseIndex) else { return [] }
+			return lookup.routes(toCase: caseIndex).map { route, key in
+				(route, key, route.levels.flatMap { places.levels[$0].pathSegment } + [hole.property])
+			}
+		}
+		// The tree of every route, in the order of the positions of the properties each level goes on through.
+		var trieRoutes = [(key: [Int], levels: [Int], site: Hole.Site, offset: Int)]()
+		for (hole, routes) in zip(holes, routesByHole) {
+			for route in routes {
+				trieRoutes.append((route.route.levels.map { places.levels[$0].nextPosition ?? -1 }, route.route.levels, Hole.Site(seamType: hole.scopeSeamType, path: route.sitePath), trieRoutes.count))
+			}
+		}
+		trieRoutes.sort { $0.key == $1.key ? $0.offset < $1.offset : $0.key.lexicographicallyPrecedes($1.key) }
+		let trie = SeamRouteTrie(places: places, routes: trieRoutes.map { ($0.levels, $0.site) })
+		// An answer's declaration is the same on every route to its case but for the places in the tree, so it is made once.
+		struct AnswerAtCase: Hashable {
+			let answer: Places.Answer
+			let caseIndex: Int
+		}
+		var uncarriedByAnswer = [AnswerAtCase: (uncarried: Hole.UncarriedDeclaration, level: Int, levelClass: Int?)]()
 		var expandedByHole = [[(hole: Hole, key: [Int]?)]]()
-		for (hole, caseIndex) in zip(holes, caseIndexByHole) {
+		for ((hole, caseIndex), routes) in zip(zip(holes, caseIndexByHole), routesByHole) {
 			guard caseIndex >= 0, places.cases.indices.contains(caseIndex) else {
 				expandedByHole.append([(hole, nil)])
 				continue
 			}
 			let placeCase = places.cases[caseIndex]
 			var expanded = [(hole: Hole, key: [Int]?)]()
-			for (route, routeKey) in lookup.routes(toCase: caseIndex) {
+			for (route, routeKey, sitePath) in routes {
 				let answers = Places.RouteAnswers(route: route, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, places: places, cycleParameterLabelsAtPosition: lookup.cycleParameterLabelsAtPosition(along: route.levels))
 				let stack = query.stack(along: route)
-				let sitePath = route.levels.flatMap { places.levels[$0].pathSegment } + [hole.property]
+				var triePath: SeamRouteTrie.Path?
 				let uncarried = answers.uncarried.map { answer in
-					let (declaration, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
-					guard graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level) else { return declaration }
-					var withPlaces = declaration
-					withPlaces.placesInTree = trie.sites(beneath: Array(route.levels.prefix(position)), atLevelOfType: places.levels[level].key, goingOnThrough: graphDeclaration.field.property)
+					let answerAtCase = AnswerAtCase(answer: answer, caseIndex: caseIndex)
+					let made = uncarriedByAnswer[answerAtCase] ?? {
+						let (declaration, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
+						let levelClass = graphDeclaration.buildability == nil ? nil : trie.levelClass(builtType: places.levels[level].key.builtType, property: graphDeclaration.field.property)
+						return (declaration, level, levelClass)
+					}()
+					uncarriedByAnswer[answerAtCase] = made
+					guard let levelClass = made.levelClass, let position = route.levels.lastIndex(of: made.level) else { return made.uncarried }
+					let path = triePath ?? trie.path(along: route.levels)
+					triePath = path
+					var withPlaces = made.uncarried
+					withPlaces.placesInTree = trie.sites(beneath: path, prefixLength: position, levelClass: levelClass)
 					return withPlaces
 				}
 				var enumPlace = hole.enumPlace
@@ -727,26 +773,46 @@ struct SeamRouteCycleMember: Hashable {
 	let declaration: Int32
 }
 
-/// EXPERIMENT: every route to every case of a signature, as a tree of their levels, which lists the sites beneath a scope.
+/// Every route to every case of a signature, as a tree of their levels, which lists the sites beneath a scope.
 struct SeamRouteTrie {
 	private final class Node {
 		var children = [(level: Int, node: Node)]()
 		var sites = [SeamSignature.Hole.Site]()
+		/// The sites of the node's tree, found once (`sites(in:)`).
+		var sitesOfTree: [SeamSignature.Hole.Site]?
+		/// The sites beneath the node by the class of the level they go on through (`levelClass(builtType:property:)`),
+		/// found once.
+		var sitesBeneathByLevelClass = [Int: [SeamSignature.Hole.Site]]()
+	}
+
+	/// The nodes a route's levels reach, root first, from which the sites beneath any of its scopes are read.
+	struct Path {
+		fileprivate let nodes: [AnyObject]
+	}
+
+	private struct LevelThrough: Hashable {
+		let builtType: TypeDescription?
+		let property: Property?
 	}
 
 	private let root = Node()
-	private let places: SeamSignature.Places
+	/// The class of each level: its built type and next property, numbered.
+	private let levelClassByLevel: [Int]
+	private let levelClassByKey: [LevelThrough: Int]
 
-	init(signature: SeamSignature, lookup: SeamRouteTablesLookup) {
-		places = signature.places
-		var routes = [(key: [Int], levels: [Int], site: SeamSignature.Hole.Site)]()
-		for (hole, caseIndex) in zip(signature.holes, signature.caseIndexByHole) where caseIndex >= 0 && signature.places.cases.indices.contains(caseIndex) {
-			for (route, _) in lookup.routes(toCase: caseIndex) {
-				let sitePath = route.levels.flatMap { signature.places.levels[$0].pathSegment } + [hole.property]
-				routes.append((route.levels.map { signature.places.levels[$0].nextPosition ?? -1 }, route.levels, SeamSignature.Hole.Site(seamType: hole.scopeSeamType, path: sitePath)))
+	/// - Parameter routes: The levels of every route to a case and the site at its end, in the order of their keys.
+	init(places: SeamSignature.Places, routes: [(levels: [Int], site: SeamSignature.Hole.Site)]) {
+		var levelClassByKey = [LevelThrough: Int]()
+		levelClassByLevel = places.levels.map { level in
+			let key = LevelThrough(builtType: level.key.builtType, property: level.key.nextProperty)
+			if let known = levelClassByKey[key] {
+				return known
 			}
+			levelClassByKey[key] = levelClassByKey.count
+			return levelClassByKey.count - 1
 		}
-		for route in routes.enumerated().sorted(by: { $0.element.key == $1.element.key ? $0.offset < $1.offset : $0.element.key.lexicographicallyPrecedes($1.element.key) }).map(\.element) {
+		self.levelClassByKey = levelClassByKey
+		for route in routes {
 			var node = root
 			for level in route.levels {
 				if let child = node.children.first(where: { $0.level == level }) {
@@ -761,24 +827,46 @@ struct SeamRouteTrie {
 		}
 	}
 
-	/// The sites of the routes that run through `prefix` and then a level of `key`'s type going on through `property`, in
-	/// the order the tree reaches them.
-	func sites(beneath prefix: [Int], atLevelOfType key: SeamSignature.Places.LevelKey, goingOnThrough property: Property) -> [SeamSignature.Hole.Site] {
+	/// The class of a level that builds `builtType` and goes on through `property`, or `nil` where no level is of it.
+	func levelClass(builtType: TypeDescription?, property: Property) -> Int? {
+		levelClassByKey[LevelThrough(builtType: builtType, property: property)]
+	}
+
+	/// The nodes `levels` reach.
+	func path(along levels: [Int]) -> Path {
+		var nodes: [AnyObject] = [root]
 		var node = root
-		for level in prefix {
-			guard let child = node.children.first(where: { $0.level == level }) else { return [] }
+		for level in levels {
+			guard let child = node.children.first(where: { $0.level == level }) else { break }
 			node = child.node
+			nodes.append(node)
+		}
+		return Path(nodes: nodes)
+	}
+
+	/// The sites of the routes that run through the first `prefixLength` levels of `path` and then a level of
+	/// `levelClass` (`levelClass(builtType:property:)`), in the order the tree's walk lists them.
+	func sites(beneath path: Path, prefixLength: Int, levelClass: Int) -> [SeamSignature.Hole.Site] {
+		guard path.nodes.indices.contains(prefixLength), let node = path.nodes[prefixLength] as? Node else { return [] }
+		if let known = node.sitesBeneathByLevelClass[levelClass] {
+			return known
 		}
 		var found = [SeamSignature.Hole.Site]()
-		for (level, child) in node.children.reversed() where places.levels[level].key.builtType == key.builtType && places.levels[level].key.nextProperty == property {
+		for (level, child) in node.children.reversed() where levelClassByLevel[level] == levelClass {
 			found += Self.sites(in: child)
 		}
+		node.sitesBeneathByLevelClass[levelClass] = found
 		return found
 	}
 
 	private static func sites(in node: Node) -> [SeamSignature.Hole.Site] {
+		if let known = node.sitesOfTree {
+			return known
+		}
 		// A scope's own places, then its children's, the last edge first, as the tree's walk lists them.
-		node.sites + node.children.reversed().flatMap { sites(in: $0.node) }
+		let found = node.sites + node.children.reversed().flatMap { sites(in: $0.node) }
+		node.sitesOfTree = found
+		return found
 	}
 }
 
@@ -837,6 +925,25 @@ extension SeamSignature.ScopeEnum {
 	static func sitesInBuilderOrder(builders: [SeamSignature.Builder], enumsByKey: [Key: SeamSignature.ScopeEnum]) -> [(site: SeamSignature.Hole.Site, builder: SeamSignature.Builder)] {
 		var ordered = [(site: SeamSignature.Hole.Site, builder: SeamSignature.Builder)]()
 		var seenSites = Set<SeamSignature.Hole.Site>()
+		visitPlaceCases(builders: builders, enumsByKey: enumsByKey) { sites, builder in
+			for site in sites where seenSites.insert(site).inserted {
+				ordered.append((site, builder))
+			}
+		}
+		return ordered
+	}
+
+	/// The sites of each enum place case the builders reach, in the order they reach the cases (`sitesInBuilderOrder`),
+	/// a site of two cases in each.
+	static func placeCaseSitesInBuilderOrder(builders: [SeamSignature.Builder], enumsByKey: [Key: SeamSignature.ScopeEnum]) -> [[SeamSignature.Hole.Site]] {
+		var ordered = [[SeamSignature.Hole.Site]]()
+		visitPlaceCases(builders: builders, enumsByKey: enumsByKey) { sites, _ in
+			ordered.append(sites)
+		}
+		return ordered
+	}
+
+	private static func visitPlaceCases(builders: [SeamSignature.Builder], enumsByKey: [Key: SeamSignature.ScopeEnum], _ visit: ([SeamSignature.Hole.Site], SeamSignature.Builder) -> Void) {
 		var visitedEnums = Set<Key>()
 		for builder in builders {
 			var keysToVisit = [builder.enumKey]
@@ -844,22 +951,17 @@ extension SeamSignature.ScopeEnum {
 				guard visitedEnums.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
 				var innerKeys = [Key]()
 				for enumCase in scopeEnum.cases {
-					var sites = [SeamSignature.Hole.Site]()
 					switch enumCase.kind {
-					case let .place(placeSites):
-						sites = placeSites
+					case let .place(sites):
+						visit(sites, builder)
 					case let .nested(innerKey, _, _),
 					     let .inner(innerKey, _, _),
 					     let .fill(_, _, innerKey, _, _):
 						innerKeys.append(innerKey)
 					}
-					for site in sites where seenSites.insert(site).inserted {
-						ordered.append((site, builder))
-					}
 				}
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ordered
 	}
 }
