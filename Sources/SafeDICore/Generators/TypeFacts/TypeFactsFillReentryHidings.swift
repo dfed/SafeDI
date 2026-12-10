@@ -716,13 +716,31 @@ extension TypeFactsGraph {
 							}
 						}
 						let members = membersByComponent[component].sorted()
+						/// The first declaration of the label on the paths entered at `entry` to `target`, by each of the target's
+						/// parents on them: one for every parent where `firstDeclaration(reaching:)` decides it, and otherwise each
+						/// parent's own, where every parent declares it before its step into the set and none is declared on the
+						/// paths to the parent. A call closing on the target from beneath passes what its place received
+						/// (`NodeRecords`' closed-on arguments), so only the parents that build the target's place count; `nil`
+						/// where the fold does not decide it.
+						func firstDeclarations(reaching target: Int) -> [(parent: Int, first: Int?)]? {
+							let parents = pathSetParents(of: target, enteredAt: entry, in: component)
+							if let whole = firstDeclaration(reaching: target) {
+								return parents.map { ($0, whole) }
+							} else {
+								var firsts = [(parent: Int, first: Int?)]()
+								for parent in parents {
+									guard parent != entry, let declaration = declarers[parent], case .some(nil) = firstDeclaration(reaching: parent) else { return nil }
+									firsts.append((parent, declaration))
+								}
+								return firsts
+							}
+						}
 						for reentering in members where !reenteringEdges(of: reentering).isEmpty {
 							// A path that enters the set at the re-entering state meets no state of the set before it.
-							guard let first = reentering == entry ? .some(firstAbove) : firstDeclaration(reaching: reentering) else { return .closesCycle }
-							guard let first, let property = property(of: stateKeys[reentering].declaration) else { continue }
-							let parents = reentering == entry ? [frame.state] : pathSetParents(of: reentering, enteredAt: entry, in: component)
+							guard let firsts = reentering == entry ? [(frame.state, firstAbove)] : firstDeclarations(reaching: reentering) else { return .closesCycle }
+							guard let property = property(of: stateKeys[reentering].declaration) else { continue }
 							let calledType = scope(of: stateKeys[reentering].declaration).instantiable.concreteInstantiable
-							for parent in parents {
+							for case let (parent, first?) in firsts {
 								let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
 								for fillEdge in reenteringEdges(of: reentering) {
 									var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
@@ -733,14 +751,22 @@ extension TypeFactsGraph {
 						}
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
-							var firstBeforeMember: Int??
+							var firstsBeforeMember: [Int?]?
 							for exit in steps(of: member).reversed() where reachesReentry.contains(exit.target) && (exit.entersFill || componentByState[exit.target] != component) {
-								if firstBeforeMember == nil {
-									firstBeforeMember = member == entry ? .some(firstAbove) : firstDeclaration(reaching: member)
+								if firstsBeforeMember == nil {
+									firstsBeforeMember = member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? firstDeclarations(reaching: member).map { firsts in
+										var distinct = [Int?]()
+										for (_, first) in firsts where !distinct.contains(first) {
+											distinct.append(first)
+										}
+										return distinct
+									}
 								}
 								// No declaration before the member leaves the first to the path beneath the exit.
-								guard let first = firstBeforeMember else { return .closesCycle }
-								takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
+								guard let firsts = firstsBeforeMember else { return .closesCycle }
+								for first in firsts {
+									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
+								}
 							}
 						}
 					}
