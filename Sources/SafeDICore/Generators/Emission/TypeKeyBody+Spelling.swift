@@ -495,9 +495,9 @@ extension TypeKeyLayout {
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
 	/// the property's type has erased it already, whichever place calls it, the place it builds or one that closes a
-	/// cycle on it.
+	/// cycle on it. So has a `_received` function whose binding erases nothing (`NodeRecords.receivedFunctionPlace`).
 	func callErases(_ isErased: Bool, theFunctionOf body: Int) -> Bool {
-		isErased && !(bodies[body].record?.returnsPropertyType ?? false)
+		isErased && !(bodies[body].record?.returnsPropertyType ?? false) && bodies[body].callingFunction?.bindingIsErased != false
 	}
 
 	/// The function of `owner`'s class if it is the class of a function a place written as text declares.
