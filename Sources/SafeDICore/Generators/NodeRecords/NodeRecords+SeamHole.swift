@@ -197,6 +197,14 @@ extension NodeRecords {
 		return (places, true)
 	}
 
+	/// Whether `declaration` is built in a `@Sendable` function of a public mock that more than one parent calls: the mock
+	/// declares the function once, at the top of its body, so where a hole beneath it is reached along several paths, its
+	/// member calls read the struct each parent binds before its place (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`)
+	/// rather than the struct of the first path's place, which the other paths' calls do not hand it.
+	static func isOneSendableFunctionOfEveryPath(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		world.mockRootNames.publicMock != nil && !world.hasExactlyOneParent(declaration) && isBuiltInSendableFunction(declaration, in: world)
+	}
+
 	/// The member calls of builder structs at the top of `declaration`'s `@Sendable` function, where its parents enter it by
 	/// routes of their own (`mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`): each call that reads a
 	/// struct of the route is made with the closure the function is handed, and every other is made on the struct a call
@@ -237,12 +245,13 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [GeneratedCode] {
-		memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
+		let routePath = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties).path
+		return memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
 			let levelName = levelName(readBy: binding.bindingName)
 			let parentName = binding.memberCall.parentName
 			let line = "let \(levelName) = \(parentName)"
 			let record = AliasPlaceRecord(
-				property: Property(label: levelName, typeDescription: .simple(name: levelName)),
+				property: Property(label: levelName, typeDescription: structType(named: parentName, along: routePath, seamHoles: seamHoles)),
 				fulfillingProperty: nil,
 				text: line,
 				reads: [bindingRead(of: parentName)],
@@ -325,9 +334,7 @@ extension NodeRecords {
 					// The struct is read as the route's binding of it declares it, and the struct of the case's values is spelled
 					// `.init()`, since each route's level declares its own.
 					let structName = binding.memberCall.parentName
-					let structType = (0...routePath.count).reversed().lazy.compactMap { length in
-						(seamHoles.memberCallsInsideFunction(at: Array(routePath.prefix(length))) + seamHoles.valuesBindings(at: Array(routePath.prefix(length)))).first { $0.bindingName == structName }?.boundType
-					}.first ?? .simple(name: structName)
+					let structType = structType(named: structName, along: routePath, seamHoles: seamHoles)
 					let structRead = PlaceRead(argumentLabel: structName, label: structName, property: Property(label: structName, typeDescription: structType), source: .binding(label: structName))
 					let value = ValuePath.spliced([.text("{ "), .value(.read(structRead)), .text(".\(binding.memberCall.caseName)(.init()) }")])
 					if index < calls.count {
@@ -352,6 +359,14 @@ extension NodeRecords {
 			}
 		}
 		return parametersByDeclaration
+	}
+
+	/// The type of the struct a route's binding `structName` declares, read along `path` from its end, or the name itself
+	/// where no binding on the path declares it.
+	private static func structType(named structName: String, along path: [Property], seamHoles: SeamHoles) -> TypeDescription {
+		(0...path.count).reversed().lazy.compactMap { length in
+			(seamHoles.memberCallsInsideFunction(at: Array(path.prefix(length))) + seamHoles.valuesBindings(at: Array(path.prefix(length)))).first { $0.bindingName == structName }?.boundType
+		}.first ?? .simple(name: structName)
 	}
 
 	/// The name each parent binds the struct the member call binding `bindingName` is made on under, before the shared
