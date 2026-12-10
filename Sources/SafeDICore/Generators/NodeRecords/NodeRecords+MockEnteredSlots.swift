@@ -525,8 +525,14 @@ struct MockEnteredSlots: Sendable {
 	/// Whether each declaration reads a configuration of its own: whether some path from the root reaches it through no
 	/// fill of a call of another module's public mock, or a declaration so reached builds its concrete type, whose
 	/// configuration a call of its function then hands. Each edge is followed once and each declaration read once more,
-	/// counted in `walkStepCount`.
+	/// counted in `walkStepCount`. A world that holds no such fill, as most do, reads nothing but each declaration's
+	/// construction: every declaration of it reads its configuration.
 	static func isReachedOutsideFillsByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, walkStepCount: inout Int) -> [Bool] {
+		let declarations = 0..<DeclarationID(world.declarationCount)
+		walkStepCount += world.declarationCount
+		guard declarations.contains(where: { world.construction(of: $0) == .fill }) else {
+			return [Bool](repeating: true, count: world.declarationCount)
+		}
 		var isReachedOutsideFills = [Bool](repeating: false, count: world.declarationCount)
 		isReachedOutsideFills[Int(world.rootDeclaration)] = true
 		var pending = [world.rootDeclaration]
