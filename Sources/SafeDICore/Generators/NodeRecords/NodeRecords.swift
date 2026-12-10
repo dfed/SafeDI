@@ -3360,6 +3360,8 @@ struct NodeRecords: Sendable {
 			try cycleVariants.map { variant in
 				guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				let parameters = twoWaysParameters(of: variant).map(\.property)
+				// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
+				functionParametersByVariant[Int(variant)] = parameters
 				let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
