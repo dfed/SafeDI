@@ -3233,10 +3233,7 @@ struct NodeRecords: Sendable {
 			// in a body that binds the struct again, and hands its own, as 2.4.6 writes each path's function.
 			let structsTaken = path != nil && body.closedOn.contains(variant) ? structsReadOnPath[Int(variant)] : []
 			let functionParameters = (isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) || takesParametersWithoutCycle ? cycleParameters(of: variant).map(\.property) : []).filter { $0.label != ownLabel } + structsTaken
-			// A member of the per-type plan of a world built two ways is the plan's function, which takes its own parameters
-			// (`twoWaysParameters(of:)`, as `self.cycleVariants` records them): the fold of `@Sendable` captures reads a call
-			// that closes on it as passing them.
-			functionParametersByVariant[Int(variant)] = isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil ? twoWaysParameters(of: variant).map(\.property) : functionParameters
+			functionParametersByVariant[Int(variant)] = functionParameters
 			return try makePlace(
 				of: variant,
 				declaration: declaration,
@@ -3349,6 +3346,8 @@ struct NodeRecords: Sendable {
 			try cycleVariants.map { variant in
 				guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				let parameters = twoWaysParameters(of: variant).map(\.property)
+				// The plan's function takes these, which the fold of `@Sendable` captures reads a call that closes on it as passing.
+				functionParametersByVariant[Int(variant)] = parameters
 				let labelsMadeAgain = refusesParametersMadeAgain ? Set(world.madeAgainProperties(of: variant).map(\.label)) : []
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
