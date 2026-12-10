@@ -1184,6 +1184,150 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachParentsConfigurationToLazilyBuiltNode_whenSendableFunctionBuildsTypeTwiceThatHoldsConfiguredTypeLazily() async throws {
+		// Each `Panel` holds `detail`, which builds `leaf`, as a `LazilyInstantiated`, whose closure calls `detail`’s one
+		// function with the configuration of its own path, which the extraction binds whole along each.
+		var fixture = Self.pageBuildingPanelTwice(
+			detailInitializer: """
+			public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			""",
+			detailType: "LazilyInstantiated<Detail>",
+			otherFiles: [
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+			],
+		)
+		// A `LazilyInstantiated` is not `Sendable`, so the `Panel` that holds one is `@unchecked Sendable`.
+		fixture[2] = fixture[2].replacingOccurrences(of: "Instantiable, Sendable", with: "Instantiable, @unchecked Sendable")
+		let (generated, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let output = generated.mockFiles["Root+SafeDIMock.swift"]
+		#expect(output == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_first_detail = safeDIOverrides.pageBuilder.first.detail
+		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
+		        let __safeDI_pageBuilder__pageBuilder_second_detail = safeDIOverrides.pageBuilder.second.detail
+		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_first() -> Panel {
+		            let detail = LazilyInstantiated<Detail> {
+		                __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail)
+		            }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detail(safeDIOverrides: __safeDI_Detail_MockConfiguration) -> Detail {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return Detail.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_second() -> Panel {
+		            let detail = LazilyInstantiated<Detail> {
+		                __safeDI_detail(safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail)
+		            }
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		            let first: Panel = __safeDI_first()
+		            let second: Panel = __safeDI_second()
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        }
+		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        return Root(pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesSendable_whenSendableFunctionBuildsTypeTwiceThatHoldsTypeOverHoleLazily() async throws {
+		// Each `Panel` holds `detail`, which builds `hole`, as a `LazilyInstantiated`. `detail`’s one function would reach the
+		// hole’s builder through the scope of the first `Panel`’s family, which the second `Panel` would hand it too, so the
+		// records refuse the root.
+		var fixture = Self.pageBuildingPanelTwice(
+			detailInitializer: """
+			public init(hole: Hole) {
+			        self.hole = hole
+			    }
+
+			    @Instantiated let hole: Hole
+			""",
+			detailType: "LazilyInstantiated<Detail>",
+			otherFiles: [
+				"""
+				public final class Hole: Sendable {
+				    public init() {}
+				}
+				""",
+			],
+		)
+		// A `LazilyInstantiated` is not `Sendable`, so the `Panel` that holds one is `@unchecked Sendable`.
+		fixture[2] = fixture[2].replacingOccurrences(of: "Instantiable, Sendable", with: "Instantiable, @unchecked Sendable")
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachParentsOverrideOfLeaf_whenRootAlsoBuildsLeafThatSendableFunctionBuildsTwice() async throws {
 		// As in `mock_readsEachParentsOverrideOfLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf`, with `Root` also
 		// building `detail`: the root reads its own override, `detail`, beside each path's inside the function.
