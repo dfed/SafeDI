@@ -183,7 +183,14 @@ extension NodeRecords {
 			guard let plainStruct = levels.plainStructByLevel[home] else { continue }
 			for level in levels.loopLevelsByMember[member] ?? [] where level != world.rootDeclaration && mockLoopLevelValue(of: member, placedBy: level, in: world, levels: levels) == nil {
 				let configuredLabels = Set(world.edges(from: level).filter { !mockConfigurationLeavesOut($0, builtBy: level, in: world) }.compactMap { world.property(of: $0)?.label })
-				guard plainStruct.fields.allSatisfy({ configuredLabels.contains(world.property(of: $0.member)?.label ?? $0.label) }) else { return true }
+				// A level that builds no member of its own loop under a field's label, where every function reads that field of
+				// `mock()`'s own overrides, hands those (`mockLoopMemberIsReadOfRootOverrides(_:component:in:)`).
+				let component = Set(levels.componentByMember[member] ?? [])
+				guard plainStruct.fields.allSatisfy({ field in
+					let label = world.property(of: field.member)?.label ?? field.label
+					return configuredLabels.contains(label)
+						|| (component.contains(field.member) && !mockLoopLevel(level, buildsMemberLabeled: label, in: world) && mockLoopMemberIsReadOfRootOverrides(field.member, component: component, in: world))
+				}) else { return true }
 			}
 		}
 		return false
@@ -199,7 +206,20 @@ extension NodeRecords {
 				&& mockLoopOverridesType(of: field, in: world) != nil
 				&& !mockConfigurationLeavesOut(field, builtBy: home, in: world)
 				&& world.property(of: field).map { !labels.contains($0.label) } ?? false
-				&& !mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
+				&& !mockLoopMemberIsReadOfRootOverrides(field, component: component, in: world)
+		}
+	}
+
+	/// Whether every function that makes `member`, a member of a loop, `component`, again from its level's value reads it of
+	/// `mock()`'s own overrides as 2.4.5's does: the member is one only the mock root builds
+	/// (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`), or only such members make it again. 2.4.5 declares the function
+	/// of a member only the root builds in `mock()`'s body, and every member that function makes again reads `mock()`'s
+	/// own override, at whatever level the loop was entered. So a level that builds none of `member` under its label, as a
+	/// level of the type of another member of the loop that the root builds, hands that override rather than a field its own
+	/// overrides lack.
+	private static func mockLoopMemberIsReadOfRootOverrides(_ member: DeclarationID, component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		mockLoopMemberIsBuiltOnlyByRoot(member, component: component, in: world) || component.allSatisfy { mate in
+			world.loopsOfBuilders?.madeAgain(from: mate).contains(member) != true || mockLoopMemberIsBuiltOnlyByRoot(mate, component: component, in: world)
 		}
 	}
 
@@ -603,6 +623,7 @@ extension NodeRecords {
 			// A member only the mock root builds is read of `mock()`'s own overrides at every level, which a level that
 			// receives it has no field of (`mockLoopMemberIsBuiltOnlyByRoot(_:component:in:)`).
 			let rootField: ValueSegment? = mockLoopMemberIsBuiltOnlyByRoot(field, component: component, in: world)
+				|| (mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains { !mockLoopLevel($0, buildsMemberLabeled: property.label, in: world) } && mockLoopMemberIsReadOfRootOverrides(field, component: component, in: world))
 				? .text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)")
 				: nil
 			segments.append(leftOutValue ?? rootField ?? .value(.member(property.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
@@ -683,6 +704,14 @@ extension NodeRecords {
 				// A field of another loop the root is home to, which `level` builds no member of, is never read beneath it: the
 				// members of this loop make none of that loop's members. It takes its default.
 				segments.append(.text(field.type.isOptional ? "nil" : ".init()"))
+			} else if let component, component.contains(field.member),
+			          mockLoopLevelsPlacing(component, placedBy: level, levels: levels).contains(where: { !mockLoopLevel($0, buildsMemberLabeled: label, in: world) }),
+			          mockLoopMemberIsReadOfRootOverrides(field.member, component: component, in: world),
+			          let property = world.property(of: field.member)
+			{
+				// A level that builds no member under the field's label has no field of it, and every function that reads the
+				// field reads `mock()`'s own override in 2.4.5 (`mockLoopMemberIsReadOfRootOverrides(_:component:in:)`).
+				segments.append(.text("\(ReservedName.mockOverridesParameterName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"))
 			} else if let level, mockLoopLevel(level, leavesOutMemberLabeled: label, in: world) {
 				// The field is optional where configured (`SendableLoopStruct.Field.isNilWhereLeftOut`), so no configuration is made here.
 				segments.append(mockLoopLeftOutFieldValue(of: field.member, level: level, in: world, levels: levels) ?? .text("nil"))
@@ -692,6 +721,17 @@ extension NodeRecords {
 		}
 		segments.append(.text(")"))
 		return .spliced(segments)
+	}
+
+	/// The levels whose bodies a value of a loop, `component`, is spliced into: `level` where given, else every level of the
+	/// loop's members, which the value serves alike.
+	private static func mockLoopLevelsPlacing(_ component: Set<DeclarationID>, placedBy level: DeclarationID?, levels: MockLoopLevels) -> Set<DeclarationID> {
+		level.map { [$0] } ?? component.reduce(into: Set<DeclarationID>()) { $0.formUnion(levels.loopLevelsByMember[$1] ?? []) }
+	}
+
+	/// Whether `level` builds a member of a loop under `label`.
+	private static func mockLoopLevel(_ level: DeclarationID, buildsMemberLabeled label: String, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.edges(from: level).contains { world.property(of: $0)?.label == label }
 	}
 
 	/// Whether `level` leaves out of its configuration the member of a loop it builds under `label`.
