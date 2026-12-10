@@ -350,6 +350,11 @@ extension NodeRecords {
 		/// (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`): their members take the level's overrides optionally, `nil`
 		/// where the level was entered left out, so no configuration of it is made where 2.4.5's walk makes none.
 		var optionalHomes = Set<DeclarationID>()
+		/// The members taking their level whose functions, once made, read none of it (`NodeRecords.membersReadingNoLevel`):
+		/// a member whose function takes its mates and makes none again, so that only its `_received` function, through the
+		/// copies it hands each mate, reads its level. Their functions, and every call of them, take no level, which the
+		/// world's records are made again for.
+		var membersTakingNoLevel = Set<DeclarationID>()
 	}
 
 	/// A `Sendable` struct `mock()` declares for a loop of `@Sendable` members: each member's override, a `@Sendable`
@@ -535,7 +540,7 @@ extension NodeRecords {
 	/// loop (`mockLoopLevelsByMember(ofComponent:in:)`). Every variant of any other member calls one function, which a
 	/// cycle's closer of it calls too.
 	static func mockLoopLevelArgument(of member: DeclarationID, variant: VariantID?, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, loopsOfBuilders: TypeFactsGraph?, levels: MockLoopLevels) -> PassedArgument? {
-		guard levels.takingLevel.contains(member),
+		guard levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member),
 		      (callsOneFunctionAtEveryLevel(member, loopsOfBuilders: loopsOfBuilders, in: world) && levels.loopLevelsByMember[member]?.isEmpty == false) || variant.map({ variant in world.madeAgain(of: variant).contains { $0 != member } }) ?? true,
 		      let home = levels.homeLevelByMember[member],
 		      let parameterName = levels.parameterNameByLevel[home]
@@ -1017,7 +1022,7 @@ extension NodeRecords {
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}
-		if levels.takingLevel.contains(member) {
+		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
@@ -1424,5 +1429,115 @@ extension NodeRecords {
 	static func isPlace(_ entry: BodyEntry, ofMateMakingAgain declaration: DeclarationID, makesMatesAgain: (VariantID) -> Bool, in world: some NodeRecordSources) -> Bool {
 		guard case let .place(mate) = entry else { return false }
 		return makesMatesAgain(mate) && world.madeAgain(of: mate).contains(declaration)
+	}
+
+	/// Whether the function `record` declares reads its passed argument `name` in its own body: in its construction, or in a
+	/// statement of its body, a place built in line with its function's children included. A piece of the body that is no
+	/// place, or a read the engine spells as text, counts as a read where its text names `name`, so that an argument is
+	/// dropped only where no statement can read it.
+	static func functionReads(passedArgumentNamed name: String, of record: BuiltPlaceRecord) -> Bool {
+		ValueNameReads(name: name, entersFunctions: false).construction(of: record) || ValueNameReads(name: name, entersFunctions: false).anyReads(in: record.children)
+	}
+
+	/// Whether a statement of `codes`, or a function one of them declares, reads the local `name`, as `functionReads` reads.
+	static func codeReads(localNamed name: String, in codes: [GeneratedCode]) -> Bool {
+		ValueNameReads(name: name, entersFunctions: true).anyReads(in: codes)
+	}
+
+	/// The reads of one name in a body's records and text (`functionReads(passedArgumentNamed:of:)`), entering the bodies of
+	/// the functions the body declares where `entersFunctions`, which capture the body's locals.
+	private struct ValueNameReads {
+		let name: String
+		let entersFunctions: Bool
+
+		func path(_ path: ValuePath) -> Bool {
+			path.passedArgumentNames.contains(name) || path.reads.contains(where: read) || readsRootDeclaration(path)
+		}
+
+		/// Whether `path` reads the root's declaration `name`, which a function the root declares captures.
+		func readsRootDeclaration(_ path: ValuePath) -> Bool {
+			switch path {
+			case let .rootDeclaration(declared):
+				declared == name
+			case .read,
+			     .passedArgument,
+			     .emptyInitialization,
+			     .implicitMemberCall:
+				false
+			case let .memberRead(_, base):
+				readsRootDeclaration(base.value)
+			case let .call(_, value, _, _):
+				readsRootDeclaration(value)
+			case let .spliced(segments):
+				segments.contains { segment in
+					guard case let .value(value) = segment else { return false }
+					return readsRootDeclaration(value)
+				}
+			}
+		}
+
+		/// A level or a level's struct is a local named with SafeDI's reserved prefix, which records read only by label, never
+		/// in an argument's spelled text.
+		func read(_ read: PlaceRead) -> Bool {
+			read.label == name
+		}
+
+		func construction(of built: BuiltPlaceRecord) -> Bool {
+			built.arguments.contains(where: read)
+				|| built.argumentValues.values.contains(where: path)
+				|| built.alternatives.contains { path($0.closure) || $0.requiresAbsent.contains(where: path) }
+				|| built.constructionValue.map { path($0.value) } == true
+		}
+
+		func anyReads(in codes: [GeneratedCode]) -> Bool {
+			var pending = codes
+			while let code = pending.popLast() {
+				// A level and a level's struct are read only through places' records: a body's text never names a local with
+				// SafeDI's reserved prefix, so a text level adds nothing and is passed over.
+				let node = code.node
+				switch node {
+				case let .sequence(codes),
+				     let .lines(codes):
+					pending.append(contentsOf: codes)
+				case let .indented(inner, _),
+				     let .rootFunction(_, inner),
+				     let .sendableFunction(inner),
+				     let .omittingRootFunctions(inner, _):
+					pending.append(inner)
+				case .text,
+				     .place:
+					break
+				}
+				if case let .place(plan) = node {
+					switch plan.record {
+					case let .built(built):
+						pending.append(plan.code)
+						guard !built.passedArguments.contains(where: { path($0.value) }),
+						      !built.callCycleArguments.contains(where: read),
+						      built.wrapperValueTriedFirst != name
+						else { return true }
+						// A constant built in line writes its construction and its children in this body, and a function the body
+						// declares captures what its body reads.
+						// A function that takes a parameter of the name reads that parameter, not the body's local.
+						if !built.hasFunction || entersFunctions && !built.passedArguments.contains(where: { $0.parameterName == name }) && !built.cycleParameters.contains(where: { $0.label == name }) {
+							guard !construction(of: built) else { return true }
+							pending.append(contentsOf: built.children)
+						}
+					case let .closer(closer):
+						pending.append(plan.code)
+						guard !closer.passedArguments.contains(where: { path($0.value) }),
+						      !closer.cycleArguments.contains(where: read),
+						      closer.wrapperValueTriedFirst != name
+						else { return true }
+					case let .alias(alias):
+						guard !alias.text.contains(name),
+						      !(alias.reads ?? []).contains(where: read),
+						      !(alias.function?.bindingArguments ?? []).contains(where: { path($0.value) })
+						else { return true }
+					}
+				}
+			}
+			return false
+		}
 	}
 }

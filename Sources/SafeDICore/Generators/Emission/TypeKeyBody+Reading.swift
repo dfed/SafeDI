@@ -24,7 +24,7 @@ extension TypeKeyLayout {
 	/// Reads the places of the root's body, `rootBody`, depth first; `false` where a place records nothing.
 	/// Declares the root's body, whose first statements are `properties`, the declarations in scope before it.
 	mutating func declareOuter(_ properties: [Property]) {
-		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [:], forwardedLabels: [], cycleParameters: []))
+		bodies.append(Body(parent: -1, position: 0, record: nil, isInSendableFamily: false, domainLabels: [], outerView: [String: PathValue](), forwardedLabels: [], cycleParameters: []))
 		for property in properties {
 			bodies[0].positionsByLabel[property.label, default: []].append(bodies[0].statements.count)
 			bodies[0].statements.append(.alias(AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "")))
@@ -456,7 +456,7 @@ extension TypeKeyLayout {
 				for target in targets {
 					labels.formUnion(bodies[target].domainLabels)
 				}
-				return (labels, [], Array(repeating: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
+				return (labels, [], Array(repeatedly: -1, count: names.count), names.isEmpty && !placeDomain.closesBeneathItsBody)
 			}
 		}
 		let closesBeneathItsBody = placeDomain.closesBeneathItsBody

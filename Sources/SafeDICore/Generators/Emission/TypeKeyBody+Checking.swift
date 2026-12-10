@@ -281,11 +281,11 @@ extension TypeKeyLayout {
 	/// Whether each of the `count` arguments of the place of `owner`'s class is `nil` in every member of the class; none is
 	/// for the root's body.
 	func argumentsNilAtEveryMember(owner: Int, count: Int) -> [Bool] {
-		guard owner != 0 else { return Array(repeating: false, count: count) }
+		guard owner != 0 else { return Array(repeatedly: false, count: count) }
 		GenerationWork.record(membersByClass[owner].count, by: .checkingReadsAtEveryMember)
-		var isNil = Array(repeating: true, count: count)
+		var isNil = Array(repeatedly: true, count: count)
 		for member in membersByClass[owner] {
-			guard let record = bodies[member].record else { return Array(repeating: false, count: count) }
+			guard let record = bodies[member].record else { return Array(repeatedly: false, count: count) }
 			for position in isNil.indices where record.arguments[position].source != .nil {
 				isNil[position] = false
 			}
@@ -300,7 +300,7 @@ extension TypeKeyLayout {
 	func readsNilAtEveryMember(owner: Int, statementAt index: Int, count: Int, reads: (Statement) -> [PlaceRead]?) -> [Bool] {
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
-		var isNil = Array(repeating: true, count: count)
+		var isNil = Array(repeatedly: true, count: count)
 		for member in members {
 			guard let memberReads = reads(bodies[member].statements[index]) else { continue }
 			for position in isNil.indices where memberReads[position].source != .nil {

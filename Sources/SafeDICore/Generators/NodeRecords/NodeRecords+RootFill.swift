@@ -953,7 +953,7 @@ struct FillFacts: Sendable {
 				requiredLabels.insert(world.text(ofLabel: read.label))
 			case .optional, .optionalValue, .fill:
 				readLabels.insert(world.text(ofLabel: read.label))
-			case .alias, .madeAgain, .mock, .carrier, .family, .override:
+			case .alias, .madeAgain, .mock, .carrier, .family, .override, .inlinePlaceBuilder:
 				break
 			}
 		}
@@ -1191,12 +1191,6 @@ struct FillCallerSources {
 		holdsPlaceByDeclaration[Int(node)]
 	}
 
-	/// The variants `declaration` is reached as, in variant order: one per route of a call of another module's public mock,
-	/// whose records are made per route (`FilledCallRecordsMemo.publicMockRecords(of:variant:in:)`).
-	func variants(of declaration: DeclarationID) -> [VariantID] {
-		variantsByDeclaration[declaration] ?? []
-	}
-
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
 	func of(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [ArgumentSource] {
 		zip(declarations(facts: facts, call: call, variant: variant), facts.parametersTakenOfCallerReads).map { declared, parameter in
@@ -1373,8 +1367,9 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
-	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers.
-	private let variantsByDeclaration: [DeclarationID: [VariantID]]
+	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers: a filled
+	/// call that passes a place up is refused when it is reached on more than one route.
+	let variantsByDeclaration: [DeclarationID: [VariantID]]
 	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
 	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
 	/// declares.
