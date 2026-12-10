@@ -484,7 +484,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
 						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
-							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) {
+							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
 								guard Self.answersPerCall(label, callee, in: world) else {
 									throw .onlyIfAvailableAnsweredApart
 								}
@@ -752,6 +752,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func answersPerCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
 		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
 		return !answers.isEmpty && answers.allSatisfy { $0.contains(.nilValue) && $0 != .nilValue }
+	}
+
+	/// Whether every call into `variant` answers each read only if available of `label` its function makes `nil` alone, so
+	/// that the function reads `nil` there wherever it is written: the calls do not answer the label apart.
+	private static func answersNilAtEveryCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
+		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
+		return !answers.isEmpty && answers.allSatisfy { $0 == .nilValue }
 	}
 
 	/// Whether anything the function of `variant` builds reads `label` from above the variant.
