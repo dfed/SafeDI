@@ -70,7 +70,7 @@ extension TypeKeyLayout {
 		// (`isHoistedCallingFunctionClass`) whose name another class's function has too, such as a `@Sendable` member's
 		// `_received` function and its twin's, is named apart there: each class after the first to have the name. One declared
 		// at its statement in a body beneath hides the root's of its name there, as the tree's hid the one around it.
-		var callingFunctionNames = [String?](repeating: nil, count: membersByClass.count)
+		var callingFunctionNames = [String?](repeatedly: nil, count: membersByClass.count)
 		for owner in membersByClass.indices {
 			if let function = callingFunction(ofClass: owner) {
 				namesEveryBodyAvoids.insert(function.name)
@@ -89,8 +89,9 @@ extension TypeKeyLayout {
 				hoistedNames.insert(name)
 			}
 		}
-		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
-		var classesByDeclaringBody: [Int: [Int]] = [0: []]
+		var claimedFunctionNames = [String?](repeatedly: nil, count: membersByClass.count)
+		var classesByDeclaringBody = [Int: [Int]]()
+		classesByDeclaringBody[0] = []
 		for owner in membersByClass.indices.dropFirst() {
 			if let name = callingFunctionNames[owner] {
 				claimedFunctionNames[owner] = name
@@ -204,7 +205,7 @@ extension TypeKeyLayout {
 	// MARK: Spelling
 
 	mutating func spelledRootStatements(indentation: String = TypeKeyBody.rootStatementIndentation) -> [GeneratedCode]? {
-		var functionCode = [GeneratedCode](repeating: .empty, count: membersByClass.count)
+		var functionCode = [GeneratedCode](repeatedly: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		// A class whose body declares a function of another class holds that function's text, which is no row's own.
 		var declaresFunctionInside = Set<Int>()
@@ -269,9 +270,11 @@ extension TypeKeyLayout {
 	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
+		// The closure reads the bodies alone: one that reads `self` copies the layout.
+		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
 		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
-		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
+		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
 		var parameters = representative.forwardedProperties
@@ -395,8 +398,10 @@ extension TypeKeyLayout {
 	func spelledStatement(_ statement: Statement, inClass owner: Int, at index: Int) -> String? {
 		switch statement {
 		case let .inline(record):
+			// The closure captures the bodies alone: capturing the layout would copy all of it at each statement.
+			let layoutBodies = bodies
 			guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, sourceAtMember: { member, position in
-				guard case let .inline(memberRecord) = bodies[member].statements[index] else { return nil }
+				guard case let .inline(memberRecord) = layoutBodies[member].statements[index] else { return nil }
 				return memberRecord.arguments[position].source
 			}) else { return nil }
 			let call = Self.spelledInlineCall(of: record, arguments: Self.labeled(argumentValues, of: record.arguments))
@@ -547,8 +552,10 @@ extension TypeKeyLayout {
 				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}
 		}
+		// The closure captures the bodies alone: capturing the layout would copy all of it at each call.
+		let layoutBodies = bodies
 		let sourceAtMember: (Int, Int) -> ArgumentSource? = { member, position in
-			guard case let .alias(memberRecord) = self.bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
+			guard case let .alias(memberRecord) = layoutBodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
 		}
 		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: sourceAtMember) else { return nil }
@@ -801,7 +808,11 @@ extension TypeKeyLayout {
 	/// (`namesRead(byCallOf:)`) spells that name, which the nearest declaration of the label is not.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		let passedNil = Set((labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? []).filter { everyMemberPassesNil($0, inClass: owner, at: index) })
+		// A loop, not `filter`: the closure `filter` takes captures the layout, which is copied for each call.
+		var passedNil = Set<String>()
+		for label in labelsPassedNilByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]] ?? [] where everyMemberPassesNil(label, inClass: owner, at: index) {
+			passedNil.insert(label)
+		}
 		let namesRead = namesRead(byStatementAt: index, inClass: owner)
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			let name = namesRead[label] ?? label
@@ -965,7 +976,7 @@ extension TypeKeyLayout {
 	/// declares it.
 	/// `forwardedProperties` are the parameters of the function the values are spelled in, which a read of one of them
 	/// reads by name.
-	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [:], sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
+	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [String: TypeDescription](), sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		for (position, read) in reads.enumerated() {

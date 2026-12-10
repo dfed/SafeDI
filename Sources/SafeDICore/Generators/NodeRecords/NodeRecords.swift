@@ -696,7 +696,7 @@ struct NodeRecords: Sendable {
 		// can have (`makesBuiltRecord(_:of:in:)`), so that no other is named for one.
 		let makesBuiltRecord = kinds.indices.map { Self.makesBuiltRecord(kinds[$0], of: DeclarationID($0), in: world) }
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
-		var mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
+		var madeMockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
 		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
 		// their routes (`placeOnRouteToHole`).
@@ -739,19 +739,22 @@ struct NodeRecords: Sendable {
 			var optionalHomes = Set<DeclarationID>()
 			// A member of the mock root's own type has no configuration to enter left out with: `mock()` takes its overrides.
 			let rootType = world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable
-			let rootHomesMemberOfRootsType = mockLoopLevels.homeLevelByMember.contains { member, home in
+			let rootHomesMemberOfRootsType = madeMockLoopLevels.homeLevelByMember.contains { member, home in
 				home == world.rootDeclaration && world.scope(of: member).instantiable.concreteInstantiable == rootType
 			}
-			for (member, home) in mockLoopLevels.homeLevelByMember {
+			for (member, home) in madeMockLoopLevels.homeLevelByMember {
 				let mayBeEnteredLeftOut = home == world.rootDeclaration
-					? !rootHomesMemberOfRootsType && mockLoopLevels.plainStructByLevel[home] == nil && mockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
+					? !rootHomesMemberOfRootsType && madeMockLoopLevels.plainStructByLevel[home] == nil && madeMockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
 					: enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(home)]
 				if mayBeEnteredLeftOut {
 					optionalHomes.insert(home)
 				}
 			}
-			mockLoopLevels.optionalHomes = optionalHomes
+			madeMockLoopLevels.optionalHomes = optionalHomes
 		}
+		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
+		// they capture is copied out of its box for each such call.
+		let mockLoopLevels = madeMockLoopLevels
 		// A body only fills' trees write hands its children no override (`insideFillClaim(of:in:filledCalls:)`): a leaf the
 		// root's own tree builds too reads its override there, and is built inside the fill as production builds it.
 		var isWrittenOnlyInsideFills = [Bool]()
@@ -3041,21 +3044,14 @@ struct NodeRecords: Sendable {
 					// A member's `_received` function is handed the places each body enters, and its level's overrides as each body
 					// that writes it hands its children. The body reads one level of a sequence of places as its statements
 					// (`TypeKeyBody.statementCodes(of:)`), so the function's place joins the pieces of the built place.
-					let builtPieces: [GeneratedCode] = if case let .sequence(pieces) = builtPlace.node {
-						pieces
-					} else {
-						[builtPlace]
-					}
+					// Read from the level's storage (`GeneratedCode.sequencePieces`): a place's `node` copies its record.
+					let builtPieces = builtPlace.sequencePieces ?? [builtPlace]
 					let placeWithReceivedFunction = mockReceivedFunctionPlaces[world.declaration(of: callee)].map { receivedFunction in
 						GeneratedCode.sequence(builtPieces + [Self.receivedFunctionPlace(receivedFunction(world.declaration(of: variant), record), resolvingHandedToChildrenByPlacingBodyTo: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots), isWrittenByRootBody: variant == world.rootVariant)])
 					} ?? builtPlace
 					// The payloads join the pieces of a place that is itself a sequence, as a place on a path in a `@Sendable` function
 					// is, so the body still reads one level of places.
-					let placePieces: [GeneratedCode] = if case let .sequence(pieces) = placeWithReceivedFunction.node {
-						pieces
-					} else {
-						[placeWithReceivedFunction]
-					}
+					let placePieces = placeWithReceivedFunction.sequencePieces ?? [placeWithReceivedFunction]
 					let place: GeneratedCode = payloadPlaces.isEmpty ? placeWithReceivedFunction : .sequence(payloadPlaces + placePieces)
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), callee, place))
