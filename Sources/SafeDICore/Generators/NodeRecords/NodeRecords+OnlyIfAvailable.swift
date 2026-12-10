@@ -852,7 +852,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				merged[label] = if existingReadable.isEmpty, !readable.isEmpty {
 					readable
 				} else if readable.isEmpty, !existingReadable.isEmpty {
-					// The variant keeps what it saw, as every merge does (`bindingsSeenByBoth(merging:with:)`):
+					// The variant keeps what it saw, as every merge does (`mergedDeclarations(_:with:)`):
 					// keeping only the readable declarations would drop one another call's merge added, and the walk would read the
 					// variant again each time the two calls are met.
 					existingBindings
@@ -956,13 +956,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
 	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
 	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
-	/// (`bindingsSeenByBoth(merging:with:)`). The rows' walk above a read only if available folds
+	/// (`mergedDeclarations(_:with:)`). The rows' walk above a read only if available folds
 	/// what each path's call sees with it (`MockWorldParents`), so a row answers as the world built whole does.
 	static func bindings(merging existing: [Binding], with other: [Binding]) -> [Binding] {
 		if isHidden(existing) != isHidden(other) {
 			isHidden(existing) ? other : existing
 		} else {
-			bindingsSeenByBoth(merging: existing, with: other)
+			mergedDeclarations(existing, with: other)
 		}
 	}
 
@@ -1007,7 +1007,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// with the other call's by its unwrapped property, never by position: two calls can see a label's declarations in
 	/// another order (a mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
 	/// receive nearer), and pairing by position would trade one declaration for another and could undo an earlier merge.
-	private static func bindingsSeenByBoth(merging existing: [Binding], with otherSeen: [Binding]) -> [Binding] {
+	private static func mergedDeclarations(_ existing: [Binding], with otherSeen: [Binding]) -> [Binding] {
 		// A declaration a call sees only hidden behind a nearer one gives no read anything, and no look-up reaches it past the
 		// nearer one, so the other call's declarations are taken without it.
 		let other = Self.droppingHiddenBehindNearer(otherSeen)
