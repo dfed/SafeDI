@@ -269,14 +269,14 @@ extension TypeFactsGraph {
 		/// which the tree closes on every path that reaches it; and a step that closes leads to a state of its identity,
 		/// which builds the type of a state on the path and so leads back to that state's steps. So a step closes exactly
 		/// where the property steps hold a cycle. Tarjan's walk on an explicit stack, each state and step once.
-		func cycles(reaching reached: [Int]) -> (componentByState: [Int: Int], membersByComponent: [[Int]], allSimple: Bool) {
+		func cycles(reaching reached: [Int]) -> (componentByState: [Int: Int], membersByComponent: [[Int]], isSimpleByComponent: [Bool]) {
 			var indexByState = [Int: Int]()
 			var lowLinkByState = [Int: Int]()
 			var componentStack = [Int]()
 			var isOnComponentStack = Set<Int>()
 			var componentByState = [Int: Int]()
 			var membersByComponent = [[Int]]()
-			var allSimple = true
+			var isSimpleByComponent = [Bool]()
 			for start in reached where indexByState[start] == nil {
 				indexByState[start] = indexByState.count
 				lowLinkByState[start] = indexByState[start]
@@ -314,23 +314,25 @@ extension TypeFactsGraph {
 						let memberSet = Set(members)
 						// A set of one state holds a cycle only where the state builds itself again.
 						guard members.count > 1 || targets.contains(state) else { continue }
+						var isSimple = true
 						for member in members {
 							work += 1
 							componentByState[member] = membersByComponent.count
 							if steps(of: member).count(where: { !$0.entersFill && memberSet.contains($0.target) }) != 1 {
-								allSimple = false
+								isSimple = false
 							}
 						}
 						membersByComponent.append(members)
+						isSimpleByComponent.append(isSimple)
 					}
 				}
 			}
-			return (componentByState, membersByComponent, allSimple)
+			return (componentByState, membersByComponent, isSimpleByComponent)
 		}
 		/// Whether the fold answers the sets of `cycles(reaching:)` that are not one simple cycle: each set is entered at one
 		/// state only, the one target of steps into it from states outside it, holds no cycle without that state, and the
 		/// function of each state a walk enters a set at takes the same parameters at each of its places. The steps alone decide it, each step and state once.
-		func foldsAtOneEntry(reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]]) -> Bool {
+		func foldsAtOneEntry(reached: [Int], componentByState: [Int: Int], membersByComponent: [[Int]], components: [Int]) -> Bool {
 			// No step reaches the fill's root (below), so it is a member of no set, and every entry is a step's target.
 			var entriesByComponent = [Set<Int>](repeating: [], count: membersByComponent.count)
 			for state in reached {
@@ -340,7 +342,8 @@ extension TypeFactsGraph {
 					entriesByComponent[component].insert(step.target)
 				}
 			}
-			for (component, members) in membersByComponent.enumerated() {
+			for component in components {
+				let members = membersByComponent[component]
 				guard entriesByComponent[component].count == 1, let entry = entriesByComponent[component].first else { return false }
 				// Kahn's walk of the set without its entry: it holds no cycle exactly when it visits every other member.
 				let rest = members.filter { $0 != entry }
@@ -469,10 +472,35 @@ extension TypeFactsGraph {
 				return reentryFillEdges(of: key.declaration).filter { keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
 			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
-			// steps close; one that can re-enter and holds a cycle other than one simple cycle, or than a set entered at one
-			// state that holds no cycle without it (`foldsAtOneEntry`), is the tree's to answer: there a step can close on
-			// some paths to it only, which the world does not model.
-			let (componentByState, membersByComponent, allSimple) = cycles(reaching: reached)
+			// steps close; one whose re-entering calls are beneath a cycle other than one simple cycle, or than a set entered
+			// at one state that holds no cycle without it (`foldsAtOneEntry`), is the tree's to answer: there a step can close
+			// on some paths to it only, which the world does not model. Which steps close inside a set no re-entering call is
+			// beneath changes nothing a path to such a call meets, so the fold leaves those sets out, and the walk below
+			// takes no step to a state from which no re-entering call is reached.
+			let (componentByState, membersByComponent, isSimpleByComponent) = cycles(reaching: reached)
+			// The states from which a step reaches a re-entering call, the call's own state among them: back from each such
+			// state over the steps into it, each step once.
+			var stepsInto = [Int: [Int]]()
+			var reachesReentry = Set<Int>()
+			var pendingBack = [Int]()
+			for state in reached {
+				work += 1
+				for step in steps(of: state) {
+					stepsInto[step.target, default: []].append(state)
+				}
+				if !reenteringEdges(of: state).isEmpty, reachesReentry.insert(state).inserted {
+					pendingBack.append(state)
+				}
+			}
+			while let state = pendingBack.popLast() {
+				for source in stepsInto[state, default: []] where reachesReentry.insert(source).inserted {
+					work += 1
+					pendingBack.append(source)
+				}
+			}
+			// A set's states reach each other, so one member tells whether a re-entering call is beneath the set.
+			let setsAboveReentry = membersByComponent.indices.filter { reachesReentry.contains(membersByComponent[$0][0]) }
+			let allSimple = setsAboveReentry.allSatisfy { isSimpleByComponent[$0] }
 			/// The place of the function of `declaration`, whose places take different parameters, that a step into its cycle
 			/// builds after `membersOnPath`, the declarations on a cycle on the path to it inside the innermost fill, outermost first, where
 			/// the members of its group above name one, or several taking the same parameters; `nil` where they do not. The
@@ -491,12 +519,8 @@ extension TypeFactsGraph {
 			// Beside a set that is not one simple cycle, the members of a group on a path follow the path through it, so the
 			// walk keeps none, which only `placeEntered` reads, and `foldsAtOneEntry` holds no entry that would.
 			let keepsMembersOnPath = allSimple
-			if !allSimple, !foldsAtOneEntry(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent) {
-				for state in reached {
-					work += 1
-					guard reenteringEdges(of: state).isEmpty else { return .closesCycle }
-				}
-				continue
+			if !allSimple, !foldsAtOneEntry(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) {
+				return .closesCycle
 			}
 			var visited = Set<Int>()
 			var pending = [root]
@@ -575,7 +599,7 @@ extension TypeFactsGraph {
 						}
 					}
 					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: frame.membersOnPath)).inserted else { continue }
-					for step in steps(of: frame.state).reversed() {
+					for step in steps(of: frame.state).reversed() where reachesReentry.contains(step.target) {
 						let cycleEntry: Int?
 						// The parameters of the function of the state where the step enters a cycle, declared at its level.
 						var entryDeclarations = [Int]()
