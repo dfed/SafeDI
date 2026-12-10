@@ -234,6 +234,130 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_generatesCode_whenSendableFunctionOfTypeBuiltTwoWaysTakesReceivedWrapperAsParameter() async throws {
+		// `Card` is built beneath `Panel`'s `cardBuilder` outside every `@Sendable` function and again beneath `Loader`'s
+		// `SendableInstantiator<Panel>`, so the type's one function is `@Sendable`. It takes `badgeBuilder` as a parameter,
+		// which each `cardBuilder` closure passes from its own `Panel`: no `@Sendable` function captures it.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(shelf: Shelf) {
+				        self.shelf = shelf
+				    }
+
+				    @Instantiated let shelf: Shelf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Shelf: Instantiable {
+				    public init(panelBuilder: Instantiator<Panel>, loader: Loader) {
+				        self.panelBuilder = panelBuilder
+				        self.loader = loader
+				    }
+
+				    @Instantiated let panelBuilder: Instantiator<Panel>
+				    @Instantiated let loader: Loader
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Loader: Instantiable {
+				    public init(panelBuilder: SendableInstantiator<Panel>) {
+				        self.panelBuilder = panelBuilder
+				    }
+
+				    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Panel: Instantiable {
+				    public init(cardBuilder: Instantiator<Card>, badgeBuilder: Instantiator<Badge>) {
+				        self.cardBuilder = cardBuilder
+				        self.badgeBuilder = badgeBuilder
+				    }
+
+				    @Instantiated let cardBuilder: Instantiator<Card>
+				    @Instantiated let badgeBuilder: Instantiator<Badge>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Card: Instantiable {
+				    public init(loaderBuilder: SendableInstantiator<Loader>, badgeBuilder: Instantiator<Badge>) {
+				        self.loaderBuilder = loaderBuilder
+				        self.badgeBuilder = badgeBuilder
+				    }
+
+				    @Instantiated let loaderBuilder: SendableInstantiator<Loader>
+				    @Received let badgeBuilder: Instantiator<Badge>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_panelBuilder() -> Panel {
+			            let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
+			            let cardBuilder = Instantiator<Card> {
+			                __safeDI_cardBuilder(badgeBuilder: badgeBuilder)
+			            }
+			            return Panel(cardBuilder: cardBuilder, badgeBuilder: badgeBuilder)
+			        }
+			        func __safeDI_badgeBuilder() -> Badge {
+			            Badge()
+			        }
+			        @Sendable nonisolated func __safeDI_cardBuilder(badgeBuilder: Instantiator<Badge>) -> Card {
+			            let loaderBuilder = SendableInstantiator<Loader>(__safeDI_loaderBuilder)
+			            return Card(loaderBuilder: loaderBuilder, badgeBuilder: badgeBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_loaderBuilder() -> Loader {
+			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_)
+			            return Loader(panelBuilder: panelBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder_() -> Panel {
+			            let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder_)
+			            let cardBuilder = Instantiator<Card> {
+			                __safeDI_cardBuilder(badgeBuilder: badgeBuilder)
+			            }
+			            return Panel(cardBuilder: cardBuilder, badgeBuilder: badgeBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_badgeBuilder_() -> Badge {
+			            Badge()
+			        }
+			        func __safeDI_loader() -> Loader {
+			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder_)
+			            return Loader(panelBuilder: panelBuilder)
+			        }
+			        func __safeDI_shelf() -> Shelf {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+			            let loader: Loader = __safeDI_loader()
+			            return Shelf(panelBuilder: panelBuilder, loader: loader)
+			        }
+			        let shelf: Shelf = __safeDI_shelf()
+			        self.init(shelf: shelf)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReceiveOnce_whenTwoSendableBuildersOfOneTypeInOneTreeCaptureOneDeclaration() async {
 		// `Root` builds `Settings` in two `@Sendable` functions, under `otherSettingsBuilder` and `settingsBuilder`, and
 		// each captures `Root`'s one `childBuilder`: one error, since a receive is reported once whichever functions capture

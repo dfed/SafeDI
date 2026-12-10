@@ -680,6 +680,7 @@ extension NodeRecords {
 		// visited closes a cycle there or is built by another parent too, and its function reads the locals bound the first
 		// time, so the walk binds nothing for it again and goes no deeper. The walk grows with the nodes, never the paths.
 		var visited: Set<DeclarationID> = [start]
+		var enteredConfigurationLocalNames = Set<String>()
 		func children(of node: DeclarationID, labels: [String]) -> [(DeclarationID, [String])] {
 			world.edges(from: node).reversed().compactMap { child in
 				world.property(of: child).map { (child, labels + [$0.label]) }
@@ -687,14 +688,17 @@ extension NodeRecords {
 		}
 		var stack = children(of: start, labels: [])
 		while let (node, labelsBeneathStart) = stack.popLast() {
-			// A node each parent's place reads along that parent's own path is bound along each.
-			guard visited.insert(node).inserted || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) || publicMockLeafParameterNames(of: node, in: world) != nil else { continue }
-			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 			// A node that reads its configuration of the places beneath a start that does not reads none of the extraction's
 			// locals, and neither does any node beneath it: the extraction binds its configuration whole, which its parent
-			// hands it with the places (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`).
-			if !startReadsPlaces, readsConfigurationOfEnteredPlaces(node, inExtractionStartedBy: start, in: world, slots: slots) {
-				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
+			// hands it with the places (`publicMockEnteredConfigurationLocal(of:handedBy:in:slots:)`). Each parent inside the
+			// extraction hands the local named along its own path, so the local is bound along each edge the walk meets the
+			// node by, two parents of one type included, as each parent is met once.
+			let readsEnteredPlacesWhole = !startReadsPlaces && readsConfigurationOfEnteredPlaces(node, inExtractionStartedBy: start, in: world, slots: slots)
+			// A node each parent's place reads along that parent's own path is bound along each.
+			guard visited.insert(node).inserted || readsEnteredPlacesWhole || isBuiltAlongEachParentsPath(node, in: world) || isBuiltInExtractionOfEachParent(node, in: world) || publicMockLeafParameterNames(of: node, in: world) != nil else { continue }
+			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
+			if readsEnteredPlacesWhole {
+				if let configuration = publicMockEnteredConfigurationLocal(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world), enteredConfigurationLocalNames.insert(configuration.local.label).inserted {
 					locals.append(configuration)
 				}
 				continue
