@@ -53,7 +53,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var walkingCounts = [Int]()
 		for layerCount in [3, 4, 5] {
 			let fixture = Self.layeredSeams(layerCount: layerCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			#expect(walking.skippedSubtreeCount == 0)
@@ -86,7 +86,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				renameDeclaration: "@Received(fulfilledByDependencyNamed: \"service\", ofType: Service.self) let renamedService: Service",
 				readDeclaration: "@Received(onlyIfAvailable: true) let renamedService: Service?",
 			)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			skippingCounts.append(skipping.validatedScopeCount)
@@ -112,7 +112,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				renameDeclaration: "@Received(fulfilledByDependencyNamed: \"service\", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?",
 				readDeclaration: "@Received let renamedService: Service?",
 			)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			skippingCounts.append(skipping.validatedScopeCount)
@@ -134,7 +134,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var walkingCounts = [Int]()
 		for layerCount in [4, 5, 6] {
 			let fixture = Self.layeredScreensReceivingBuilderOfLayerAbove(layerCount: layerCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(walking.isGenerated)
 			#expect(skipping.outcome == walking.outcome)
@@ -162,7 +162,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var walkingCounts = [Int]()
 		for layerCount in [4, 5, 6] {
 			let fixture = Self.layeredScreensReceivingBuilderOfLayerAbove(layerCount: layerCount, screensReceiveOwnBuilder: true)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(walking.isGenerated)
 			#expect(skipping.outcome == walking.outcome)
@@ -199,7 +199,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// first, is not keyed, and `C`'s is walked clean and kept, so `D`'s is skipped; `A`'s, where `A2`'s `x: Y` hides the
 		// `x: X` `Leaf` receives, must not be. With the key's closest declarations dropped, `A`'s walk is skipped and the
 		// error is lost.
-		let result = try await run(Self.closestDeclarationDiffersOnly, skippingCleanSubtrees: true)
+		let result = try await run(Self.closestDeclarationDiffersOnly, skippingCleanSubtrees: true, compiles: false)
 		let unskipped = try await run(Self.closestDeclarationDiffersOnly, skippingCleanSubtrees: false)
 		#expect(result.outcome == unskipped.outcome)
 		#expect(result.outcome == .error(Self.closestDeclarationDiffersOnlyError))
@@ -214,7 +214,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// differ. `Leaf` receives `y: Z?` only if available: passed `nil` where nothing provides `y: Z`, and hidden by
 		// `A2`'s `y: Y` on `A`'s path. `B`'s path is not keyed, `C`'s is walked clean and kept, so `D`'s is skipped; `A`'s
 		// must not be. With the key's receivable properties dropped, `A`'s walk is skipped and the error is lost.
-		let result = try await run(Self.receivablePropertyDiffersOnly, skippingCleanSubtrees: true)
+		let result = try await run(Self.receivablePropertyDiffersOnly, skippingCleanSubtrees: true, compiles: false)
 		let unskipped = try await run(Self.receivablePropertyDiffersOnly, skippingCleanSubtrees: false)
 		#expect(result.outcome == unskipped.outcome)
 		#expect(result.outcome == .error(Self.receivablePropertyDiffersOnlyError))
@@ -250,7 +250,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let a: A"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount > 0)
 		#expect(skipping.outcome == walking.outcome)
@@ -275,7 +275,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -296,7 +296,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let x: X"]),
 			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 0)
 		#expect(skipping.outcome == walking.outcome)
@@ -320,7 +320,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let y: Y?"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount > 0)
 		#expect(skipping.outcome == walking.outcome)
@@ -341,7 +341,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var walkingCounts = [Int]()
 		for layerCount in [3, 4] {
 			let fixture = Self.layeredScreensOpeningFirstLayerAgain(layerCount: layerCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			#expect(walking.skippedSubtreeCount == 0)
@@ -362,7 +362,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var walkingCounts = [Int]()
 		for layerCount in [3, 4] {
 			let fixture = Self.layeredScreensOpeningFirstLayerAgain(layerCount: layerCount, screenDeclarations: [5: ["@Received(fulfilledByDependencyNamed: \"service\", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?"]])
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			skippingCounts.append(skipping.validatedScopeCount)
@@ -386,7 +386,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				rootDeclarations: ["@Received(fulfilledByDependencyNamed: \"service\", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?"],
 				modelDeclarations: ["@Received let renamedService: Service?"],
 			)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			skippingCounts.append(skipping.validatedScopeCount)
@@ -417,7 +417,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let renamedService: Service?"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -432,7 +432,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// `x` is `D` built inside the `x` that `Service` receives. `Shared` is first reached beneath `b`, kept beneath `c`
 		// and skipped beneath `e`; beneath `x` its key holds `D`'s path up to `x`, so its walk is not skipped and throws.
 		let fixture = Self.hallBuildingRenameOnFourPaths(service: "@Received let x: X", hall: ["@Forwarded let x: X"], fourthPath: ("a", "A", ["@Instantiated let x: X"]))
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -444,7 +444,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	mutating func generate_generatesCode_whenNoPathToSharedSubtreeBuildsRenameInsidePropertyItsServiceReceives() async throws {
 		// The graph above with `a` building `D` directly: no path to `D` holds the `x` that `Service` receives.
 		let fixture = Self.hallBuildingRenameOnFourPaths(service: "@Received let x: X", hall: ["@Forwarded let x: X"], fourthPath: ("a", "A", ["@Instantiated let d: D"]))
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 2)
 		#expect(skipping.outcome == walking.outcome)
@@ -460,7 +460,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// `Service` receives `d: D`, and `Hall` builds `D` as `e: D` beneath `b`, `c` and `e`, and as `d: D` beneath `a`:
 		// the first entry of `D`'s path, which `Shared`'s key holds, is what the rename's cycle check finds there.
 		let fixture = Self.hallBuildingRenameOnFourPaths(service: "@Received let d: D", hall: ["@Forwarded let d: D"], fourthPath: ("a", "A", ["@Instantiated let d: D"]), dLabel: "e")
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -473,7 +473,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// The first graph, with `D` building `Mid`, which renames `D`'s rename only if available, and `Leaf` beneath `Mid`
 		// requiring the second rename: the cycle check walks what the first rename's `service` receives.
 		let fixture = Self.hallBuildingRenameOnFourPaths(service: "@Received let x: X", hall: ["@Forwarded let x: X"], fourthPath: ("a", "A", ["@Instantiated let x: X"]), renamesRename: true)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -507,7 +507,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let renamedService: AnyService?"]),
 			seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let x: X"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -528,7 +528,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: Instantiator<Inner>"]),
 			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let sharedBuilder: Instantiator<Shared>"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 2)
 		#expect(skipping.outcome == walking.outcome)
@@ -548,7 +548,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Instantiated let hubBuilder: Instantiator<Hub>"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 2)
 		#expect(skipping.outcome == walking.outcome)
@@ -570,7 +570,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -596,7 +596,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 0)
 		#expect(skipping.outcome == walking.outcome)
@@ -620,7 +620,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let y: Y?", "@Instantiated let sharedBuilder: Instantiator<Shared>"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 1)
 		#expect(skipping.outcome == walking.outcome)
@@ -639,7 +639,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
 			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let sharedBuilder: Instantiator<Shared>"]),
 		]
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.skippedSubtreeCount == 0)
 		#expect(skipping.outcome == walking.outcome)
@@ -660,7 +660,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let context: Context", "@Instantiated let screen0Builder: Instantiator<Screen0>"]),
 				seamFixtureType(named: "Context", isFinalClass: true, declarations: []),
 			] + Self.screensOpeningEachOtherWithoutLayers(screenCount: screenCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			#expect(walking.keyedSubtreeCount == 0)
@@ -691,7 +691,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 			]
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome, "Roots \(rootNames)")
 			#expect(skipping.keyedSubtreeCount < skipping.validatedScopeCount, "Roots \(rootNames)")
@@ -719,7 +719,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var validatedCounts = [Int]()
 		for layerCount in [4, 5] {
 			let fixture = Self.layeredScreensReceivingMarksOfTheirPath(layerCount: layerCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome)
 			keyedCounts.append(skipping.keyedSubtreeCount)
@@ -832,7 +832,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	mutating func generate_reportsWhatWalkWithoutSkipReports_whenLastScreenOfFeaturesThatOpenOneAnotherOpensItsEntryAgain(state: FeatureState) async throws {
 		// The graph above with two links, small enough to walk without the skip.
 		let fixture = Self.featuresOpeningOneAnother(linkCount: 2, state: state)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(walking.isGenerated)
 		#expect(skipping.outcome == walking.outcome)
@@ -850,7 +850,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// walk the same `x` was receivable in, and the errors of the paths that hide it or lack it are reported as the walk
 		// without the skip reports them.
 		let fixture = Self.sharedSubtree(above: above, beneath: beneath)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.outcome == walking.outcome)
 		#expect(walking.skippedSubtreeCount == 0)
@@ -873,7 +873,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// `A0` again for `link`, or receives `link`, the entry is held and a walk is skipped only after one of an equal
 		// entry.
 		let fixture = Self.sharedSubtreeBeneathBuildersOfOneLabel(everyOtherPathNamesItsBuilderApart: everyOtherPathNamesItsBuilderApart, beneath: beneath)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.outcome == walking.outcome)
 		#expect(walking.skippedSubtreeCount == 0)
@@ -900,7 +900,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// is one a key without one of those accepts, or reports through a later check with another text, in the orders
 		// that reach two clean paths first; each has a twin every path of which is clean.
 		let fixture = graph.fixture(order: order)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.outcome == walking.outcome)
 		switch (skipping.outcome, graph.expectedError) {
@@ -925,7 +925,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// declarations are in. With the labels a type on a cycle reads taken from a walk that stops at a type whose own
 		// walk is in progress, a type's key lacked the label and the error of a path was lost.
 		let fixture = graph.fixture(order: order)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.outcome == walking.outcome)
 		switch walking.outcome {
@@ -950,7 +950,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var skippingCount = 0
 		for seed in 0..<Self.ringDrawSeedCount {
 			let fixture = Self.ringOfBuildersWithReceiveInside(seed: seed)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome, "seed \(seed)")
 			switch walking.outcome {
@@ -983,7 +983,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var skippingCount = 0
 		for seed in 0..<SafeDIToolReceivedPropertiesByComponentTests.aliasDrawSeedCount {
 			let fixture = SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: seed)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(skipping.outcome == walking.outcome, "seed \(seed)")
 			switch walking.outcome {
@@ -1013,7 +1013,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// reports other diagnostics than the run that skips nothing, in the order the declarations are written in, and a
 		// handwritten one in each order. The other orders are run too, since which path reaches a scope first follows them.
 		let fixture = graph.fixture(order: order)
-		let skipping = try await run(fixture, skippingCleanSubtrees: true)
+		let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 		let walking = try await run(fixture, skippingCleanSubtrees: false)
 		#expect(skipping.outcome == walking.outcome)
 		guard case let .error(description) = walking.outcome else {
@@ -1051,10 +1051,13 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func run(_ fixture: [String], skippingCleanSubtrees: Bool) async throws -> Run {
+	/// Generates `fixture`, and compiles what it generates unless `compiles` is false: a run that skips clean subtrees beside
+	/// a run that walks them all, whose generated files the test expects to be the same, passes false, since compiling the
+	/// same files again would check nothing more.
+	private mutating func run(_ fixture: [String], skippingCleanSubtrees: Bool, compiles: Bool = true) async throws -> Run {
 		try await Self.observingValidationWalk(skippingCleanSubtrees: skippingCleanSubtrees) {
 			do {
-				return try await .generated((executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete).generatedFiles ?? [:]).mapValues(Self.withFixtureNames))
+				return try await .generated((executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: !compiles).generatedFiles ?? [:]).mapValues(Self.withFixtureNames))
 			} catch let error as SafeDIToolTestError {
 				return .error(Self.withFixtureNames(error.description))
 			}
@@ -1126,7 +1129,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		var validatedCounts = [Int]()
 		for linkCount in 1...4 {
 			let fixture = Self.chainOfLinksBeneathParents(parentCount: parentCount, linkCount: linkCount)
-			let skipping = try await run(fixture, skippingCleanSubtrees: true)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
 			let walking = try await run(fixture, skippingCleanSubtrees: false)
 			#expect(walking.isGenerated)
 			#expect(skipping.outcome == walking.outcome)
