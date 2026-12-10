@@ -58,7 +58,8 @@ CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mo
 # compared 685.
 # Base large: run 48603295974 compared 2292 graphs of six or seven types
 # against 2.4.6; fewer than the base corpus, because a larger graph more often
-# holds a shape one of the two releases rejects.
+# holds a shape one of the two releases rejects. That run drew base-large from
+# the base corpus's streams; the next run, from streams of its own, checks it.
 COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650}
 
 reports_directory = sys.argv[1]

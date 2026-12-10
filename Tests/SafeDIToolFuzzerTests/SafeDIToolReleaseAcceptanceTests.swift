@@ -194,10 +194,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.6": [
 			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
-			ListedSeed(corpus: .baseLarge, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
-			ListedSeed(corpus: .baseLarge, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
-			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
-			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 		],
 	]
 
@@ -228,9 +224,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	/// Base seeds 2675 and 4738 build an `Instantiator` of one type under a label and its alias. This tree makes a new
 	/// `Instantiator` where 2.3.0 and 2.4.6 hand on the root's (2675, `t1BuilderAlias`), or hands on one where they make
-	/// another (4738, `t5BuilderAlias`); the base-large corpus draws the same two graphs at those seeds. Both wrap the same
-	/// function over the same captures, so every value they build is equal; each seed's only difference is that builder's
-	/// identity.
+	/// another (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is
+	/// equal; each seed's only difference is that builder's identity.
 	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
@@ -278,6 +273,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 			}
 		}
 		#expect(baseGraphsWithFewerTypes >= 50)
+	}
+
+	@Test
+	func releaseAcceptanceFixture_drawsAGraphTheBaseCorpusDoesNotDrawAtTheSameSeed_whenCorpusDrawsLargeGraphs() {
+		// The type count takes the same roll in both corpora, so drawing from one stream would repeat each base graph of six
+		// or seven types whose roll lands in both ranges alike.
+		for seed in UInt64(0)..<300 {
+			let largeFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [], drawsLargeGraphs: true)
+			let baseFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: [])
+			#expect(largeFixture.swiftFileContent != baseFixture.swiftFileContent, "seed \(seed)")
+		}
 	}
 
 	@Test
