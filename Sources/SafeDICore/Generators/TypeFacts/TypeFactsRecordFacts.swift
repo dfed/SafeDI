@@ -547,7 +547,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// gave one, as a world that made them itself did: its label, its unwrapped form, the instance a lazy wrapper creates
 	/// and, where it compares forms, the forms, in that order, property by property.
 	mutating func propertyFacts(comparesForms: Bool) -> TypeFactsPropertyFacts {
-		var facts = tables.publishedPropertyFacts(hashed: &valuesHashed)
+		var facts = tables.publishedPropertyFacts(hashed: &valuesHashed, withForms: comparesForms)
 		facts.comparesForms = comparesForms
 		while propertiesWithFactsGiven < propertiesGiven.count {
 			let property = propertiesGiven[propertiesWithFactsGiven]
