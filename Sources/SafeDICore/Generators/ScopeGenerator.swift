@@ -1027,7 +1027,7 @@ actor ScopeGenerator: Sendable {
 		let scopeTypes = Self.ownScopeTypeDeclarations(
 			builders: signature.builders,
 			scopeEnums: signature.scopeEnums,
-			holes: signature.holes,
+			holes: seamRoot.siteHoles,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			unreadTypeComment: seamRoot.unreadTypeComment,
 			namesForwardedTypes: signature.tiers.first == .public,

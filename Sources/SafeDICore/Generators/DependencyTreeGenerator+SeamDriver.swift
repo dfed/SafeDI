@@ -2368,22 +2368,52 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
+		// EXPERIMENT: one hole per case.
+		let holeCaseIndices = holesAndPlaces.caseIndices(of: holes)
+		var seenCases = Set<Int>()
+		var oneHolePerCase = [(hole: SeamSignature.Hole, caseIndex: Int)]()
+		for (hole, caseIndex) in zip(holes, holeCaseIndices) where caseIndex < 0 || seenCases.insert(caseIndex).inserted {
+			oneHolePerCase.append((hole, caseIndex))
+		}
+		if ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] != nil {
+			let caseSignature = SeamSignature(
+				seamType: seam.concreteInstantiable,
+				parameters: parameters,
+				tiers: tiers,
+				noTierParameters: noTierParameters,
+				holes: oneHolePerCase.map(\.hole),
+				builders: shapedBuilders.builders,
+				scopeEnums: shapedBuilders.scopeEnums,
+				typesDeclaredEscaping: [],
+				places: holesAndPlaces.places,
+				caseIndexByHole: oneHolePerCase.map(\.caseIndex),
+			)
+			// The step each level adds to the route of an enum place, by the level and the builder's enum.
+			var stepTable = SeamRouteStepTable()
+			for hole in holes {
+				guard let enumPlace = hole.enumPlace, let levels = holesAndPlaces.routeLevelsBySite[hole.site] else { continue }
+				stepTable.record(levels: levels, enumPlace: enumPlace, builderLabel: hole.builderLabel)
+			}
+			SeamRouteHolesOracle.compare(computed: holes, rebuilt: caseSignature.routeHoles(stepTable: stepTable), seamType: seam.concreteInstantiable, stepTableMismatches: stepTable.mismatches)
+		}
+		let caseHoles = ProcessInfo.processInfo.environment["SAFEDI_EXP_CASES"] != nil ? oneHolePerCase.map(\.hole) : holes
 		return ScopeGenerator.SeamRoot(
 			signature: SeamSignature(
 				seamType: seam.concreteInstantiable,
 				parameters: parameters,
 				tiers: tiers,
 				noTierParameters: noTierParameters,
-				holes: holes,
+				holes: caseHoles,
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
 				places: holesAndPlaces.places,
-				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
+				caseIndexByHole: holesAndPlaces.caseIndices(of: caseHoles),
 			),
 			callRoutes: shapedBuilders.callRoutes,
 			routeMembersBySite: shapedBuilders.routeMembersBySite,
 			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
+			siteHoles: holes,
 		)
 	}
 

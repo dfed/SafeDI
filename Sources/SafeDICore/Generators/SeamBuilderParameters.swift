@@ -104,6 +104,8 @@ extension DependencyTreeGenerator {
 		/// The path of each own site, in the order the tree's walk reaches them, which the facts site walk reaches them in too,
 		/// not the signature's order of holes: a site's key (`SeamSiteID`) is its position here.
 		var sitePathsInWalkOrder = [[Property]]()
+		/// EXPERIMENT: each own site's route in the place graph.
+		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
 		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {
@@ -260,7 +262,19 @@ extension DependencyTreeGenerator {
 			))
 		}
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
-		return HolesAndPlaces(holes: order.map { holes[$0] }, sitePathsInWalkOrder: placedSites.map(\.path))
+		// EXPERIMENT: the assembled place graph and each own site's case.
+		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
+		for placedSite in placedSites {
+			let site = SeamSignature.Hole.Site(seamType: seam.concreteInstantiable, path: placedSite.path)
+			if let caseIndex = placedSite.caseIndex {
+				caseIndexBySite[site] = caseIndex
+			}
+			if let route = placedSite.route {
+				routeLevelsBySite[site] = route.levels
+			}
+		}
+		return HolesAndPlaces(holes: order.map { holes[$0] }, places: assembledPlaces.places, caseIndexBySite: caseIndexBySite, sitePathsInWalkOrder: placedSites.map(\.path), routeLevelsBySite: routeLevelsBySite)
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths
