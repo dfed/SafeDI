@@ -254,6 +254,94 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		#expect(slots.walkStepCount <= 6 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_numbersEachSlotAlikeInEveryWorld_whenTwoMockRootsEnterOneCycleAtDifferentMembers() async throws {
+		// A ring of twenty-four instantiators, one member of which also builds a leaf. `Root` enters it at its first member,
+		// `Other` at its thirteenth, so each world's own walk reaches the slots in another order.
+		let count = 24
+		let worlds = try await mockWorlds(of: [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+			Self.type(named: "Other", isMockRoot: true, declarations: ["@Instantiated let ring12Builder: Instantiator<Ring12>"]),
+			Self.type(named: "Leaf", declarations: []),
+		] + (0..<count).map { index in
+			Self.type(named: "Ring\(index)", declarations: ["@Instantiated let ring\((index + 1) % count)Builder: Instantiator<Ring\((index + 1) % count)>"] + (index == 5 ? ["@Instantiated let leaf: Leaf"] : []))
+		}, roots: ["Root", "Other"])
+
+		let root = MockEnteredSlots(world: try #require(worlds["Root"]))
+		let other = MockEnteredSlots(world: try #require(worlds["Other"]))
+		try #require(root.slots.count == count && other.slots.count == count, "\(root.slots) \(other.slots)")
+		#expect(root.slots.map(\.name) != other.slots.map(\.name))
+		let rootNumbers = Dictionary(uniqueKeysWithValues: zip(root.slots.map(\.name), root.slotNumbers))
+		let otherNumbers = Dictionary(uniqueKeysWithValues: zip(other.slots.map(\.name), other.slotNumbers))
+		#expect(rootNumbers == otherNumbers)
+		#expect(Set(root.slotNumbers) == Set(0..<Int32(count)))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_keepsTheNumbersOfItsOwnWalk_whenEveryMemberOfTheCycleHasOneShape() async throws {
+		let graph = try await mockWorld(of: [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let ringBuilder: Instantiator<Ring>"]),
+			Self.type(named: "Ring", declarations: ["@Instantiated let ballBuilder: Instantiator<Ball>"]),
+			Self.type(named: "Ball", declarations: ["@Instantiated let ringBuilder: Instantiator<Ring>"]),
+		])
+
+		let slots = MockEnteredSlots(world: graph)
+		var stepCount = 0
+		#expect(MockSlotNumbering.numbers(slotCount: slots.slots.count, slotIndexByDeclaration: slots.slotIndexByDeclaration, in: graph, stepCount: &stepCount) == nil, "\(graph.description)")
+		#expect(slots.slotNumbers == [0, 1], "\(slots.slots)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_keepsTheNumbersOfItsOwnWalk_whenValueTwinOffTheCycleHoldsTheSlotOfItsLazyTwin() async throws {
+		let graph = try await mockWorld(of: [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let theme: Theme", "@Instantiated let aBuilder: Instantiator<A>"]),
+			Self.type(named: "A", declarations: ["@Instantiated let midBuilder: Instantiator<Mid>"]),
+			Self.type(named: "Mid", declarations: ["@Instantiated let theme: LazilyInstantiated<Theme>", "@Instantiated let leaf: Leaf"]),
+			Self.type(named: "Theme", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			Self.type(named: "Leaf", declarations: []),
+		])
+
+		let slots = MockEnteredSlots(world: graph)
+		var stepCount = 0
+		#expect(MockSlotNumbering.numbers(slotCount: slots.slots.count, slotIndexByDeclaration: slots.slotIndexByDeclaration, in: graph, stepCount: &stepCount) == nil, "\(graph.description)")
+		#expect(slots.slotNumbers == [0, 1, 2], "\(slots.slots)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_numbersEverySlotBeyondTheCyclesItReaches_whenCyclesNest() async throws {
+		// The nested cycles of `shape_nested_cycles` in `Scripts/generate-time-check.py`: level l's `Xl` and `Yl` build
+		// each other, `Xl` builds `X(l+1)` and `X(l-1)`, and `Yl` builds `Y(l+1)` through a `SendableInstantiator`. Every
+		// level is one component, whose deepest `Y`, building one type, is its only member of that shape.
+		let depth = 6
+		var types = [Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let x0Builder: Instantiator<X0>"])]
+		for level in 0..<depth {
+			var x = ["@Instantiated let y\(level)Builder: Instantiator<Y\(level)>"]
+			var y = ["@Instantiated let x\(level)Builder: Instantiator<X\(level)>"]
+			if level + 1 < depth {
+				x.append("@Instantiated let x\(level + 1)Builder: Instantiator<X\(level + 1)>")
+				y.append("@Instantiated let y\(level + 1)Builder: SendableInstantiator<Y\(level + 1)>")
+			}
+			if level > 0 {
+				x.append("@Instantiated let x\(level - 1)Builder: Instantiator<X\(level - 1)>")
+			}
+			types.append(Self.type(named: "X\(level)", declarations: x))
+			types.append(Self.type(named: "Y\(level)", declarations: y))
+		}
+		let graph = try await mockWorld(of: types, skipCompileVerification: true)
+
+		let slots = MockEnteredSlots(world: graph)
+		var stepCount = 0
+		let numbers = MockSlotNumbering.numbers(slotCount: slots.slots.count, slotIndexByDeclaration: slots.slotIndexByDeclaration, in: graph, stepCount: &stepCount)
+		#expect(numbers == slots.slotNumbers, "\(graph.description)")
+		#expect(Set(slots.slotNumbers).count == slots.slots.count, "\(slots.slotNumbers)")
+		let edgeCount = (0..<Int32(graph.declarationCount)).reduce(0) { $0 + graph.edges(from: $1).count }
+		#expect(stepCount <= 4 * MockSlotNumbering.refinementRoundLimit * (graph.declarationCount + edgeCount), "\(stepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -277,6 +365,24 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 			largest = report
 		}
 		return largest.graph
+	}
+
+	/// The facts graph of the mock world of each type of `roots`, as `mockWorld(of:skipCompileVerification:)` finds it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func mockWorlds(of types: [String], roots: [String]) async throws -> [String: TypeFactsGraph] {
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var largestByRoot = [String: TypeFactsReport]()
+		for await report in stream where roots.contains(report.root) && report.forMockGeneration {
+			if let largest = largestByRoot[report.root], largest.nodes.count > report.nodes.count {
+				continue
+			}
+			largestByRoot[report.root] = report
+		}
+		return largestByRoot.mapValues(\.graph)
 	}
 
 	private func declaration(described prefix: String, in graph: TypeFactsGraph) throws -> DeclarationID {

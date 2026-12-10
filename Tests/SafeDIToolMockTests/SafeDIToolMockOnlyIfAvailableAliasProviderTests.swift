@@ -1324,19 +1324,19 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        let serviceAlias = if let safeDIBuilder = safeDIOverrides.serviceAlias { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(serviceAlias) } else { Other(serviceAlias: serviceAlias) }
 			        func __safeDI_aBuilder(serviceAlias: Service?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
 			        }
 			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Mid.serviceAlias
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
 			        }
 			        return Holder(other: other, aBuilder: aBuilder)
 			    }
@@ -1392,19 +1392,19 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    ) -> Holder {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_aBuilder(serviceAlias: Service?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
 			        }
 			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Mid.serviceAlias
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
 			        }
 			        return Holder(serviceAlias: serviceAlias, aBuilder: aBuilder)
 			    }
@@ -1480,19 +1480,19 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(\(label)Alias: \(type)?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 		\(enteredFulfillingPropertyConstruction)
 		            let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
 		\(enteredSiblingConstruction)            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
 		        }
 		\(fulfillingPropertyFunction)        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		            __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
 		        }
 		"""
 		return """

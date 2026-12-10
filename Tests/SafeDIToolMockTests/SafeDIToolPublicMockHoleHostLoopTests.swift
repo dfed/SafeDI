@@ -759,14 +759,14 @@ struct SafeDIToolPublicMockHoleHostLoopTests: ~Copyable {
 			        func __safeDI_holeLoopBuilder(tag: Tag, __safeDI_holeBuilder_holeLoopBuilder: SafeDIMockScope_Hole.HoleLoop_Scope.__safeDI_Builder<Hole>, __safeDI_entered: __safeDI_Entered<__safeDI_App_HoleLoop_MockConfiguration>) -> HoleLoop {
 			            let holeContext = if let safeDIBuilder = __safeDI_entered.configuration.holeContext { safeDIBuilder(tag) } else { HoleContext(tag: tag) }
 			            let __safeDI_holeBuilder_holeHost_ = __safeDI_holeBuilder_holeLoopBuilder.holeHost(SafeDIMockScope_Hole.HoleLoop_Scope.holeHost_Values(tag: tag, holeContext: holeContext))
-			            let holeHost: HoleHost = __safeDI_holeHost_(__safeDI_holeBuilder_holeHost_: __safeDI_holeBuilder_holeHost_, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_HoleHost_MockConfiguration(), nearestOfType: true))
+			            let holeHost: HoleHost = __safeDI_holeHost_(__safeDI_holeBuilder_holeHost_: __safeDI_holeBuilder_holeHost_, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_HoleHost_MockConfiguration(), nearestOfType: true))
 			            return HoleLoop.__safeDI_init(holeContext: holeContext, holeHost: holeHost, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_holeHost_(__safeDI_holeBuilder_holeHost_: SafeDIMockScope_Hole.HoleHost_Scope.__safeDI_Builder<Hole>, __safeDI_holeBuilder_holeLoopBuilder: SafeDIMockScope_Hole.HoleLoop_Scope.__safeDI_Builder<Hole>, __safeDI_entered: __safeDI_Entered<__safeDI_App_HoleHost_MockConfiguration>) -> HoleHost {
 			            let tag = if let safeDIBuilder = __safeDI_entered.configuration.tag { safeDIBuilder() } else { Tag() }
 			            let hole: Hole = __safeDI_holeBuilder_holeHost_.hole(SafeDIMockScope_Hole.HoleHost_Scope.hole_Values(tag: tag))
 			            let holeLoopBuilder = Instantiator<HoleLoop> {
-			                __safeDI_holeLoopBuilder(tag: tag, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.holeLoopBuilder))
+			                __safeDI_holeLoopBuilder(tag: tag, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holeLoopBuilder))
 			            }
 			            return HoleHost.__safeDI_init(holeSession: holeSession, tag: tag, hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
@@ -775,7 +775,7 @@ struct SafeDIToolPublicMockHoleHostLoopTests: ~Copyable {
 			            let hole: Hole = __safeDI_holeBuilder_holeHost.hole(SafeDIMockScope_Hole.HoleHost_Scope.hole_Values(tag: tag))
 			            let __safeDI_holeBuilder_holeLoopBuilder = __safeDI_holeBuilder_holeHost.holeLoopBuilder(SafeDIMockScope_Hole.HoleHost_Scope.holeLoopBuilder_Values(tag: tag, hole: hole))
 			            let holeLoopBuilder = Instantiator<HoleLoop> {
-			                __safeDI_holeLoopBuilder(tag: tag, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.holeLoopBuilder))
+			                __safeDI_holeLoopBuilder(tag: tag, __safeDI_holeBuilder_holeLoopBuilder: __safeDI_holeBuilder_holeLoopBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holeLoopBuilder))
 			            }
 			            return HoleHost.__safeDI_init(holeSession: holeSession, tag: tag, hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }

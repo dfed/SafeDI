@@ -3428,18 +3428,18 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
 			        func __safeDI_b(session: Session, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-			            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.cBuilder)) }
+			            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.cBuilder)) }
 			            return B.__safeDI_init(session: session, cBuilder: cBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 			            let session = if let safeDIBuilder = __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
 			            let b = LazilyInstantiated<B> {
-			                __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_B_MockConfiguration()))
+			                __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_B_MockConfiguration()))
 			            }
 			            return C.__safeDI_init(session: session, b: b, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        let b = if let b { b } else { LazilyInstantiated<B> {
-			            __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
+			            __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b))
 			        } }
 			        return A(b: b)
 			    }
@@ -3670,15 +3670,15 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
 			        func __safeDI_b(session: Session, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-			            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.cBuilder)) }
+			            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.cBuilder)) }
 			            return B.__safeDI_init(session: session, cBuilder: cBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 			            let session = if let safeDIBuilder = __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
-			            let b: B = __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_B_MockConfiguration()))
+			            let b: B = __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_B_MockConfiguration()))
 			            return C.__safeDI_init(session: session, b: b, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let b: B = if let b { b } else { __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b)) }
+			        let b: B = if let b { b } else { __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.b)) }
 			        return A(b: b)
 			    }
 			}
@@ -4449,26 +4449,26 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
 		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
 		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
-		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) }
+		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_C_MockConfiguration())) }
 		            let api: any Api = __safeDI_apiBuilder_tBuilder.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
-		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
+		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
 		            return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true)) }
+		        let tBuilder = Instantiator<T> { __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.tBuilder, nearestOfType: true)) }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(SafeDIMockScope_Api.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
-		        let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder)) }
+		        let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cBuilder)) }
 		        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder))
 		        func __safeDI_t(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
 		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
 		            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark.instance, reader: reader))
 		            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark)) }
-		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration())) }
+		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_C_MockConfiguration())) }
 		            let api: any Api = __safeDI_apiBuilder_t.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
@@ -4874,16 +4874,16 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return A.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_a_Sendable.bBuilder(SafeDISendableMockScope_Api.A_Scope.bBuilder_Values())
-		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
+		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_A_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a))
 		            return B.__safeDI_init(api: api, a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a))
+		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.a))
 		        return Hub(a: a)
 		    }
 		}
@@ -5249,22 +5249,22 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
-		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
 		            return A.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let __safeDI_apiSendableBuilder_c_Sendable = __safeDI_apiSendableBuilder_a_Sendable.c_Sendable(SafeDISendableMockScope_Api.A_Scope.c_Sendable_Values())
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: __safeDI_apiSendableBuilder_c_Sendable, __safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: __safeDI_apiSendableBuilder_c_Sendable, __safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return C.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_c_Sendable: SafeDISendableMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_c_Sendable.bBuilder(SafeDISendableMockScope_Api.C_Scope.bBuilder_Values())
-		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
-		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration()))
+		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_A_MockConfiguration()))
+		            let c: C = __safeDI_c(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Feature_C_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a, c: c))
 		            return B.__safeDI_init(api: api, a: a, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a))
+		        let a: A = __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.a))
 		        return Hub(a: a)
 		    }
 		}
@@ -5646,16 +5646,16 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_A_MockConfiguration>) -> A {
 		            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable(SafeDISendableMockScope_Api.a_Sendable_Values())
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
 		            return A.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: SafeDISendableMockScope_Api.A_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_B_MockConfiguration>) -> B {
 		            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_a_Sendable.bBuilder(SafeDISendableMockScope_Api.A_Scope.bBuilder_Values())
-		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_A_MockConfiguration()))
+		            let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_A_MockConfiguration()))
 		            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(a: a))
 		            return B.__safeDI_init(api: api, a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let a: A = if let a { a } else { __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.a)) }
+		        let a: A = if let a { a } else { __safeDI_a(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.a)) }
 		        return Hub(a: a)
 		    }
 		}

@@ -109,11 +109,14 @@ struct MockEnteredSlots: Sendable {
 		func configurationBuilt(by declaration: DeclarationID) -> MockEnteredConfiguration {
 			MockEnteredConfiguration(type: world.scope(of: declaration).instantiable.concreteInstantiable, isBuiltWithHandWrittenMock: world.construction(of: declaration) == .handWrittenMock)
 		}
-		// Every world numbers and names its own slots, from its own declarations alone, so that no other mock root of the
-		// module, nor its name, changes a mock's text.
+		// Every world names its own slots, from its own declarations alone, so that no other mock root of the module, nor its
+		// name, changes a mock's text. It numbers them by the shape of each component it reaches (`MockSlotNumbering`), so
+		// every world that reaches a component enters its places under the same numbers; a world whose shapes do not settle
+		// keeps the numbers of its own walk.
 		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
 		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))
 		var walkStepCount = 0
+		slotNumbers = MockSlotNumbering.numbers(slotCount: slots.count, slotIndexByDeclaration: slotIndexByDeclaration, in: world, stepCount: &walkStepCount) ?? slots.indices.map(Int32.init)
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
 		while let declaration = pendingUp.popLast() {
@@ -291,6 +294,13 @@ struct MockEnteredSlots: Sendable {
 	let slots: [MockEnteredSlot]
 	/// By declaration: its slot's position in `slots`, -1 where no path closes on it.
 	let slotIndexByDeclaration: [Int32]
+	/// By position in `slots`: the number its place is entered under (`entering(N, …)`).
+	let slotNumbers: [Int32]
+	/// The number `declaration`'s place is entered under, where it holds a slot.
+	func slotNumber(of declaration: DeclarationID) -> Int {
+		Int(slotNumbers[Int(slotIndexByDeclaration[Int(declaration)])])
+	}
+
 	/// By declaration: the nearest name of its configuration where it is off every cycle and enters that place alone.
 	let nearestEnteredByDeclaration: [String?]
 	/// By declaration: whether its function takes and hands on the entered places.
@@ -357,7 +367,7 @@ struct MockEnteredSlots: Sendable {
 			passes: takesEnteredPlacesByDeclaration.indices.contains { takesEnteredPlacesByDeclaration[$0] && slotIndexByDeclaration[$0] < 0 && nearestEnteredByDeclaration[$0] == nil },
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
-			slotCount: slots.count,
+			slotCount: Int(slotNumbers.max() ?? -1) + 1,
 		)
 	}
 

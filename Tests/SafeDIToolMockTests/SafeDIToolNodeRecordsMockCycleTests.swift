@@ -1591,12 +1591,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_homeBuilder(__safeDI_entered: __safeDI_Entered<Home.SafeDIMockConfiguration>) -> Home {
-		            let roomBuilder = Instantiator<Room> { __safeDI_roomBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.roomBuilder)) }
+		            let roomBuilder = Instantiator<Room> { __safeDI_roomBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.roomBuilder)) }
 		            let porch: Porch = __safeDI_porch(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.porch))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(roomBuilder, porch) } else { Home(roomBuilder: roomBuilder, porch: porch) }
 		        }
 		        func __safeDI_roomBuilder(__safeDI_entered: __safeDI_Entered<Room.SafeDIMockConfiguration>) -> Room {
-		            let otherHomeBuilder = Instantiator<Home> { __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let otherHomeBuilder = Instantiator<Home> { __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.entering(2, Home.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherHomeBuilder) } else { Room(otherHomeBuilder: otherHomeBuilder) }
 		        }
 		        func __safeDI_porch(__safeDI_entered: __safeDI_Entered<Porch.SafeDIMockConfiguration>) -> Porch {
@@ -1604,7 +1604,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(shedBuilder) } else { Porch(shedBuilder: shedBuilder) }
 		        }
 		        func __safeDI_shedBuilder(__safeDI_entered: __safeDI_Entered<Shed.SafeDIMockConfiguration>) -> Shed {
-		            let otherShedBuilder = Instantiator<Shed> { __safeDI_shedBuilder(__safeDI_entered: __safeDI_entered.entering(2, Shed.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let otherShedBuilder = Instantiator<Shed> { __safeDI_shedBuilder(__safeDI_entered: __safeDI_entered.entering(0, Shed.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherShedBuilder) } else { Shed(otherShedBuilder: otherShedBuilder) }
 		        }
 		        let homeBuilder = Instantiator<Home> { __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.homeBuilder)) }
@@ -3355,20 +3355,20 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_routerBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<Router.SafeDIMockConfiguration>) -> Router {
 		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder(filter) } else { Cache(filter: filter) }
-		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
+		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, tBuilder) } else { Router(cache: cache, tBuilder: tBuilder) }
 		        }
 		        func __safeDI_tBuilder(__safeDI_entered: __safeDI_Entered<T.SafeDIMockConfiguration>) -> T {
 		            let appFilter = if let safeDIBuilder = __safeDI_entered.configuration.appFilter { safeDIBuilder() } else { Filter() }
 		            let filter: Filter? = appFilter // Declared as T.filter
 		            let routerBuilder = Instantiator<Router> {
-		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, Router.SafeDIMockConfiguration()))
+		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(1, Router.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(appFilter, filter, routerBuilder) } else { T(appFilter: appFilter, filter: filter, routerBuilder: routerBuilder) }
 		        }
 		        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
 		            let routerBuilder = Instantiator<Router> {
-		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.routerBuilder))
+		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.routerBuilder))
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(routerBuilder) } else { Service(routerBuilder: routerBuilder) }
 		        }
@@ -3580,22 +3580,22 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
 		            let token: Token = token_Token
-		            let anyEditorBuilder = ErasedInstantiator<(), AnyEditor> { __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyEditorBuilder = ErasedInstantiator<(), AnyEditor> { __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Panel(anyEditorBuilder: anyEditorBuilder, token: token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyEditorBuilder, token) } else { Panel(anyEditorBuilder: anyEditorBuilder, token: token) }
 		        }
 		        func __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_Entered<Editor.SafeDIMockConfiguration>) -> AnyEditor {
-		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
 		            let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
 		            return if __safeDI_entered.isLeftOut { AnyEditor(Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyEditor(safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token)) } else { AnyEditor(Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)) }
 		        }
 		        func __safeDI_editorBuilder(__safeDI_entered: __safeDI_Entered<Editor.SafeDIMockConfiguration>) -> Editor {
-		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
 		            let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
 		            return if __safeDI_entered.isLeftOut { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token) } else { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) }
 		        }
-		        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.panelBuilder)) }
+		        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, safeDIOverrides.panelBuilder)) }
 		        let editorBuilder = Instantiator<Editor> { __safeDI_editorBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, safeDIOverrides.editorBuilder)) }
 		        let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
 		        return Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token)
@@ -3729,30 +3729,30 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    ) -> Shelf {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_bookBuilder(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
-		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_pageBuilder(__safeDI_entered: __safeDI_SendableEntered<Page.SafeDIMockConfiguration>) -> Page {
-		            let bookBuilder = SendableInstantiator<Book> { __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
-		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Shelf.SafeDIMockConfiguration() : __safeDI_entered.configuration.shelf))
+		            let bookBuilder = SendableInstantiator<Book> { __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Shelf.SafeDIMockConfiguration() : __safeDI_entered.configuration.shelf))
 		            return if __safeDI_entered.isLeftOut { Page(bookBuilder: bookBuilder, shelf: shelf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
 		        }
 		        @Sendable nonisolated func __safeDI_bookBuilder_(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
-		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> AnyBook {
-		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyBook(safeDIBuilder(pageBuilder, anyBookBuilder)) } else { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) }
 		        }
 		        @Sendable nonisolated func __safeDI_shelf(__safeDI_entered: __safeDI_SendableEntered<Shelf.SafeDIMockConfiguration>) -> Shelf {
-		            let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Shelf(bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
 		        }
-		        let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.bookBuilder)) }
+		        let bookBuilder = Instantiator<Book> { __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(1, safeDIOverrides.bookBuilder)) }
 		        return Shelf(bookBuilder: bookBuilder)
 		    }
 		}

@@ -14950,20 +14950,20 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder)) }
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder)) }
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(safeDIOverrides: __safeDI_entered.configuration.cBuilder)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, cBuilder) } else { A(bBuilder: bBuilder, cBuilder: cBuilder) }
 		        }
 		        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration())) }
+		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_cBuilder(safeDIOverrides: (() -> C)?) -> C {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { C() }
 		        }
-		        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder)) }
+		        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder)) }
 		        return Root(aBuilder: aBuilder)
 		    }
 		}
@@ -16470,20 +16470,20 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder() } else { Z() }
 		        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let b = Instantiator<B> { __safeDI_b(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)) }
-		            let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c)) }
+		            let b = Instantiator<B> { __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b)) }
+		            let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b, c) } else { A(b: b, c: c) }
 		        }
 		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-		            let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c)) }
+		            let c = Instantiator<C> { __safeDI_c(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(c) } else { B(c: c) }
 		        }
 		        func __safeDI_c(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
-		            let a = Instantiator<A> { __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration())) }
+		            let a = Instantiator<A> { __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, A.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(a, z) } else { C(a: a, z: z) }
 		        }
 		        func __safeDI_x(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
-		            let a = Instantiator<A> { __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)) }
+		            let a = Instantiator<A> { __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.a)) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a) } else { X(a: a) }
 		        }
 		        let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
