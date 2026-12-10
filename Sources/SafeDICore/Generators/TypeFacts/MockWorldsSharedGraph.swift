@@ -324,8 +324,8 @@ struct MockWorldsSharedGraph: Sendable {
 	/// - Parameters:
 	///   - table: The module's mock worlds' table.
 	///   - recordFacts: The mock driver's store of record facts (`init(table:recordFacts:)`).
-	init(everyWorldOf table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
-		await self.init(table: table, recordFacts: &recordFacts)
+	init(everyWorldOf table: MockWorldsTable, forMockGeneration: Bool = true, rootDeclarationsByWorld: [[Property]]? = nil, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
+		await self.init(table: table, forMockGeneration: forMockGeneration, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
 		await addWorlds(Array(0..<table.worldCount))
 		finishJoinedFacts()
 	}
@@ -336,10 +336,12 @@ struct MockWorldsSharedGraph: Sendable {
 	///   - table: The module's mock worlds' table.
 	///   - recordFacts: The mock driver's store of record facts, which the rows' graph and every top graph read and make
 	///     into, so a record every world reaches has its facts made once for the module.
-	init(table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
+	init(table: MockWorldsTable, forMockGeneration: Bool = true, rootDeclarationsByWorld: [[Property]]? = nil, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		GenerationWork.record(1, by: .buildingMockWorldsSharedGraph)
 		self.table = table
-		let build = Self.rowsBuild(of: table, recordFacts: &recordFacts)
+		self.forMockGeneration = forMockGeneration
+		self.rootDeclarationsByWorld = rootDeclarationsByWorld
+		let build = Self.rowsBuild(of: table, forMockGeneration: forMockGeneration, recordFacts: &recordFacts)
 		topByWorld = build.topByWorld
 		treeNamesDeclarationVisits = build.treeNamesDeclarationVisits
 		treeNameLists = build.treeNameLists
@@ -353,7 +355,7 @@ struct MockWorldsSharedGraph: Sendable {
 		ownImports = MockWorldsOwnImports(graph: build.rowsGraph.graph)
 		worldSlots = [World?](repeating: nil, count: table.worldCount)
 		topGraphsBeforeRounds = [TypeFactsGraph?](repeating: nil, count: table.worldCount)
-		topGraphInputs = Self.topGraphInputs(of: build, table: table, recordFacts: &recordFacts)
+		topGraphInputs = Self.topGraphInputs(of: build, table: table, forMockGeneration: forMockGeneration, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
 	}
 
 	/// The build of `table`'s shared declarations with no seed, for its rows, and what is folded once over it: the rows'
@@ -373,7 +375,7 @@ struct MockWorldsSharedGraph: Sendable {
 		let unionFacts: TypeFactsGraph.UnionFacts
 	}
 
-	private static func rowsBuild(of table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> RowsBuild {
+	private static func rowsBuild(of table: MockWorldsTable, forMockGeneration: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> RowsBuild {
 		var roots = [TypeFactsDeclaration]()
 		var topByWorld = [Set<Int32>]()
 		for world in 0..<table.worldCount {
@@ -382,7 +384,7 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 		var seedInputs = TypeFactsGraph.SeedInputs.empty
 		let rowsWalk = TypeFactsWalk(roots: roots, frontierRows: { _ in nil }, recordFacts: &recordFacts)
-		let rowsGraph = TypeFactsGraph(walk: rowsWalk, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &seedInputs)
+		let rowsGraph = TypeFactsGraph(walk: rowsWalk, forMockGeneration: forMockGeneration, mockRootNames: MockRootNames(), seeds: [], rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &seedInputs)
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.
 		var treeNamesDeclarationVisits = 0
 		let (treeNamesBeneath, treeNameLists) = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
@@ -412,7 +414,7 @@ struct MockWorldsSharedGraph: Sendable {
 	/// made once for the module, and no task makes any (`makingRecordFactsMissingFromModule`). Each frontier's rows are made
 	/// once, here, for every world's frontier, with the tree names, the shared declaration and the pin sets it carries, so
 	/// what they read dies here.
-	private static func topGraphInputs(of build: RowsBuild, table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TopGraphInputs {
+	private static func topGraphInputs(of build: RowsBuild, table: MockWorldsTable, forMockGeneration: Bool, rootDeclarationsByWorld: [[Property]]?, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TopGraphInputs {
 		for id in 0..<Int32(table.declarationCount) {
 			let scope = table.declaration(ofID: id).scope
 			_ = recordFacts.facts(of: scope)
@@ -437,6 +439,8 @@ struct MockWorldsSharedGraph: Sendable {
 			frontierRowsByNode: frontierRowsByNode,
 			recordFacts: recordFacts.frozenWithFillSendabilityDispatchers(),
 			parentsFold: build.parentsFold,
+			forMockGeneration: forMockGeneration,
+			rootDeclarationsByWorld: rootDeclarationsByWorld,
 		)
 	}
 
@@ -448,8 +452,8 @@ struct MockWorldsSharedGraph: Sendable {
 	private func rebuiltTopGraphInputs() -> TopGraphInputs {
 		GenerationWork.record(1, by: Self.standsInForTests ? .rebuildingTopGraphInputsForTests : .rebuildingTopGraphInputs)
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		let build = GenerationWork.$observer.withValueInItsOwnFrame(nil) { Self.rowsBuild(of: table, recordFacts: &recordFacts) }
-		return Self.topGraphInputs(of: build, table: table, recordFacts: &recordFacts)
+		let build = GenerationWork.$observer.withValueInItsOwnFrame(nil) { Self.rowsBuild(of: table, forMockGeneration: forMockGeneration, recordFacts: &recordFacts) }
+		return Self.topGraphInputs(of: build, table: table, forMockGeneration: forMockGeneration, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
 	}
 
 	/// What a world's top graph is built from (`builtTopGraph(ofWorld:from:)`), made once with the build and held until the
@@ -464,6 +468,8 @@ struct MockWorldsSharedGraph: Sendable {
 		let frontierRowsByNode: [TypeFactsGraph.FrontierRows?]
 		let recordFacts: TypeFactsRecordFacts.ByRecord.Frozen
 		let parentsFold: MockWorldsSharedParentsFold
+		let forMockGeneration: Bool
+		let rootDeclarationsByWorld: [[Property]]?
 	}
 
 	/// The top graph of the world at `world`, its own declarations and its frontier as leaves whose rows the build with no
@@ -476,9 +482,18 @@ struct MockWorldsSharedGraph: Sendable {
 		let unseeded = inputs.unseeded
 		let frontierRowsByNode = inputs.frontierRowsByNode
 		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: inputs.recordFacts)
-		var topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
+		func frontierRows(of declaration: TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows? {
 			guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
 			return frontierRowsByNode[node]
+		}
+		let rootScope = table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope
+		var topGraph: TypeFactsGraph
+		if let rootDeclarationsByWorld = inputs.rootDeclarationsByWorld {
+			// A seam's world: its root is handed the seam's parameters, which answer the reads its tree makes from above it.
+			let walk = TypeFactsWalk(roots: [TypeFactsDeclaration(scope: rootScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)], frontierRows: frontierRows(of:), recordFacts: &recordFacts)
+			topGraph = TypeFactsGraph(walk: walk, forMockGeneration: inputs.forMockGeneration, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarationsByWorld[world], recordFacts: &recordFacts)
+		} else {
+			topGraph = TypeFactsGraph(topOf: rootScope, forMockGeneration: inputs.forMockGeneration, recordFacts: &recordFacts, frontierRows: frontierRows(of:))
 		}
 		// The world numbered its values in tables of its task's own, which no other world shares, so each is kept as one run.
 		topGraph.compactingWorldTables()
@@ -942,6 +957,10 @@ struct MockWorldsSharedGraph: Sendable {
 	private var topGraphInputs: TopGraphInputs?
 	/// The table the worlds are of.
 	let table: MockWorldsTable
+	/// Whether the worlds are mock roots', or seams' own roots' (`DependencyTreeGenerator.SeamWorldsGraph`).
+	let forMockGeneration: Bool
+	/// What each seam world's root is handed (`RootScopeInfo.SeamTree.rootDeclarations`), by world; `nil` for mock worlds.
+	let rootDeclarationsByWorld: [[Property]]?
 	/// The declarations each world keeps in its own graph, by the table's IDs, in the table's order of worlds.
 	private let topByWorld: [Set<Int32>]
 	/// The build with no seed, which each round starts from and whose rows the top graphs take.

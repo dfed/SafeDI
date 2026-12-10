@@ -301,7 +301,7 @@ struct MockWorldsRows: Sendable {
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
-						let calleesLeftOut: [Bool]? = if case .success = content {
+						let calleesLeftOut: [Bool]? = if case .success = content, graph.forMockGeneration {
 							MockWorldsRows.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
 							nil

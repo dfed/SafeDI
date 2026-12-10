@@ -137,7 +137,7 @@ struct MockWorldsTable: Sendable {
 				isExcluded[index] = true
 			case .none:
 				let scope = declaration.scope
-				if declaration.key.isFill || scope.publicMockCall != nil {
+				if declaration.key.isFill || scope.publicMockCall != nil || scope.seamCall != nil {
 					isExcluded[index] = true
 				}
 				for receive in DependencyTreeGenerator.onlyIfAvailableReceivesFromAbove(of: scope) {

@@ -200,6 +200,7 @@ extension DependencyTreeGenerator {
 		seamRoot: ScopeGenerator.SeamRoot,
 		walk: TypeFactsWalk,
 		declaredTypeNames: DeclaredTypeNames,
+		frontierRows: FrontierRowRecords? = nil,
 		world makeWorld: (_ rootDeclarations: [Property]) -> TypeFactsGraph,
 	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 		// The names the seam binds for its builders are its holes' (`SeamHoles.namesBoundForBuilders`), which its tree's root
@@ -225,7 +226,7 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
-			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
+			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: [], declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
 				nodeRecords = records
 			case let .failure(refusal):

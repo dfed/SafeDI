@@ -1113,12 +1113,57 @@ extension DependencyTreeGenerator {
 		let runs = (0..<taskCount).map { run in
 			Array(pendingLayouts[(pendingLayouts.count * run / taskCount)..<(pendingLayouts.count * (run + 1) / taskCount)])
 		}
+		let sharedWorlds = await SeamWorldsGraph.sharedWorlds(of: pendingLayouts, recordFacts: context.recordFacts)
 		return try await BoundedConcurrency.map(runs, width: taskCount) { run, _ in
 			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
 			return OwnRootLayoutRun(layouts: run.flatMap { pending in
-				layout.layouts(of: pending.componentSeams, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
+				layout.layouts(of: pending.componentSeams, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, sharedWorlds: sharedWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
 			})
 		}.flatMap(\.layouts)
+	}
+
+	/// The seams' own-root worlds a module lays out after settle, made once for the module in one serial pass: the table of
+	/// their declarations (`MockWorldsTable`), the shared graph over what two worlds or more share, its rows, and each
+	/// world's top graph with the rows its frontier calls take (`FrontierRowRecords`). Each seam's layout then reads its top
+	/// graph and rows rather than building its world whole. PROTOTYPE (shared rows step 3).
+	enum SeamWorldsGraph {
+		struct SharedWorld: Sendable {
+			let topGraph: TypeFactsGraph
+			let frontierRows: FrontierRowRecords
+		}
+
+		static func sharedWorlds(of pendingLayouts: [PendingOwnRootLayouts], recordFacts frozen: TypeFactsRecordFacts.ByRecord.Frozen) async -> [TypeDescription: SharedWorld] {
+			var worlds = [(mockedType: TypeDescription, root: ConstructionScope)]()
+			var rootDeclarationsByWorld = [[Property]]()
+			for pending in pendingLayouts {
+				for seam in pending.componentSeams {
+					guard let held = pending.heldWorlds[seam.concreteInstantiable], held.world == nil, let seamRoot = pending.seamRoots[seam.concreteInstantiable] ?? nil else { continue }
+					let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
+					let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: seamHoles.namesBoundForBuilders.sorted())
+					worlds.append((seam.concreteInstantiable, held.constructionScope))
+					rootDeclarationsByWorld.append(seamTree.rootDeclarations)
+				}
+			}
+			guard worlds.count >= 2 else { return [:] }
+			let table = MockWorldsTable(worlds: worlds)
+			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozen)
+			let shared = await MockWorldsSharedGraph(everyWorldOf: table, forMockGeneration: false, rootDeclarationsByWorld: rootDeclarationsByWorld, recordFacts: &recordFacts)
+			let names = [MockRootNames?](repeating: MockRootNames(), count: worlds.count)
+			let rows = MockWorldsRows(shared: shared, namesByWorld: names, rootBindingsByWorld: rootDeclarationsByWorld)
+			let expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: names, frontierCallsByWorld: shared.worldSlots.map { $0?.frontierCalls ?? [] })
+			var sharedWorlds = [TypeDescription: SharedWorld]()
+			for (index, world) in worlds.enumerated() {
+				guard let slot = shared.worldSlots[index], slot.builtWholeReason == nil else { continue }
+				let topGraph = slot.topGraph
+				var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
+				let rowOfVariant = rows.rowOfVariantByWorld[index]
+				for call in slot.frontierCalls {
+					rowByVariant[Int(call.frontierVariant)] = rowOfVariant.row(of: call.sharedVariant)
+				}
+				sharedWorlds[world.mockedType] = SharedWorld(topGraph: topGraph, frontierRows: FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, expandedRows: expandedRows, mockRootNames: topGraph.mockRootNames))
+			}
+			return sharedWorlds
+		}
 	}
 
 	/// What one task of `ownRootLayouts(of:layout:context:width:)` laid out, in its components' order.
@@ -1462,6 +1507,7 @@ extension DependencyTreeGenerator {
 			of componentSeams: [Instantiable],
 			seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 			heldWorlds: [TypeDescription: HeldSeamRootWorld],
+			sharedWorlds: [TypeDescription: SeamWorldsGraph.SharedWorld] = [:],
 			recordFacts: inout TypeFactsRecordFacts.ByRecord,
 			generatesPlainInitializers: Bool,
 			declaredTypeNames: DeclaredTypeNames,
@@ -1483,7 +1529,11 @@ extension DependencyTreeGenerator {
 						seamRoot: finalSeamRoot,
 						walk: held.walk,
 						declaredTypeNames: declaredTypeNames,
+						frontierRows: sharedWorlds[seam.concreteInstantiable]?.frontierRows,
 						world: { rootDeclarations in
+							if let shared = sharedWorlds[seam.concreteInstantiable] {
+								return shared.topGraph
+							}
 							guard let world = held.world else {
 								return TypeFactsGraph(walk: held.walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, fillSendability: held.fillSendability)
 							}
