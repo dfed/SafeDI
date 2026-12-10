@@ -1209,9 +1209,7 @@ extension DependencyTreeGenerator {
 		for (seamType, passLayout) in layouts {
 			guard let shared = sharedWorlds[seamType] else { continue }
 			worlds.append(SeamWorldSharingReport.World(seam: seamType.asSource, rowsTaken: shared.frontierRows.rowByVariant.count { $0 != nil }))
-			if text(of: passLayout) != text(of: layoutsBuiltWhole[seamType]) {
-				differences.append(seamType.asSource)
-			}
+			differences += text(of: passLayout) == text(of: layoutsBuiltWhole[seamType]) ? [] : [seamType.asSource]
 		}
 		return SeamWorldSharingReport(worlds: worlds.sorted { $0.seam < $1.seam }, differences: differences.sorted())
 	}
@@ -1245,10 +1243,11 @@ extension DependencyTreeGenerator {
 			var shares = [Bool](repeating: false, count: candidates.count)
 			for (index, candidate) in candidates.enumerated() {
 				let graph = candidate.held.walk.graph
-				// A world that builds anything inside a `@Sendable` function is laid out whole: a row its frontier takes inside
+				// A world that builds anything inside a `@Sendable` function, a `Sendable` wrapper's or a `@Sendable` fill's
+				// (`sendableFunctionColumns(of:fillHoles:)` reads the same two), is laid out whole: a row its frontier takes inside
 				// such a function is not written there yet, as a mock world's row is refused there (a deliberate gap until the
 				// rows log the functions their parents open).
-				guard !graph.nodes.contains(where: { TypeFactsGraph.opens($0).isSendable }) else { continue }
+				guard !graph.nodes.contains(where: { TypeFactsGraph.opens($0).isSendable }), !candidate.held.walk.fillHoles.contains(where: \.hole.isSendable) else { continue }
 				let rootChildren = Set(graph.targets(from: 0))
 				for (position, node) in graph.nodes.enumerated() where position > 0 && !rootChildren.contains(position) && !node.key.isFill && node.key.leaf != .hole && node.scope.seamCall == nil && node.scope.publicMockCall == nil {
 					let first = firstWalkByKey[node.key, default: index]

@@ -44,9 +44,4 @@ public struct SeamWorldSharingReport: Equatable, Sendable {
 	/// The seams whose layout from the shared graph differs from their layout from the world built whole, in the order of
 	/// `worlds`.
 	public let differences: [String]
-
-	/// The report as a test compares it: a line per world, then a line per difference.
-	public var printed: String {
-		(["worlds:"] + worlds.map { "\($0.seam): rows \($0.rowsTaken)" } + ["differences:"] + differences).joined(separator: "\n")
-	}
 }
