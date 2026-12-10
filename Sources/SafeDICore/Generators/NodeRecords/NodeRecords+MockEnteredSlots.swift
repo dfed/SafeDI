@@ -303,6 +303,7 @@ struct MockEnteredSlots: Sendable {
 	func slotNumber(of declaration: DeclarationID) -> Int {
 		Int(slotNumbers[Int(slotIndexByDeclaration[Int(declaration)])])
 	}
+
 	/// By declaration: the nearest name of its configuration where it is off every cycle and enters that place alone.
 	let nearestEnteredByDeclaration: [String?]
 	/// By declaration: whether its function takes and hands on the entered places.
