@@ -1986,12 +1986,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillBuildingCalledMockAgainBeneathCyclesEnteredAtTwoStates() async {
-		// The fill's tree enters the cycles through `A` at `A` and at `B`, and `C`, on them, builds `Screen` again, so which
-		// declarations the paths to that call meet follows which step closes, which the fold does not model
-		// (`FillFindingsFromFacts.Decline.fillClosesCycleAndBuildsSeamAgain`): each root is refused.
-		let messages = await errorMessagesGenerating(
-			feed: """
+	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainBeneathCyclesEnteredAtTwoStates() async throws {
+		// The fill's tree enters the cycles through `A` at `A` and at `B`, and `C`, on them, builds `Screen` again. Inside the
+		// set a path visits no state twice, so `C`'s parent on every path is `A`, the one state with a step to `C` that each entry
+		// reaches without `C`, and each label the paths declare first is `DefaultService`'s or `A`'s, which every path to `C`
+		// passes: the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
 			public protocol Service {}
 
 			@Instantiable(generateMock: .public)
@@ -2004,7 +2007,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-			app: """
+			appDeclares: """
 			@Instantiable(generateMock: true)
 			public final class Root0: Instantiable {
 			    public init(screen: Screen) {
@@ -2063,6 +2066,605 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			    @Instantiated let a: A
 			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenCycleStateTheFillEntersAtBuildsCalledMockAgain() async throws {
+		// `A`, where the fill's tree enters the cycles from `DefaultService`, builds `Screen` again, and the tree enters them at
+		// `B` too. A path reaches `A` from `DefaultService`, or from `B` entered from `DefaultService`; `C` reaches `A` only
+		// through `A`, back to which its step closes. `A`'s own `cBuilder` is on no path to its call: the roots are left
+		// unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>, a: A, bBuilder: Instantiator<B>) {
+			        self.screenBuilder = screenBuilder
+			        self.a = a
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A) {
+			        self.a = a
+			    }
+
+			    @Instantiated let a: A
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenOnlyOneOfTwoStatesDeclaringLabelIsOnPathsToCall() async throws {
+		// `B` and `C`, states of the cycles the fill's tree enters at `A` and at `B`, both declare `tag`, which nothing above
+		// them declares and `DefaultService` receives only if available, and `A` builds `Screen` again. `C` is on no path to the call (it reaches `A` only by the step back to
+		// where `A` is already on the path), and `B` is where a path enters at `B`, so `tag` is declared first by `B` or not at
+		// all: the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>, tag: Tag?) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsCallerChildBeforeLaterSibling_whenReenteredFillReceivesLabelSiblingDeclares() async throws {
+		// `C` builds `a`, whose `Screen` call `DefaultService` fills, before `tag`. The fill re-enters the call above it, so
+		// its `tag` is the one above the outer fill, never `C`'s, and `C` builds `a` first, as declared.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, tag: Tag?) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			"""], dependencies: ["Feed"]),
+		]
+		let generatedFiles = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+		#expect(generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root0 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            tag: Tag? = nil
+		        ) {
+		            self.tag = tag
+		        }
+
+		        let tag: Tag?
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root0 {
+		        let tag: Tag? = safeDIOverrides.tag
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_a() -> A {
+		                        func __safeDI_cBuilder() -> C {
+		                            let a: A = __safeDI_a()
+		                            let tag = Tag()
+		                            return C(a: a, tag: tag)
+		                        }
+		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		                        func __safeDI_screenBuilder() -> Screen {
+		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		                        }
+		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                        return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
+		                    }
+		                    let a: A = __safeDI_a()
+		                    return DefaultService(a: a, tag: tag)
+		                }
+		                let service: Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root0(screen: screen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root1 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            tag: Tag? = nil
+		        ) {
+		            self.tag = tag
+		        }
+
+		        let tag: Tag?
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root1 {
+		        let tag: Tag? = safeDIOverrides.tag
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_a() -> A {
+		                        func __safeDI_cBuilder() -> C {
+		                            let a: A = __safeDI_a()
+		                            let tag = Tag()
+		                            return C(a: a, tag: tag)
+		                        }
+		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		                        func __safeDI_screenBuilder() -> Screen {
+		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		                        }
+		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                        return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
+		                    }
+		                    let a: A = __safeDI_a()
+		                    return DefaultService(a: a, tag: tag)
+		                }
+		                let service: Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root1(screen: screen)
+		    }
+		}
+		#endif
+		"""], "Unexpected output \(generatedFiles)")
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenTwoStatesOnPathsToCallBeneathCyclesEnteredAtTwoStatesDeclareLabelAfterEnteringCycle() async throws {
+		// The fill's tree enters the cycles at `E` and at `X`, which builds `Screen` again. From `E`, one path to `X` passes `B`
+		// and another `C`, both declaring `tag`, but each builds `x` before `tag`, so neither declaration is on a path to the
+		// call, which reads the `tag` from above the fill, whichever path it takes: the roots are left unbuilt.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(e: E, xBuilder: Instantiator<X>, tag: Tag?) {
+			        self.e = e
+			        self.xBuilder = xBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let e: E
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(x: X, tag: Tag) {
+			        self.x = x
+			        self.tag = tag
+			    }
+
+			    @Instantiated let x: X
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(eBuilder: Instantiator<E>, screenBuilder: Instantiator<Screen>) {
+			        self.eBuilder = eBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let eBuilder: Instantiator<E>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_refusesRoots_whenTwoStatesOnPathsToCallBeneathCyclesEnteredAtTwoStatesDeclareLabelBeforeEnteringCycle() async {
+		// As above, but `B` and `C` build `tag` before `x`, so which declares it first on the paths to the call follows the
+		// path, and a closing call passes the `tag` of the state that closes, where 2.4.5 passes the first: the fold refuses
+		// a first declaration inside the path set (`fillReentryHidings`' path sets), and each root is refused.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(e: E, xBuilder: Instantiator<X>, tag: Tag?) {
+			        self.e = e
+			        self.xBuilder = xBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let e: E
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(tag: Tag, x: X) {
+			        self.tag = tag
+			        self.x = x
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let x: X
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, x: X) {
+			        self.tag = tag
+			        self.x = x
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let x: X
+			}
+
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(eBuilder: Instantiator<E>, screenBuilder: Instantiator<Screen>) {
+			        self.eBuilder = eBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let eBuilder: Instantiator<E>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
 			}
 
 			""",
