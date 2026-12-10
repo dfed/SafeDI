@@ -1019,10 +1019,16 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		var pendingLayouts = [PendingOwnRootLayouts]()
 		for (_, settled) in settledComponents.sorted(by: { $0.key < $1.key }) {
 			errors += settled.errors
 			failedSeams.formUnion(settled.failedSeams)
-			for (seamType, passLayout) in settled.passLayouts {
+			if let pending = settled.pendingLayouts {
+				pendingLayouts.append(pending)
+			}
+		}
+		if let ownRootLayout, !pendingLayouts.isEmpty {
+			for (seamType, passLayout) in try await Self.ownRootLayouts(of: pendingLayouts, layout: ownRootLayout, context: context, width: width) {
 				passLayouts[seamType] = passLayout
 			}
 		}
@@ -1080,13 +1086,44 @@ extension DependencyTreeGenerator {
 		let seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)]
 		let errors: [DependencyTreeGeneratorError]
 		let failedSeams: Set<TypeDescription>
-		/// The layout of each seam's own root the settled pass made, in the component's order (`OwnSeamRootLayoutInPass`).
-		let passLayouts: [(TypeDescription, SeamOwnRootPassLayout)]
+		/// What the layout of the component's own roots reads, where its last pass settled it with no error and the module lays
+		/// its own roots out from their worlds (`OwnSeamRootLayoutInPass`): laid out once every component is settled.
+		let pendingLayouts: PendingOwnRootLayouts?
+	}
+
+	/// The seams of one settled component with the roots and worlds of its settling pass, which the layout of their own roots
+	/// reads once every component of the module is settled (`seamSignatures`), so that the layouts of every seam run together.
+	/// Held from the pass that settles the component until every component is laid out.
+	struct PendingOwnRootLayouts: Sendable {
+		let componentSeams: [Instantiable]
+		let seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]
+		let heldWorlds: [TypeDescription: HeldSeamRootWorld]
 	}
 
 	/// What one task of a level settled, in its components' order.
 	private struct SettledSeamComponentRun: Sendable {
 		let components: [SettledSeamComponent]
+	}
+
+	/// The layout of the own root of each seam of `pendingLayouts`, the module's settled components in component order, in
+	/// that order: contiguous runs of the components, one per task, each run's records' facts made once in a store of its own,
+	/// since the components read the shared records and write nothing of one another's.
+	private static func ownRootLayouts(of pendingLayouts: [PendingOwnRootLayouts], layout: OwnSeamRootLayoutInPass, context: SeamComponentContext, width: Int) async throws -> [(TypeDescription, SeamOwnRootPassLayout)] {
+		let taskCount = max(1, min(width, pendingLayouts.count))
+		let runs = (0..<taskCount).map { run in
+			Array(pendingLayouts[(pendingLayouts.count * run / taskCount)..<(pendingLayouts.count * (run + 1) / taskCount)])
+		}
+		return try await BoundedConcurrency.map(runs, width: taskCount) { run, _ in
+			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
+			return OwnRootLayoutRun(layouts: run.flatMap { pending in
+				layout.layouts(of: pending.componentSeams, seamRoots: pending.seamRoots, heldWorlds: pending.heldWorlds, recordFacts: &recordFacts, generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: context.declaredTypeNames)
+			})
+		}.flatMap(\.layouts)
+	}
+
+	/// What one task of `ownRootLayouts(of:layout:context:width:)` laid out, in its components' order.
+	private struct OwnRootLayoutRun: Sendable {
+		let layouts: [(TypeDescription, SeamOwnRootPassLayout)]
 	}
 
 	/// Settles one component of `seamSignatures`, from the roots and enums of the seams it reaches.
@@ -1313,9 +1350,7 @@ extension DependencyTreeGenerator {
 			seamRoots: componentSeams.map { ($0.concreteInstantiable, seamRoots[$0.concreteInstantiable] ?? nil) },
 			errors: errorsOfLastPass,
 			failedSeams: failedSeamsOfLastPass,
-			passLayouts: passErrors.isEmpty && settled ? context.ownRootLayout.map { ownRootLayout in
-				ownRootLayout.layouts(of: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, recordFacts: &passRecordFacts, generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: declaredTypeNames)
-			} ?? [] : [],
+			pendingLayouts: passErrors.isEmpty && settled && context.ownRootLayout != nil ? PendingOwnRootLayouts(componentSeams: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass) : nil,
 		)
 	}
 
@@ -1366,7 +1401,7 @@ extension DependencyTreeGenerator {
 	/// The world a seam's signature was read from in a pass, built with no root declarations, with what its answers were
 	/// made from and what it was walked from: held until the pass ends, and laid out only where the pass settled its
 	/// component (`OwnSeamRootLayoutInPass`).
-	struct HeldSeamRootWorld {
+	struct HeldSeamRootWorld: Sendable {
 		/// The world the signature pass built, where it read its own sites' holes from it or a test compared it; otherwise
 		/// `nil`, and the layout builds its world from `walk` and the pass's store.
 		let world: TypeFactsGraph?
