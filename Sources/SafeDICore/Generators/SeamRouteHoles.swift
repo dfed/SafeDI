@@ -25,7 +25,7 @@ import Foundation
 
 extension SeamSignature.Places {
 	/// Every route from the seam's root level to `ownerLevel`, root first, in the order the seam's tree reaches them.
-	func routes(toLevel ownerLevel: Int) -> [Route] {
+	func routes(toLevel ownerLevel: Int, edges: Set<SeamRouteEdge>? = nil) -> [Route] {
 		var memo = [Int: [[Int]]]()
 		func routesTo(_ level: Int, depth: Int) -> [[Int]] {
 			if let known = memo[level] {
@@ -36,7 +36,7 @@ extension SeamSignature.Places {
 				return [[level]]
 			}
 			var found = [[Int]]()
-			for parent in parents {
+			for parent in parents where levels[parent].closesOn == nil && edges.map({ $0.contains(SeamRouteEdge(parent: parent, child: level)) }) ?? true {
 				for route in routesTo(parent, depth: depth + 1) {
 					found.append(route + [level])
 				}
@@ -63,7 +63,7 @@ extension SeamSignature {
 	func routeHoles(stepTable: SeamRouteStepTable) -> [Hole] {
 		guard !places.levels.isEmpty, caseIndexByHole.contains(where: { $0 >= 0 }) else { return holes }
 		let query = Places.Query(of: places)
-		let trie = SeamRouteTrie(signature: self)
+		let trie = SeamRouteTrie(signature: self, edgesByCase: stepTable.edgesByCase)
 		var expanded = [Hole]()
 		for (hole, caseIndex) in zip(holes, caseIndexByHole) {
 			guard caseIndex >= 0, places.cases.indices.contains(caseIndex) else {
@@ -71,7 +71,7 @@ extension SeamSignature {
 				continue
 			}
 			let placeCase = places.cases[caseIndex]
-			for route in places.routes(toLevel: placeCase.ownerLevel) where places.isSendableRoute(route) == placeCase.isBuiltInSendableFunction {
+			for route in places.routes(toLevel: placeCase.ownerLevel, edges: stepTable.edgesByCase[caseIndex] ?? []) {
 				let answers = Places.RouteAnswers(route: route, siteOpensSendableFunction: placeCase.siteOpensSendableFunction, places: places)
 				let stack = query.stack(along: route)
 				let sitePath = route.levels.flatMap { places.levels[$0].pathSegment } + [hole.property]
@@ -83,7 +83,7 @@ extension SeamSignature {
 					return withPlaces
 				}
 				var enumPlace = hole.enumPlace
-				if let namingPlace = hole.enumPlace, let steps = stepTable.steps(along: route.levels, builderLabel: hole.builderLabel) {
+				if let namingPlace = hole.enumPlace, let steps = stepTable.steps(along: route.levels, places: places, builderLabel: hole.builderLabel) {
 					enumPlace = SeamSignature.Hole.EnumPlace(
 						nestedByTypeIn: namingPlace.enumTypeName,
 						rootEnumTypeName: namingPlace.rootEnumTypeName,
@@ -165,14 +165,23 @@ extension SeamSignature.Hole {
 /// EXPERIMENT: compares the holes a signature of one hole per case rebuilds with the holes of every route, field by field,
 /// and appends what differs to the file `SAFEDI_EXP_ORACLE` names.
 enum SeamRouteHolesOracle {
-	static func compare(computed: [SeamSignature.Hole], rebuilt: [SeamSignature.Hole], seamType: TypeDescription, stepTableMismatches: Int) {
+	static func compare(computed: [SeamSignature.Hole], rebuilt: [SeamSignature.Hole], seamType: TypeDescription, stepTableMismatches: [String]) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] else { return }
 		var lines = [String]()
-		if stepTableMismatches > 0 {
-			lines.append("STEPTABLE \(seamType.asSource) \(stepTableMismatches)")
+		if stepTableMismatches.count > 0 {
+			lines.append("STEPTABLE \(seamType.asSource) \(stepTableMismatches.count)")
+			if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
+				appendLine("== STEPTABLE \(seamType.asSource)\n" + stepTableMismatches.prefix(4).joined(separator: "\n") + "\n", to: detailsPath)
+			}
 		}
 		if computed.count != rebuilt.count {
 			lines.append("COUNT \(seamType.asSource) computed \(computed.count) rebuilt \(rebuilt.count)")
+			if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
+				func describe(_ hole: SeamSignature.Hole) -> String {
+					"\(hole.sitePath.map(\.label).joined(separator: ".")) [\(hole.builderLabel)\(hole.innerSeamType.map { " inner \($0.asSource)" } ?? "")]"
+				}
+				appendLine("== COUNT \(seamType.asSource)\nCOMPUTED \(computed.map(describe))\nREBUILT  \(rebuilt.map(describe))\n", to: detailsPath)
+			}
 		}
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
@@ -241,7 +250,16 @@ enum SeamRouteHolesOracle {
 extension SeamSignature.Places {
 	/// Whether `route` builds its place inside a `@Sendable` function: a level on it opens one.
 	func isSendableRoute(_ route: Route) -> Bool {
-		route.levels.contains { levels[$0].opensSendableFunction != nil }
+		// The innermost function the route opens decides: a `@Sendable` one a level records, or a plain builder's.
+		var isSendable = false
+		for level in route.levels {
+			if levels[level].opensSendableFunction != nil {
+				isSendable = true
+			} else if let property = levels[level].pathSegment.last, ScopeGenerator.isBuilder(property) || property.propertyType == .lazilyInstantiated {
+				isSendable = false
+			}
+		}
+		return isSendable
 	}
 }
 
@@ -255,10 +273,27 @@ struct SeamRouteStepTable {
 	private var stepByKey = [Key: SeamSignature.Hole.RouteStep]()
 	private var stepEncodingByKey = [Key: Data]()
 	private(set) var mismatches = 0
+	private(set) var mismatchDescriptions = [String]()
 
-	mutating func record(levels: [Int], enumPlace: SeamSignature.Hole.EnumPlace, builderLabel: String) {
-		guard levels.count == enumPlace.route.count + 1 else {
+	/// The levels of `route` that add a step: all but the owner's, and but a fill's entry level, whose step is its call's.
+	static func stepLevels(of levels: [Int], in places: SeamSignature.Places) -> [Int] {
+		levels.dropLast().filter { places.levels[$0].key.builtType != nil && places.levels[$0].key.nextProperty != nil }
+	}
+
+	/// The edges between levels that the routes to each case take, by the case.
+	private(set) var edgesByCase = [Int: Set<SeamRouteEdge>]()
+
+	mutating func recordRoute(levels: [Int], caseIndex: Int) {
+		for (parent, child) in zip(levels, levels.dropFirst()) {
+			edgesByCase[caseIndex, default: []].insert(SeamRouteEdge(parent: parent, child: child))
+		}
+	}
+
+	mutating func record(levels allLevels: [Int], places: SeamSignature.Places, enumPlace: SeamSignature.Hole.EnumPlace, builderLabel: String) {
+		let levels = Self.stepLevels(of: allLevels, in: places)
+		guard levels.count == enumPlace.route.count else {
 			mismatches += 1
+			mismatchDescriptions.append("count levels \(allLevels) step levels \(levels.count) steps \(enumPlace.route.map(\.caseName))")
 			return
 		}
 		let encoder = JSONEncoder()
@@ -269,6 +304,7 @@ struct SeamRouteStepTable {
 			if let known = stepEncodingByKey[key] {
 				if known != encoding {
 					mismatches += 1
+					mismatchDescriptions.append("step level \(level) \(builderLabel) known \(String(decoding: known.prefix(400), as: UTF8.self)) new \(String(decoding: encoding.prefix(400), as: UTF8.self))")
 				}
 			} else {
 				stepByKey[key] = step
@@ -277,9 +313,9 @@ struct SeamRouteStepTable {
 		}
 	}
 
-	func steps(along levels: [Int], builderLabel: String) -> [SeamSignature.Hole.RouteStep]? {
+	func steps(along levels: [Int], places: SeamSignature.Places, builderLabel: String) -> [SeamSignature.Hole.RouteStep]? {
 		var steps = [SeamSignature.Hole.RouteStep]()
-		for level in levels.dropLast() {
+		for level in Self.stepLevels(of: levels, in: places) {
 			guard let step = stepByKey[Key(level: level, builderLabel: builderLabel)] else { return nil }
 			steps.append(step)
 		}
@@ -297,12 +333,12 @@ struct SeamRouteTrie {
 	private let root = Node()
 	private let places: SeamSignature.Places
 
-	init(signature: SeamSignature) {
+	init(signature: SeamSignature, edgesByCase: [Int: Set<SeamRouteEdge>]) {
 		places = signature.places
 		var routes = [(key: [Int], levels: [Int], site: SeamSignature.Hole.Site)]()
 		for (hole, caseIndex) in zip(signature.holes, signature.caseIndexByHole) where caseIndex >= 0 && signature.places.cases.indices.contains(caseIndex) {
 			let placeCase = signature.places.cases[caseIndex]
-			for route in signature.places.routes(toLevel: placeCase.ownerLevel) where signature.places.isSendableRoute(route) == placeCase.isBuiltInSendableFunction {
+			for route in signature.places.routes(toLevel: placeCase.ownerLevel, edges: edgesByCase[caseIndex] ?? []) {
 				let sitePath = route.levels.flatMap { signature.places.levels[$0].pathSegment } + [hole.property]
 				routes.append((route.levels.map { signature.places.levels[$0].nextPosition ?? -1 }, route.levels, SeamSignature.Hole.Site(seamType: hole.scopeSeamType, path: sitePath)))
 			}
@@ -331,13 +367,20 @@ struct SeamRouteTrie {
 			node = child.node
 		}
 		var found = [SeamSignature.Hole.Site]()
-		for (level, child) in node.children where places.levels[level].key.builtType == key.builtType && places.levels[level].key.nextProperty == property {
+		for (level, child) in node.children.reversed() where places.levels[level].key.builtType == key.builtType && places.levels[level].key.nextProperty == property {
 			found += Self.sites(in: child)
 		}
 		return found
 	}
 
 	private static func sites(in node: Node) -> [SeamSignature.Hole.Site] {
-		node.sites + node.children.flatMap { sites(in: $0.node) }
+		// A scope's own places, then its children's, the last edge first, as the tree's walk lists them.
+		node.sites + node.children.reversed().flatMap { sites(in: $0.node) }
 	}
+}
+
+/// EXPERIMENT: an edge of the place graph a route to a case takes.
+struct SeamRouteEdge: Hashable {
+	let parent: Int
+	let child: Int
 }

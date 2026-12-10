@@ -2390,11 +2390,14 @@ extension DependencyTreeGenerator {
 			)
 			// The step each level adds to the route of an enum place, by the level and the builder's enum.
 			var stepTable = SeamRouteStepTable()
-			for hole in holes {
+			for (hole, caseIndex) in zip(holes, holeCaseIndices) {
+				if caseIndex >= 0, let levels = holesAndPlaces.routeLevelsBySite[hole.site] {
+					stepTable.recordRoute(levels: levels, caseIndex: caseIndex)
+				}
 				guard let enumPlace = hole.enumPlace, let levels = holesAndPlaces.routeLevelsBySite[hole.site] else { continue }
-				stepTable.record(levels: levels, enumPlace: enumPlace, builderLabel: hole.builderLabel)
+				stepTable.record(levels: levels, places: holesAndPlaces.places, enumPlace: enumPlace, builderLabel: hole.builderLabel)
 			}
-			SeamRouteHolesOracle.compare(computed: holes, rebuilt: caseSignature.routeHoles(stepTable: stepTable), seamType: seam.concreteInstantiable, stepTableMismatches: stepTable.mismatches)
+			SeamRouteHolesOracle.compare(computed: holes, rebuilt: caseSignature.routeHoles(stepTable: stepTable), seamType: seam.concreteInstantiable, stepTableMismatches: stepTable.mismatchDescriptions)
 		}
 		let caseHoles = ProcessInfo.processInfo.environment["SAFEDI_EXP_CASES"] != nil ? oneHolePerCase.map(\.hole) : holes
 		return ScopeGenerator.SeamRoot(
