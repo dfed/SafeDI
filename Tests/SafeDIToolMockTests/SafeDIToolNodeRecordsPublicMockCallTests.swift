@@ -16339,6 +16339,172 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsNothing_whenLeafBothCyclesBuildBuildsChildOnNoCycle() async {
+		// As where the leaf builds nothing, but `Leaf` builds `Inner`: the subtree beneath `Leaf` is on no cycle, holds no
+		// slot and enters no nearest place, so each of its declarations reads its parent’s field of its configuration and
+		// takes no places, and the mock is generated.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, cBuilder: Instantiator<C>) {
+			        self.store = store
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			}
+
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(again: SendableInstantiator<A>, leaf: Leaf) {
+			        self.again = again
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let again: SendableInstantiator<A>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(dBuilder: Instantiator<D>, leaf: Leaf) {
+			        self.dBuilder = dBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let dBuilder: Instantiator<D>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(inner: Inner) {
+			        self.inner = inner
+			    }
+
+			    @Instantiated let inner: Inner
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable, Sendable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		)
+		#expect(messages == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesMockActor_whenLeafBothCyclesBuildIsOnSendableCycleOfItsOwn() async {
+		// `Leaf`, which `A`’s `@Sendable` cycle beneath the actor `Store` and the plain `C` and `D` cycle both build, is on a
+		// `@Sendable` cycle of its own, so it takes the places: its one function joins the `Sendable` group to the plain
+		// one, whose configurations the `Sendable` places cannot hold, so the world stays refused.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, cBuilder: Instantiator<C>) {
+			        self.store = store
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			}
+
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(again: SendableInstantiator<A>, leaf: Leaf) {
+			        self.again = again
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let again: SendableInstantiator<A>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(dBuilder: Instantiator<D>, leaf: Leaf) {
+			        self.dBuilder = dBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let dBuilder: Instantiator<D>
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(inner: Inner, againBuilder: SendableInstantiator<Leaf>) {
+			        self.inner = inner
+			        self.againBuilder = againBuilder
+			    }
+
+			    @Instantiated let inner: Inner
+			    @Instantiated let againBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable, Sendable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		)
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (mockActor). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSendableCycleFunctionTheStructOfEachParentsRoute_whenHoleIsBuiltBeneathFunctionThatTwoParentsEnter() async throws {
 		// `Host`’s function takes the `Sendable` places of its cycle with `Loop`, and `Mid` and `MidTwin` each enter it: the
 		// function is declared once, so it takes a closure that makes the member call of the hole’s route on the struct of

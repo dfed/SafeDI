@@ -5504,9 +5504,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
 		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
 		            }
-		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
-		            }
 		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {

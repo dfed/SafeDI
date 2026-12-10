@@ -231,18 +231,46 @@ struct MockEnteredSlots: Sendable {
 			isInsideSendableFunction[Int(declaration)] = true
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
-		// A declaration on no cycle that builds nothing, holds no slot and enters no nearest place, built both inside a
-		// `@Sendable` function and outside every one, reads its parent's field of its configuration, as 2.4.6 builds it in
-		// each parent, and is never entered left out: it would take the places only to read whether it was, and its one
-		// function, handed the places of the `@Sendable` group and of the plain one, would join the two, so every
-		// configuration of the plain group would have to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
-		// Its parent's place entered left out holds a configuration made afresh, whose field holds the defaults the
-		// declaration's initializer would use, and a declaration that builds nothing holds no other configuration whose
-		// defaults reading that field would evaluate.
-		for declaration in declarations where !isInsideSendableFunction.isEmpty && isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && !world.isOnCycle(declaration) && slotIndexByDeclaration[Int(declaration)] < 0 && nearestEnteredByDeclaration[Int(declaration)] == nil && world.edges(from: declaration).isEmpty {
-			walkStepCount += 1
-			if world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) {
+		// A declaration whose subtree is on no cycle, holds no slot and enters no nearest place (a quiet subtree), built both
+		// inside a `@Sendable` function and outside every one, reads its parent's field of its configuration, as 2.4.6 builds
+		// it in each parent, and is never entered left out, nor is anything it builds: it would take the places only to read
+		// whether it was, and its one function, handed the places of the `@Sendable` group and of the plain one, would join
+		// the two, so every configuration of the plain group would have to be `Sendable` (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
+		// Its parent's place entered left out holds a configuration made afresh, whose fields hold the defaults the
+		// subtree's initializers would use, and a quiet subtree holds no configuration of a place entered elsewhere whose
+		// defaults reading that field would evaluate. Whether a subtree is quiet is found once per declaration, each edge
+		// followed once.
+		if !isInsideSendableFunction.isEmpty {
+			var isQuiet = [Bool?](repeating: nil, count: world.declarationCount)
+			func isQuietSubtree(_ top: DeclarationID) -> Bool {
+				var pending = [(declaration: top, isExpanded: false)]
+				while let item = pending.popLast() {
+					let (declaration, isExpanded) = (item.declaration, item.isExpanded)
+					guard isQuiet[Int(declaration)] == nil else { continue }
+					let isQuietItself = !world.isOnCycle(declaration) && slotIndexByDeclaration[Int(declaration)] < 0 && nearestEnteredByDeclaration[Int(declaration)] == nil
+					let children = world.edges(from: declaration)
+					if isExpanded || !isQuietItself {
+						walkStepCount += 1 + children.count
+						isQuiet[Int(declaration)] = isQuietItself && children.allSatisfy { isQuiet[Int($0)] == true }
+					} else {
+						pending.append((declaration, true))
+						pending.append(contentsOf: children.map { ($0, false) })
+					}
+				}
+				return isQuiet[Int(top)] == true
+			}
+			var leftOutNever = [DeclarationID]()
+			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
+				walkStepCount += 1
+				leftOutNever.append(declaration)
+			}
+			var isCleared = [Bool](repeating: false, count: world.declarationCount)
+			while let declaration = leftOutNever.popLast() {
+				walkStepCount += 1
+				guard !isCleared[Int(declaration)] else { continue }
+				isCleared[Int(declaration)] = true
 				mayBeEnteredLeftOut[Int(declaration)] = false
+				leftOutNever.append(contentsOf: world.edges(from: declaration))
 			}
 		}
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
