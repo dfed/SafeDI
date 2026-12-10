@@ -277,7 +277,7 @@ struct SafeDIToolMockHomeTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mockHome_buildsInline_whenMockedTypeIsBuiltInsideSendableFunction() async throws {
+	mutating func mockHome_callsSendableHome_whenMockedTypeIsBuiltInsideSendableFunction() async throws {
 		// Cell 9: a mocked type built by a `SendableInstantiator`, inside its `@Sendable` builder, and the same type built by value outside it.
 		let reports = try await homeReports(of: "Screen", in: [
 			"""
@@ -294,6 +294,36 @@ struct SafeDIToolMockHomeTests: ~Copyable {
 			""",
 			"""
 			@Instantiable(generateMock: true)
+			public final class Detail: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		])
+		#expect(reports == [
+			MockHomeReport(caller: "Screen", calledType: "Detail", isInsideSendableFunction: false, outcome: MockHomeReport.callsHome),
+			MockHomeReport(caller: "Screen", calledType: "Detail", isInsideSendableFunction: true, outcome: MockHomeReport.callsHome),
+		])
+	}
+
+	@Test
+	mutating func mockHome_buildsInline_whenMockedTypeBuiltInsideSendableFunctionSpellsMockAttributes() async throws {
+		// Cell 9 with both types spelling `mockAttributes`: the `nonisolated` home of the `@Sendable` family would contradict an
+		// attribute, so the type is built inline there.
+		let reports = try await homeReports(of: "Screen", in: [
+			"""
+			@Instantiable(mockAttributes: "@available(macOS 13.0, iOS 16.0, *)", generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(detail: Detail, detailBuilder: SendableInstantiator<Detail>) {
+			        self.detail = detail
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated let detail: Detail
+			    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+			}
+			""",
+			"""
+			@Instantiable(mockAttributes: "@available(macOS 13.0, iOS 16.0, *)", generateMock: true)
 			public final class Detail: Instantiable, Sendable {
 			    public init() {}
 			}

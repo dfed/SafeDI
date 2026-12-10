@@ -362,19 +362,24 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, lazyHolder, safeDIOverrides.flag) } else { Plain(holder: holder, lazyHolder: lazyHolder, flag: safeDIOverrides.flag) }
 		        }
 		        let plain: Plain = __safeDI_plain(value: value_sendableLazilyInstantiated, safeDIOverrides: safeDIOverrides.plain)
-		        @Sendable nonisolated func __safeDI_value(safeDIOverrides: Value.SafeDIMockConfiguration) -> Value {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.flag()) } else { Value(flag: safeDIOverrides.flag()) }
-		        }
 		        func __safeDI_owner(safeDIOverrides: Owner.SafeDIMockConfiguration) -> Owner {
 		            let __safeDI_value__overrides = safeDIOverrides.value
 		            let value = SendableLazilyInstantiated<Value> {
-		                __safeDI_value(safeDIOverrides: __safeDI_value__overrides)
+		                Value.__safeDI_sendableMockBuilder(safeDIOverrides: __safeDI_value__overrides)
 		            }
 		            let holder: Holder = __safeDI_holder(value: value, safeDIOverrides: safeDIOverrides.holder)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder, value, safeDIOverrides.flag) } else { Owner(holder: holder, value: value, flag: safeDIOverrides.flag) }
 		        }
 		        let owner: Owner = __safeDI_owner(safeDIOverrides: safeDIOverrides.owner)
 		        return Root(plain: plain, owner: owner, flag: flag)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Value {
+		    nonisolated static func __safeDI_sendableMockBuilder(safeDIOverrides: Value.SafeDIMockConfiguration) -> Value {
+		        if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.flag()) } else { Value(flag: safeDIOverrides.flag()) }
 		    }
 		}
 		#endif

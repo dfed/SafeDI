@@ -76,6 +76,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the `static func` a mocked type's extension declares that builds the type as every `mock()` of its
 	/// module builds it, which each of those mocks calls (`MockHomes`): its home.
 	static let mockBuilderFunctionName = "__safeDI_mockBuilder"
+	/// The name of the `nonisolated static func` a mocked type's extension declares that builds the type as every mock
+	/// of its module builds it inside a `@Sendable` function, its home of that family (`MockHomes.Home.isSendable`).
+	static let sendableMockBuilderFunctionName = "__safeDI_sendableMockBuilder"
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"

@@ -48,8 +48,9 @@ struct MockBuilderHome: Equatable, Sendable {
 		/// The row's type is built by a construction spelled `nonisolated` (`MockHome.typeRefusal(of:)`), while the
 		/// type's own `mock()` proves its subtree in the type's isolation.
 		case nonisolatedInitializer
-		/// The row is built in the `@Sendable` family, where a home of a type on a global actor cannot be called.
-		case sendableFamily
+		/// The row is built in the `@Sendable` family and its type spells `mockAttributes`: its home there would be
+		/// `nonisolated` (`MockBuilderHome.isSendable`), which an attribute such as a global actor contradicts.
+		case sendableFamilyWithAttributes
 		/// The row calls, directly or beneath a callee, a row that holds no record, so the module's pass of rows never
 		/// places it (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`) and no home can
 		/// be spelled of it: only a world built whole reaches it.
@@ -74,7 +75,7 @@ struct MockBuilderHome: Equatable, Sendable {
 			case .mockWrittenElsewhere: "mock written by another module"
 			case .notHandedConfiguration: "not handed its configuration"
 			case .nonisolatedInitializer: "nonisolated initializer"
-			case .sendableFamily: "built in the Sendable family"
+			case .sendableFamilyWithAttributes: "built in the Sendable family with mock attributes"
 			case .callsRowWithoutRecord: "calls a row with no record"
 			case .callsRowEachWorldSpells: "calls a row each world spells"
 			case .buildsPropertyNothingFulfills: "builds a property nothing fulfills"
@@ -84,8 +85,13 @@ struct MockBuilderHome: Equatable, Sendable {
 
 	/// The row's type, whose extension declares the home.
 	let type: TypeDescription
-	/// The type's `mockAttributes`, which the home spells, and which a caller's must equal, as written.
+	/// The type's `mockAttributes`, which the home spells, and which a caller's must equal, as written. A `Sendable`
+	/// home's type spells none.
 	let mockAttributes: String
+	/// Whether the row is built in the `@Sendable` family, whose functions generated code spells
+	/// `@Sendable nonisolated func`: its home is then `nonisolated` (`ReservedName.sendableMockBuilderFunctionName`), as
+	/// the row's function is, so code in either family may call it, and a type may have one home of each family.
+	let isSendable: Bool
 	/// The labels the row's function captures from above, each with the type of the declaration it captures, in the
 	/// order of the row's reads (`MockWorldsRows.Row.reads`), which is every world's: the home takes each as a parameter,
 	/// before the row's own.
@@ -134,8 +140,9 @@ extension MockWorldsSharing {
 			guard !shared.graph.isErased(declaration) else { return .local(.erased) }
 			let configurationType = NodeRecords.mockConfigurationType(of: instantiable)
 			guard record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName && $0.type == configurationType }) else { return .local(.notHandedConfiguration) }
-			guard MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
-			guard !row.isInSendableFamily else { return .local(.sendableFamily) }
+			// A `Sendable` home is `nonisolated`, as the row's function is, so a construction spelled `nonisolated` suits it.
+			guard row.isInSendableFamily || MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
+			guard !row.isInSendableFamily || instantiable.mockAttributes.isEmpty else { return .local(.sendableFamilyWithAttributes) }
 			if let reason = unspelledCallReasons[index] {
 				return .local(reason)
 			}
@@ -143,6 +150,7 @@ extension MockWorldsSharing {
 			return .home(MockBuilderHome(
 				type: instantiable.concreteInstantiable,
 				mockAttributes: instantiable.mockAttributes,
+				isSendable: row.isInSendableFamily,
 				capturedParameters: row.reads.compactMap { read in
 					guard !read.isPassed, let type = read.type else { return nil }
 					return Property(label: read.label, typeDescription: type)
@@ -185,7 +193,7 @@ extension MockWorldsSharing {
 			case let .home(home):
 				let captured = home.capturedParameters.map { "\($0.label): \($0.typeDescription.asSource)" }.joined(separator: ", ")
 				let own = home.ownParameters.map { "\($0.label): \($0.typeDescription.asSource)" }.joined(separator: ", ")
-				return "\(id) \(property): \(home.type.asSource) home(captured \(captured) | own \(own))"
+				return "\(id) \(property): \(home.type.asSource) \(home.isSendable ? "Sendable home" : "home")(captured \(captured) | own \(own))"
 			case let .local(reason):
 				return "\(id) \(property): local, \(reason.description)"
 			}
