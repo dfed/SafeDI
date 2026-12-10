@@ -1474,18 +1474,10 @@ extension NodeRecords {
 			}
 		}
 
+		/// A level or a level's struct is a local named with SafeDI's reserved prefix, which records read only by label, never
+		/// in an argument's spelled text.
 		func read(_ read: PlaceRead) -> Bool {
-			switch read.source {
-			case let .spelledArgument(text):
-				text.contains(name)
-			case .binding,
-			     .lazyInstance,
-			     .nil,
-			     .forwardedSpread,
-			     .wrapper,
-			     .optionalWrapper:
-				read.label == name
-			}
+			read.label == name
 		}
 
 		func construction(of built: BuiltPlaceRecord) -> Bool {
@@ -1498,9 +1490,10 @@ extension NodeRecords {
 		func anyReads(in codes: [GeneratedCode]) -> Bool {
 			var pending = codes
 			while let code = pending.popLast() {
-				switch code.node {
-				case let .text(text):
-					guard !text.contains(name) else { return true }
+				// A level and a level's struct are read only through places' records: a body's text never names a local with
+				// SafeDI's reserved prefix, so a text level adds nothing and is passed over.
+				let node = code.node
+				switch node {
 				case let .sequence(codes),
 				     let .lines(codes):
 					pending.append(contentsOf: codes)
@@ -1509,7 +1502,11 @@ extension NodeRecords {
 				     let .sendableFunction(inner),
 				     let .omittingRootFunctions(inner, _):
 					pending.append(inner)
-				case let .place(plan):
+				case .text,
+				     .place:
+					break
+				}
+				if case let .place(plan) = node {
 					switch plan.record {
 					case let .built(built):
 						pending.append(plan.code)
