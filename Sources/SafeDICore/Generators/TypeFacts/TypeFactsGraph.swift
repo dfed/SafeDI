@@ -74,9 +74,10 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		let isBeneathFill = parent.key.isFill || parent.isBeneathFill
 		let fillCopies = parent.payload.fillCopies
 		guard isBeneathFill || fillCopies != nil else { return self }
-		// A call of another module's public mock beneath a copy is the call itself, built again: its fill re-enters the
-		// call's functions, as 2.4.5 builds it (`isCopiedBeneathFill(_:)`).
-		let isFillCopy = scope.publicMockCall == nil && (parent.key.isFillCopy || isBeneathFill && fillCopies?.keys.contains(key) == true)
+		// A call of another module's public mock beneath a copy is a copy only where a route outside the fills reaches it
+		// too (`isCopiedBeneathFill(_:)`): elsewhere it is the call itself, built again, whose fill re-enters the call's
+		// functions, as 2.4.5 builds it.
+		let isFillCopy = (scope.publicMockCall == nil && parent.key.isFillCopy) || (isBeneathFill && fillCopies?.keys.contains(key) == true)
 		let key = Key(record: key.record, property: key.property, erasedToConcreteExistential: key.erasedToConcreteExistential, isFill: key.isFill, isFillCopy: isFillCopy, leaf: key.leaf, leafIndex: key.leafIndex)
 		return TypeFactsDeclaration(key: key, payload: Payload(scope: scope, property: property, propertyID: propertyID, alias: alias, isOnlyIfAvailableAlias: isOnlyIfAvailableAlias, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: isBeneathFill, fillCopies: fillCopies))
 	}
@@ -4201,13 +4202,17 @@ struct TypeFactsWalk {
 		return keys.isEmpty ? nil : TypeFactsDeclaration.FillCopies(keys: keys)
 	}
 
-	/// Whether `node` and every declaration beneath it, down to a call of another module's public mock, which a copy builds
-	/// again as the call itself (`TypeFactsDeclaration.reached(from:)`), call no seam, are no fill, and are on no cycle
-	/// but one through such a call: a cycle that crosses from a fill's tree to a body outside the fills closes where the
-	/// call is built again, re-entering its functions, as 2.4.5 closes it.
+	/// Whether `node`, a declaration beneath a fill that a route outside the fills reaches too, is copied beneath the fills
+	/// (`TypeFactsDeclaration.reached(from:)`): a call of another module's public mock is, with its fills; any other
+	/// declaration is where it and every declaration beneath it, down to such calls, call no seam, are no fill, and are on
+	/// no cycle but one through such a call: a cycle that crosses from a fill's tree to a body outside the fills closes
+	/// where the call is built again, as 2.4.5 closes it.
 	private func isCopiedBeneathFill(_ node: Int) -> Bool {
 		let start = graph.nodes[node]
-		guard start.scope.publicMockCall == nil, !start.key.isFill, start.scope.seamCall == nil else { return false }
+		// A call beneath its own fill that a route outside the fills reaches too is copied whole, its fills with it: the copy
+		// reads no override, as 2.4.5 builds the call inside the fill, while the call outside reads the caller's.
+		guard start.scope.publicMockCall == nil else { return true }
+		guard !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
 		var state = [Int: Bool]()
 		var stack = [(node: node, targets: graph.targets(from: node), next: 0)]
