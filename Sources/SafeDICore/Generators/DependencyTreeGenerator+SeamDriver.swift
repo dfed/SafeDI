@@ -988,17 +988,12 @@ extension DependencyTreeGenerator {
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
 			}
-			// A level runs on more than one task only where its components reach mostly types of their own: at least half
-			// of the types they reach, counted once per component, are distinct. Components that reach the same types run
-			// several times slower side by side than one after another, all reading the same scopes and records, so they gain
-			// no wall time and spend the processor time of every task. Measured on Linux with four processors: a module of
-			// ten layers of four seams, each reaching the layers beneath it (N5i-10, whose first level reaches 75% distinct
-			// types and every level after it 47% down to 28%), took 1.39 s of CPU in parallel and 0.73 s in turn, at the same wall
-			// time; 1,200 seams that each reach a leaf of their own (E6d-1200, one level of 67% distinct types) settle in
-			// parallel 21% faster in wall time than in turn, at the same CPU. The sets are the plans' own, so this adds no walk.
-			let reachedTypeCount = inputs.reduce(0) { $0 + $1.plan.reachableTypeDescriptions.count }
-			let distinctReachedTypeCount = inputs.reduce(into: Set<TypeDescription>()) { $0.formUnion($1.plan.reachableTypeDescriptions) }.count
-			let taskCount = 2 * distinctReachedTypeCount >= reachedTypeCount ? min(width, inputs.count) : 1
+			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share: the
+			// components read the shared scopes and records and write nothing of one another's. Measured on Linux with four
+			// processors against settling in turn the levels whose components reach mostly the same types: 50 seams over one
+			// tree of 400 types took 0.75 s of wall time against 1.98 s, ten layers of four seams each reaching the layers
+			// beneath it (N5i-10) 0.44 s against 0.68 s at 1.22 times the CPU, at the same peak memory.
+			let taskCount = min(width, inputs.count)
 			SeamSignatureObservation.observesLevels?(SeamSignatureLevel(componentCount: inputs.count, taskCount: taskCount))
 			let settledInputs: [SettledSeamComponent]
 			if taskCount <= 1 {
