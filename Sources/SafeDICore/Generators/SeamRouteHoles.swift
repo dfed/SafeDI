@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 
-import Foundation
 
 // A seam's signature as a module info file stores it holds one hole per case of its place graph, and the tables of what
 // each route to a case adds beyond its levels (`SeamSignature.RouteTables`); the reader rebuilds the hole of every route.
@@ -315,118 +314,6 @@ extension SeamSignature.Hole {
 }
 
 
-/// EXPERIMENT: compares the holes a signature of one hole per case rebuilds with the holes of every route, field by field,
-/// and appends what differs to the file `SAFEDI_EXP_ORACLE` names.
-enum SeamRouteHolesOracle {
-	static func describe(levels: [Int], in places: SeamSignature.Places) -> String {
-		levels.map { level in
-			let placed = places.levels[level]
-			return "\(level)[\(placed.key.builtType?.asSource ?? "-")>\(placed.key.nextProperty?.label ?? "-")\(placed.opensSendableFunction != nil ? " S" : "")\(placed.closesOn != nil ? " C" : "") p\(placed.parents)]"
-		}.joined(separator: " ")
-	}
-
-	static func compare(computed: [SeamSignature.Hole], rebuilt: [SeamSignature.Hole], seamType: TypeDescription, stepTableMismatches: [String], routeLevelsBySite: [SeamSignature.Hole.Site: [Int]] = [:], places: SeamSignature.Places? = nil) {
-		guard let path = ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] else { return }
-		var lines = [String]()
-		if stepTableMismatches.count > 0 {
-			lines.append("STEPTABLE \(seamType.asSource) \(stepTableMismatches.count)")
-			if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
-				appendLine("== STEPTABLE \(seamType.asSource)\n" + stepTableMismatches.prefix(4).joined(separator: "\n") + "\n", to: detailsPath)
-			}
-		}
-		if computed.count != rebuilt.count {
-			lines.append("COUNT \(seamType.asSource) computed \(computed.count) rebuilt \(rebuilt.count)")
-			if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
-				func describe(_ hole: SeamSignature.Hole) -> String {
-					"\(hole.sitePath.map(\.label).joined(separator: ".")) [\(hole.builderLabel)\(hole.innerSeamType.map { " inner \($0.asSource)" } ?? "")]"
-				}
-				let routes = places.map { places in computed.map { hole in routeLevelsBySite[hole.site].map { Self.describe(levels: $0, in: places) } ?? "-" }.joined(separator: "\n  ") } ?? ""
-				appendLine("== COUNT \(seamType.asSource)\nCOMPUTED \(computed.map(describe))\nREBUILT  \(rebuilt.map(describe))\nROUTES\n  \(routes)\n", to: detailsPath)
-			}
-		}
-		let encoder = JSONEncoder()
-		encoder.outputFormatting = .sortedKeys
-		var differingFields = [String: Int]()
-		var orderDiffers = 0
-		let rebuiltBySite = Dictionary(rebuilt.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
-		for (index, hole) in computed.enumerated() {
-			if index < rebuilt.count, rebuilt[index].site != hole.site {
-				orderDiffers += 1
-			}
-			guard let other = rebuiltBySite[hole.site] else {
-				differingFields["<missing site>", default: 0] += 1
-				continue
-			}
-			guard let first = try? encoder.encode(hole), let second = try? encoder.encode(other), first != second,
-			      let firstObject = try? JSONSerialization.jsonObject(with: first) as? [String: Any],
-			      let secondObject = try? JSONSerialization.jsonObject(with: second) as? [String: Any]
-			else { continue }
-			for key in Set(firstObject.keys).union(secondObject.keys) {
-				let firstValue = firstObject[key].flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }
-				let secondValue = secondObject[key].flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }
-				if firstValue != secondValue {
-					differingFields[key, default: 0] += 1
-					if let firstList = firstObject[key] as? [Any], let secondList = secondObject[key] as? [Any] {
-						if firstList.count != secondList.count {
-							differingFields["\(key).count", default: 0] += 1
-						} else {
-							for (firstElement, secondElement) in zip(firstList, secondList) {
-								guard let firstDictionary = firstElement as? [String: Any], let secondDictionary = secondElement as? [String: Any] else { continue }
-								for subkey in Set(firstDictionary.keys).union(secondDictionary.keys) {
-									let a = firstDictionary[subkey].flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }
-									let b = secondDictionary[subkey].flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }
-									if a != b {
-										differingFields["\(key).\(subkey)", default: 0] += 1
-									}
-								}
-							}
-						}
-					}
-					if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"], ((try? FileManager.default.attributesOfItem(atPath: detailsPath)[.size] as? Int) ?? 0) < 20_000_000, let firstValue, let secondValue {
-						func summary(_ list: Any?) -> String {
-							guard let list = list as? [Any] else { return "-" }
-							return list.map { element in
-								guard let dictionary = element as? [String: Any] else { return "?" }
-								let label = ((dictionary["property"] as? [String: Any])?["label"] as? String) ?? "?"
-								let reason = (dictionary["reason"] as? [String: Any])?.keys.sorted().joined() ?? ""
-								let places = (dictionary["placesInTree"] as? [Any])?.count ?? 0
-								return "\(label)/\(reason)/p\(places)"
-							}.joined(separator: ", ")
-						}
-						let compact = key == "uncarriedDeclarations" || key == "cycleReentryDeclarations" ? "\nC-SUMMARY \(summary(firstObject[key]))\nR-SUMMARY \(summary(secondObject[key]))" : ""
-						let text = "== \(seamType.asSource) \(hole.sitePath.map(\.label).joined(separator: ".")) \(key)\(compact)\nCOMPUTED \(String(decoding: firstValue.prefix(1500), as: UTF8.self))\nREBUILT  \(String(decoding: secondValue.prefix(1500), as: UTF8.self))\n"
-						appendLine(text, to: detailsPath)
-					}
-				}
-			}
-		}
-		if orderDiffers > 0 {
-			lines.append("ORDER \(seamType.asSource) \(orderDiffers)")
-			if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
-				func listed(_ holes: [SeamSignature.Hole]) -> String {
-					holes.map { "\($0.builderLabel):\($0.sitePath.map(\.label).joined(separator: "."))" }.joined(separator: " ")
-				}
-				appendLine("== ORDER \(seamType.asSource)\nC \(listed(computed))\nR \(listed(rebuilt))\n", to: detailsPath)
-			}
-		}
-		for (field, count) in differingFields.sorted(by: { $0.key < $1.key }) {
-			lines.append("FIELD \(seamType.asSource) \(field) \(count)")
-		}
-		lines.append("SEAM \(seamType.asSource) holes \(computed.count)")
-		appendLine(lines.joined(separator: "\n") + "\n", to: path)
-	}
-
-	private static func appendLine(_ text: String, to path: String) {
-		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
-		guard descriptor >= 0 else { return }
-		let data = Array(text.utf8)
-		_ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
-		close(descriptor)
-	}
-}
-
-/// The step levels of a route and the keys of its cycle members, as both the recorder and the lookup of route tables read
-/// them.
 enum SeamRouteKeys {
 	struct StepKey: Hashable {
 		let level: Int
@@ -502,11 +389,10 @@ enum SeamRouteKeys {
 }
 
 /// Records the route tables of a seam from the holes of every route its own generation computes, in the order the seam's
-/// tree reaches their sites. With `checks`, it notes each entry two routes give otherwise (`mismatchDescriptions`).
+/// tree reaches their sites. Every route through an entry's key gives the entry alike.
 struct SeamRouteTablesRecorder {
-	init(places: SeamSignature.Places, cycleMemberByLevel: [Int: SeamRouteCycleMember], checks: Bool) {
+	init(places: SeamSignature.Places, cycleMemberByLevel: [Int: SeamRouteCycleMember]) {
 		self.places = places
-		self.checks = checks
 		// Groups and declarations numbered in level order, which every run gives the same.
 		var groupNumbers = [Int32: Int]()
 		var declarationNumbers = [Int32: Int]()
@@ -523,7 +409,6 @@ struct SeamRouteTablesRecorder {
 	}
 
 	private let places: SeamSignature.Places
-	private let checks: Bool
 	private let memberByLevel: [Int: (group: Int, declaration: Int)]
 	private var stateIndexByState = [SeamSignature.RouteTables.RouteState: Int]()
 	private var states = [SeamSignature.RouteTables.RouteState]()
@@ -531,19 +416,10 @@ struct SeamRouteTablesRecorder {
 	private var edges = [SeamSignature.RouteTables.Edge]()
 	private var edgesByCase = [Int: Set<Int>]()
 	private var stepByKey = [SeamRouteKeys.StepKey: SeamSignature.RouteTables.Step]()
-	private var stepEncodingByKey = [SeamRouteKeys.StepKey: Data]()
 	private var labelsByKey = [SeamRouteKeys.CycleKey: [String]]()
 	private var labelsAreListed = false
 	private var reentriesByKey = [SeamRouteKeys.ReentryKey: [SeamSignature.Hole.CycleReentryDeclaration]]()
-	private var reentryEncodingByKey = [SeamRouteKeys.ReentryKey: Data]()
-	private(set) var mismatchDescriptions = [String]()
 	private var routeUncarried = [SeamSignature.RouteTables.RouteUncarried]()
-
-	private static func encoding(of value: some Encodable) -> Data {
-		let encoder = JSONEncoder()
-		encoder.outputFormatting = .sortedKeys
-		return (try? encoder.encode(value)) ?? Data()
-	}
 
 	mutating func record(hole: SeamSignature.Hole, caseIndex: Int, levels: [Int], cycleParameterLabelsAtPosition: [[String]]?, cycleReentryCandidates: [SeamSignature.Hole.CycleReentryCandidates], storesUncarried: Bool) {
 		guard caseIndex >= 0, places.cases.indices.contains(caseIndex) else { return }
@@ -574,45 +450,17 @@ struct SeamRouteTablesRecorder {
 		let membersAbove = SeamRouteKeys.membersAbove(along: levels, memberByLevel: memberByLevel)
 		if let labelsAtPosition = cycleParameterLabelsAtPosition {
 			labelsAreListed = true
-			if labelsAtPosition.count != levels.count, checks {
-				mismatchDescriptions.append("cycle labels for \(labelsAtPosition.count) of \(levels.count) levels")
-			}
 			for (position, labels) in zip(levels.indices, labelsAtPosition) {
-				let key = SeamRouteKeys.CycleKey(level: levels[position], membersAbove: membersAbove[position])
-				if let known = labelsByKey[key] {
-					if checks, known != labels {
-						mismatchDescriptions.append("cycle labels level \(key.level) above \(key.membersAbove) known \(known) new \(labels)")
-					}
-				} else {
-					labelsByKey[key] = labels
-				}
+				labelsByKey[SeamRouteKeys.CycleKey(level: levels[position], membersAbove: membersAbove[position])] = labels
 			}
 		}
-		for candidate in cycleReentryCandidates {
-			guard candidate.frame > 0, candidate.frame < levels.count else {
-				if checks {
-					mismatchDescriptions.append("reentry frame \(candidate.frame) of \(levels.count) levels")
-				}
-				continue
-			}
-			let key = SeamRouteKeys.ReentryKey(parentLevel: levels[candidate.frame - 1], level: levels[candidate.frame], membersAbove: membersAbove[candidate.frame])
-			if reentriesByKey[key] == nil {
-				reentriesByKey[key] = candidate.declarations
-				if checks {
-					reentryEncodingByKey[key] = Self.encoding(of: candidate.declarations)
-				}
-			} else if checks, reentryEncodingByKey[key] != Self.encoding(of: candidate.declarations) {
-				mismatchDescriptions.append("reentries level \(key.level) parent \(key.parentLevel) above \(key.membersAbove) differ")
-			}
+		// A candidate's frame is a level of the route beneath its first, whose function a cycle closing on it opens.
+		for candidate in cycleReentryCandidates where candidate.frame > 0 && candidate.frame < levels.count {
+			reentriesByKey[SeamRouteKeys.ReentryKey(parentLevel: levels[candidate.frame - 1], level: levels[candidate.frame], membersAbove: membersAbove[candidate.frame])] = candidate.declarations
 		}
 		guard let enumPlace = hole.enumPlace else { return }
+		// Each step level of the route adds one step of the place's route, in route order.
 		let keyed = SeamRouteKeys.stepKeys(of: levels, siteOpensSendableFunction: places.cases[caseIndex].siteOpensSendableFunction, in: places, builderLabel: hole.builderLabel)
-		guard keyed.count == enumPlace.route.count else {
-			if checks {
-				mismatchDescriptions.append("steps: \(keyed.count) step levels on \(SeamRouteHolesOracle.describe(levels: levels, in: places)), \(enumPlace.route.count) steps \(enumPlace.route.map(\.caseName))")
-			}
-			return
-		}
 		for ((key, pathLength), step) in zip(keyed, enumPlace.route) {
 			let entry = SeamSignature.RouteTables.Step(
 				level: key.level,
@@ -623,14 +471,7 @@ struct SeamRouteTablesRecorder {
 				step: step.atBindingPathLength(0),
 				callPathOffset: step.innerScope.map { $0.callPathLength - pathLength },
 			)
-			if stepByKey[key] == nil {
-				stepByKey[key] = entry
-				if checks {
-					stepEncodingByKey[key] = Self.encoding(of: entry)
-				}
-			} else if checks, stepEncodingByKey[key] != Self.encoding(of: entry) {
-				mismatchDescriptions.append("step level \(key.level) \(key.builderLabel) differs on \(SeamRouteHolesOracle.describe(levels: levels, in: places)): \(SeamRouteHolesOracle.jsonDifferences(stepEncodingByKey[key] ?? Data(), Self.encoding(of: entry)))")
-			}
+			stepByKey[key] = entry
 		}
 	}
 
@@ -867,55 +708,6 @@ struct SeamRouteTrie {
 		let found = node.sites + node.children.reversed().flatMap { sites(in: $0.node) }
 		node.sitesOfTree = found
 		return found
-	}
-}
-
-extension SeamRouteHolesOracle {
-	/// The paths at which two JSON encodings differ, with both values, cut short.
-	static func jsonDifferences(_ first: Data, _ second: Data) -> String {
-		var found = [String]()
-		func visit(_ a: Any?, _ b: Any?, _ path: String) {
-			guard found.count < 6 else { return }
-			if let a = a as? [String: Any], let b = b as? [String: Any] {
-				for key in Set(a.keys).union(b.keys).sorted() {
-					visit(a[key], b[key], path + "." + key)
-				}
-			} else if let a = a as? [Any], let b = b as? [Any], a.count == b.count {
-				for index in a.indices {
-					visit(a[index], b[index], path + "[\(index)]")
-				}
-			} else {
-				let aText = a.flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }.map { String(decoding: $0, as: UTF8.self) } ?? "nil"
-				let bText = b.flatMap { try? JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys) }.map { String(decoding: $0, as: UTF8.self) } ?? "nil"
-				if aText != bText {
-					found.append("\(path): \(aText.prefix(300)) VS \(bText.prefix(300))")
-				}
-			}
-		}
-		visit(try? JSONSerialization.jsonObject(with: first), try? JSONSerialization.jsonObject(with: second), "")
-		return found.joined(separator: " | ")
-	}
-
-	/// Compares the enums' place sites a stored signature's expansion gives with those computed.
-	static func compareEnums(computed: [SeamSignature.ScopeEnum], rebuilt: [SeamSignature.ScopeEnum], seamType: TypeDescription) {
-		guard let path = ProcessInfo.processInfo.environment["SAFEDI_EXP_ORACLE"] else { return }
-		var differing = 0
-		var details = [String]()
-		for (computedEnum, rebuiltEnum) in zip(computed, rebuilt) {
-			for (computedCase, rebuiltCase) in zip(computedEnum.cases, rebuiltEnum.cases) {
-				guard case let .place(computedSites) = computedCase.kind, case let .place(rebuiltSites) = rebuiltCase.kind else { continue }
-				if computedSites != rebuiltSites {
-					differing += 1
-					let sameSet = Set(computedSites) == Set(rebuiltSites)
-					details.append("\(computedEnum.typeName).\(computedCase.name) sameSet \(sameSet) computed \(computedSites.map { $0.path.map(\.label).joined(separator: ".") }) rebuilt \(rebuiltSites.map { $0.path.map(\.label).joined(separator: ".") })")
-				}
-			}
-		}
-		guard differing > 0 else { return }
-		appendLine("ENUMSITES \(seamType.asSource) \(differing)", to: path)
-		if let detailsPath = ProcessInfo.processInfo.environment["SAFEDI_EXP_DETAILS"] {
-			appendLine("== ENUMSITES \(seamType.asSource)\n" + details.prefix(4).map { String($0.prefix(3000)) }.joined(separator: "\n") + "\n", to: detailsPath)
-		}
 	}
 }
 

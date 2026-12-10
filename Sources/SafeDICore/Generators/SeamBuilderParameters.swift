@@ -104,13 +104,13 @@ extension DependencyTreeGenerator {
 		/// The path of each own site, in the order the tree's walk reaches them, which the facts site walk reaches them in too,
 		/// not the signature's order of holes: a site's key (`SeamSiteID`) is its position here.
 		var sitePathsInWalkOrder = [[Property]]()
-		/// EXPERIMENT: each own site's route in the place graph.
+		/// Each own site's route in the place graph, from which the signature's route tables are recorded.
 		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
-		/// EXPERIMENT: the labels each level of each own site's route takes as cycle parameters.
+		/// The labels each level of each own site's route takes as cycle parameters.
 		var cycleLabelsBySite = [SeamSignature.Hole.Site: [[String]]]()
-		/// EXPERIMENT: each level's declaration and cycle group, for a level whose declaration is in a group.
+		/// Each level's declaration and cycle group, for a level whose declaration is in a group.
 		var cycleMemberByLevel = [Int: SeamRouteCycleMember]()
-		/// EXPERIMENT: the cycle re-entry candidates of each frame of each own site's route.
+		/// The cycle re-entry candidates of each frame of each own site's route.
 		var cycleReentryCandidatesBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.CycleReentryCandidates]]()
 		/// The own sites whose holes' uncarried declarations calls add to, which presented back the place or take a copy of it
 		/// inside fills around it: the route tables list theirs whole (`SeamSignature.RouteTables.routeUncarried`).
@@ -275,7 +275,7 @@ extension DependencyTreeGenerator {
 		for (ownSite, contents) in zip(ownSites, siteContents) where !contents.calledCopyDeclarations.isEmpty || presented.ownSiteAdditions[ownSite.sitePath] != nil {
 			sitesStoringUncarried.insert(SeamSignature.Hole.Site(seamType: seam.concreteInstantiable, path: ownSite.sitePath))
 		}
-		// EXPERIMENT: the assembled place graph and each own site's case.
+		// The assembled place graph, each own site's case, and what its route adds beyond its levels.
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		var routeLevelsBySite = [SeamSignature.Hole.Site: [Int]]()
 		var cycleLabelsBySite = [SeamSignature.Hole.Site: [[String]]]()

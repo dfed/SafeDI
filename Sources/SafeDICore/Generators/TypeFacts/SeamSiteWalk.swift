@@ -336,7 +336,7 @@ struct SeamSiteWalk {
 		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
 		let contents: HoleContents?
-		/// EXPERIMENT: the cycle re-entry candidates of each frame of its route.
+		/// The cycle re-entry candidates of each frame of its route.
 		var cycleReentryCandidates = [SeamSignature.Hole.CycleReentryCandidates]()
 		/// The fills of calls on its route, outermost first.
 		var fillsAround = [FillAroundSite]()
