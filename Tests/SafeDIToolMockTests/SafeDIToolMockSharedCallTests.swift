@@ -355,6 +355,8 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 				DifferentialValueProbe("Root0.mock()"),
 				DifferentialValueProbe("Root1.mock().helperBuilder.instantiate()"),
 				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(serial: 7))).helperBuilder.instantiate()"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(f: { apiBuilder in F.mock(apiBuilder: apiBuilder) }))).helperBuilder.instantiate()"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(helperBuilder: .init(f: { apiBuilder in F.mock(apiBuilder: apiBuilder) }, serial: 7))).helperBuilder.instantiate()"),
 			],
 			filesToDelete: &filesToDelete,
 		)
