@@ -30,9 +30,6 @@
 #       Appends the next unused range and prints its first seed. Commit the
 #       file as the cut's last commit, then dispatch
 #       `gh workflow run graph-fuzzer.yml --ref <branch> -f release_acceptance=true -f starting_seed=<seed>`.
-#   release-acceptance-inputs.sh has-label LABEL
-#       Passes when a row carries the label: publish.yml asks it of the
-#       version it is about to publish.
 #   release-acceptance-inputs.sh --self-test
 #
 # RELEASE_ACCEPTANCE_ROOT names another directory holding the two files and
@@ -122,12 +119,6 @@ next_seeds() {
     echo "$next"
 }
 
-has_label() {
-    label=${1:-}
-    [ -n "$label" ] || fail "has-label needs a label."
-    rows | awk -F '\t' -v label="$label" '$3 == label { found = 1 } END { exit !found }' || fail "No row of .github/release-acceptance-seed-ranges.tsv is labelled $label: release acceptance has not judged this release on seeds no run judged before. Run .github/scripts/release-acceptance-inputs.sh next-seeds $label, commit the file, and dispatch graph-fuzzer.yml with release_acceptance and the seed it prints; publish the commit that run passed on."
-}
-
 self_test() {
     script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
     scratch=$(mktemp -d "${RUNNER_TEMP:-$HOME}/release-acceptance-inputs.XXXXXX")
@@ -162,12 +153,10 @@ self_test() {
     expect pass check-seeds
     expect pass check-seeds 0
     expect fail check-seeds 100000000
-    expect fail has-label 2.4.7
     expect pass next-seeds 2.4.7
     grep -q -x 100000000 "$scratch/out" || { echo "self-test: the first range should start at 100000000"; exit 1; }
     expect pass next-seeds 2.4.7
     grep -q -x 100005000 "$scratch/out" || { echo "self-test: the second range should follow the first"; exit 1; }
-    expect pass has-label 2.4.7
     expect pass check-seeds 100005000
     # Only the last row's seed is new.
     expect fail check-seeds 100000000
@@ -183,10 +172,9 @@ case "${1:-}" in
     last-release) last_release ;;
     check-seeds) check_seeds "${2:-}" ;;
     next-seeds) next_seeds "${2:-}" ;;
-    has-label) has_label "${2:-}" ;;
     --self-test) self_test ;;
     *)
-        sed -n '3,43p' "$0" >&2
+        sed -n '3,37p' "$0" >&2
         exit 2
         ;;
 esac
