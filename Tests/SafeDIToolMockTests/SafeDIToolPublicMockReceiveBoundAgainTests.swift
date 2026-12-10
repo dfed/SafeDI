@@ -975,16 +975,16 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 			        let __safeDI_apiBuilder_x = __safeDI_apiBuilder.x(SafeDIMockScope_Api.x_Values(user: user))
 			        func __safeDI_x(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_X_MockConfiguration>) -> X {
 			            let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder_x.bBuilder(SafeDIMockScope_Api.X_Scope.bBuilder_Values())
-			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
+			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
 			            return X.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
 			            let user: Draft = user_Draft
-			            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_X_MockConfiguration()))
+			            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_X_MockConfiguration()))
 			            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user, x: x))
 			            return B.__safeDI_init(api: api, x: x, user: user, safeDIBuilder: nil)
 			        }
-			        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.x)) }
+			        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.x)) }
 			        return Hub(user: user, x: x)
 			    }
 			}
@@ -1908,17 +1908,17 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 	        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 	        @Sendable nonisolated func __safeDI_x(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_X_MockConfiguration>) -> X {
 	            let __safeDI_apiSendableBuilder_x_Sendable = __safeDI_apiSendableBuilder.x_Sendable(SafeDISendableMockScope_Api.x_Sendable_Values())
-	            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_x_Sendable: __safeDI_apiSendableBuilder_x_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
+	            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_apiSendableBuilder_x_Sendable: __safeDI_apiSendableBuilder_x_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
 	            return X.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 	        }
 	        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_x_Sendable: SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
 	            let user: Draft = user_Draft
 	            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_x_Sendable.bBuilder(SafeDISendableMockScope_Api.X_Scope.bBuilder_Values())
-	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_X_MockConfiguration()))
+	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_X_MockConfiguration()))
 	            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user, x: x))
 	            return B.__safeDI_init(api: api, x: x, user: user, safeDIBuilder: nil)
 	        }
-	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.x)) }
+	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.x)) }
 	        return Hub(user: user, x: x)
 	    }
 	}
@@ -2209,16 +2209,16 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 	        let __safeDI_apiBuilder_x = __safeDI_apiBuilder.x(SafeDIMockScope_Api.x_Values(user: user))
 	        func __safeDI_x(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_X_MockConfiguration>) -> X {
 	            let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder_x.bBuilder(SafeDIMockScope_Api.X_Scope.bBuilder_Values())
-	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
+	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
 	            return X.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 	        }
 	        func __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
 	            let user: Draft = user_Draft
-	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_X_MockConfiguration()))
+	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_X_MockConfiguration()))
 	            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user, x: x))
 	            return B.__safeDI_init(api: api, x: x, user: user, safeDIBuilder: nil)
 	        }
-	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.x)) }
+	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.x)) }
 	        return Hub(user: user, x: x)
 	    }
 	}
@@ -2624,16 +2624,16 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 	        let __safeDI_apiBuilder_x = __safeDI_apiBuilder.x(SafeDIMockScope_Api.x_Values(user: user))
 	        func __safeDI_x(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_X_MockConfiguration>) -> X {
 	            let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder_x.bBuilder(SafeDIMockScope_Api.X_Scope.bBuilder_Values())
-	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
+	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_bBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_B_MockConfiguration(), nearestOfType: true)) }
 	            return X.__safeDI_init(bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 	        }
 	        func __safeDI_bBuilder(__safeDI_apiBuilder_bBuilder: SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_B_MockConfiguration>) -> B {
 	            let user: Draft? = user_Draft
-	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_X_MockConfiguration()))
+	            let x: X = __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_X_MockConfiguration()))
 	            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user, x: x))
 	            return B.__safeDI_init(api: api, x: x, user: user, safeDIBuilder: nil)
 	        }
-	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.x)) }
+	        let x: X = if let x { x } else { __safeDI_x(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.x)) }
 	        return Hub(user: user, x: x)
 	    }
 	}

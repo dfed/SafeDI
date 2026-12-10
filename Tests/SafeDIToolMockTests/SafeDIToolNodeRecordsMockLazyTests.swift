@@ -211,14 +211,14 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Badge() }
 		        }
 		        func __safeDI_pageBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
-		            let sectionBuilder = Instantiator<Section> { __safeDI_sectionBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.sectionBuilder)) }
+		            let sectionBuilder = Instantiator<Section> { __safeDI_sectionBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.sectionBuilder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(sectionBuilder) } else { Page(sectionBuilder: sectionBuilder) }
 		        }
 		        func __safeDI_sectionBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Section.SafeDIMockConfiguration>) -> Section {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, Page.SafeDIMockConfiguration()))
+		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, Page.SafeDIMockConfiguration()))
 		            }
-		            let anyScreenBuilder = ErasedInstantiator<(), AnyScreen> { __safeDI_anyScreenBuilder(__safeDI_entered: __safeDI_entered.entering(2, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let anyScreenBuilder = ErasedInstantiator<(), AnyScreen> { __safeDI_anyScreenBuilder(__safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge.instance, pageBuilder, anyScreenBuilder) } else { Section(badge: badge.instance, pageBuilder: pageBuilder, anyScreenBuilder: anyScreenBuilder) }
 		        }
 		        func __safeDI_anyScreenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> AnyScreen {
@@ -226,7 +226,7 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		                __safeDI_badge(safeDIOverrides: __safeDI_entered.configuration.badge)
 		            }
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder))
+		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.pageBuilder))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyScreen(safeDIBuilder(badge, pageBuilder)) } else { AnyScreen(Screen(badge: badge, pageBuilder: pageBuilder)) }
 		        }
@@ -235,7 +235,7 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		                __safeDI_badge(safeDIOverrides: __safeDI_entered.configuration.badge)
 		            }
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder))
+		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.pageBuilder))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge, pageBuilder) } else { Screen(badge: badge, pageBuilder: pageBuilder) }
 		        }

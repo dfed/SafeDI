@@ -2327,14 +2327,14 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let engine = __safeDI_engine()
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder)) }
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder)) }
 		            let gauge: Gauge = __safeDI_gauge(safeDIOverrides: __safeDI_entered.configuration.gauge)
 		            let radio: Radio? = nil
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, gauge, engine, radio) } else { A(bBuilder: bBuilder, gauge: gauge, engine: engine, radio: radio) }
 		        }
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
@@ -2344,7 +2344,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine, radio) } else { Gauge(engine: engine, radio: radio) }
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
 		        }
 		        func __safeDI_gauge_(safeDIOverrides: ((Engine, Radio?) -> Gauge)?) -> Gauge {
 		            let engine = __safeDI_engine()
