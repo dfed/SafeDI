@@ -68,6 +68,25 @@ extension DependencyTreeGenerator {
 			let firstUnprovidedBeneathLabel: Int32
 		}
 
+		/// What a seam's signature folds of one shared declaration's tree, as `SeamSignatureFolds` folds a seam's tree:
+		/// the receives each fold carries up to the declaration. A fold that compares forms where the seam's world does
+		/// (`SeamSignatureFolds.makesFormsCompared(_:ownOnlyIfAvailable:)`) holds a set for either answer: the seam's world
+		/// compares them where any of its declarations, this tree's among them, makes it.
+		struct ReceiveSets: Sendable {
+			/// The properties the tree requires from above it.
+			let required: Set<Property>
+			/// The properties the tree receives only if available from above it, where the world does not compare forms.
+			let onlyIfAvailable: Set<Property>
+			/// The properties the tree receives only if available from above it, where the world compares forms.
+			let onlyIfAvailableComparingForms: Set<Property>
+			/// The properties the tree requires through `onlyIfAvailable` aliases, where the world does not compare forms.
+			let requiredAliasFulfilling: Set<Property>
+			/// The properties the tree requires through `onlyIfAvailable` aliases, where the world compares forms.
+			let requiredAliasFulfillingComparingForms: Set<Property>
+			/// Whether a declaration of the tree makes the world compare forms.
+			let makesFormsCompared: Bool
+		}
+
 		/// The receives of one shared declaration's tree, and what the tree reads from above it.
 		struct Row: Sendable {
 			/// Each receive that leaves the tree on some path, in the order of `firstUnprovided`.
@@ -75,9 +94,12 @@ extension DependencyTreeGenerator {
 			/// What the tree receives from above it: each received property and alias's fulfilling property of its
 			/// declarations that no declaration above it in the tree provides.
 			let requests: [Property]
+			/// What the signature's folds carry up to the declaration.
+			let receiveSets: ReceiveSets
 		}
 
-		init(shared: some SeamSharedDeclarations) {
+		/// - Parameter recordFacts: Where each record's facts are read, and made where missing.
+		init(shared: some SeamSharedDeclarations, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 			let count = shared.sharedDeclarationCount
 			let declarations = (0..<count).map(shared.sharedDeclaration(at:))
 			let children = (0..<count).map(shared.sharedChildren(ofDeclarationAt:))
@@ -89,18 +111,24 @@ extension DependencyTreeGenerator {
 			var rowByKey = [TypeFactsDeclaration.Key: Row]()
 			var keysInside = Set<TypeFactsDeclaration.Key>()
 			var declarationIDs = [SeamReceiverDeclaration: Int32]()
+			let frontiers = (0..<count).filter { shared.isReachedFromOutside($0) && declarations[$0].key.leaf == .none }
+			let receiveSets = Self.receiveSets(of: frontiers.map { declarations[$0] }, recordFacts: &recordFacts)
+			var frontierIterator = zip(frontiers, receiveSets).makeIterator()
+			var nextFrontier = frontierIterator.next()
 			for id in 0..<count {
 				let key = declarations[id].key
-				guard shared.isReachedFromOutside(id), declarations[id].key.leaf == .none else {
+				guard let (frontier, sets) = nextFrontier, frontier == id else {
 					keysInside.insert(key)
 					continue
 				}
+				nextFrontier = frontierIterator.next()
 				rowByKey[key] = Self.row(
 					from: id,
 					declarations: declarations,
 					children: children,
 					provided: provided,
 					requests: requests,
+					receiveSets: sets,
 					declarationIDs: &declarationIDs,
 				)
 			}
@@ -164,6 +192,46 @@ extension DependencyTreeGenerator {
 			return requests.map { $0 ?? [] }
 		}
 
+		/// What the signature's folds carry up to each of `frontiers`, folded once over the graph of all their trees: every
+		/// declaration's sets are those of its own tree, which every seam that reaches it shares.
+		private static func receiveSets(of frontiers: [TypeFactsDeclaration], recordFacts: inout TypeFactsRecordFacts.ByRecord) -> [ReceiveSets] {
+			guard !frontiers.isEmpty else { return [] }
+			let graph = OrderedGraph(roots: frontiers) { declaration in
+				declaration.edges.map(\.target)
+			}
+			let nodes = graph.nodes
+			let (ownRequired, ownOnlyIfAvailable, declared) = SeamSignatureFolds.ownReceives(of: nodes, recordFacts: &recordFacts)
+			let required = SeamSignatureFolds.readsFromAbove(of: graph, own: { ownRequired[$0] }, isHidden: { SeamSignatureFolds.isHidden($0, by: declared[$1]) })
+			func onlyIfAvailable(comparesForms: Bool) -> [Set<Property>] {
+				SeamSignatureFolds.readsFromAbove(of: graph, own: { ownOnlyIfAvailable[$0] }, isHidden: { SeamSignatureFolds.isHiddenFromOnlyIfAvailableReceive($0, by: declared[$1], comparesForms: comparesForms) })
+			}
+			func requiredAliasFulfilling(comparesForms: Bool) -> [Set<Property>] {
+				SeamSignatureFolds.requiredAliasFulfillingRows(of: graph, declared: declared, requiredRows: required, comparesForms: comparesForms, followsEdge: { _ in true })
+			}
+			let onlyIfAvailableRows = onlyIfAvailable(comparesForms: false)
+			let onlyIfAvailableComparingFormsRows = onlyIfAvailable(comparesForms: true)
+			let requiredAliasFulfillingRows = requiredAliasFulfilling(comparesForms: false)
+			let requiredAliasFulfillingComparingFormsRows = requiredAliasFulfilling(comparesForms: true)
+			// A component's number is lower than that of every component that reaches it, so in number order each node's
+			// children are folded before it.
+			var makesFormsCompared = [Bool](repeating: false, count: nodes.count)
+			for node in nodes.indices.sorted(by: { graph.component(of: $0) < graph.component(of: $1) }) {
+				makesFormsCompared[node] = SeamSignatureFolds.makesFormsCompared(nodes[node], ownOnlyIfAvailable: ownOnlyIfAvailable[node])
+					|| graph.targets(from: node).contains { makesFormsCompared[$0] }
+			}
+			return frontiers.map { frontier in
+				let node = graph.index(of: frontier) ?? 0
+				return ReceiveSets(
+					required: required[node],
+					onlyIfAvailable: onlyIfAvailableRows[node],
+					onlyIfAvailableComparingForms: onlyIfAvailableComparingFormsRows[node],
+					requiredAliasFulfilling: requiredAliasFulfillingRows[node],
+					requiredAliasFulfillingComparingForms: requiredAliasFulfillingComparingFormsRows[node],
+					makesFormsCompared: makesFormsCompared[node],
+				)
+			}
+		}
+
 		/// The properties a declaration receives itself: each received property, and each alias's fulfilling property.
 		private static func ownRequests(of declaration: TypeFactsDeclaration) -> [Property] {
 			guard declaration.key.leaf == .none else { return [] }
@@ -189,6 +257,7 @@ extension DependencyTreeGenerator {
 			children: [[Int]],
 			provided: [Set<Property>],
 			requests: [Set<Property>],
+			receiveSets: ReceiveSets,
 			declarationIDs: inout [SeamReceiverDeclaration: Int32],
 		) -> Row {
 			struct Frame {
@@ -255,7 +324,7 @@ extension DependencyTreeGenerator {
 					framesToVisit.append(Frame(id: child, provided: childProvided, declaredLabels: childDeclaredLabels))
 				}
 			}
-			return Row(items: items, requests: requests[frontier].sorted())
+			return Row(items: items, requests: requests[frontier].sorted(), receiveSets: receiveSets)
 		}
 	}
 }
