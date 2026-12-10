@@ -280,7 +280,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mockEnteredSlots_keepsTheNumbersOfItsOwnWalk_whenEveryMemberOfTheCycleHasOneShape() async throws {
+	mutating func mockEnteredSlots_numbersTheCycleInTheOrderOfItsOwnWalk_whenEveryMemberOfTheCycleHasOneShape() async throws {
 		let graph = try await mockWorld(of: [
 			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let ringBuilder: Instantiator<Ring>"]),
 			Self.type(named: "Ring", declarations: ["@Instantiated let ballBuilder: Instantiator<Ball>"]),
@@ -289,8 +289,30 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 
 		let slots = MockEnteredSlots(world: graph)
 		var stepCount = 0
-		#expect(MockSlotNumbering.numbers(slotCount: slots.slots.count, slotIndexByDeclaration: slots.slotIndexByDeclaration, in: graph, stepCount: &stepCount) == nil, "\(graph.description)")
+		#expect(MockSlotNumbering.numbers(slotCount: slots.slots.count, slotIndexByDeclaration: slots.slotIndexByDeclaration, in: graph, stepCount: &stepCount) == [0, 1], "\(graph.description)")
 		#expect(slots.slotNumbers == [0, 1], "\(slots.slots)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_numbersOtherCyclesAlikeInEveryWorld_whenOneWorldAlsoReachesACycleWhoseMembersHaveOneShape() async throws {
+		// `Other` reaches the ring of `Ring` and `Ball`, whose two members have one shape, before the cycle of `A` and `B`,
+		// which `Root` reaches alone.
+		let worlds = try await mockWorlds(of: [
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			Self.type(named: "Other", isMockRoot: true, declarations: ["@Instantiated let ringBuilder: Instantiator<Ring>", "@Instantiated let aBuilder: Instantiator<A>"]),
+			Self.type(named: "A", declarations: ["@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let leaf: Leaf"]),
+			Self.type(named: "B", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			Self.type(named: "Ring", declarations: ["@Instantiated let ballBuilder: Instantiator<Ball>"]),
+			Self.type(named: "Ball", declarations: ["@Instantiated let ringBuilder: Instantiator<Ring>"]),
+			Self.type(named: "Leaf", declarations: []),
+		], roots: ["Root", "Other"])
+
+		let root = MockEnteredSlots(world: try #require(worlds["Root"]))
+		let other = MockEnteredSlots(world: try #require(worlds["Other"]))
+		try #require(root.slots.map(\.name) == ["aBuilder", "bBuilder"] && other.slots.map(\.name) == ["ringBuilder", "ballBuilder", "aBuilder", "bBuilder"], "\(root.slots) \(other.slots)")
+		#expect(Array(other.slotNumbers[2...]) == root.slotNumbers, "\(root.slotNumbers) \(other.slotNumbers)")
+		#expect(Array(other.slotNumbers[..<2]) == [0, 1], "\(other.slotNumbers)")
 	}
 
 	@Test
@@ -342,6 +364,49 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		#expect(stepCount <= 4 * MockSlotNumbering.refinementRoundLimit * (graph.declarationCount + edgeCount), "\(stepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_numbersEachSlotAlikeInEveryWorld_whenEveryTypeOfNestedCyclesIsMocked() async throws {
+		// The nested cycles of `shape_nested_cycles` with every type mocked, as `Scripts/generate-time-check.py` draws them:
+		// each mock root is on a cycle of its own world, and each world reaches the levels beneath its root's.
+		let depth = 4
+		var types = [String]()
+		for level in 0..<depth {
+			var x = ["@Instantiated let y\(level)Builder: Instantiator<Y\(level)>"]
+			var y = ["@Instantiated let x\(level)Builder: Instantiator<X\(level)>"]
+			if level + 1 < depth {
+				x.append("@Instantiated let x\(level + 1)Builder: Instantiator<X\(level + 1)>")
+				y.append("@Instantiated let y\(level + 1)Builder: SendableInstantiator<Y\(level + 1)>")
+			}
+			if level > 0 {
+				x.append("@Instantiated let x\(level - 1)Builder: Instantiator<X\(level - 1)>")
+			}
+			types.append(Self.type(named: "X\(level)", isMockRoot: true, declarations: x))
+			types.append(Self.type(named: "Y\(level)", isMockRoot: true, declarations: y))
+		}
+		let roots = (0..<depth).flatMap { ["X\($0)", "Y\($0)"] }
+		let worlds = try await mockWorlds(of: types, roots: roots, skipCompileVerification: true)
+
+		try #require(worlds.count == roots.count, "\(worlds.keys.sorted())")
+		// A slot is named by the properties that hold it, never by its name, which is the first such label a world's walk
+		// reaches: a plain and a `@Sendable` builder of one label are two slots, which each world reaches in its own order.
+		var numbersBySlot = [String: Set<Int32>]()
+		for root in roots {
+			let world = try #require(worlds[root])
+			let slots = MockEnteredSlots(world: world)
+			var propertiesBySlot = [Set<String>](repeating: [], count: slots.slots.count)
+			for declaration in 0..<Int32(world.declarationCount) where slots.slotIndexByDeclaration[Int(declaration)] >= 0 {
+				if let property = world.property(of: declaration) {
+					propertiesBySlot[Int(slots.slotIndexByDeclaration[Int(declaration)])].insert("\(property.label): \(property.typeDescription.asSource)")
+				}
+			}
+			for (properties, number) in zip(propertiesBySlot, slots.slotNumbers) {
+				numbersBySlot[properties.sorted().joined(separator: ", "), default: []].insert(number)
+			}
+		}
+		#expect(numbersBySlot.filter { $0.value.count > 1 }.isEmpty, "\(numbersBySlot.sorted { $0.key < $1.key })")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -369,10 +434,10 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 
 	/// The facts graph of the mock world of each type of `roots`, as `mockWorld(of:skipCompileVerification:)` finds it.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func mockWorlds(of types: [String], roots: [String]) async throws -> [String: TypeFactsGraph] {
+	private mutating func mockWorlds(of types: [String], roots: [String], skipCompileVerification: Bool = false) async throws -> [String: TypeFactsGraph] {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		_ = try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
 		var largestByRoot = [String: TypeFactsReport]()

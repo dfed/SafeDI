@@ -965,11 +965,11 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        }
 		        let store: Store = __safeDI_store(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.store))
 		        func __safeDI_left(__safeDI_entered: __safeDI_Entered<Left.SafeDIMockConfiguration>) -> Left {
-		            let rightBuilder = Instantiator<Right> { __safeDI_rightBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.rightBuilder)) }
+		            let rightBuilder = Instantiator<Right> { __safeDI_rightBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.rightBuilder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rightBuilder) } else { Left(rightBuilder: rightBuilder) }
 		        }
 		        func __safeDI_rightBuilder(__safeDI_entered: __safeDI_Entered<Right.SafeDIMockConfiguration>) -> Right {
-		            let leftBuilder = Instantiator<Left> { __safeDI_left(__safeDI_entered: __safeDI_entered.entering(3, Left.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let leftBuilder = Instantiator<Left> { __safeDI_left(__safeDI_entered: __safeDI_entered.entering(1, Left.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leftBuilder) } else { Right(leftBuilder: leftBuilder) }
 		        }
 		        let left: Left = __safeDI_left(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.left))
@@ -1144,20 +1144,20 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        }
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
-		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, Outer.SafeDIMockConfiguration())) }
+		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(2, Outer.SafeDIMockConfiguration())) }
 		            let __safeDI_firstBuilder__overrides = __safeDI_entered.configuration.firstBuilder
-		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, __safeDI_firstBuilder__overrides)) }
+		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_firstBuilder__overrides)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, firstBuilder) } else { Outer(outerBuilder: outerBuilder, firstBuilder: firstBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder(__safeDI_entered: __safeDI_SendableEntered<First.SafeDIMockConfiguration>) -> First {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.secondBuilder)) }
+		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.secondBuilder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder) } else { First(secondBuilder: secondBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_SendableEntered<Second.SafeDIMockConfiguration>) -> Second {
-		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration())) }
+		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(0, First.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(firstBuilder) } else { Second(firstBuilder: firstBuilder) }
 		        }
-		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder)) }
+		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.outerBuilder)) }
 		        return Root(outerBuilder: outerBuilder)
 		    }
 		}
