@@ -165,6 +165,34 @@ struct GeneratedCode: Sendable {
 		return code
 	}
 
+	/// The records of the places built by a function of their own in `codes`, in the order a walk of the code reads them,
+	/// whose nodes `numbered` holds no number of: read from the levels' storage, so a place's record is copied only where it
+	/// is returned and no `node` is built (`TypeKeyLayout.shapeNumber(of:)` asks it of each body it numbers).
+	static func builtPlaceRecords(in codes: [GeneratedCode], numberedOtherThan numbered: [PlanNode: Int]) -> [BuiltPlaceRecord] {
+		var pending = [BuiltPlaceRecord]()
+		var stack = Array(codes.reversed())
+		while let code = stack.popLast() {
+			switch code.storage {
+			case .text:
+				break
+			case let .children(children):
+				switch children.kind {
+				case .place:
+					if let node = children.builtNode {
+						if numbered[node] == nil, case let .built(built) = children.placeRecord {
+							pending.append(built)
+						}
+					} else {
+						stack.append(children.codes[0])
+					}
+				case .sequence, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+					stack.append(contentsOf: children.codes.reversed())
+				}
+			}
+		}
+		return pending
+	}
+
 	/// The pieces of this level where it is a sequence (`Node.sequence`), else `nil`: read from its storage, with no
 	/// `node` built, since a place's `node` copies its record.
 	var sequencePieces: [GeneratedCode]? {
@@ -281,6 +309,7 @@ struct GeneratedCode: Sendable {
 			}
 			slot = DeferredReleaseSlot(codes)
 			recordSlot = DeferredReleaseSlot(record.map { [$0] } ?? [])
+			builtNode = if case let .built(built) = record { built.node } else { nil }
 		}
 
 		let kind: Kind
@@ -290,6 +319,10 @@ struct GeneratedCode: Sendable {
 		var codes: [GeneratedCode] {
 			slot.value
 		}
+
+		/// The node of a built place's record (`BuiltPlaceRecord.node`), read without copying the record; `nil` for any other
+		/// level.
+		let builtNode: PlanNode?
 
 		/// A place's record: a place level is made with one (`GeneratedCode.place(_:)`), held at the first index of its slot.
 		var placeRecord: PlaceRecord {
