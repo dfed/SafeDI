@@ -1723,10 +1723,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsTwoCyclesOfInstantiatorsThroughOneEntry() async throws {
-		// The fill of `Screen`'s `service` builds `Screen` again through `screenBuilder` and holds two cycles of instantiators
-		// through `A`, which the fill's tree enters at `A` only, and which hold no cycle without `A`. Every path from `A`
-		// closes on the step back to it, so the fold of what the calls inside the fill hide answers the roots, which are
-		// left unbuilt with the trees' code.
+		// The fill of `Screen`'s `service` holds two cycles of instantiators through `A`, which the fill's tree enters at `A`
+		// only, and which hold no cycle without `A`, and `C`, on them, builds `Screen` again through `screenBuilder`. Every
+		// path from `A` closes on the step back to it, so the fold of what the calls inside the fill hide answers the roots,
+		// which are left unbuilt with the trees' code.
 		try await expectFilledCallReports(
 			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
@@ -1764,12 +1764,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			@Instantiable(fulfillingAdditionalTypes: [Service.self])
 			public final class DefaultService: Service, Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, a: A) {
-			        self.screenBuilder = screenBuilder
+			    public init(a: A) {
 			        self.a = a
 			    }
 
-			    @Instantiated let screenBuilder: Instantiator<Screen>
 			    @Instantiated let a: A
 			}
 
@@ -1795,11 +1793,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			@Instantiable
 			public final class C: Instantiable {
-			    public init(a: A) {
+			    public init(a: A, screenBuilder: Instantiator<Screen>) {
 			        self.a = a
+			        self.screenBuilder = screenBuilder
 			    }
 
 			    @Instantiated let a: A
+			    @Instantiated let screenBuilder: Instantiator<Screen>
 			}
 
 
@@ -1809,7 +1809,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsThreeCyclesOfInstantiatorsThroughOneEntry() async throws {
-		// Three cycles of instantiators through `A`, entered at `A` only: each path from `A` closes on the step back to it.
+		// Three cycles of instantiators through `A`, entered at `A` only, and `C`, on one, builds `Screen` again: each path
+		// from `A` closes on the step back to it.
 		try await expectFilledCallReports(
 			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
@@ -1847,12 +1848,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 						@Instantiable(fulfillingAdditionalTypes: [Service.self])
 						public final class DefaultService: Service, Instantiable {
-						    public init(screenBuilder: Instantiator<Screen>, a: A) {
-						        self.screenBuilder = screenBuilder
+						    public init(a: A) {
 						        self.a = a
 						    }
 
-						    @Instantiated let screenBuilder: Instantiator<Screen>
 						    @Instantiated let a: A
 						}
 
@@ -1880,11 +1879,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			@Instantiable
 						public final class C: Instantiable {
-						    public init(a: A) {
+						    public init(a: A, screenBuilder: Instantiator<Screen>) {
 						        self.a = a
+						        self.screenBuilder = screenBuilder
 						    }
 
 						    @Instantiated let a: A
+						    @Instantiated let screenBuilder: Instantiator<Screen>
 						}
 
 			@Instantiable
@@ -1902,8 +1903,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesThroughOneEntryThatJoinBeforeIt() async throws {
-		// `A` builds `C` through `B` and directly, and `C` builds `A` again: the cycles share `C` and are entered at `A` only,
-		// and `B` and `C` hold no cycle without `A`, so each path from `A` meets `C` once and closes on the step back to `A`.
+		// `A` builds `C` through `B` and directly, and `C` builds `A` and `Screen` again: the cycles share `C` and are entered
+		// at `A` only, and `B` and `C` hold no cycle without `A`, so each path from `A` meets `C` once and closes on the step
+		// back to `A`.
 		try await expectFilledCallReports(
 			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
@@ -1941,12 +1943,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 						@Instantiable(fulfillingAdditionalTypes: [Service.self])
 						public final class DefaultService: Service, Instantiable {
-						    public init(screenBuilder: Instantiator<Screen>, a: A) {
-						        self.screenBuilder = screenBuilder
+						    public init(a: A) {
 						        self.a = a
 						    }
 
-						    @Instantiated let screenBuilder: Instantiator<Screen>
 						    @Instantiated let a: A
 						}
 
@@ -1972,11 +1972,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			@Instantiable
 						public final class C: Instantiable {
-						    public init(a: A) {
+						    public init(a: A, screenBuilder: Instantiator<Screen>) {
 						        self.a = a
+						        self.screenBuilder = screenBuilder
 						    }
 
 						    @Instantiated let a: A
+						    @Instantiated let screenBuilder: Instantiator<Screen>
 						}
 
 			""",
