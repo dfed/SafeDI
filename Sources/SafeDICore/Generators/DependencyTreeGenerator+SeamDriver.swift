@@ -2186,7 +2186,7 @@ extension DependencyTreeGenerator {
 		var inputs = TypeFactsGraph.SeedInputs.empty
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
-		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
+		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, receiverRows: nil, workObserver: GenerationWork.observer)
 		func rootWorld(fillSendability: TypeFactsFillSendability.Columns?) -> TypeFactsGraph {
 			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
 		}

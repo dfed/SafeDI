@@ -66,72 +66,18 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 
 		// Each node's own receives and declarations, as `receiveColumns` reads them. A seam's own walk has no frontier
 		// (`TypeFactsWalk.init(root:recordFacts:)`).
-		var ownRequired = [[Property]]()
-		var ownOnlyIfAvailable = [[Property]]()
-		var declared = [Set<Property>]()
-		ownRequired.reserveCapacity(nodes.count)
-		ownOnlyIfAvailable.reserveCapacity(nodes.count)
-		declared.reserveCapacity(nodes.count)
-		for node in nodes {
-			var required = [Property]()
-			var onlyIfAvailable = [Property]()
-			var declaredByNode = Set<Property>()
-			switch node.key.leaf {
-			case .alias:
-				if let fulfillingProperty = node.aliasFulfillingProperty {
-					if node.isOnlyIfAvailableAlias {
-						onlyIfAvailable.append(fulfillingProperty)
-					} else {
-						required.append(fulfillingProperty)
-					}
-				}
-			case .hole:
-				break
-			case .none:
-				let facts = recordFacts.facts(of: node.scope)
-				// A world's root is handed its forwarded properties by no scope above it, so they hide nothing its tree receives
-				// but the instances of the wrappers among them.
-				let isRoot = node.property == nil
-				declaredByNode = Set(isRoot ? facts.declaredAtRoot : facts.declaredBeneathRoot)
-				let aliasIsDeclared = isRoot ? facts.aliasIsDeclaredAtRoot : facts.aliasIsDeclaredBeneathRoot
-				for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() {
-					switch dependency.source {
-					case .instantiated, .forwarded:
-						continue
-					case let .received(isOnlyIfAvailable):
-						if isOnlyIfAvailable {
-							onlyIfAvailable.append(dependency.property)
-						} else {
-							required.append(dependency.property)
-						}
-					case let .aliased(fulfillingProperty, _, isOnlyIfAvailable):
-						guard !aliasIsDeclared[dependencyIndex] else { continue }
-						if isOnlyIfAvailable {
-							onlyIfAvailable.append(fulfillingProperty)
-						} else {
-							required.append(fulfillingProperty)
-						}
-					}
-				}
-			}
-			ownRequired.append(required)
-			ownOnlyIfAvailable.append(onlyIfAvailable)
-			declared.append(declaredByNode)
-		}
+		let (ownRequired, ownOnlyIfAvailable, declared) = Self.ownReceives(of: nodes, recordFacts: &recordFacts)
 		// The forms a property provides and those a receive only if available of it reads are compared where a world
 		// compares them (`receiveColumns`): a production world with none of these compares none.
-		let comparesForms = ownOnlyIfAvailable.contains { !$0.isEmpty }
-			|| nodes.contains { node in
-				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
-			}
+		let comparesForms = nodes.indices.contains { Self.makesFormsCompared(nodes[$0], ownOnlyIfAvailable: ownOnlyIfAvailable[$0]) }
 
 		// A declaration hides a receive of its property and of the property's optional form, and, from a receive only if
 		// available, of each form that receive reads.
 		func isHidden(_ property: Property, by declarations: Set<Property>) -> Bool {
-			declarations.contains(property) || declarations.contains(property.asUnwrappedProperty)
+			Self.isHidden(property, by: declarations)
 		}
 		func isHiddenFromOnlyIfAvailableReceive(_ property: Property, by declarations: Set<Property>) -> Bool {
-			isHidden(property, by: declarations) || (comparesForms && property.formsReadByOnlyIfAvailableReceive.contains(where: declarations.contains))
+			Self.isHiddenFromOnlyIfAvailableReceive(property, by: declarations, comparesForms: comparesForms)
 		}
 		func followsEdge(_ edge: Int) -> Bool {
 			!edgeIsFill[edge]
@@ -290,11 +236,86 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 	private let boundFromScopeStructByEdge: [Int: [Property]]
 	private let boundLabelsByNode: [[String]]
 
+	/// Each node's own required and only-if-available receives, and what it declares, as `receiveColumns` reads them.
+	static func ownReceives(of nodes: [TypeFactsDeclaration], recordFacts: inout TypeFactsRecordFacts.ByRecord) -> (required: [[Property]], onlyIfAvailable: [[Property]], declared: [Set<Property>]) {
+		var ownRequired = [[Property]]()
+		var ownOnlyIfAvailable = [[Property]]()
+		var declared = [Set<Property>]()
+		ownRequired.reserveCapacity(nodes.count)
+		ownOnlyIfAvailable.reserveCapacity(nodes.count)
+		declared.reserveCapacity(nodes.count)
+		for node in nodes {
+			var required = [Property]()
+			var onlyIfAvailable = [Property]()
+			var declaredByNode = Set<Property>()
+			switch node.key.leaf {
+			case .alias:
+				if let fulfillingProperty = node.aliasFulfillingProperty {
+					if node.isOnlyIfAvailableAlias {
+						onlyIfAvailable.append(fulfillingProperty)
+					} else {
+						required.append(fulfillingProperty)
+					}
+				}
+			case .hole:
+				break
+			case .none:
+				let facts = recordFacts.facts(of: node.scope)
+				// A world's root is handed its forwarded properties by no scope above it, so they hide nothing its tree receives
+				// but the instances of the wrappers among them.
+				let isRoot = node.property == nil
+				declaredByNode = Set(isRoot ? facts.declaredAtRoot : facts.declaredBeneathRoot)
+				let aliasIsDeclared = isRoot ? facts.aliasIsDeclaredAtRoot : facts.aliasIsDeclaredBeneathRoot
+				for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() {
+					switch dependency.source {
+					case .instantiated, .forwarded:
+						continue
+					case let .received(isOnlyIfAvailable):
+						if isOnlyIfAvailable {
+							onlyIfAvailable.append(dependency.property)
+						} else {
+							required.append(dependency.property)
+						}
+					case let .aliased(fulfillingProperty, _, isOnlyIfAvailable):
+						guard !aliasIsDeclared[dependencyIndex] else { continue }
+						if isOnlyIfAvailable {
+							onlyIfAvailable.append(fulfillingProperty)
+						} else {
+							required.append(fulfillingProperty)
+						}
+					}
+				}
+			}
+			ownRequired.append(required)
+			ownOnlyIfAvailable.append(onlyIfAvailable)
+			declared.append(declaredByNode)
+		}
+		return (ownRequired, ownOnlyIfAvailable, declared)
+	}
+
+	/// Whether a declaration of `declarations` hides a receive of `property`: of the property, or of its optional form.
+	static func isHidden(_ property: Property, by declarations: Set<Property>) -> Bool {
+		declarations.contains(property) || declarations.contains(property.asUnwrappedProperty)
+	}
+
+	/// Whether a declaration of `declarations` hides a receive only if available of `property`: as it hides any receive, or,
+	/// where the world compares forms, by declaring a form that receive reads.
+	static func isHiddenFromOnlyIfAvailableReceive(_ property: Property, by declarations: Set<Property>, comparesForms: Bool) -> Bool {
+		isHidden(property, by: declarations) || (comparesForms && property.formsReadByOnlyIfAvailableReceive.contains(where: declarations.contains))
+	}
+
+	/// Whether a node makes its world compare the forms a property provides with those a receive only if available of it
+	/// reads (`receiveColumns`): a receive only if available, an alias leaf, a fill, or a scope with hole arguments, a seam
+	/// call or a public mock call.
+	static func makesFormsCompared(_ node: TypeFactsDeclaration, ownOnlyIfAvailable: [Property]) -> Bool {
+		!ownOnlyIfAvailable.isEmpty || node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
+	}
+
 	/// What each node's subtree reads from above it, as `ReadsFromAbove` folds it, over sets: a node's own reads, and what
 	/// each edge it follows leads to that neither the node nor the edge hides. The graph numbers its components so that
 	/// every component an edge leaves a component for is finished first; a component on a cycle is folded until no member
 	/// gains a read.
-	private static func readsFromAbove(
+	static func readsFromAbove(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		own: (_ node: Int) -> [Property],
 		isHidden: (_ property: Property, _ node: Int) -> Bool,
@@ -347,7 +368,7 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 	/// `receiveColumns` finds it: a seam call's own, and the alias's fulfilling property where a child's tree requires the
 	/// alias, or requires through an alias a property of the alias's label that the alias provides a form of, carried up
 	/// until a scope declares its label. The rows are found again until no alias joins them.
-	private static func requiredAliasFulfillingRows(
+	static func requiredAliasFulfillingRows(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		declared: [Set<Property>],
 		requiredRows: [Set<Property>],

@@ -58,11 +58,17 @@ extension DependencyTreeGenerator {
 		/// - Parameter workObserver: Where the work of reading the parameters' labels is counted
 		///   (`GenerationWork.Step.readingParameterLabelsOfFacts`): the run's observer where the pass proceeds with these
 		///   reads, else none.
-		init(facts: some SeamSignatureFacts, instantiables: [TypeDescription: Instantiable], workObserver: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?) {
+		///   - receiverRows: The receivers of the trees the module's seams share, which the walk of the receivers takes where
+		///     it reaches one, or `nil` where no seams share a tree.
+		init(facts: some SeamSignatureFacts, instantiables: [TypeDescription: Instantiable], receiverRows: SeamReceiverRows?, workObserver: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?) {
 			requiredReceivedProperties = facts.requiredReceivedPropertiesOfRoot
 			requiredAliasFulfillingProperties = facts.requiredAliasFulfillingPropertiesOfRoot
 			typesDeclaredEscaping = facts.typesDeclaredEscapingOfRoot
-			receivers = facts.receiversOfRoot(instantiables: instantiables)
+			receivers = facts.receiversOfRoot(instantiables: instantiables, rows: receiverRows)
+			if receiverRows != nil, let observer = SeamReceiverRowsObservation.observer {
+				let receiversOfWholeTree = facts.receiversOfRoot(instantiables: instantiables, rows: nil)
+				observer(receivers.map { String(describing: $0) }, receiversOfWholeTree.map { String(describing: $0) })
+			}
 			makeParameterReads = {
 				GenerationWork.$observer.withValueInItsOwnFrame(workObserver) {
 					facts.parameterReadsOfRoot
@@ -94,9 +100,9 @@ extension DependencyTreeGenerator {
 	/// tree closes a cycle there: the declaration's own receives are judged, and nothing beneath it. Lives only while the
 	/// facts' `SeamTreeReads` is made.
 	fileprivate struct FactsReceiversWalk {
-		init(graph: some SeamTreeFoldInputs, instantiables: [TypeDescription: Instantiable]) {
+		init(graph: some SeamTreeFoldInputs, instantiables: [TypeDescription: Instantiable], rows: SeamReceiverRows?) {
 			let nodes = graph.graph.nodes
-			let readsFromAbove = Self.readsFromAbove(of: graph)
+			let readsFromAbove = Self.readsFromAbove(of: graph, rows: rows)
 			let handedMemoByLabelByFillEdge = graph.handedMemoByLabelByFillEdge
 			let fillEdgesBuiltInSendableFunction = graph.fillEdgesBuiltInSendableFunction
 			// The visits made, each projected to what its node's subtree reads from above, as the tree's walk projects its
@@ -104,7 +110,17 @@ extension DependencyTreeGenerator {
 			// projections are read once per node; both die with the walk.
 			var visitsMade = Set<Visit>()
 			var formsProvidingReadsByNode = [Int: (labels: Set<String>, forms: Set<Property>)]()
-			var keptDeclarationIndices = [Declaration: Int]()
+			var keptDeclarationIndices = [SeamReceiverDeclaration: Int]()
+			// The receivers kept by the dense IDs of the declarations the rows hold.
+			var keptIndicesByDeclarationID = [Int32: Int]()
+			func keepRowReceiver(_ receiver: SeamReceiver, declarationID: Int32) {
+				if let keptIndex = keptIndicesByDeclarationID[declarationID] {
+					receivers[keptIndex].isFromReportedSeamCall = receivers[keptIndex].isFromReportedSeamCall && receiver.isFromReportedSeamCall
+				} else {
+					keptIndicesByDeclarationID[declarationID] = receivers.endIndex
+					receivers.append(receiver)
+				}
+			}
 			var framesToVisit = [Frame(node: 0, providedProperties: [], fillMemos: [:], cycleIdentitiesAbove: [], closesCycle: false)]
 			while let frame = framesToVisit.popLast() {
 				let node = nodes[frame.node]
@@ -123,6 +139,31 @@ extension DependencyTreeGenerator {
 					fillMemos: frame.fillMemos.filter { reads.labels.contains($0.key) }.mapValues(\.edge),
 				)
 				guard visitsMade.insert(visit).inserted else { continue }
+				// A shared declaration's tree is the same in every seam: its row holds what a walk of it finds.
+				if !frame.closesCycle, let row = rows?.row(of: node.key) {
+					func isProvidedAbove(_ property: Property) -> Bool {
+						SeamReceiverRows.isProvided(property, by: frame.providedProperties)
+					}
+					if frame.fillMemos.isEmpty {
+						for item in row.items where !isProvidedAbove(item.property) {
+							keepRowReceiver(item.receiver, declarationID: item.declarationID)
+						}
+					} else {
+						// A memo above that serves a receive provides it down to the first declaration between that hides the memo.
+						var placedItems = [(place: Int32, item: SeamReceiverRows.Item)]()
+						for item in row.items where !isProvidedAbove(item.property) {
+							let place = frame.fillMemos[item.property.label]?.serves(item.property, reading: readsFromAbove) == true ? item.firstUnprovidedBeneathLabel : item.firstUnprovided
+							if place >= 0 {
+								placedItems.append((place, item))
+							}
+						}
+						// A stable sort: two items of one place keep the row's order.
+						for placedItem in placedItems.enumerated().sorted(by: { ($0.element.place, $0.offset) < ($1.element.place, $1.offset) }) {
+							keepRowReceiver(placedItem.element.item.receiver, declarationID: placedItem.element.item.declarationID)
+						}
+					}
+					continue
+				}
 				let scope = node.scope
 				let instantiable = scope.instantiable
 				// A scope that closes a cycle declares nothing for scopes beneath it, and has none.
@@ -133,8 +174,10 @@ extension DependencyTreeGenerator {
 						|| frame.fillMemos[property.label]?.serves(property, reading: readsFromAbove) == true
 				}
 				func keep(_ receiver: SeamReceiver) {
-					let declaration = Declaration(declaringType: receiver.declaringType, declarationLocation: receiver.declarationLocation, property: receiver.property)
-					if let keptIndex = keptDeclarationIndices[declaration] {
+					let declaration = SeamReceiverDeclaration(declaringType: receiver.declaringType, declarationLocation: receiver.declarationLocation, property: receiver.property)
+					if let declarationID = rows?.declarationID(of: declaration) {
+						keepRowReceiver(receiver, declarationID: declarationID)
+					} else if let keptIndex = keptDeclarationIndices[declaration] {
 						receivers[keptIndex].isFromReportedSeamCall = receivers[keptIndex].isFromReportedSeamCall && receiver.isFromReportedSeamCall
 					} else {
 						keptDeclarationIndices[declaration] = receivers.endIndex
@@ -265,13 +308,6 @@ extension DependencyTreeGenerator {
 			let fillMemos: [String: Int]
 		}
 
-		/// A receive's declaration: one type's receive of one property, at one location.
-		private struct Declaration: Hashable {
-			let declaringType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
-			let property: Property
-		}
-
 		/// The fields of one label a fill binds from its site's struct as the memo of a deferred parameter, or as the memo
 		/// some route hands it on a carried route, along the fill's edge, whose child is the fill's built type. They are the
 		/// hole's fields, not its case's (`ScopeGenerator.caseFields(of:)`), which differ only where the case's places hold
@@ -393,7 +429,9 @@ extension DependencyTreeGenerator {
 			return labelsRead
 		}
 
-		private static func readsFromAbove(of graph: some SeamTreeFoldInputs) -> ReadsOfSubtrees {
+		/// Where `rows` holds a node's row, what the row says its tree reads stands for the node's own reads, and its edges
+		/// are not followed; a node only rows reach reads nothing here.
+		private static func readsFromAbove(of graph: some SeamTreeFoldInputs, rows: SeamReceiverRows?) -> ReadsOfSubtrees {
 			let nodes = graph.graph.nodes
 			var requests = [Property]()
 			var requestIDs = [Property: Int32]()
@@ -406,8 +444,17 @@ extension DependencyTreeGenerator {
 				requestIDs[property] = id
 				return id
 			}
-			let ownRequests = nodes.map { node -> [Int32] in
+			var rowNodes = [Int]()
+			let ownRequests = nodes.enumerated().map { index, node -> [Int32] in
 				guard node.key.leaf == .none else { return [] }
+				if let rows {
+					if let row = rows.row(of: node.key) {
+						rowNodes.append(index)
+						return row.requests.map(id(of:))
+					} else if rows.isInside(node.key) {
+						return []
+					}
+				}
 				return node.scope.instantiable.dependencies.compactMap { dependency in
 					switch dependency.source {
 					case .received:
@@ -438,10 +485,27 @@ extension DependencyTreeGenerator {
 			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: requests.count) { edge, insert in
 				insertRequests(providedBy: graph.propertiesHiddenFromCaller(atEdge: edge), insert)
 			}
-			let rows = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge).rows
-			return ReadsOfSubtrees(rows: rows, requests: requests, requestIDs: requestIDs)
+			var followsEdge = [Bool]()
+			if !rowNodes.isEmpty {
+				followsEdge = [Bool](repeating: true, count: graph.graph.edgeCount)
+				for node in rowNodes {
+					for edge in graph.graph.edgeIndices(from: node) {
+						followsEdge[edge] = false
+					}
+				}
+			}
+			let readRows = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, followsEdge: { followsEdge.isEmpty || followsEdge[$0] }, hiddenAtEdge: hiddenAtEdge).rows
+			return ReadsOfSubtrees(rows: readRows, requests: requests, requestIDs: requestIDs)
 		}
 	}
+}
+
+/// What a test observes of the receivers of each seam whose walk takes the rows of the trees seams share
+/// (`DependencyTreeGenerator.SeamReceiverRows`): on every signature pass, the receivers found with the rows and those a walk
+/// of the whole tree finds, each spelled in full, which must be the same, in the same order. Only a test sets it; the
+/// second walk is made for it alone.
+public enum SeamReceiverRowsObservation {
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ receiversFromRows: [String], _ receiversOfWholeTree: [String]) -> Void>?
 }
 
 /// What a test observes of the fills the facts of a seam's own root draw (`TypeFactsGraph.drawnFills`): on every signature
@@ -778,7 +842,8 @@ protocol SeamSignatureFacts {
 	/// The names the tree's declarations declare `@escaping`, a fill's excluded.
 	var typesDeclaredEscapingOfRoot: Set<TypeDescription> { get }
 	/// Every receive that leaves the seam, each declaration once, where a walk from the root first reaches it.
-	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver]
+	/// `rows` holds the receivers of the trees seams share, or is `nil` where none share one.
+	func receiversOfRoot(instantiables: [TypeDescription: Instantiable], rows: DependencyTreeGenerator.SeamReceiverRows?) -> [DependencyTreeGenerator.SeamReceiver]
 	/// The reads of the seam's parameters the tree makes.
 	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads { get }
 	/// The name of every builder function the tree declares, with and without the functions that build its hole sites'
@@ -788,8 +853,8 @@ protocol SeamSignatureFacts {
 
 extension SeamTreeFoldInputs {
 	/// Every receive that leaves the seam, each declaration once, where a walk from the root first reaches it.
-	func receiversFolded(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
-		DependencyTreeGenerator.FactsReceiversWalk(graph: self, instantiables: instantiables).receivers
+	func receiversFolded(instantiables: [TypeDescription: Instantiable], rows: DependencyTreeGenerator.SeamReceiverRows?) -> [DependencyTreeGenerator.SeamReceiver] {
+		DependencyTreeGenerator.FactsReceiversWalk(graph: self, instantiables: instantiables, rows: rows).receivers
 	}
 }
 

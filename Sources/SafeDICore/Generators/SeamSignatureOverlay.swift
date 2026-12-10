@@ -72,8 +72,8 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 		folds.requiredAliasFulfillingPropertiesOfRoot
 	}
 
-	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
-		folds.receiversFolded(instantiables: instantiables)
+	func receiversOfRoot(instantiables: [TypeDescription: Instantiable], rows: DependencyTreeGenerator.SeamReceiverRows?) -> [DependencyTreeGenerator.SeamReceiver] {
+		folds.receiversFolded(instantiables: instantiables, rows: rows)
 	}
 
 	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads {
