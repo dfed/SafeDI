@@ -115,7 +115,8 @@ struct MockEnteredSlots: Sendable {
 		}
 		// Every world names its own slots, from its own declarations alone, so that no other mock root of the module, nor its
 		// name, changes a mock's text. It numbers them by the shape of each component it reaches (`MockSlotNumbering`), so
-		// every world that reaches a component enters its places under the same numbers; a world whose shapes do not settle
+		// every world that reaches a component enters its places under the same numbers; a component whose shapes do not
+		// settle takes its range in the order of the world's own walk, and a world one slot of which two components hold
 		// keeps the numbers of its own walk.
 		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
 		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))

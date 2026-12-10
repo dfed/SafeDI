@@ -30,10 +30,11 @@
 /// holds a slot, where its edges lead, inside the component or to the extent of a component it reaches, and the shapes
 /// of the declarations of the component that lead to it, ranked by comparing these, never by a name or a declaration's
 /// place in the world. Where no declaration's shape is its own after `refinementRoundLimit` rounds, the component is
-/// symmetric, and the world keeps the numbers of its own walk (`numbers(slotCount:slotIndexByDeclaration:in:stepCount:)`
-/// returns `nil`). So does a world one slot of which is held by declarations of two components, such as a value twin
-/// off the cycle its lazy twin is on: the component above would enter a number of the one beneath, which a component
-/// beside that one can take too.
+/// symmetric: its slots take the numbers of its range in the order the world's own walk reached them, which can differ
+/// between worlds, while every other component keeps the numbers its shape gives it. A world one slot of which is held
+/// by declarations of two components, such as a value twin off the cycle its lazy twin is on, keeps the numbers of its
+/// own walk throughout (`numbers(slotCount:slotIndexByDeclaration:in:stepCount:)` returns `nil`): the component above
+/// would enter a number of the one beneath, which a component beside that one can take too.
 ///
 /// Work: per component that holds a slot, at most `refinementRoundLimit` rounds, each sorting its declarations' shapes,
 /// which hold an entry per edge: the world's declarations and edges times a constant and a logarithm, counted in
@@ -45,6 +46,7 @@ enum MockSlotNumbering {
 	/// The number of each slot, by its position in the world's slots, or `nil` where the world keeps the numbers of its
 	/// own walk.
 	static func numbers(slotCount: Int, slotIndexByDeclaration: [Int32], in world: some NodeRecordWorldCounts & NodeRecordVariantFacts & NodeRecordCycleFacts, stepCount: inout Int) -> [Int32]? {
+		guard slotCount > 0 else { return [] }
 		let declarations = 0..<Int32(world.declarationCount)
 		var componentCount = 0
 		for declaration in declarations {
@@ -75,7 +77,7 @@ enum MockSlotNumbering {
 					offset = max(offset, extentByComponent[Int(world.component(of: target))])
 				}
 			}
-			guard let order = slotsInOrder(of: componentDeclarations, component: Int32(component), slotIndexByDeclaration: slotIndexByDeclaration, extentByComponent: extentByComponent, positionByDeclaration: &positionByDeclaration, in: world, stepCount: &stepCount) else { return nil }
+			let order = slotsInOrder(of: componentDeclarations, component: Int32(component), slotIndexByDeclaration: slotIndexByDeclaration, extentByComponent: extentByComponent, positionByDeclaration: &positionByDeclaration, in: world, stepCount: &stepCount)
 			for (position, slot) in order.enumerated() {
 				numbers[Int(slot)] = offset + Int32(position)
 			}
@@ -84,18 +86,21 @@ enum MockSlotNumbering {
 		return numbers
 	}
 
-	/// The component's slots in the order the walk from its declaration of a shape of its own first reaches them, or `nil`
-	/// where it has none.
-	private static func slotsInOrder(of declarations: [Int32], component: Int32, slotIndexByDeclaration: [Int32], extentByComponent: [Int32], positionByDeclaration: inout [Int32], in world: some NodeRecordVariantFacts & NodeRecordCycleFacts, stepCount: inout Int) -> [Int32]? {
+	/// The component's slots in the order the walk from its declaration of a shape of its own first reaches them, or, where
+	/// it has none, in the order the world's own walk reached them.
+	private static func slotsInOrder(of declarations: [Int32], component: Int32, slotIndexByDeclaration: [Int32], extentByComponent: [Int32], positionByDeclaration: inout [Int32], in world: some NodeRecordVariantFacts & NodeRecordCycleFacts, stepCount: inout Int) -> [Int32] {
 		guard declarations.contains(where: { slotIndexByDeclaration[Int($0)] >= 0 }) else { return [] }
 		for (position, declaration) in declarations.enumerated() {
 			positionByDeclaration[Int(declaration)] = Int32(position)
 		}
 		// Each edge as the position of its target inside the component, or, out of it, as `-1 - extent` of the component it
-		// leads to, which no position is.
+		// leads to, which no position is, or as `Int32.min` for a component numbered after this one, reached only along a
+		// re-entered fill, which no extent's code is.
 		let edges = declarations.map { declaration in
 			world.edges(from: declaration).map { target in
-				world.component(of: target) == component ? positionByDeclaration[Int(target)] : -1 - extentByComponent[Int(world.component(of: target))]
+				let targetComponent = world.component(of: target)
+				guard targetComponent != component else { return positionByDeclaration[Int(target)] }
+				return targetComponent < component ? -1 - extentByComponent[Int(targetComponent)] : Int32.min
 			}
 		}
 		var sources = [[Int32]](repeating: [], count: declarations.count)
@@ -131,7 +136,9 @@ enum MockSlotNumbering {
 		for rank in ranks {
 			declarationsByRank[rank, default: 0] += 1
 		}
-		guard let start = ranks.indices.filter({ declarationsByRank[ranks[$0]] == 1 }).min(by: { ranks[$0] < ranks[$1] }) else { return nil }
+		guard let start = ranks.indices.filter({ declarationsByRank[ranks[$0]] == 1 }).min(by: { ranks[$0] < ranks[$1] }) else {
+			return Set(declarations.lazy.map { slotIndexByDeclaration[Int($0)] }.filter { $0 >= 0 }).sorted()
+		}
 		// A depth-first walk on an explicit stack, each declaration's edges in order.
 		var order = [Int32]()
 		var isOrdered = Set<Int32>()
