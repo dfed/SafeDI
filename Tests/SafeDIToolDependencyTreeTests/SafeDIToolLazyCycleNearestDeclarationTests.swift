@@ -1698,15 +1698,15 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Hub {
 		    public convenience init() {
 		        let mark = Mark()
-		        func __safeDI_tBuilder(mark: Mark) -> T {
-		            let reader = MarkReader(mark: mark)
+		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
+		            let reader = MarkReader(mark: mark.instance)
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder)
 		        }
 		        func __safeDI_cBuilder() -> C {
 		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: mark.instance)
+		                __safeDI_tBuilder(mark: mark)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
@@ -1714,10 +1714,10 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            Mark()
 		        }
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark)
+		            __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
 		        }
 		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		        let t: T = __safeDI_tBuilder(mark: mark)
+		        let t: T = __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
 		        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
 		    }
 		}
@@ -5293,8 +5293,9 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesLazyWrapperAlongCycle_whenTypeInsideCycleDeclaresLabelAsSendableLazilyInstantiated() async throws {
 		// `Redeclarer` declares `label` lazily inside the cycle of `Outer` and `Inner`: every function of the cycle takes the
-		// wrapper, so `Reader` makes the value only when it is built, and `Root` passes its own value wrapped.
-		try await expectGeneratedTree(of: Self.lazyLabelCycleFixture(lazyDeclarer: "Redeclarer"), root: "Root", equals: """
+		// wrapper, so `Reader` makes the value only when it is built, and `Root` passes its own value wrapped. `Root`'s mock
+		// makes it as late, as a mock and the tree it mocks agree on when each value is made.
+		try await expectGeneratedTree(of: Self.lazyLabelCycleFixture(lazyDeclarer: "Redeclarer", generatesMock: true), root: "Root", equals: """
 		extension Root {
 		    public convenience init() {
 		        let label = Label()
@@ -5343,6 +5344,183 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        self.init(label: label, outerBuilder: outerBuilder, outer: outer)
 		    }
 		}
+		""", mock: """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            label: (() -> Label)? = nil,
+		            outerBuilder: Outer.SafeDIMockConfiguration = .init(),
+		            outer: Outer.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                label: label,
+		                outerBuilder: outerBuilder,
+		                outer: outer
+		            )
+		        }
+
+		        var label: (() -> Label)? { __safeDI_storage.label }
+		        var outerBuilder: Outer.SafeDIMockConfiguration { __safeDI_storage.outerBuilder }
+		        var outer: Outer.SafeDIMockConfiguration { __safeDI_storage.outer }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                label: (() -> Label)?,
+		                outerBuilder: Outer.SafeDIMockConfiguration,
+		                outer: Outer.SafeDIMockConfiguration
+		            ) {
+		                self.label = label
+		                self.outerBuilder = outerBuilder
+		                self.outer = outer
+		            }
+
+		            let label: (() -> Label)?
+		            let outerBuilder: Outer.SafeDIMockConfiguration
+		            let outer: Outer.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let label = if let safeDIBuilder = safeDIOverrides.label { safeDIBuilder() } else { Label() }
+		        let __safeDI_outerBuilder__overrides = safeDIOverrides.outerBuilder
+		        @Sendable nonisolated func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> { __safeDI_innerBuilder(__safeDI_entered: __safeDI_entered.entering(1, Inner.SafeDIMockConfiguration())) }
+		            let __safeDI_readerBuilder__safeDIBuilder = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label }, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder(__safeDI_entered: __safeDI_Entered<Inner.SafeDIMockConfiguration>) -> Inner {
+		            let outerBuilder = SendableInstantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.outerBuilder, nearestOfType: true)) }
+		            let lazyBuilder = SendableInstantiator<Redeclarer> { __safeDI_lazyBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.lazyBuilder)) }
+		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_lazyBuilder(__safeDI_entered: __safeDI_Entered<Redeclarer.SafeDIMockConfiguration>) -> Redeclarer {
+		            let __safeDI_label__safeDIBuilder = __safeDI_entered.configuration.label
+		            let label = SendableLazilyInstantiated<Label> {
+		                __safeDI_label(safeDIOverrides: __safeDI_label__safeDIBuilder)
+		            }
+		            let innerBuilder = SendableInstantiator<Inner> { __safeDI_innerBuilder_(label: label, __safeDI_entered: __safeDI_entered.entering(1, Inner.SafeDIMockConfiguration())) }
+		            return Redeclarer(label: label, innerBuilder: innerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder_(label: SendableLazilyInstantiated<Label>, __safeDI_entered: __safeDI_Entered<Inner.SafeDIMockConfiguration>) -> Inner {
+		            let outerBuilder = SendableInstantiator<Outer> { __safeDI_outerBuilder_(label: label, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.outerBuilder, nearestOfType: true)) }
+		            let lazyBuilder = SendableInstantiator<Redeclarer> { __safeDI_lazyBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.lazyBuilder)) }
+		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_outerBuilder_(label: SendableLazilyInstantiated<Label>, __safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> { __safeDI_innerBuilder_(label: label, __safeDI_entered: __safeDI_entered.entering(1, Inner.SafeDIMockConfiguration())) }
+		            let __safeDI_readerBuilder__safeDIBuilder = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: label, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_label(safeDIOverrides: (@Sendable () -> Label)?) -> Label {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Label() }
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>, safeDIOverrides: (@Sendable (Label) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(label.instance) } else { Reader(label: label.instance) }
+		        }
+		        let outerBuilder = SendableInstantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_outerBuilder__overrides, nearestOfType: true)) }
+		        func __safeDI_outer(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
+		            let innerBuilder = SendableInstantiator<Inner> { __safeDI_innerBuilder(__safeDI_entered: __safeDI_entered.entering(1, Inner.SafeDIMockConfiguration())) }
+		            let __safeDI_readerBuilder__safeDIBuilder = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label }, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
+		        }
+		        let outer: Outer = __safeDI_outer(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.outer))
+		        return Root(label: label, outerBuilder: outerBuilder, outer: outer)
+		    }
+		}
+		#endif
 		""", buildsTheSameValuesAs: Self.handBuiltLazyLabelCycle(lazyDeclarer: "Redeclarer"))
 	}
 
@@ -5446,12 +5624,14 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	/// `Outer` and `Inner` build each other through `SendableInstantiator`s, and `Outer` builds `Reader`, which receives
 	/// `label`. Inside the cycle, `Inner` builds `lazyDeclarer`, which declares `label` as `SendableLazilyInstantiated<Label>`,
-	/// and `plainDeclarer`, which declares it as `Label`, each building `Inner` again; `Root` declares `label` as `Label`.
-	private static func lazyLabelCycleFixture(lazyDeclarer: String, plainDeclarer: String? = nil, plainDeclaredFirst: Bool = false) -> [String] {
+	/// and `plainDeclarer`, which declares it as `Label`, each building `Inner` again; `Root` declares `label` as `Label`, and
+	/// generates a mock where `generatesMock` is `true`.
+	private static func lazyLabelCycleFixture(lazyDeclarer: String, plainDeclarer: String? = nil, plainDeclaredFirst: Bool = false, generatesMock: Bool = false) -> [String] {
 		let lazyBuilder = "@Instantiated let lazyBuilder: SendableInstantiator<\(lazyDeclarer)>"
 		let plainBuilder = plainDeclarer.map { ["@Instantiated let plainBuilder: SendableInstantiator<\($0)>"] } ?? []
 		return [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let outer: Outer"], conformances: ", Sendable"),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: SendableInstantiator<Outer>", "@Instantiated let outer: Outer"], conformances: ", Sendable")
+				.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: generatesMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)"),
 			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: SendableInstantiator<Inner>", "@Instantiated let readerBuilder: SendableInstantiator<Reader>"], conformances: ", Sendable"),
 			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: SendableInstantiator<Outer>"] + (plainDeclaredFirst ? plainBuilder + [lazyBuilder] : [lazyBuilder] + plainBuilder), conformances: ", Sendable"),
 			seamFixtureType(named: lazyDeclarer, isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: SendableInstantiator<Inner>"], conformances: ", Sendable"),
