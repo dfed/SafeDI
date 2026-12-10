@@ -3318,6 +3318,30 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 	@Test(arguments: CallingMockCaller.allCases, CalledTypeDeclaration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_leavesTheDefaultOfTheTypeBuiltInsideTheSendableFunction_whenFillHoldsItInASendableInstantiator(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async throws {
+		// `Part`, which `DefaultService` holds in a `SendableInstantiator`, takes `count: Int = 7`: no override reaches a
+		// fill’s tree, so the `@Sendable` builder function leaves `count` to its default, as production does.
+		let result = try await GraphFuzzerCallingMockCheck.run(Self.graph(
+			named: "a fill whose fulfiller instantiates a type taking a defaulted parameter inside a @Sendable function",
+			mock: Self.fillInstantiatingGizmoModules(caller: caller.attribute, callee: calledTypes.attribute, defaultServiceProperties: ["part: SendableInstantiator<Part>"], appDeclarations: Self.partTakingDefaultedParameter),
+			twin: Self.fillInstantiatingGizmoModules(caller: Self.twinCaller, callee: Self.twinCalledTypes, defaultServiceProperties: ["part: SendableInstantiator<Part>"], appDeclarations: Self.partTakingDefaultedParameter),
+			callerTypeName: "Screen",
+			caller: caller,
+			implementationIsVisible: false,
+			expectedPassUpLabels: ["gizmoSendableBuilder"],
+			expectedTwinInitializerLabels: nil,
+			valueProbes: [DifferentialValueProbe(
+				name: "Screen",
+				expression: "App.Screen.mock(gizmoSendableBuilder: { App.StubGizmo() })",
+				knownRightExpression: "App.Screen(gizmoSendableBuilder: { App.StubGizmo() })",
+			)],
+		), seed: 0)
+
+		Self.expectTakesTwinsBuilders(result, labels: ["gizmoSendableBuilder"])
+	}
+
+	@Test(arguments: CallingMockCaller.allCases, CalledTypeDeclaration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_takesTheWrappersBuilderForWhatTheFillInstantiates_whenPlaceIsAnErasedInstantiator(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async throws {
 		// `DefaultService` instantiates `makeGizmo: ErasedInstantiator<Int, any Gizmo>`, fulfilled by `DefaultGizmo`, which is
 		// no `@Instantiable` type, so the builder forwards an `Int`.
@@ -8287,6 +8311,18 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	public final class Part: Instantiable {
 	    public init(gizmo: any Gizmo) { self.gizmo = gizmo }
 	    @Instantiated public let gizmo: any Gizmo
+	}
+
+	"""
+
+	/// `part`, whose initializer also takes a parameter with a default value.
+	private static let partTakingDefaultedParameter = """
+
+	@Instantiable
+	public final class Part: Instantiable {
+	    public init(gizmo: any Gizmo, count: Int = 7) { self.gizmo = gizmo; self.count = count }
+	    @Instantiated public let gizmo: any Gizmo
+	    public let count: Int
 	}
 
 	"""

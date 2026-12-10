@@ -10181,6 +10181,224 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reentersFirstCallsLevelsFromFillsOfSecondCall_whenOneFillingTypeFillsTwoHolesOfTwoCallsAndBuildsFirstCalledTypeAgain() async throws {
+		// As above, but `Host` also builds `Panel`, a second public mock of `Core` whose two holes `Fill` fills too. Each fill
+		// of `Panel` holds a call of `Screen` that re-enters `Host`'s call of `Screen`, whose level functions `Panel`'s call
+		// declares again (`NodeRecords.callsReenteredBeneath`), so the call of `Screen` inside every fill is entered again,
+		// never built, and no fill is a member of a cycle built two ways (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`).
+		// The walk builds the same values.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContent: [
+				"""
+				public protocol HoleProtocol {}
+
+				public struct AnyHole: HoleProtocol {
+				    public init(_ value: any HoleProtocol) {
+				        self.value = value
+				    }
+
+				    public let value: any HoleProtocol
+				}
+
+				public struct AnyHoleOther: HoleProtocol {
+				    public init(_ value: any HoleProtocol) {
+				        self.value = value
+				    }
+
+				    public let value: any HoleProtocol
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(holeBuilder: ErasedInstantiator<(), AnyHole>, holeBuilderOther: ErasedInstantiator<(), AnyHoleOther>) {
+				        self.holeBuilder = holeBuilder
+				        self.holeBuilderOther = holeBuilderOther
+				    }
+
+				    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) let holeBuilder: ErasedInstantiator<(), AnyHole>
+				    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) let holeBuilderOther: ErasedInstantiator<(), AnyHoleOther>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Panel: Instantiable {
+				    init(holeBuilder: ErasedInstantiator<(), AnyHole>, holeBuilderOther: ErasedInstantiator<(), AnyHoleOther>) {
+				        self.holeBuilder = holeBuilder
+				        self.holeBuilderOther = holeBuilderOther
+				    }
+
+				    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) let holeBuilder: ErasedInstantiator<(), AnyHole>
+				    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) let holeBuilderOther: ErasedInstantiator<(), AnyHoleOther>
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+				"""
+				import Core
+
+				@Instantiable
+				public final class Fill: Instantiable, HoleProtocol {
+				    public init(screenBuilder: Instantiator<Screen>) {
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable {
+				    public init(screen: Screen, panel: Panel) {
+				        self.screen = screen
+				        self.panel = panel
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let panel: Panel
+				}
+				""",
+			], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+
+		#if DEBUG
+		extension Host {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Screen)? = nil,
+		            panel: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Panel)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                panel: panel
+		            )
+		        }
+
+		        var screen: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Screen)? { __safeDI_storage.screen }
+		        var panel: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Panel)? { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Screen)?,
+		                panel: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Panel)?
+		            ) {
+		                self.screen = screen
+		                self.panel = panel
+		            }
+
+		            let screen: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Screen)?
+		            let panel: ((@escaping () -> AnyHole, @escaping () -> AnyHoleOther) -> Panel)?
+		        }
+		    }
+
+		    static func mock(
+		        fill_AnyHoleBuilder: (() -> AnyHole)? = nil,
+		        fill_AnyHoleOtherBuilder: (() -> AnyHoleOther)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Host {
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() -> ErasedInstantiator<(), AnyHole>.Builder {
+		                func __safeDI_holeBuilder() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHole(__safeDI_holeBuilder()) }
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Screen_holeBuilderOther() -> ErasedInstantiator<(), AnyHoleOther>.Builder {
+		                func __safeDI_holeBuilderOther() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHoleOther(__safeDI_holeBuilderOther()) }
+		            }
+		            func __safeDI_fill_AnyHoleBuilder_Screen() -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		                .init(holeBuilder: { _ in __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() })
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Screen() -> Screen.SafeDIMockScope_Fill_AnyHoleOther.__safeDI_Builder<AnyHoleOther> {
+		                .init(holeBuilderOther: { _ in __safeDI_fill_AnyHoleOtherBuilder_Screen_holeBuilderOther() })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_CFC0944B23CC3995.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let fill_AnyHoleBuilder { fill_AnyHoleBuilder() } else { __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder()(()) } }, { if let fill_AnyHoleOtherBuilder { fill_AnyHoleOtherBuilder() } else { __safeDI_fill_AnyHoleOtherBuilder_Screen_holeBuilderOther()(()) } }) } else { Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen()) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        func __safeDI_panel() -> Panel {
+		            func __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() -> ErasedInstantiator<(), AnyHole>.Builder {
+		                func __safeDI_holeBuilder() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHole(__safeDI_holeBuilder()) }
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Screen_holeBuilderOther() -> ErasedInstantiator<(), AnyHoleOther>.Builder {
+		                func __safeDI_holeBuilderOther() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHoleOther(__safeDI_holeBuilderOther()) }
+		            }
+		            func __safeDI_fill_AnyHoleBuilder_Screen() -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		                .init(holeBuilder: { _ in __safeDI_fill_AnyHoleBuilder_Screen_holeBuilder() })
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Screen() -> Screen.SafeDIMockScope_Fill_AnyHoleOther.__safeDI_Builder<AnyHoleOther> {
+		                .init(holeBuilderOther: { _ in __safeDI_fill_AnyHoleOtherBuilder_Screen_holeBuilderOther() })
+		            }
+		            func __safeDI_fill_AnyHoleBuilder_Panel_holeBuilder() -> ErasedInstantiator<(), AnyHole>.Builder {
+		                func __safeDI_holeBuilder() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHole(__safeDI_holeBuilder()) }
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Panel_holeBuilderOther() -> ErasedInstantiator<(), AnyHoleOther>.Builder {
+		                func __safeDI_holeBuilderOther() -> Fill {
+		                    func __safeDI_screenBuilder() -> Screen {
+		                        Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Screen(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return Fill(screenBuilder: screenBuilder)
+		                }
+		                return { _ in AnyHoleOther(__safeDI_holeBuilderOther()) }
+		            }
+		            func __safeDI_fill_AnyHoleBuilder_Panel() -> Panel.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		                .init(holeBuilder: { _ in __safeDI_fill_AnyHoleBuilder_Panel_holeBuilder() })
+		            }
+		            func __safeDI_fill_AnyHoleOtherBuilder_Panel() -> Panel.SafeDIMockScope_Fill_AnyHoleOther.__safeDI_Builder<AnyHoleOther> {
+		                .init(holeBuilderOther: { _ in __safeDI_fill_AnyHoleOtherBuilder_Panel_holeBuilderOther() })
+		            }
+		            _ = Panel.__safeDI_Panel_mock_6C96F565A82B4DA7.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder({ if let fill_AnyHoleBuilder { fill_AnyHoleBuilder() } else { __safeDI_fill_AnyHoleBuilder_Panel_holeBuilder()(()) } }, { if let fill_AnyHoleOtherBuilder { fill_AnyHoleOtherBuilder() } else { __safeDI_fill_AnyHoleOtherBuilder_Panel_holeBuilderOther()(()) } }) } else { Panel.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder_Panel(), fill_AnyHoleOtherBuilder: fill_AnyHoleOtherBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleOtherBuilder_Panel()) }
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        return Host(screen: screen, panel: panel)
+		    }
+		}
+		#endif
+		"""])
+		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [DifferentialValueProbe("Host.mock()")])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesOneParameterToPublicMockCallsInsideTwoFills_whenOnlyThoseCallsReceiveLabel() async throws {
 		// `Screen` builds `Service` and `Board` with their public mocks, whose builders `App` fills with `DefaultUserService`
 		// and `DefaultWidget`, each of which builds `cache` with `Cache`'s public mock. Only those two calls receive `filter`,
