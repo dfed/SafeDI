@@ -120,10 +120,11 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_numbersModuleDeclarationsInNoFreezeAfterSeamSignatures_whenModuleGeneratesSeam() async throws {
-		// A module that generates a seam freezes its whole map twice: once for the validated world, once for the base of its
-		// seams' signature passes. The seam world, whose trees `Root` and `Home` are built from, is that base with the final
-		// seam calls overlaid, so `shared`, which both the passes and the seam world reach, keeps the one module declaration
-		// ID the base gave it. A third freeze would number every declaration of the seam world again.
+		// A module that generates a seam and calls no foreign seam with holes freezes its whole map once: the base of its
+		// seams' signature passes. Its validated scopes are not frozen, since no tree reads them there. The seam world, whose
+		// trees `Root` and `Home` are built from, is that base with the final seam calls overlaid, so `shared`, which both the
+		// passes and the seam world reach, keeps the one module declaration ID the base gave it. A second freeze would number
+		// every declaration of the seam world again.
 		let types = [
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let shared: Shared"]),
 			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
@@ -141,7 +142,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		for await _ in stream {
 			freezeCount += 1
 		}
-		#expect(freezeCount == 2)
+		#expect(freezeCount == 1)
 	}
 
 	@Test(arguments: [false, true])
