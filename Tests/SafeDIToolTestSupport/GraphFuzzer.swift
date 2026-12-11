@@ -2667,17 +2667,17 @@ enum GraphFuzzerGenerator {
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
-	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, and without the
-	/// draws of features 2.3.0 rejects (`Builder.omitsDrawsOlderReleasesReject`), each of which
-	/// draws from a stream of its own, so that the rest of the graph is the corpus's. Release acceptance compares a graph
-	/// only where the older release accepts it, so a graph that draws such a feature would compare nothing. Only release
-	/// acceptance draws it, so no corpus pin moves.
-	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>) -> GraphFuzzerFixture {
+	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, without the draws
+	/// of shapes the last release rejects (`Builder.omitsDrawsLastReleaseRejects`), each of which draws from a stream of its
+	/// own, so that the rest of the graph is the corpus's, and, where `drawsLargeGraphs`, with six or seven types
+	/// (`Builder.drawsLargeGraphs`). Release acceptance compares a graph only where the last release accepts it, so a graph
+	/// that draws such a shape would compare nothing. Only release acceptance draws it, so no corpus pin moves.
+	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, drawsLargeGraphs: Bool = false) -> GraphFuzzerFixture {
 		guard !features.contains(.generateMockPublic) else {
-			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed, omitsDrawsOlderReleasesReject: true).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
+			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
 		}
-		var builder = Builder(seed: seed, features: features, storesEveryParameter: true)
-		builder.omitsDrawsOlderReleasesReject = true
+		var builder = Builder(seed: seed, features: features, storesEveryParameter: true, drawsLargeGraphs: drawsLargeGraphs)
+		builder.omitsDrawsLastReleaseRejects = true
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
@@ -3028,94 +3028,98 @@ enum GraphFuzzerGenerator {
 	}
 
 	private struct Builder {
-		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool) {
+		init(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, storesEveryParameter: Bool, drawsLargeGraphs: Bool = false) {
+			// A large graph draws from streams of its own, so that the base-large corpus never repeats a base corpus graph at
+			// the same seed; its type names still name `seed`.
+			let drawSeed = drawsLargeGraphs ? seed ^ Self.largeGraphRandomSeedMask : seed
+			self.drawsLargeGraphs = drawsLargeGraphs
 			self.features = features
 			self.storesEveryParameter = storesEveryParameter
-			random = GraphFuzzerRandomNumberGenerator(seed: seed)
-			seamRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.seamRandomSeedMask)
-			spellingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.spellingRandomSeedMask)
-			aliasSpellingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasSpellingRandomSeedMask)
-			aliasOnlyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasOnlyReceiverRandomSeedMask)
-			uncreatedAliasRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.uncreatedAliasRandomSeedMask)
-			generatedNameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.generatedNameRandomSeedMask)
-			unbuildableDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencyRandomSeedMask)
-			unbuildableDependencyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencyReceiverRandomSeedMask)
-			unbuildableDependencySiblingReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unbuildableDependencySiblingReceiverRandomSeedMask)
-			aliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasChainRandomSeedMask)
-			siblingAliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.siblingAliasChainRandomSeedMask)
-			passedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.passedLabelRandomSeedMask)
-			cycleWalkRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleWalkRandomSeedMask)
-			erasedOptionalRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedOptionalRenameRandomSeedMask)
-			forwardedTupleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.forwardedTupleRandomSeedMask)
-			proofRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.proofRandomSeedMask)
-			holeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeRandomSeedMask)
-			holePassUpRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holePassUpRandomSeedMask)
-			holeReentryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeReentryRandomSeedMask)
-			holeSelfReentryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeSelfReentryRandomSeedMask)
-			holeRolls = HoleRolls(seed: seed)
-			aliasExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.aliasExtensionRandomSeedMask)
-			formsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.formsRandomSeedMask)
-			crossModuleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.crossModuleRandomSeedMask)
-			proofExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.proofExtensionRandomSeedMask)
-			markerFreeFileRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.markerFreeFileRandomSeedMask)
-			holeProtocolAccessRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeProtocolAccessRandomSeedMask)
-			unreadTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unreadTypeRandomSeedMask)
-			unreadBoundaryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.unreadBoundaryRandomSeedMask)
-			mockOnlyBlockRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mockOnlyBlockRandomSeedMask)
-			mockVocabularyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mockVocabularyRandomSeedMask)
-			cycleParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleParameterRandomSeedMask)
-			forwardedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.forwardedLabelRandomSeedMask)
-			retentionRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.retentionRandomSeedMask)
-			retentionLoopRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.retentionLoopRandomSeedMask)
-			builderReceivedBesideReceiveLeftNilRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.builderReceivedBesideReceiveLeftNilRandomSeedMask)
-			builderLoopAtTwoLevelsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.builderLoopAtTwoLevelsRandomSeedMask)
-			sendableOnlyInsideClosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableOnlyInsideClosureRandomSeedMask)
-			throwingAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.throwingAutoclosureRandomSeedMask)
-			sendableAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableAutoclosureRandomSeedMask)
-			keywordLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.keywordLabelRandomSeedMask)
+			random = GraphFuzzerRandomNumberGenerator(seed: drawSeed)
+			seamRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRandomSeedMask)
+			spellingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.spellingRandomSeedMask)
+			aliasSpellingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasSpellingRandomSeedMask)
+			aliasOnlyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasOnlyReceiverRandomSeedMask)
+			uncreatedAliasRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.uncreatedAliasRandomSeedMask)
+			generatedNameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.generatedNameRandomSeedMask)
+			unbuildableDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencyRandomSeedMask)
+			unbuildableDependencyReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencyReceiverRandomSeedMask)
+			unbuildableDependencySiblingReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unbuildableDependencySiblingReceiverRandomSeedMask)
+			aliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasChainRandomSeedMask)
+			siblingAliasChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.siblingAliasChainRandomSeedMask)
+			passedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.passedLabelRandomSeedMask)
+			cycleWalkRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleWalkRandomSeedMask)
+			erasedOptionalRenameRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.erasedOptionalRenameRandomSeedMask)
+			forwardedTupleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.forwardedTupleRandomSeedMask)
+			proofRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.proofRandomSeedMask)
+			holeRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeRandomSeedMask)
+			holePassUpRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holePassUpRandomSeedMask)
+			holeReentryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeReentryRandomSeedMask)
+			holeSelfReentryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeSelfReentryRandomSeedMask)
+			holeRolls = HoleRolls(seed: drawSeed)
+			aliasExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.aliasExtensionRandomSeedMask)
+			formsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.formsRandomSeedMask)
+			crossModuleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.crossModuleRandomSeedMask)
+			proofExtensionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.proofExtensionRandomSeedMask)
+			markerFreeFileRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.markerFreeFileRandomSeedMask)
+			holeProtocolAccessRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.holeProtocolAccessRandomSeedMask)
+			unreadTypeRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unreadTypeRandomSeedMask)
+			unreadBoundaryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.unreadBoundaryRandomSeedMask)
+			mockOnlyBlockRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockOnlyBlockRandomSeedMask)
+			mockVocabularyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mockVocabularyRandomSeedMask)
+			cycleParameterRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleParameterRandomSeedMask)
+			forwardedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.forwardedLabelRandomSeedMask)
+			retentionRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.retentionRandomSeedMask)
+			retentionLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.retentionLoopRandomSeedMask)
+			builderReceivedBesideReceiveLeftNilRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.builderReceivedBesideReceiveLeftNilRandomSeedMask)
+			builderLoopAtTwoLevelsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.builderLoopAtTwoLevelsRandomSeedMask)
+			sendableOnlyInsideClosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableOnlyInsideClosureRandomSeedMask)
+			throwingAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.throwingAutoclosureRandomSeedMask)
+			sendableAutoclosureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableAutoclosureRandomSeedMask)
+			keywordLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keywordLabelRandomSeedMask)
 
-			fillCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.fillCallRandomSeedMask)
-			carriedLevelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.carriedLevelRandomSeedMask)
-			passingUpCopyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.passingUpCopyRandomSeedMask)
-			reenteredFillRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredFillRandomSeedMask)
-			wrapperMixRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperMixRandomSeedMask)
-			carrierDrawRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.carrierDrawRandomSeedMask)
-			placesOfOneCaseRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.placesOfOneCaseRandomSeedMask)
-			placeStoodForRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.placeStoodForRandomSeedMask)
-			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedFillHoleRandomSeedMask)
-			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.seamRingRandomSeedMask)
-			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCallChainRandomSeedMask)
-			keptDispatcherRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.keptDispatcherRandomSeedMask)
-			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleHoleRandomSeedMask)
-			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredPlaceFieldRandomSeedMask)
-			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredRelayTagRandomSeedMask)
-			repeatedAncestorRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.repeatedAncestorRandomSeedMask)
-			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.guardedMockParameterRandomSeedMask)
-			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.differingPinsRandomSeedMask)
-			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsRandomSeedMask)
-			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsWorkerRandomSeedMask)
-			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
-			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorClassWrapperRandomSeedMask)
-			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedFirstPlaceRandomSeedMask)
-			hiddenAtOneCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.hiddenAtOneCallRandomSeedMask)
-			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
-			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
-			homeBesidePassedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.homeBesidePassedLabelRandomSeedMask)
-			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
-			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
-			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleFormRandomSeedMask)
-			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
-			selfLoopRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.selfLoopRandomSeedMask)
-			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
-			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
-			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
-			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
-			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
-			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
-			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
-			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
-			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableChildWithDefaultRandomSeedMask)
-			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
+			fillCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.fillCallRandomSeedMask)
+			carriedLevelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.carriedLevelRandomSeedMask)
+			passingUpCopyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.passingUpCopyRandomSeedMask)
+			reenteredFillRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredFillRandomSeedMask)
+			wrapperMixRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperMixRandomSeedMask)
+			carrierDrawRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.carrierDrawRandomSeedMask)
+			placesOfOneCaseRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.placesOfOneCaseRandomSeedMask)
+			placeStoodForRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.placeStoodForRandomSeedMask)
+			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedFillHoleRandomSeedMask)
+			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRingRandomSeedMask)
+			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCallChainRandomSeedMask)
+			keptDispatcherRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keptDispatcherRandomSeedMask)
+			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleHoleRandomSeedMask)
+			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredPlaceFieldRandomSeedMask)
+			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredRelayTagRandomSeedMask)
+			repeatedAncestorRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.repeatedAncestorRandomSeedMask)
+			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.guardedMockParameterRandomSeedMask)
+			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.differingPinsRandomSeedMask)
+			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperKindsRandomSeedMask)
+			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.wrapperKindsWorkerRandomSeedMask)
+			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.actorArgumentRandomSeedMask)
+			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.actorClassWrapperRandomSeedMask)
+			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.erasedFirstPlaceRandomSeedMask)
+			hiddenAtOneCallRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.hiddenAtOneCallRandomSeedMask)
+			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
+			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
+			homeBesidePassedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.homeBesidePassedLabelRandomSeedMask)
+			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.optionalPlaceRandomSeedMask)
+			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleRandomSeedMask)
+			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleFormRandomSeedMask)
+			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.denseCycleEntryRandomSeedMask)
+			selfLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.selfLoopRandomSeedMask)
+			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanRandomSeedMask)
+			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanJobRandomSeedMask)
+			twinRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twinRandomSeedMask)
+			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renamedLazyReaderRandomSeedMask)
+			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.renameSplitRandomSeedMask)
+			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.lazyInstanceNamedApartRandomSeedMask)
+			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.mainActorBuilderRandomSeedMask)
+			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.cycleMockBindingsRandomSeedMask)
+			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.sendableChildWithDefaultRandomSeedMask)
+			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
 			let sendabilityRoll = random.integer(in: 0...99)
@@ -3126,7 +3130,7 @@ enum GraphFuzzerGenerator {
 			} else {
 				.nonSendable
 			}
-			typeCount = random.integer(in: 3...7)
+			typeCount = random.integer(in: drawsLargeGraphs ? 6...7 : 3...7)
 			lazyPercent = random.element(of: [25, 50, 75])
 		}
 
@@ -3259,22 +3263,20 @@ enum GraphFuzzerGenerator {
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingCarrierShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				if !omitsDrawsOlderReleasesReject {
-					finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
-				}
+				finalDeclarations = addingOptionalPlaceShapes(to: finalDeclarations)
 				finalDeclarations = addingNestedCycleHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingPlacesOfOneCaseShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				// Every release rejects its shapes, so release acceptance, which would compare nothing of the graph, leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingPlaceStoodForShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingNestedFillHoleShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
-				// Every release before the fix rejects it, so release acceptance leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				// Every release before the fix, 2.4.6 among them, rejects it, so release acceptance leaves it out.
+				if !omitsDrawsLastReleaseRejects {
 					finalDeclarations = addingSeamRingShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
@@ -3558,6 +3560,7 @@ enum GraphFuzzerGenerator {
 		private static let throwingAutoclosureRandomSeedMask: UInt64 = 0x5468726F77417574
 		/// The stream of the extension's `@Sendable` `@autoclosure` parameter.
 		private static let sendableAutoclosureRandomSeedMask: UInt64 = 0x53656E6441757463
+		private static let largeGraphRandomSeedMask: UInt64 = 0x4C61726765477270
 
 		/// The name of a helper type the `Sendable` builder motif declares, which is never `Sendable`.
 		private func nonSendableHelperTypeName(_ name: String) -> String {
@@ -3626,11 +3629,14 @@ enum GraphFuzzerGenerator {
 		private(set) var drawnHolePlaces = [GraphFuzzerDrawnHolePlace]()
 		/// Whether `build()` leaves out `secondHolePlace`, after every draw, so that the graph is drawn as with it.
 		var omitsSecondHolePlace = false
-		/// Whether `build()` leaves out the draws of features 2.3.0 rejects – `@Instantiated(onlyIfAvailable: true)`
-		/// (`addingDependencyInstantiatedOnlyIfAvailable`, `addingOptionalPlaceShapes`) and actors
-		/// (`addingActorArgumentShapes`) – and the shapes every release rejects (`addingPlaceStoodForShapes`), for release
-		/// acceptance (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
-		var omitsDrawsOlderReleasesReject = false
+		/// Whether `build()` leaves out the draws of shapes the last release rejects – the shapes every release rejects
+		/// (`addingPlaceStoodForShapes`) and the seam rings 2.4.6 rejects (`addingSeamRingShapes`) – for release acceptance
+		/// (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
+		var omitsDrawsLastReleaseRejects = false
+		/// Whether the graph draws six or seven types rather than three to seven, as the refusal hunts that found what the
+		/// corpora missed drew them, for release acceptance's `base-large` corpus, whose draws come from streams of their own
+		/// (`largeGraphRandomSeedMask`), so that it never repeats a base graph; no corpus graph changes.
+		let drawsLargeGraphs: Bool
 		/// The property `addingHoleShapes` adds that is a second path to a type that already holds a place on another path,
 		/// on a type that holds a place without it – by its type's name and its label – which the second-path oracle removes
 		/// (`GraphFuzzerGenerator.fixtureWithoutSecondPath`).
@@ -8678,7 +8684,7 @@ enum GraphFuzzerGenerator {
 		/// mock's overrides, which a lazy builder reading them joined, so the compile is the oracle. No root reaches the tree.
 		/// `actorArgumentRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingActorArgumentShapes(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorArgumentRandom.percentChance(16), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapper = actorArgumentRandom.percentChance(50) ? "Instantiator" : "LazilyInstantiated"
 			let throughHelper = actorArgumentRandom.percentChance(50)
@@ -8754,7 +8760,7 @@ enum GraphFuzzerGenerator {
 		/// compile and the value oracle's mirror of the host judge it. `actorClassWrapperRandom` draws only for this pass,
 		/// after every other, and only in the base corpus.
 		private mutating func addingActorAndClassBuildingSameWrapper(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
+			guard features.isEmpty, actorClassWrapperRandom.percentChance(12), sendability != .sendable else { return declarations }
 			var declarations = declarations
 			let wrapperKind = actorClassWrapperRandom.integer(in: 0...2)
 			let storeComesFirst = actorClassWrapperRandom.percentChance(50)
@@ -8948,7 +8954,7 @@ enum GraphFuzzerGenerator {
 		/// its optionality, as production does (`AnyT?(…)` does not compile). The compile and the value oracles judge the
 		/// tree. `instantiatedOnlyIfAvailableRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingDependencyInstantiatedOnlyIfAvailable(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
+			guard features.isEmpty, instantiatedOnlyIfAvailableRandom.percentChance(16) else { return declarations }
 			var declarations = declarations
 			let tokenComesFirst = instantiatedOnlyIfAvailableRandom.percentChance(50)
 			let leafRequiresToken = instantiatedOnlyIfAvailableRandom.percentChance(40)
@@ -9604,7 +9610,7 @@ enum GraphFuzzerGenerator {
 		/// other, and only in the base corpus. A fixture drawn for comparison with an older release omits it, since 2.3.0
 		/// rejects its actor.
 		private mutating func addingMainActorBuilderPassedFromPreview(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
+			guard features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
 			var declarations = declarations
 			let constructionsSpellIsolation = mainActorBuilderRandom.percentChance(50)
 			let hasHandWrittenMock = mainActorBuilderRandom.percentChance(50)
@@ -11588,7 +11594,7 @@ enum GraphFuzzerGenerator {
 			guard !modulesOmittingPackageName.contains(.seamModule) else { return declarations }
 			let declaresHole = declarations.contains { $0.name == "\(prefix)HoleSeam" || $0.name == prefix + GraphFuzzerCycleNames.seam }
 			// Release acceptance draws the fulfilled tree too: every release before the fix wrote a call that does not compile.
-			let leavesGadgetUnfilled = unfilledRoll && !declaresHole && !omitsDrawsOlderReleasesReject
+			let leavesGadgetUnfilled = unfilledRoll && !declaresHole
 			func instantiator(sendableRoll: Bool) -> String {
 				switch sendability {
 				case .nonSendable: "Instantiator"
