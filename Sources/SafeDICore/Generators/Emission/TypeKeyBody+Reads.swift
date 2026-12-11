@@ -389,8 +389,16 @@ extension TypeKeyLayout {
 		// function takes it from its calls.
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
+				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
+				// instantiator of itself) passes the body's own declaration, which the body's reads, made while it is being
+				// built, never read.
 				let value = lookUp(label, inBody: body, before: index)
-				if value != PathValue.none {
+				let isDeclaredByBody = if case let .statement(declaringBody, _) = value {
+					declaringBody == body
+				} else {
+					false
+				}
+				if value != PathValue.none, !isDeclaredByBody {
 					escaping[label] = value
 				}
 			}

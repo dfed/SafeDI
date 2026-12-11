@@ -148,3 +148,46 @@ extension AliasPlaceRecord {
 		return record
 	}
 }
+
+extension ValuePath {
+	/// The path with each read of the passed argument `name` reading the passed argument `replacement` instead: a value a
+	/// function's caller reads of its own parameter, read where another function takes the same value under another name.
+	/// A chain of member reads is walked without recursing, as `resolvingHandedToChildrenByPlacingBody` walks it.
+	func readingPassedArgument(_ name: String, as replacement: String) -> ValuePath {
+		var members = [String]()
+		var current = self
+		while case let .memberRead(member, base) = current {
+			members.append(member)
+			current = base.value
+		}
+		let resolved: ValuePath = switch current {
+		case .passedArgument(name):
+			.passedArgument(replacement)
+		case let .spliced(segments):
+			.spliced(segments.map { segment in
+				switch segment {
+				case let .value(value):
+					.value(value.readingPassedArgument(name, as: replacement))
+				case .text,
+				     .declaredFunction:
+					segment
+				}
+			})
+		// A passed argument read beneath a call, which no rebinding a test reaches hands a function, is kept as it is: the
+		// caller declines a path that still reads a passed argument the other function does not take.
+		case .memberRead,
+		     .rootDeclaration,
+		     .read,
+		     .passedArgument,
+		     .call,
+		     .implicitMemberCall,
+		     .emptyInitialization:
+			current
+		}
+		var wrapped = resolved
+		for member in members.reversed() {
+			wrapped = .member(member, of: wrapped)
+		}
+		return wrapped
+	}
+}

@@ -3553,6 +3553,20 @@ jobs:
       # 10 seconds on a 4-core Linux machine with a debug tool.
       - name: Check that generate skips only when nothing it reads changed
         run: Scripts/verify-generate-skip.sh "$SAFEDI_TOOL" "Examples/Example Package Integration/Sources" "$RUNNER_TEMP/generate-skip"
+      # `generate` runs on concurrency threads, whose stack is half a megabyte
+      # on Apple platforms and eight megabytes here, so a walk that recurses
+      # once per level of a graph passed every Linux check and crashed the
+      # tests on Xcode 26. This generates one graph for each way a graph can
+      # be deep, a thousand levels each, with every thread of the release
+      # tool held to half a megabyte; `SafeDIToolDeepGraphTests` does the same
+      # in the tests' build. About ten seconds on a 4-core Linux machine.
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Generate Deep Graphs on a Half-Megabyte Stack with the Release SafeDITool
+        run: python3 -I Scripts/deep-graph-check.py "$SAFEDI_TOOL" "$RUNNER_TEMP/deep-graphs"
       # `--static-swift-stdlib` links Swift's runtime into the binary but not
       # glibc, so the newest glibc symbol version it binds is the oldest glibc
       # it runs on. Publish builds in Ubuntu 24.04 (`swift:6.4-noble`) so that
@@ -3984,6 +3998,22 @@ jobs:
         run: |
           bin=$(swift build --traits sourceBuild --show-bin-path)
           python3 -I Scripts/compile-generated-mocks.py --summary "$GITHUB_STEP_SUMMARY" "$bin/SafeDITool" "$bin" "$RUNNER_TEMP/compile-generated-mocks"
+      # A package that builds SafeDITool from source runs a debug build of it
+      # in an Xcode build, on threads of half a megabyte, and a debug build's
+      # frames are several times a release build's. This job has the only
+      # debug build of the tool, so it reports the smallest stack on which
+      # that tool generates each deep graph of Scripts/deep-graph-check.py at
+      # a hundred levels. A measure, so it is reported and fails nothing
+      # ("Performance measures are reported" in .claude/rules/ci.md).
+      - name: Report the Debug SafeDITool's Stack Headroom on Deep Graphs
+        run: |
+          bin=$(swift build --traits sourceBuild --show-bin-path)
+          {
+            echo '### Stack the debug SafeDITool needs for deep graphs'
+            echo '```'
+            python3 -I Scripts/deep-graph-check.py "$bin/SafeDITool" "$RUNNER_TEMP/deep-graph-headroom" --headroom --depth 100
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
