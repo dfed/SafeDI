@@ -53,6 +53,19 @@ struct MockFilledCallBuilder: Sendable {
 	let name: String
 	/// Whether `mock()` takes it optional, the call's fills building the places where it is `nil`.
 	let isOptional: Bool
+	/// Whether it is an instantiator's `Builder`, which takes the value its places forward, `Void` where they forward
+	/// nothing, rather than a function that takes nothing.
+	let takesForwardedValue: Bool
+
+	init(name: String, isOptional: Bool, parameterType: TypeDescription) {
+		self.name = name
+		self.isOptional = isOptional
+		if case .nested(name: Dependency.wrapperBuilderTypeName, parentType: _, generics: _) = parameterType.strippingEscaping.unwrapped.strippingEscaping {
+			takesForwardedValue = true
+		} else {
+			takesForwardedValue = false
+		}
+	}
 
 	/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this builder,
 	/// or of the fills where an optional builder is `nil`.
@@ -211,13 +224,6 @@ struct MockRootNames: Sendable {
 		unavailableDependencyOverrideNames[property]
 	}
 
-	/// Binds `mock()`'s override of `property`, one nothing fulfills, under `name` rather than its label, where another
-	/// declaration of the label hides that binding from a type that declares the property
-	/// (`NodeRecords.unavailableDependenciesHiddenBeneathAnotherDeclarationOfTheirLabel(in:)`).
-	mutating func bindUnavailableDependencyOverride(of property: Property, as name: String) {
-		unavailableDependencyOverrideNames[property] = name
-	}
-
 	/// The edges between two types of a cycle that the module's configurations leave out (`NodeRecords+MockCycle.swift`).
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
 
@@ -304,5 +310,5 @@ struct MockRootNames: Sendable {
 	private let uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding]
 
 	private let passedUpBuilderNames: [Property: String]
-	private var unavailableDependencyOverrideNames: [Property: String]
+	private let unavailableDependencyOverrideNames: [Property: String]
 }

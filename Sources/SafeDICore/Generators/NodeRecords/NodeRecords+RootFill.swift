@@ -1492,9 +1492,12 @@ struct FillCallerSources {
 	/// made only where a test turns them on (`NodeRecordsObservation.recordsFilledCalls`).
 	private func declaration(of label: String, answering source: AnswerSource, callee: VariantID) -> Property? {
 		// The call's own edge to the fill answers a read of a field the fill binds with that field (the fill channel): a caller
-		// read is a field no place of the case carries, so the caller's nearest declaration of the label answers it.
+		// read is a field no place of the case carries, so the call's own declaration of the label answers it, as
+		// `argument(reading:call:variant:)` reads it, else the caller's nearest declaration. A value the call forwards to the
+		// seam is one: where a plain route carries it to the fill in its values and a `@Sendable` route, which carries none,
+		// reaches the same fill, the root level function of the `@Sendable` route hands it what the call forwards.
 		guard source.kind != .bound || source.payload != world.declaration(of: callee) else {
-			return nearestDeclaration(of: label, above: callee)
+			return callsOwnDeclaration(of: label, call: world.declaration(of: callee)) ?? nearestDeclaration(of: label, above: callee)
 		}
 		var source = source
 		var callee = callee
@@ -1521,7 +1524,10 @@ struct FillCallerSources {
 	private func isAnsweredAboveRoot(reading parameter: Property, source: AnswerSource, callee: VariantID) -> Bool {
 		let label = parameter.label
 		guard source.kind != .bound || source.payload != world.declaration(of: callee) else {
-			// The nearest declaration of the scopes that enclose the call.
+			// The call's own declaration of the label, such as a value it forwards to the seam, answers the read where the call
+			// declares its fills (`declaration(of:answering:callee:)`); else the nearest declaration of the scopes that enclose
+			// the call.
+			guard callsOwnDeclaration(of: label, call: world.declaration(of: callee)) == nil else { return false }
 			let number = ownDeclarations.number(ofLabel: label)
 			var variant = callee
 			while let (caller, _) = callerByVariant[Int(variant)] {
@@ -1634,15 +1640,22 @@ struct FillCallerSources {
 		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).first.map { ScopeGenerator.fillCaseKey(of: scope.hole(ofArgumentAt: Int(world.fill($0).holeIndex))) }
 	}
 
-	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
+	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it: the form
+	/// itself, or, for a `LazilyInstantiated` or `SendableLazilyInstantiated` parameter, its instance in the parameter's
+	/// optionality, which the call wraps as `argument(reading:declaredAs:)` does.
 	private func isDeclaredAroundMockBody(providing parameter: Property) -> Bool {
-		rootDeclarations.first { $0.label == parameter.label }.map { CycleParameter.forms(providedBy: $0).contains(parameter) } ?? false
+		rootDeclarations.first { $0.label == parameter.label }.map { declared in
+			let forms = CycleParameter.forms(providedBy: declared)
+			let wrappedInstance = parameter.asLazilyInstantiatedInstanceProperty.map { parameter.typeDescription.isOptional ? $0.asOptionalProperty : $0 }
+			return forms.contains(parameter) || wrappedInstance.map(forms.contains) ?? false
+		} ?? false
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
 	/// one its type receives or forwards, else what a mock's body is declared inside. A type that receives the label by value
 	/// where a `LazilyInstantiated` or a `SendableLazilyInstantiated` above it answers the read binds nothing of its own: its
-	/// body reads the wrapper's instance, and the label names the wrapper there
+	/// body reads the wrapper's instance, and the label names the wrapper there, or the wrapper's declaration above where it
+	/// receives the label only if available (`NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable`)
 	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
@@ -1658,7 +1671,7 @@ struct FillCallerSources {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = receivedDeclaration(number, by: binder) {
+			} else if let declared = receivedDeclaration(number, by: binder), !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world) {
 				return declaration(
 					fillParameter(ofLabel: label, fill: caller)
 						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
