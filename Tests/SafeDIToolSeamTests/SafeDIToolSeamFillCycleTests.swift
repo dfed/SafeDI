@@ -56,7 +56,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 
 	/// Expects `app`'s fill of `feature`'s holes to compile and build the values of the graph with every fulfiller in `Feature`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectFillBuildsVisibleBuildsValues(feature: [String], fulfillers: [String], root: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectFillBuildsVisibleBuildsValues(feature: [String], fulfillers: [String], root: String, probe: String = "Root()", sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = Self.modules(feature: feature, app: fulfillers + [root])
 		let visibleModules = Self.modules(feature: feature + fulfillers, app: [root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -67,7 +67,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		try await expectDifferentialValuesAgree(
 			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
 			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: visibleOutput, modules: visibleModules),
-			probes: [DifferentialValueProbe("Root()")],
+			probes: [DifferentialValueProbe(probe)],
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)
@@ -424,6 +424,40 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 			feature: Self.signedInFeature,
 			fulfillers: [Self.fulfilling("LiveRouter", "Router")],
 			root: Self.rootOfBuilderAndSignedIn,
+		)
+	}
+
+	// MARK: A seam call its own fill builds again under the label a route outside the fills builds it under
+
+	// `Live` fills `Home`'s `api` and instantiates `homeBuilder`, which `Root` instantiates too: the fill builds a builder of
+	// its own, as inline builds it, rather than closing a cycle on `Root`'s.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillsOwnBuilderOfSeam_whenRootDeclaresBuilderOfSeamUnderFillsLabel() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: ["public protocol Api {}", seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"])],
+			fulfillers: [Self.fulfilling("Live", "Api", ["@Instantiated public let homeBuilder: Instantiator<Home>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let homeBuilder: Instantiator<Home>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\treturn (root, root.homeBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillsOwnBuilderOfSeam_whenRootDeclaresBuilderOfSeamUnderFillsLabelBesideLoopOfBuilders() async throws {
+		// As above, where `Root` also builds a loop of builders (`Join` and `Join2`, which `Y` enters too), so the world is
+		// built two ways.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: ["public protocol Api {}", seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"])],
+			fulfillers: [
+				Self.fulfilling("A", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				seamFixtureType(named: "Y", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join2", declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>", "@Instantiated public let yBuilder: Instantiator<Y>", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = root.otherBuilder.instantiate()\n\treturn (root, other, root.joinBuilder.instantiate().join2Builder.instantiate(), root.yBuilder.instantiate())\n}()",
 		)
 	}
 
