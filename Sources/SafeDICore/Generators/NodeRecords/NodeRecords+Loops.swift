@@ -414,6 +414,16 @@ extension NodeRecords {
 		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): their functions take no overrides, so a rebinding of
 		/// such a loop member hands none (`mockLoopRebindingArguments`).
 		var declarationsReadingExtractionLocals = Set<DeclarationID>()
+		/// The members a public mock's root promotes of a loop that a parent other than the root builds together with a mate
+		/// that makes it again (`NodeRecords.publicMockPromotedLoopMembersBuiltApartWithMates(in:levels:)`): the walk's copy
+		/// in that parent makes the parent's own again where the root's reads the wrapper `mock()` takes, which the functions
+		/// every copy calls do not yet tell apart, so their places keep one view, which the first spells, and their functions
+		/// read the wrapper where another member makes them again.
+		var promotedMembersBuiltApartWithMates = Set<DeclarationID>()
+		/// The variants of the members a public mock's root promotes that a parent other than the root calls too
+		/// (`NodeRecords.publicMockPromotedLoopMemberVariantsAnotherParentCalls(in:)`): each one's function builds afresh
+		/// where it makes its own member again, as the walk's copy in that parent does.
+		var promotedMemberVariantsAnotherParentCalls = Set<VariantID>()
 		/// The name of the local `mock()` binds its own overrides to before its body, claimed apart from every builder
 		/// function name of the world and every level's argument (`ReservedName.mockRootOverridesAliasName`), where a level
 		/// reads a field of `mock()`'s overrides inside a function whose own overrides shadow them
@@ -1285,8 +1295,12 @@ extension NodeRecords {
 			// A member of a loop that makes only itself again, in a variant that takes no level of the loop, is a copy the root
 			// does not place: the root's copy takes the root's level, and the walk's copy nested in another level closes on that
 			// level's binding, never on the wrapper `mock()` takes. A member no level builds as a member of a loop, such as a
-			// public mock's type whose child receives a builder of it, has one copy, which reads the wrapper.
-			let isRootsCopy = member != declaration || level != nil || mockLoopLevels.loopLevelsByMember[member]?.isEmpty != false
+			// public mock's type whose child receives a builder of it, has one copy, which reads the wrapper. A variant another
+			// parent calls too is that parent's copy as well, which makes the parent's own again, so its function builds
+			// afresh and only the root's own binding reads the wrapper (but for a member another
+			// member makes again there, `MockLoopLevels.promotedMembersBuiltApartWithMates`).
+			let isRootsCopy = member != declaration || (level != nil || mockLoopLevels.loopLevelsByMember[member]?.isEmpty != false)
+				&& (!mockLoopLevels.promotedMemberVariantsAnotherParentCalls.contains(variant) || mockLoopLevels.promotedMembersBuiltApartWithMates.contains(member))
 			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member), isRootsCopy {
 				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 			}

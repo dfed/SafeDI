@@ -821,6 +821,8 @@ struct NodeRecords: Sendable {
 		if let sendableAutoclosureExtractionStartByDeclaration {
 			madeMockLoopLevels.declarationsReadingExtractionLocals = Set(sendableAutoclosureExtractionStartByDeclaration.indices.filter { sendableAutoclosureExtractionStartByDeclaration[$0] != nil }.map { DeclarationID($0) })
 		}
+		madeMockLoopLevels.promotedMembersBuiltApartWithMates = Self.publicMockPromotedLoopMembersBuiltApartWithMates(in: world, levels: madeMockLoopLevels)
+		madeMockLoopLevels.promotedMemberVariantsAnotherParentCalls = Self.publicMockPromotedLoopMemberVariantsAnotherParentCalls(in: world)
 		// Held as a constant once made: the bodies and places below hand it to a function at every place, and a variable
 		// they capture is copied out of its box for each such call.
 		let mockLoopLevels = madeMockLoopLevels
@@ -3161,6 +3163,12 @@ struct NodeRecords: Sendable {
 					}
 					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
 					// parent builds its own, as the walk does.
+					// A member whose copies the records do not yet tell apart shares one view at all its places, which the first
+					// spells (`MockLoopLevels.promotedMembersBuiltApartWithMates`).
+					if mockLoopLevels.promotedMembersBuiltApartWithMates.contains(world.declaration(of: callee)) {
+						placeOnPath = Self.sharingViewWhateverItTriesFirst(placeOnPath)
+						record = record.map(Self.sharingViewWhateverItTriesFirst)
+					}
 					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
 						placeOnPath = Self.withoutPromotedValue(placeOnPath)
 						record = Self.withoutPromotedValue(.built(built))
@@ -4293,6 +4301,20 @@ extension NodeRecords {
 			}
 		}
 		return labelsPassedNil
+	}
+
+	/// `place`, whose record shares its view whatever it tries first (`sharingViewWhateverItTriesFirst(_:)` of its record).
+	static func sharingViewWhateverItTriesFirst(_ place: GeneratedCode) -> GeneratedCode {
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: sharingViewWhateverItTriesFirst(plan.record)))
+	}
+
+	/// `record`, which shares one view with every other place of its node whatever each tries first
+	/// (`BuiltPlaceRecord.sharesViewWhateverItTriesFirst`).
+	static func sharingViewWhateverItTriesFirst(_ record: PlaceRecord) -> PlaceRecord {
+		guard case var .built(built) = record else { return record }
+		built.sharesViewWhateverItTriesFirst = true
+		return .built(built)
 	}
 
 	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).

@@ -65,6 +65,37 @@ extension NodeRecords {
 		}
 	}
 
+	/// The members a public mock's root promotes of a loop of builders that a parent other than the root builds together
+	/// with another member of the loop that makes it again. The walk builds that parent's copy of the loop apart from the
+	/// root's: there the other member makes again the parent's own, where in the root's copy it reads the wrapper `mock()`
+	/// takes. The records build every copy with the same functions, which do not yet tell the copies apart, so the places of
+	/// such a member keep one view, which the first spells (`MockLoopLevels.promotedMembersBuiltApartWithMates`).
+	static func publicMockPromotedLoopMembersBuiltApartWithMates(in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> Set<DeclarationID> {
+		guard let publicMock = world.mockRootNames.publicMock, let loopsOfBuilders = world.loopsOfBuilders else { return [] }
+		var members = Set<DeclarationID>()
+		for member in world.edges(from: world.rootDeclaration) where world.property(of: member).map(publicMock.promotedProperties.contains) == true {
+			let matesMakingItAgain = (levels.componentByMember[member] ?? []).filter { $0 != member && loopsOfBuilders.madeAgain(from: $0).contains(member) }
+			for parent in world.parents(of: member).map(\.parent) where parent != world.rootDeclaration && matesMakingItAgain.contains(where: world.edges(from: parent).contains) {
+				members.insert(member)
+			}
+		}
+		return members
+	}
+
+	/// The variants of the members a public mock's root promotes, of loops of builders, that a parent other than the root
+	/// calls too: a function the root's place and that parent's both call, which builds afresh where it makes its member
+	/// again, as the walk's copy in that parent does (`MockLoopLevels.promotedMemberVariantsAnotherParentCalls`).
+	static func publicMockPromotedLoopMemberVariantsAnotherParentCalls(in world: some NodeRecordVariantFacts & NodeRecordCallSources & NodeRecordVariantCount) -> Set<VariantID> {
+		guard let publicMock = world.mockRootNames.publicMock else { return [] }
+		var variants = Set<VariantID>()
+		for caller in 0..<VariantID(world.variantCount) where world.declaration(of: caller) != world.rootDeclaration {
+			for callee in world.calls(of: caller) where world.edges(from: world.rootDeclaration).contains(world.declaration(of: callee)) && world.property(of: world.declaration(of: callee)).map(publicMock.promotedProperties.contains) == true {
+				variants.insert(callee)
+			}
+		}
+		return variants
+	}
+
 	/// Whether `parent`, a node other than the root built in a `@Sendable` function of its own that captures the local its
 	/// override is read into, builds a configured child that a parent outside every `@Sendable` function builds too, and
 	/// that is not built in an extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`). A place and a fill read

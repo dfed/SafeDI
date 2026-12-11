@@ -135,6 +135,10 @@ struct BuiltPlaceRecord: Sendable {
 	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
 	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
 	var wrapperValueTriedFirst: String?
+	/// Whether the place shares one view with another place of its node whatever value each tries first
+	/// (`TypeKeyLayout.ViewKey.wrapperValueTriedFirst`), so the first of them spells every call: a place of a member a public
+	/// mock's root promotes whose copies the records do not yet tell apart (`MockLoopLevels.promotedMembersBuiltApartWithMates`).
+	var sharesViewWhateverItTriesFirst = false
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
