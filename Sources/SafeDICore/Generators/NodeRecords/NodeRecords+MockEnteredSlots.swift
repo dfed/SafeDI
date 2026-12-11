@@ -145,14 +145,28 @@ struct MockEnteredSlots: Sendable {
 		// where its place is entered so, and it matters where a construction there, its own or one beneath it, reads a
 		// field of its configuration: each declaration between the two hands on whether its place was. So is a fill that
 		// takes the places: no override reaches a fill's tree, which builds each construction with its own defaults, every
-		// lap of a loop inside it too, as 2.4.5 builds it. So is a child of a fill, which the fill hands a new configuration
-		// too (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`) and which may enter the nearest place of its
-		// type above a builder beneath it: entered kept, every instance that builder makes reads the one configuration the
-		// fill made, sharing its defaults, where 2.4.5 evaluates them again each time.
+		// lap of a loop inside it too, as 2.4.5 builds it. So is a declaration a fill, or a declaration built only beneath a
+		// fill, builds, at any depth of the fill's tree: the fill hands its children a new configuration, and a function
+		// between it and the declaration that takes no places hands it `mock()`'s own places with none entered
+		// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), and the declaration may enter the nearest place of
+		// its type above a builder beneath it: entered kept, every instance that builder makes reads the one configuration
+		// made there, sharing its defaults, where 2.4.5 evaluates them again each time.
+		var isReachedThroughNoFill = [Bool](repeating: false, count: world.declarationCount)
+		isReachedThroughNoFill[Int(world.rootDeclaration)] = true
+		var pendingThroughNoFill = [world.rootDeclaration]
+		while let declaration = pendingThroughNoFill.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where world.construction(of: declaration) != .fill && !isReachedThroughNoFill[Int(child)] {
+				isReachedThroughNoFill[Int(child)] = true
+				pendingThroughNoFill.append(child)
+			}
+		}
+		let isBuiltOnlyBeneathFill = isReachedThroughNoFill.map { !$0 }
+		isBuiltOnlyBeneathFillByDeclaration = isBuiltOnlyBeneathFill
 		var isBuiltBeneathEdgeLeftOut = [Bool](repeating: false, count: world.declarationCount)
 		var pendingLeftOut = declarations.filter { declaration in
 			let entersAPlace = world.isOnCycle(declaration) || slotIndexByDeclaration[Int(declaration)] >= 0 || nearestEnteredByDeclaration[Int(declaration)] != nil
-			return entersAPlace && (world.construction(of: declaration) == .fill || world.parents(of: declaration).contains { world.construction(of: $0.parent) == .fill })
+			return entersAPlace && (world.construction(of: declaration) == .fill || world.parents(of: declaration).contains { world.construction(of: $0.parent) == .fill || isBuiltOnlyBeneathFill[Int($0.parent)] })
 				|| world.parents(of: declaration).contains { NodeRecords.mockConfigurationLeavesOut(declaration, builtBy: $0.parent, in: world) }
 		}
 		while let declaration = pendingLeftOut.popLast() {
@@ -300,7 +314,7 @@ struct MockEnteredSlots: Sendable {
 	let nearestEnteredByDeclaration: [String?]
 	/// By declaration: whether its function takes and hands on the entered places.
 	let takesEnteredPlacesByDeclaration: [Bool]
-	/// The declarations the six walks that made this took from their work lists, summed: at most six times the
+	/// The declarations the seven walks that made this took from their work lists, summed: at most six times the
 	/// world's declarations and edges, which a test holds it to.
 	let walkStepCount: Int
 	/// By declaration: whether its place may be entered along an edge the configurations leave out, or beneath one, and
@@ -314,6 +328,10 @@ struct MockEnteredSlots: Sendable {
 	/// type. The walk builds one with none with no override, as its construction's defaults leave it, which its record
 	/// reads none of.
 	let hasConfigurationByDeclaration: [Bool]
+	/// By declaration: whether every path from the root reaches it through a fill, whose tree no override reaches. A call
+	/// from such a declaration that takes no places enters its child's place left out where it may be, as a fill's does
+	/// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`).
+	let isBuiltOnlyBeneathFillByDeclaration: [Bool]
 	/// Whether some function inside a `@Sendable` one takes the entered places: that function itself, or a function it,
 	/// or a function beneath it, builds. The closure
 	/// that calls a function that takes them captures the places it hands, and a `@Sendable` function that takes none

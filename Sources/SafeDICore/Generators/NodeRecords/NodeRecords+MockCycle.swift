@@ -93,8 +93,11 @@ extension NodeRecords {
 		// a fill on a cycle of the mock, and a node of the cycle a fill builds called from outside the places, are handed a
 		// new configuration. A node of the cycle called from a function that takes the places reads its field of that
 		// function's configuration, as the walk does: beneath a place of the root, the node of the parent's type entered
-		// nearest holds the root's overrides, and inside the fill none is entered, so the field is a new one there.
-		let isHandedByFill = world.construction(of: parent) == .fill || world.construction(of: declaration) == .fill && !takesMockEnteredPlaces(parent, in: slots)
+		// nearest holds the root's overrides, and inside the fill none is entered, so the field is a new one there. So is a
+		// node a declaration built only beneath a fill calls from outside the places: the places it hands are `mock()`'s own,
+		// which carry no fill's leaving out.
+		let isHandedByFill = world.construction(of: parent) == .fill
+			|| (world.construction(of: declaration) == .fill || slots.isBuiltOnlyBeneathFillByDeclaration[Int(parent)]) && !takesMockEnteredPlaces(parent, in: slots)
 		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers || isHandedByFill {
 			none
 		} else if let local = publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) {
