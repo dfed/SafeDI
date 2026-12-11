@@ -1047,8 +1047,11 @@ struct TypeFactsGraph: Sendable {
 	/// passed through below unchanged, so a `nil` handed above the filled call and passed through to it keys there as the
 	/// one it was given; keyed as a value's, the filled call that is passed it and one that is handed a value would share
 	/// their fills' text, spelled from the first call's caller
-	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresNoLabelItsFillReadsOnlyIfAvailable). A place
-	/// beneath the call's fills is reached through the call's own key. Its answer reads as `optionalParameterKey`'s.
+	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresNoLabelItsFillReadsOnlyIfAvailable). It keys
+	/// `nil` apart from a wrapper too, which an optional wrapper's parameter can carry everywhere else: the fills read the
+	/// wrapper by name as well
+	/// (generate_passesEachSeamCallsFillWhatItsCallerHolds_whenFirstCallerDeclaresLazyWrapperOfLabelItsFillReadsOnlyIfAvailable).
+	/// A place beneath the call's fills is reached through the call's own key. Its answer reads as `optionalParameterKey`'s.
 	static let optionalParameterKeyFillingCall: Int32 = -5
 
 	/// The key rule 1 gives an answer declared with `kind`.
@@ -2315,7 +2318,7 @@ struct TypeFactsGraph: Sendable {
 					optionalParameterKey(of: kinds[Int(answer)])
 				} else if answer >= 0, isInReadForm[Int(answer)] {
 					optionalParameterKey(of: nil)
-				} else if reachesFillingCall[Int(target)], nilKey(of: readID, at: target) == optionalParameterKey {
+				} else if reachesFillingCall[Int(target)] {
 					optionalParameterKeyFillingCall
 				} else {
 					nilKey(of: readID, at: target)
