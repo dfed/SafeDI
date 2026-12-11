@@ -125,7 +125,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures
 		// `t4Builder`. `T4`'s function calls `T2`'s, so the two are one call component, yet each call of `T2`'s function
 		// binds its own `t4Builder`: `T4`'s function, declared before that binding, captures nothing of it, where it was
-		// refused as capturing a binding declared after it.
+		// refused as capturing a binding declared after it. Both still capture the root's `t1`, which `T5` reads.
 		let fixtureFiles = ["Root.swift": Self.builderDeclaredAfterCalleeFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)
@@ -137,7 +137,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 				DifferentialValueProbe("Root()"),
 				DifferentialValueProbe(
 					name: "builder captured beneath the cycle",
-					expression: "{ let t2 = Root().t2; let inner = t2.t4Builder.instantiate().t2Builder.instantiate(); return [t2.t6.t5Builder.instantiate().t4Builder === t2.t4Builder, inner.t6.t5Builder.instantiate().t4Builder === inner.t4Builder, inner.t4Builder === t2.t4Builder] }()",
+					expression: "{ let t2 = Root().t2; let inner = t2.t4Builder.instantiate().t2Builder.instantiate(); return [t2.t6.t5Builder.instantiate().t4Builder === t2.t4Builder, inner.t6.t5Builder.instantiate().t4Builder === inner.t4Builder, inner.t4Builder === t2.t4Builder, inner.t6.t5Builder.instantiate().t1 === t2.t6.t5Builder.instantiate().t1] }()",
 				),
 			],
 			filesToDelete: &filesToDelete,
@@ -493,15 +493,17 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 	"""
 
-	/// A root that builds `T2`, whose `T4` builder builds `T2` again and whose `T6` builds a `T5` receiving `T2`'s
-	/// `t4Builder`, beside a `T0` builder that receives itself.
+	/// A root that builds `T1` and `T2`, whose `T4` builder builds `T2` again and whose `T6` builds a `T5` receiving the
+	/// root's `t1` and `T2`'s `t4Builder`, beside a `T0` builder that receives itself.
 	private static let builderDeclaredAfterCalleeFixture = """
 	@Instantiable(isRoot: true)
 	public final class Root: Instantiable {
-	    public init(t2: T2, t0Builder: Instantiator<T0>) {
+	    public init(t1: T1, t2: T2, t0Builder: Instantiator<T0>) {
+	        self.t1 = t1
 	        self.t2 = t2
 	        self.t0Builder = t0Builder
 	    }
+	    @Instantiated let t1: T1
 	    @Instantiated let t2: T2
 	    @Instantiated let t0Builder: Instantiator<T0>
 	}
@@ -542,16 +544,24 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Instantiable
 	public final class T5: Instantiable {
-	    public init(t4Builder: Instantiator<T4>) {
+	    public init(t1: T1, t4Builder: Instantiator<T4>) {
+	        self.t1 = t1
 	        self.t4Builder = t4Builder
 	    }
+	    @Received let t1: T1
 	    @Received let t4Builder: Instantiator<T4>
+	}
+
+	@Instantiable
+	public final class T1: Instantiable {
+	    public init() {}
 	}
 	"""
 
 	private static let builderDeclaredAfterCalleeText = """
 	extension Root {
 	    public convenience init() {
+	        let t1 = T1()
 	        func __safeDI_t2() -> T2 {
 	            func __safeDI_t4Builder() -> T4 {
 	                let t2Builder = Instantiator<T2>(__safeDI_t2)
@@ -560,7 +570,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 	            func __safeDI_t6() -> T6 {
 	                func __safeDI_t5Builder() -> T5 {
-	                    T5(t4Builder: t4Builder)
+	                    T5(t1: t1, t4Builder: t4Builder)
 	                }
 	                let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
 	                return T6(t5Builder: t5Builder)
@@ -574,7 +584,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            return T0(t0Builder: t0Builder)
 	        }
 	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-	        self.init(t2: t2, t0Builder: t0Builder)
+	        self.init(t1: t1, t2: t2, t0Builder: t0Builder)
 	    }
 	}
 	"""
@@ -583,13 +593,14 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	private static let builderDeclaredAfterCalleeTreeText = """
 	extension Root {
 	    public convenience init() {
+	        let t1 = T1()
 	        func __safeDI_t2() -> T2 {
 	            func __safeDI_t4Builder() -> T4 {
 	                func __safeDI_t2Builder() -> T2 {
 	                    let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 	                    func __safeDI_t6() -> T6 {
 	                        func __safeDI_t5Builder() -> T5 {
-	                            T5(t4Builder: t4Builder)
+	                            T5(t1: t1, t4Builder: t4Builder)
 	                        }
 	                        let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
 	                        return T6(t5Builder: t5Builder)
@@ -603,7 +614,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 	            func __safeDI_t6() -> T6 {
 	                func __safeDI_t5Builder() -> T5 {
-	                    T5(t4Builder: t4Builder)
+	                    T5(t1: t1, t4Builder: t4Builder)
 	                }
 	                let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
 	                return T6(t5Builder: t5Builder)
@@ -617,7 +628,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	            return T0(t0Builder: t0Builder)
 	        }
 	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-	        self.init(t2: t2, t0Builder: t0Builder)
+	        self.init(t1: t1, t2: t2, t0Builder: t0Builder)
 	    }
 	}
 	"""
