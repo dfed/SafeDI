@@ -538,7 +538,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
 					// another type: such a call hands the rename no value of that type.
 					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					// In a production world, a rename whose label nothing the callee builds reads from above it, as where the rename's
+					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
+					// whatever each sees above (graph fuzzer seed 11493).
+					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
