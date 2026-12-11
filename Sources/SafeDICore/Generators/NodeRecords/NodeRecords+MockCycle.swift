@@ -299,13 +299,28 @@ extension NodeRecords {
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		// The root's body hands such a node the members of its own configuration.
+		// The root's body hands such a node the members of its own configuration. A node built in a `@Sendable` wrapper reads
+		// them in the wrapper's closure, which cannot capture the configuration, which is not `Sendable`: the root binds each
+		// member to a local before it, as the node's first parent's body binds those it hands its function
+		// (`publicMockSendableLocals(of:labeled:in:)`).
 		if parent == world.rootDeclaration, let values = publicMockRootHandedFields(to: declaration, in: world, overrides: overrides) {
 			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
-			built.passedArguments = zip(built.passedArguments, values).map { argument, value in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+			guard built.isSendable, let label = world.property(of: declaration)?.label else {
+				built.passedArguments = zip(built.passedArguments, values).map { argument, value in
+					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: false)
+				}
+				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			return .place(PlacePlan(code: .empty, record: .built(built)))
+			// The locals hold the fields, then the builder; the values the builder, then the fields.
+			let locals = publicMockSendableLocals(of: declaration, labeled: label, in: world)
+			let localsInHandedOrder = locals.suffix(1) + locals.dropLast()
+			built.passedArguments = zip(built.passedArguments, localsInHandedOrder).map { argument, local in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
+			}
+			let bindings = zip(localsInHandedOrder, values).map { local, value in
+				GeneratedCode.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local.local, to: value))))
+			}
+			return .sequence(bindings + [.place(PlacePlan(code: .empty, record: .built(built)))])
 		}
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world, slots: slots) {
 			let label = world.property(of: declaration)?.label
