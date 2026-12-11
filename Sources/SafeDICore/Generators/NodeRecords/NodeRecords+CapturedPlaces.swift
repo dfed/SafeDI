@@ -33,7 +33,7 @@ extension NodeRecords {
 	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
 	/// from the members, other than through a re-entered fill, receives from above the members. Empty where the world re-enters no fill or no
 	/// member captures a label.
-	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: [Set<String>], in world: some NodeRecordSources & NodeRecordEdgeFacts) -> [VariantID: [Property]] {
+	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: DefaultedColumn<Set<String>>, in world: some NodeRecordSources & NodeRecordEdgeFacts) -> [VariantID: [Property]] {
 		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
 		// The labels the re-entered fills read, which bound what any place captures.
 		var labelsFillsRead = Set<String>()

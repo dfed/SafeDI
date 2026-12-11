@@ -1202,23 +1202,23 @@ struct NodeRecords: Sendable {
 		var entries = [[BodyEntry]](repeating: [], count: world.variantCount)
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
-		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
+		var variantsClosedOn = DefaultedColumn<Set<VariantID>>(repeating: [], count: world.variantCount)
 		var cycleVariantsBuilt = CycleVariantsBuilt(variantCount: world.variantCount)
 		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
-		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
+		var labelsDeclaredBetween = DefaultedColumn<Set<String>>(repeating: [], count: world.variantCount)
 		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
 		// the walk first reaches a place on a cycle, of mates whose types are on no cycle, the member itself among them (a
 		// builder whose tree receives its own label): each is a declaration of that function's body, which the root's body
 		// does not hold, so a function of the per-type plan, declared in the root's body, takes it from its calls. A mate on
 		// a cycle is a member the cycle's own functions make again.
-		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
-		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
+		var matesMadeAgainAbove = DefaultedColumn<[String: Property]>(repeating: [:], count: world.variantCount)
+		var variantsBetween = DefaultedColumn<Set<VariantID>>(repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
 		// otherwise than its first call does, or that only the later call sees: the function takes each as a parameter, which
 		// each call passes what it sees, the first `nil` where it sees no declaration.
-		var labelsOnlyLaterCallsDeclare = [Set<String>](repeating: [], count: world.variantCount)
-		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
+		var labelsOnlyLaterCallsDeclare = DefaultedColumn<Set<String>>(repeating: [], count: world.variantCount)
+		var twinsClosedOn = DefaultedColumn<[VariantID]>(repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a variant's place is held by two bodies whose trees close the cycle on different places above it. Today's
 		// tree builds it once for each, closing on what is above it; the records keep one place per variant and lay the
@@ -1382,7 +1382,7 @@ struct NodeRecords: Sendable {
 					}).map { stack[$0].variant }
 					if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 						if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
-							twinsClosedOn[Int(closedOnVariant)].append(callee)
+							twinsClosedOn.update(Int(closedOnVariant)) { $0.append(callee) }
 						}
 						let callee = closedOnVariant
 						// The places between the place the call closes on and the call: what they declare, and the parameters of
@@ -1390,11 +1390,11 @@ struct NodeRecords: Sendable {
 						if let closedOn = stack.lastIndex(where: { $0.variant == callee }) {
 							for frame in stack[(closedOn + 1)...] {
 								let declared = Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)
-								labelsDeclaredBetween[Int(callee)].formUnion(declared)
+								labelsDeclaredBetween.update(Int(callee)) { $0.formUnion(declared) }
 								if !followedLabels.isEmpty {
 									followedFormsDeclaredBetween[Int(callee)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
 								}
-								variantsBetween[Int(callee)].insert(frame.variant)
+								variantsBetween.update(Int(callee)) { $0.insert(frame.variant) }
 							}
 						}
 						if !followedLabels.isEmpty {
@@ -1418,7 +1418,7 @@ struct NodeRecords: Sendable {
 							nearestDeclarations[.laterPlace(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 							let seenFirst = nearestDeclarations[.firstCall(of: callee)] ?? [:]
 							for label in followedLabelsReceived[Int(callee)].keys where seenFirst[label]?.property != top.nearestFollowedDeclarations[label]?.property {
-								labelsOnlyLaterCallsDeclare[Int(callee)].insert(label)
+								labelsOnlyLaterCallsDeclare.update(Int(callee)) { $0.insert(label) }
 							}
 						}
 						// A mock's place serves every place of its variant: whether a call in it returns to a place above or
@@ -1436,11 +1436,11 @@ struct NodeRecords: Sendable {
 						for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
 							if let closedOn = stack.lastIndex(where: { $0.variant == closedOnVariant }) {
 								for frame in stack[(closedOn + 1)...] {
-									labelsDeclaredBetween[Int(closedOnVariant)].formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world))
+									labelsDeclaredBetween.update(Int(closedOnVariant)) { $0.formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world)) }
 									if !followedLabels.isEmpty {
 										followedFormsDeclaredBetween[Int(closedOnVariant)].formUnion(followedFormsDeclared(by: world.declaration(of: frame.variant)))
 									}
-									variantsBetween[Int(closedOnVariant)].insert(frame.variant)
+									variantsBetween.update(Int(closedOnVariant)) { $0.insert(frame.variant) }
 								}
 							}
 						}
@@ -1474,7 +1474,7 @@ struct NodeRecords: Sendable {
 							}
 						}
 						if !matesAbove.isEmpty, world.isOnCycle(world.declaration(of: callee)) {
-							matesMadeAgainAbove[Int(callee)] = matesAbove
+							matesMadeAgainAbove.set(Int(callee), to: matesAbove)
 						}
 						var frame = PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee)), nearestFollowedDeclarations: nearestInBody, followedLabelsReceived: labelsReceived, innermostSeamCall: world.scope(of: world.declaration(of: callee)).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: world.declaration(of: callee)) == .publicMockCall ? stack.count : top.innermostSeamCall)
 						frame.matesMadeAgainAbove = matesAbove
@@ -1491,7 +1491,7 @@ struct NodeRecords: Sendable {
 				postOrder.append(top.variant)
 				var closedOn = top.variantsClosedOn
 				closedOn.remove(top.variant)
-				variantsClosedOn[Int(top.variant)] = closedOn
+				variantsClosedOn.set(Int(top.variant), to: closedOn)
 				cycleVariantsBuilt.record(top.variant, foldingIn: top.cycleVariantsBuiltFoldedIn)
 				stack[parent].entries.append(.place(top.variant))
 				if !followedLabels.isEmpty {
