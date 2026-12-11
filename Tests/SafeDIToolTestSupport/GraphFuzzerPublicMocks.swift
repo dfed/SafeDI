@@ -868,6 +868,8 @@ struct GraphFuzzerPublicMockDraw {
 		// Drawn after every other draw, from a stream of its own, so that no other graph changes.
 		var sendableErasedBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSendableErasedBuilderRandomSeedMask)
 		drawSendableErasedBuildersOfPublicMock(random: &sendableErasedBuilderRandom)
+		var overrideOrderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOverrideOrderRandomSeedMask)
+		drawOverridesOfPublicMockAcrossSiblingsAndCycles(random: &overrideOrderRandom)
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1057,6 +1059,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// value (`drawSendableHolderOfPublicMockCall`): a roll added after the rest of the draw was pinned.
 	static let publicMockSendableHolderRandomSeedMask: UInt64 = 0x7075626D6B73686C
 	static let publicMockSendableErasedBuilderRandomSeedMask: UInt64 = 0x5365457261734275
+	static let publicMockOverrideOrderRandomSeedMask: UInt64 = 0x4F7665724F726472
 	/// Draws only one configured type two sibling `@Sendable` functions of a public mock build
 	/// (`drawSharedTypeOfTwoSendableFunctions`): a roll added after the rest of the draw was pinned.
 	static let publicMockSharedAcrossSendableFunctionsRandomSeedMask: UInt64 = 0x7075626D6B737366
@@ -2656,6 +2659,72 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: [Self.renderer(of: home), Self.renderer(of: panel), Self.renderer(of: part), erasure]))
 		files.append(File(module: consumerModule, declarations: [Self.renderer(of: app)]))
+	}
+
+	/// A read-review dimension, drawn only while `GraphFuzzerGenerator.drawsReadReviewFinds` is set (off in every corpus):
+	/// one of four public mock roots, `OrderHome` (`generateMock: .public`, in the declaring module), whose overrides a
+	/// read review found ignored or spelled through `nil` on the line, all clean in 2.4.6.
+	/// - Siblings: `OrderHome` builds `OrderFirst` and `OrderSecond`, in either order; one instantiates `orderShared`
+	///   (an `OrderShared`, a `LazilyInstantiated` of it, or an `Instantiator` of it) and the other receives it.
+	/// - Builder chain: `OrderHome` builds `OrderFirst` through a builder (`SendableInstantiator` in a `Sendable` graph)
+	///   and `OrderMiddle`, in either order; `OrderFirst` builds `OrderMiddle` again through an `Instantiator`, and
+	///   `OrderMiddle` instantiates `orderShared`.
+	/// - Lazy cycle: `OrderHome` builds `OrderMiddle` lazily and `OrderFirst`, in either order; `OrderFirst` receives
+	///   `orderMiddleBuilder: Instantiator<OrderMiddle>`, which only the mock's caller passes, and `OrderMiddle` builds
+	///   `OrderHome` again through an `Instantiator`.
+	/// Every roll is made before any is read.
+	private mutating func drawOverridesOfPublicMockAcrossSiblingsAndCycles(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(50)
+		let shapeRoll = random.integer(in: 0...2)
+		let formRoll = random.integer(in: 0...2)
+		let swapsOrder = random.percentChance(50)
+		let instantiatorIsLater = random.percentChance(30)
+		guard GraphFuzzerGenerator.drawsReadReviewFinds, drawsShape, !hasDifferingMockCondition else { return }
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		var home = InstantiableClass(name: name("OrderHome"), conformances: conformances)
+		home.mockGeneration = ".public"
+		var first = InstantiableClass(name: name("OrderFirst"), conformances: conformances)
+		var middle = InstantiableClass(name: name("OrderMiddle"), conformances: conformances)
+		let shared = InstantiableClass(name: name("OrderShared"), conformances: conformances)
+		var declared = [home]
+		func ordered(_ properties: [Property]) -> [Property] {
+			swapsOrder ? properties.reversed() : properties
+		}
+		switch shapeRoll {
+		case 0:
+			var second = InstantiableClass(name: name("OrderSecond"), conformances: conformances)
+			let sharedType = switch formRoll {
+			case 0: shared.name
+			case 1: "LazilyInstantiated<\(shared.name)>"
+			default: "Instantiator<\(shared.name)>"
+			}
+			let label = formRoll == 0 ? "orderShared" : formRoll == 1 ? "orderSharedLazy" : "orderSharedBuilder"
+			// The find's order is the instantiating sibling declared first; a third of graphs declare it later.
+			first.properties = [Property(attribute: instantiatorIsLater ? "@Received" : "@Instantiated", label: label, type: sharedType)]
+			second.properties = [Property(attribute: instantiatorIsLater ? "@Instantiated" : "@Received", label: label, type: sharedType)]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderFirst", type: first.name),
+				Property(attribute: "@Instantiated", label: "orderSecond", type: second.name),
+			])
+			declared = [home, first, second, shared]
+		case 1:
+			middle.properties = [Property(attribute: "@Instantiated", label: "orderShared", type: shared.name)]
+			first.properties = [Property(attribute: "@Instantiated", label: "orderMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderFirstBuilder", type: "\(isSendableGraph ? "SendableInstantiator" : "Instantiator")<\(first.name)>"),
+				Property(attribute: "@Instantiated", label: "orderMiddle", type: middle.name),
+			])
+			declared = [home, first, middle, shared]
+		default:
+			middle.properties = [Property(attribute: "@Instantiated", label: "orderHomeBuilder", type: "Instantiator<\(home.name)>")]
+			first.properties = [Property(attribute: "@Received", label: "orderMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderMiddleLazy", type: "LazilyInstantiated<\(middle.name)>"),
+				Property(attribute: "@Instantiated", label: "orderFirst", type: first.name),
+			])
+			declared = [home, first, middle]
+		}
+		files.append(File(module: .seamModule, declarations: declared.map { Self.renderer(of: $0) }))
 	}
 
 	private mutating func drawKeywordLabeledPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {

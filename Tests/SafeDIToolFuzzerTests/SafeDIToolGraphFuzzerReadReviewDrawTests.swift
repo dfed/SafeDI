@@ -290,4 +290,41 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		let failures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
 		#expect(failures.isEmpty, "\(failures.values.map { String(describing: $0) }.joined(separator: "\n"))")
 	}
+
+	@Test
+	func publicMockCorpus_drawsOverridesOfPublicMockAcrossSiblingsAndCycles_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var siblings = 0
+		var builderChains = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.publicMockCorpusSeedCount) {
+			let source = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]).swiftFileContent.joined(separator: "\n")
+			}
+			guard source.contains("class S\(seed)_OrderHome") else { continue }
+			drawn += 1
+			if source.contains("class S\(seed)_OrderSecond") {
+				siblings += 1
+			} else if source.contains("let orderFirstBuilder:") {
+				builderChains += 1
+			}
+		}
+		#expect(drawn == 461)
+		#expect(siblings == 147)
+		#expect(builderChains == 151)
+	}
+
+	@Test(arguments: [UInt64(3), 16, 19, 22])
+	func generate_acceptsOrderHomeAndCompiles_whenPublicMockOverridesCrossSiblingsOrCycles(seed: UInt64) async throws {
+		// 2.4.6 accepts `OrderHome`'s public mock, and it compiles; so must the line.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_OrderHome"))
+		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+		guard case .accepted = toolRuns.firstOutcome else {
+			Issue.record("seed \(seed) is rejected: \(toolRuns.firstOutcome)")
+			return
+		}
+		let failures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
+		#expect(failures.isEmpty, "\(failures.values.map { String(describing: $0) }.joined(separator: "\n"))")
+	}
 }
