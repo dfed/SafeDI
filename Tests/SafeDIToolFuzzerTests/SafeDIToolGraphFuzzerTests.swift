@@ -7904,10 +7904,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
-	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
+	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 674, judgedWithNamed: 464, named: 1_252, conversions: 0, fills: 681)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 731, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 744, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -9510,6 +9510,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.placeInsidePublicMockFillPassedUp: 88,
 		.placeInsidePublicMockFillReadsForwardedValue: 63,
 		.placeInsidePublicMockFillReadsOuterValue: 70,
+		.reenteredFillBesideSiblingDeclaringLabel: 124,
+		.reenteredFillBesideSiblingDeclaringLabelCornerAfterCall: 62,
+		.reenteredFillBesideSiblingDeclaringLabelTwoConsumers: 53,
 		.retentionPublicMockValueBeforeBuilder: 131,
 		.retentionPublicMockValueBeforeBuilderFillReadsValue: 39,
 		.retentionPublicMockValueBeforeBuilderLeafThroughInstantiator: 65,
@@ -9639,7 +9642,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	static let publicMockCorpusSeedCount = 1_000
-	static let publicMockCorpusFixtureHash: UInt64 = 0xD398191A41E4E877
+	static let publicMockCorpusFixtureHash: UInt64 = 0x9CF211D0A3D303B6
 	static let publicMockCorpusAcceptedSeedCount = 854
 	static let publicMockCorpusAcceptedSeedsSum: UInt64 = 0x0A0030516C7DF62F
 	/// How many of the public mock corpus's graphs the tool accepts as drawn and as their known-right path, which the
@@ -9701,7 +9704,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x962DFB81F3E11B85
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xCD02A5274D35D028
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -9939,6 +9942,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.placeInsidePublicMockFillPassedUp: 94,
 		.placeInsidePublicMockFillReadsForwardedValue: 70,
 		.placeInsidePublicMockFillReadsOuterValue: 76,
+		.reenteredFillBesideSiblingDeclaringLabel: 137,
+		.reenteredFillBesideSiblingDeclaringLabelCornerAfterCall: 68,
+		.reenteredFillBesideSiblingDeclaringLabelTwoConsumers: 58,
 		.selfBuildingPublicMock: 383,
 		.selfBuildingPublicMockFillReadsToken: 84,
 		.selfBuildingPublicMockPassedUp: 82,
