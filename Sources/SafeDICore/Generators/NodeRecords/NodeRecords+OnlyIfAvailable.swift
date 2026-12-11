@@ -194,7 +194,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
-		for parameter in rootParameters where labels.contains(parameter.label) {
+		// A public mock's parameter for a child it promotes is no declaration of the child's label: the child's node binds
+		// the label, reading that parameter first, where the root builds it, so a receive only if available of the label
+		// built before the child is passed `nil`, as production builds it (graph fuzzer seed 9109793).
+		let promotedParameters: Set<Property> = world.mockRootNames.publicMock.map { publicMock in
+			Set(publicMock.promotedProperties.map { property in
+				Property(label: publicMock.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription.unwrapped))
+			})
+		} ?? []
+		for parameter in rootParameters where labels.contains(parameter.label) && !promotedParameters.contains(parameter) {
 			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
 			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
 			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
