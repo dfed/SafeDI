@@ -890,7 +890,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The locals of the root's children that capture their own (`NodeRecords.capturedOverridesLocalNames(in:taken:)`),
-	/// found with `takenNodeNames`; `nil` until then, or for a world that takes rows.
+	/// found with `takenNodeNames` ahead of a walk where a node reads its override into a local, after the mock root's
+	/// names, which their bound labels read, are set (`answerOverridesLocalParentChains()`); `nil` until then.
 	var capturedOverridesLocalNames: Set<String>? {
 		get { storage.fields.capturedOverridesLocalNames }
 		set { changeFields { $0.capturedOverridesLocalNames = newValue } }

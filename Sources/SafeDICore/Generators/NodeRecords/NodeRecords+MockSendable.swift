@@ -543,12 +543,16 @@ extension NodeRecords {
 	/// The locals of the root's children that capture their own (`capturesOverridesLocal(_:in:)`), each named apart from
 	/// `taken`, the labels and functions of every node: read in each body inside such a child's function, or beneath it,
 	/// so every other node's local is named apart from them all (`mockOverridesLocalName(of:labeled:isConfigured:in:)`).
-	/// Linear in the root's children.
+	/// Linear in the root's children: each is the root's child by construction, so its bound label is read without asking
+	/// that again (`mockBoundLabel(of:property:in:)`).
 	static func capturedOverridesLocalNames(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, taken: Set<String>) -> Set<String> {
 		var names = Set<String>()
-		for child in world.edges(from: world.rootDeclaration) where isBuiltInSendableFunction(child, in: world) && capturesOverridesLocal(child, in: world) {
+		let children = world.edges(from: world.rootDeclaration)
+		GenerationWork.record(children.count, by: .findingCapturedOverridesLocals)
+		for child in children where isBuiltInSendableFunction(child, in: world) && capturesOverridesLocal(child, in: world) {
 			if let property = world.property(of: child) {
-				names.insert(freshName(mockOverridesLocalName(ofNodeLabeled: mockBoundLabel(of: child, property: property, in: world), isConfigured: isConfigured(child, in: world)), apartFrom: taken))
+				let boundLabel = bindsUnderLabelBesideNameApart(child, in: world) ? property.label : world.rootLevelNames.nameApart(of: property) ?? property.label
+				names.insert(freshName(mockOverridesLocalName(ofNodeLabeled: boundLabel, isConfigured: isConfigured(child, in: world)), apartFrom: taken))
 			}
 		}
 		return names
