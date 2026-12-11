@@ -154,10 +154,11 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesLoopMateAgainThroughItsReceivedFunction_whenCallClosingOnMemberInAnotherBodyMakesMateAgain() async throws {
 		// `Mid`, which `T0`'s `midBuilder` builds, declares `t0Builder` again, which closes a cycle on the root's `t0Builder`,
-		// a member of the root's loop with `anyT2Builder`. The call is wrapped through a `_received` function of `Mid`'s body,
-		// which makes `anyT2Builder` again first: through the root's `_received` function of it, which hands the `T2`, `T3`,
-		// `T1` cycle the `t0Builder` the root's `anyT2Builder` hands it, as 2.4.5 does. `Mid`'s body wraps no
-		// `anyT2Builder`, so the bare function would be handed `nil`.
+		// a member of the root's loop with `anyT2Builder`. The call makes `anyT2Builder` again through the root's `_received`
+		// function of it, so it is the same function as the root's `t0Builder` call, written once: `__safeDI_midBuilder` names
+		// the root's `__safeDI_t0Builder_received`, which hands the `T2`, `T3`, `T1` cycle the `t0Builder` the root's
+		// `anyT2Builder` hands it, as 2.4.5 does. `Mid`'s body wraps no `anyT2Builder`, so a function of its own would make it
+		// again through the bare function, handed `nil`.
 		let fixtureFiles = ["Root.swift": Self.mateMadeAgainInClosersBodyFixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles)

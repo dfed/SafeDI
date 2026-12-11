@@ -2643,13 +2643,26 @@ struct NodeRecords: Sendable {
 					cycleVariantIndex[Int(placed)] == nil ? cycleVariantsByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable]?.first : nil
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
-				let namesOfClosedOnBody = call.madeAgainOfClosedOn.flatMap { parentByVariant[$0] }.flatMap { receivedFunctionNames[$0] } ?? [:]
-				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: namesOfClosedOnBody.merging(receivedFunctionNames[parent] ?? [:]) { _, nameInBody in nameInBody }, in: world)
+				// The mates a call closing on another body's member makes again are that member's, which the tree's function makes
+				// again in the body that places it: each is named from that body's `_received` functions where it holds one, since
+				// a function of the body holding the call would hand the mate what that body sees. A mock world names them from
+				// the body holding the call alone, as before: the arguments a mock's rebinding is handed below are computed for
+				// the calls of that body, and no mock test reaches a call that makes another body's mates again (a mock lays such a
+				// loop out in levels and writes no `_received` function for it), so none is computed for the other body's.
+				var names = receivedFunctionNames[parent] ?? [:]
+				if !world.isMockWorld, let closedOnBody = call.madeAgainOfClosedOn.flatMap({ parentByVariant[$0] }) {
+					for (member, name) in receivedFunctionNames[closedOnBody] ?? [:] {
+						names[member] = name
+					}
+				}
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: names, in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
 				// the same values, as each level of the recursion closes on the same call.
 				if let enteredSlots {
+					// Only a mock world has entered slots, and it names every mate from this body alone (above), so a mate with no
+					// name in this body is made again through its bare function here.
 					// A mate such a member makes again through a `_received` function of its own that takes its level's overrides is
 					// handed the level its place in the body is handed.
 					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
