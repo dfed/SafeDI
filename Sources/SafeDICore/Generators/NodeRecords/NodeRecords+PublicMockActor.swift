@@ -238,9 +238,11 @@ extension NodeRecords {
 		guard world.isMockWorld, world.mockRootNames.publicMock == nil else { return nil }
 		// A node whose function or whose parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`),
 		// which no local is read from, is handed its fields as its function's arguments instead
-		// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`).
+		// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`). Nor does a node reached only beneath an edge the
+		// configurations leave out, which has no configuration to read a field of (`MockEnteredSlots.hasConfigurationByDeclaration`):
+		// the walk builds it with no override, and its parent's body, handed no overrides, binds no local.
 		let starts = (1..<Int32(world.declarationCount)).filter { declaration in
-			startsSendableAutoclosureExtraction(declaration, in: world) && !(slots.map { slots in takesMockEnteredPlaces(declaration, in: slots) || world.parents(of: declaration).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) } ?? false)
+			startsSendableAutoclosureExtraction(declaration, in: world) && !(slots.map { slots in !slots.hasConfigurationByDeclaration[Int(declaration)] || takesMockEnteredPlaces(declaration, in: slots) || world.parents(of: declaration).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) } ?? false)
 		}
 		guard !starts.isEmpty else { return nil }
 		var startByDeclaration = [DeclarationID?](repeating: nil, count: world.declarationCount)
