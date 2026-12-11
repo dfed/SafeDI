@@ -489,6 +489,19 @@ extension TypeKeyLayout {
 					return textBoundToNil
 				}
 			}
+			// A rename that reads a lazy wrapper's instance, where the class's look-up finds the label declared as a value, or
+			// the wrapper declared optional, reads the label as it is declared: a cycle member's function whose calls hold the
+			// label in two forms takes it so (`parameterType(combining:)`), as 2.4.6 reads it there.
+			if record.textReadingValue != nil || record.textReadingOptionalWrapper != nil, let fulfillingProperty = record.fulfillingProperty,
+			   case let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true),
+			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label)
+			{
+				if declaredType.unwrapped.lazilyInstantiatedInstanceType == nil, let textReadingValue = record.textReadingValue, !declaredType.isOptional || record.property.typeDescription.isOptional {
+					return declaredType.isOptional ? record.textReadingOptionalValue ?? textReadingValue : textReadingValue
+				} else if declaredType.isOptional, declaredType.unwrapped.lazilyInstantiatedInstanceType != nil, let textReadingOptionalWrapper = record.textReadingOptionalWrapper, record.property.typeDescription.isOptional {
+					return textReadingOptionalWrapper
+				}
+			}
 			// A rename that reads a lazy wrapper's instance through its function's optional parameter, where the class's look-up
 			// finds the wrapper declared non-optional instead, reads its instance directly.
 			if let textReadingDeclaredWrapper = record.textReadingDeclaredWrapper, let fulfillingProperty = record.fulfillingProperty,
