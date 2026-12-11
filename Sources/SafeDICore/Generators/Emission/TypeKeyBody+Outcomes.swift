@@ -352,7 +352,11 @@ extension TypeKeyLayout {
 					// A type set here can complete a class that passes this parameter on and was typed before it in this pass,
 					// so setting one asks for another pass, as the calls' combined types below do.
 					if let parameter = variantParameter(labeled: label, inClass: owner) {
-						let taken = wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
+						// A parameter the class's text reads, as a seam's fill or a text place does, keeps the value's type, which the
+						// text spells (`cycleParameterTypesReadAsText`).
+						let taken = cycleParameterTypesReadAsText[owner][label] == nil && !labelsTypedAsDeclared[owner].contains(label)
+							? wrapperPassed(label, inClass: owner, ofValue: parameter.typeDescription) ?? parameter.typeDescription
+							: parameter.typeDescription
 						changed = changed || parameterTypes[owner][label]?.asSource != taken.asSource
 						parameterTypes[owner][label] = taken
 					} else if let cycleParameterType = cycleParameterTypesReadAsText[owner][label] {
