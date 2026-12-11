@@ -1790,6 +1790,78 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// The loop of builders above, whose `Grandchild` also receives `config`, which `Root` instantiates above the loop
+	/// and no member of the loop is, by another label. The records do not hand such a property through the loop's
+	/// rebindings and levels as 2.4.5 does yet where a member builds a property nothing fulfills, so the mock root is refused.
+	@Test
+	mutating func mock_refusesLoop_whenMemberBuildingDependencyNothingFulfillsReceivesPropertyFromAboveItsLoop() async throws {
+		let fixture = [
+			"Root.swift": """
+			public protocol Service {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(config: Config, parentBuilder: Instantiator<Parent>) {
+			        self.config = config
+			        self.parentBuilder = parentBuilder
+			    }
+			    @Instantiated let config: Config
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			}
+			""",
+			"Config.swift": """
+			@Instantiable
+			public final class Config: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, service: Service?) {
+			        self.childBuilder = childBuilder
+			        self.service = service
+			    }
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    @Instantiated(onlyIfAvailable: true) let service: Service?
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(grandchild: Grandchild) {
+			        self.grandchild = grandchild
+			    }
+			    @Instantiated let grandchild: Grandchild
+			}
+			""",
+			"Grandchild.swift": """
+			@Instantiable
+			public final class Grandchild: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>?, renamedConfig: Config) {
+			        self.parentBuilder = parentBuilder
+			        self.renamedConfig = renamedConfig
+			    }
+			    @Received(onlyIfAvailable: true) let parentBuilder: Instantiator<Parent>?
+			    @Received(fulfilledByDependencyNamed: "config", ofType: Config.self) let renamedConfig: Config
+			}
+			""",
+		]
+		var messages = [String]()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (builderLoop). Please file an issue with this graph."])
+	}
+
 	/// The mock root `Root` receives its own builder, promoted to `mock()`, so it is a member of a loop of builders that
 	/// makes only itself again, and its child `Child` builds `service`, a property nothing fulfills, which `mock()` takes
 	/// as a flat parameter. `Root`'s function reads `mock()`'s binding of it by capture on every lap, as the walk's does:

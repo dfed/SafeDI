@@ -49,8 +49,9 @@ extension NodeRecords {
 	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: every
 	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member leaves
 	/// its edge to a member of the loop out of its configuration, every level that builds one member of the loop builds every member
-	/// alike, whatever path its body reads its overrides by, and each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
-	/// struct, `MockLoopLevels.sendableStructByLevel`). A member that calls another module's public mock makes its loop's members again
+	/// alike, whatever path its body reads its overrides by, each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
+	/// struct, `MockLoopLevels.sendableStructByLevel`), and none builds a property nothing fulfills in a tree that also
+	/// receives a property no member of its loop is. A member that calls another module's public mock makes its loop's members again
 	/// in its function before the call, as any member does (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:enteredSlots:typesDeclaredEscaping:loopRebindings:)`).
 	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
@@ -166,10 +167,14 @@ extension NodeRecords {
 		let configuredAgain = (leavesMemberOut ? component.union(levels) : [])
 			.union(handsValueOfHomeType && !handsStruct ? declarationsConfiguredAgain(byValueOfHome: home, component: component, in: world) : [])
 			.subtracting(component.contains(world.rootDeclaration) ? [] : [world.rootDeclaration])
+		guard !configuresAgainDefaultEvaluatedOnce(configuredAgain, in: world) else { return false }
 		// A member that builds a property nothing fulfills, or a type beneath it that does, reads the override `mock()` binds
 		// before its nodes by capture, inside its function and inside each rebinding of its loop's members, as 2.4.5's function
 		// reads `mock()`'s own (`NodeRecords+MockUnavailableDependency.swift`), so it takes no argument beside its level's.
-		return !configuresAgainDefaultEvaluatedOnce(configuredAgain, in: world)
+		// Where a type beneath such a member also receives a property no member of its loop is, these records do not hand
+		// that property through the loop's rebindings and levels as 2.4.5 does yet, so that world keeps its tree.
+		let memberLabels = Set(mockLoopComponent(of: member, in: world).compactMap { world.property(of: $0)?.label })
+		return !members.contains { buildsUnavailableDependency(beneath: $0, whileReceivingPropertyNoneOf: memberLabels, in: world) }
 	}
 
 	/// Whether a level other than the mock root places a member of a loop of plain members whose struct of fields
@@ -334,6 +339,33 @@ extension NodeRecords {
 	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordMockLoopFacts) -> [DeclarationID] {
 		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
 		return world.edges(from: level).filter { isMockLoopMember($0, in: world) }
+	}
+
+	/// Whether a node in `declaration`'s tree builds a property nothing fulfills, whose override `mock()` binds before its
+	/// nodes (`NodeRecords+MockUnavailableDependency.swift`), while `declaration` or a type in its tree receives a property
+	/// labeled none of `memberLabels`, the labels of the loop's members.
+	private static func buildsUnavailableDependency(beneath declaration: DeclarationID, whileReceivingPropertyNoneOf memberLabels: Set<String>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		var stack = [declaration]
+		var visited = Set<DeclarationID>()
+		var buildsUnavailableDependency = false
+		var receivesPropertyOfNoMember = false
+		while let next = stack.popLast() {
+			guard visited.insert(next).inserted else { continue }
+			let scope = world.scope(of: next)
+			buildsUnavailableDependency = buildsUnavailableDependency || scope.isUnavailableDependency
+			receivesPropertyOfNoMember = receivesPropertyOfNoMember || scope.instantiable.dependencies.contains { dependency in
+				switch dependency.source {
+				case .received:
+					!memberLabels.contains(dependency.property.label)
+				case let .aliased(fulfillingProperty, _, _):
+					!memberLabels.contains(fulfillingProperty.label)
+				case .instantiated, .forwarded:
+					false
+				}
+			}
+			stack.append(contentsOf: world.edges(from: next))
+		}
+		return buildsUnavailableDependency && receivesPropertyOfNoMember
 	}
 
 	/// Which members of a mock root's loops of builders take their level's overrides, and the name each level's argument
