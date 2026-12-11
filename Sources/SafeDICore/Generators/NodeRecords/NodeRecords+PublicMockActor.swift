@@ -163,9 +163,12 @@ extension NodeRecords {
 	/// The parameters of the function of `declaration`, a node `takesSendableAutoclosureFieldsAsArguments(_:in:)` holds:
 	/// one for each field its construction passes to a `@Sendable` `@autoclosure`, at that argument's position, each named
 	/// as the walk names its local of the field, apart from every node's label and function, and each call's argument,
-	/// read of `configuration`, the overrides that call hands. Empty for any other node.
-	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
-		guard takesSendableAutoclosureFieldsAsArguments(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
+	/// read of `configuration`, the overrides that call hands. Empty for any other node, and for one reached only beneath an
+	/// edge the configurations leave out (`hasConfiguration` false): its construction reads no field of a configuration
+	/// handed to it (`mockConstructionRecord`'s `fieldArgumentsPassed`), so a call that read one would make a configuration,
+	/// evaluating its defaults, at each build, where the walk makes none.
+	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, hasConfiguration: Bool, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
+		guard hasConfiguration, takesSendableAutoclosureFieldsAsArguments(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		// A configuration chosen by whether the place is entered left out is spelled whole before its member is read.
 		let configuration: ValuePath = if case .spliced = configuration {

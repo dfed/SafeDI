@@ -78,6 +78,13 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	private mutating func workAndErrors(ofSizes sizes: [Int], swiftFileContent: (Int) -> [String]) async throws -> (work: [Int: Int], errorCounts: [Int]) {
 		var workBySize = [Int: Int]()
 		var errorCounts = [Int]()
+		if let smallestSize = sizes.first {
+			// The smallest size also generates with each world's report checked, uncounted, so that the checks still
+			// see each shape. An error it reports is the one the counted run of the same size reports.
+			var files = [URL]()
+			_ = try? await executeSafeDIToolTest(swiftFileContent: swiftFileContent(smallestSize), buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true)
+			filesToDelete += files
+		}
 		for size in sizes {
 			let content = swiftFileContent(size)
 			var files = [URL]()
@@ -86,7 +93,9 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 				continuation.yield(counted.elementCount)
 			}) {
 				do {
-					_ = try await executeSafeDIToolTest(swiftFileContent: content, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true)
+					// Counted without each world's report, which draws every path through a world: these graphs
+					// double their paths with each level.
+					_ = try await executeSafeDIToolTest(swiftFileContent: content, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true, checksEveryWorldReport: false)
 					return 0
 				} catch {
 					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
