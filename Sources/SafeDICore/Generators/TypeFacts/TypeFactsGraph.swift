@@ -4340,12 +4340,8 @@ struct TypeFactsWalk {
 		let nodes = graph.nodes
 		var isReachedOutsideFills = [Bool](repeating: false, count: nodes.count)
 		var isBeneathFill = [Bool](repeating: false, count: nodes.count)
-		// Beneath a fill of a seam call, only a seam call its own fill builds again is copied, with the declarations between
-		// (below).
-		var isBeneathSeamFill = [Bool](repeating: false, count: nodes.count)
 		var pendingOutside = [Int]()
 		var pendingBeneath = [Int]()
-		var pendingBeneathSeam = [Int]()
 		pendingOutside.append(contentsOf: roots.compactMap(graph.index(of:)))
 		while let node = pendingOutside.popLast() {
 			guard !isReachedOutsideFills[node] else { continue }
@@ -4354,8 +4350,6 @@ struct TypeFactsWalk {
 				if nodes[target].key.isFill {
 					if nodes[node].scope.publicMockCall != nil {
 						pendingBeneath.append(contentsOf: graph.targets(from: target))
-					} else if nodes[node].scope.seamCall != nil {
-						pendingBeneathSeam.append(contentsOf: graph.targets(from: target))
 					}
 				} else {
 					pendingOutside.append(target)
@@ -4367,39 +4361,9 @@ struct TypeFactsWalk {
 			isBeneathFill[node] = true
 			pendingBeneath.append(contentsOf: graph.targets(from: node))
 		}
-		while let node = pendingBeneathSeam.popLast() {
-			guard !isBeneathSeamFill[node] else { continue }
-			isBeneathSeamFill[node] = true
-			pendingBeneathSeam.append(contentsOf: graph.targets(from: node))
-		}
 		var keys = Set<TypeFactsDeclaration.Key>()
 		for node in nodes.indices where isBeneathFill[node] && isReachedOutsideFills[node] && !graph.edges(from: node).isEmpty && isCopiedBeneathFill(node) {
 			keys.insert(nodes[node].key)
-		}
-		// A seam call its own fill builds again, and that a route outside the fills reaches too, is copied beneath the fills
-		// with the declarations a fill reaches it through that a route outside reaches too: a declaration's children are
-		// made once, where the walk first reaches it, so a declaration shared with a route outside would hold the call
-		// itself rather than its copy.
-		var copiedSeamCalls = Set<Int>()
-		for node in nodes.indices where isBeneathSeamFill[node] && !isBeneathFill[node] && isReachedOutsideFills[node] && nodes[node].scope.seamCall != nil && isBuiltAgainByOwnFill(node, throughSeamCalls: false) {
-			copiedSeamCalls.insert(node)
-			keys.insert(nodes[node].key)
-		}
-		if !copiedSeamCalls.isEmpty {
-			var callersByNode = [[Int]](repeating: [], count: nodes.count)
-			for node in nodes.indices where !nodes[node].key.isFill {
-				for target in graph.targets(from: node) {
-					callersByNode[target].append(node)
-				}
-			}
-			var pending = Array(copiedSeamCalls)
-			var isReaching = Set(copiedSeamCalls)
-			while let node = pending.popLast() {
-				for caller in callersByNode[node] where isBeneathSeamFill[caller] && isReachedOutsideFills[caller] && caller != node && isReaching.insert(caller).inserted {
-					keys.insert(nodes[caller].key)
-					pending.append(caller)
-				}
-			}
 		}
 		return keys.isEmpty ? nil : TypeFactsDeclaration.FillCopies(keys: keys)
 	}
@@ -4415,7 +4379,7 @@ struct TypeFactsWalk {
 		// too is copied whole, its fills with it: the copy reads no override, as 2.4.5 builds the call inside the fill, while
 		// the call outside reads the caller's. A call built again through another call's fill re-enters the enclosing call's
 		// functions instead (`NodeRecords.publicMockFilledCallRecords`).
-		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node, throughSeamCalls: true) }
+		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node) }
 		guard !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
 		var state = [Int: Bool]()
@@ -4445,10 +4409,9 @@ struct TypeFactsWalk {
 		return true
 	}
 
-	/// Whether a fill of `call`, a call of another module's public mock or of a seam, builds `call` again beneath it through
-	/// no other call of a public mock, nor of a seam where `throughSeamCalls` is false: a walk of the fills' trees, each node
-	/// once.
-	private func isBuiltAgainByOwnFill(_ call: Int, throughSeamCalls: Bool) -> Bool {
+	/// Whether a fill of `call`, a call of another module's public mock, builds `call` again beneath it through no other
+	/// such call: a walk of the fills' trees that enters no call, each node once.
+	private func isBuiltAgainByOwnFill(_ call: Int) -> Bool {
 		var isVisited = Set<Int>()
 		var pending = graph.targets(from: call).filter { graph.nodes[$0].key.isFill }
 		while let node = pending.popLast() {
@@ -4456,7 +4419,7 @@ struct TypeFactsWalk {
 			for target in graph.targets(from: node) {
 				if target == call {
 					return true
-				} else if graph.nodes[target].scope.publicMockCall == nil, throughSeamCalls || graph.nodes[target].scope.seamCall == nil {
+				} else if graph.nodes[target].scope.publicMockCall == nil {
 					pending.append(target)
 				}
 			}

@@ -468,15 +468,11 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
-	/// The dispatchers the construction calls by name, where the call is one a fill's tree builds again
-	/// (`NodeRecords.inPlaceCallRecords`): a fill's shared body that holds it calls them too.
-	let calledDispatcherNames: [String]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], calledDispatcherNames: [String] = []) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
-		self.calledDispatcherNames = calledDispatcherNames
 	}
 }
 
