@@ -545,10 +545,10 @@ public struct GenerationWork: Sendable {
 		case expandingCleanWorldRows
 		/// Finding the rows of the module's pass of rows whose functions read a declaration of the pass's root that their own
 		/// reads do not name (`TypeKeyBody.modulePassOfRows(_:)`): for each label a class of the pass captures from the root,
-		/// each class reached on the walk back over the calls and each call looked at, and then one element per row and per
-		/// label its class reads from the root or takes. Each label's walk reaches each class and call once, so the step grows
-		/// with the classes and calls times the labels the pass's classes read from its root, never with the paths through
-		/// the calls; the module's pass runs it at most twice.
+		/// each class reached on the walk back over the calls and each call looked at, and then one element per row, per read
+		/// of the row and per label its class reads from the root or takes. Each label's walk reaches each class and call
+		/// once, so the step grows with the classes and calls times the labels the pass's classes read from its root, never
+		/// with the paths through the calls; each run of the pass runs it at most twice.
 		case findingRowsReadingRootApart
 		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
 		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
