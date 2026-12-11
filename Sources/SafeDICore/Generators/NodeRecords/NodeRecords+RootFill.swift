@@ -1654,7 +1654,8 @@ struct FillCallerSources {
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
 	/// one its type receives or forwards, else what a mock's body is declared inside. A type that receives the label by value
 	/// where a `LazilyInstantiated` or a `SendableLazilyInstantiated` above it answers the read binds nothing of its own: its
-	/// body reads the wrapper's instance, and the label names the wrapper there
+	/// body reads the wrapper's instance, and the label names the wrapper there, or the wrapper's declaration above where it
+	/// receives the label only if available (`NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable`)
 	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
 	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
 	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
@@ -1670,7 +1671,7 @@ struct FillCallerSources {
 				return declaration(declared, seenThrough: cycleMembersPassed)
 			} else if let bound = fillBinding(ofLabel: label, fill: caller) {
 				return declaration(bound, seenThrough: cycleMembersPassed)
-			} else if let declared = receivedDeclaration(number, by: binder) {
+			} else if let declared = receivedDeclaration(number, by: binder), !NodeRecords.readsLazilyInstantiatedInstanceOnlyIfAvailable(label, of: binder, variant: caller, in: world) {
 				return declaration(
 					fillParameter(ofLabel: label, fill: caller)
 						?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
