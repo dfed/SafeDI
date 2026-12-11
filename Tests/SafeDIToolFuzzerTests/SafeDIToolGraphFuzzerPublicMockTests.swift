@@ -1150,6 +1150,42 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		#expect(remaining[3] == [DifferentialValueDifference(probe: "S904_T7.mock()", path: ["<1> S904_T7", "t0", "session"], feature: "session: <4> S904_Session", knownRight: "session: <2> S904_Session (seen, first at <1> S904_T7 > session)"), DifferentialValueDifference(probe: "S904_T7.mock()", path: ["<1> S904_T7", "t1", "session"], feature: "session: <6> S904_Session", knownRight: "session: <2> S904_Session (seen, first at <1> S904_T7 > session)")])
 	}
 
+	@Test
+	func statedPublicMockValueDivergences_exemptOnlyReentryTag_whenPublicMockCallReentersFillBeneathSiblingDeclaringIt() {
+		// Seed 5 draws a fill re-entered beside a sibling that declares the label it receives only if available: its public
+		// mock's call beneath a `ReentryCorner` reads `reentryTag` from above the outer fill, as 2.4.5 does, where the inline
+		// mock passes that corner's. That one node is exempt; the same read with no corner on its path, another label, and
+		// the same node in seed 0, which does not draw the shape, still fail.
+		let accepted = GraphFuzzerToolOutcome.accepted(generatedFiles: [:], warnings: [])
+		func runs(seed: UInt64) -> GraphFuzzerToolRuns {
+			GraphFuzzerToolRuns(fixture: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]), firstOutcome: accepted, secondOutcome: accepted, knownRightOutcome: accepted)
+		}
+		func features(seed: UInt64) -> Set<GraphFuzzerPublicMockDrawFeature> {
+			GraphFuzzerPublicMockDraw.drawFeatures(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+		}
+		#expect(features(seed: 5).contains(.reenteredFillBesideSiblingDeclaringLabel))
+		#expect(!features(seed: 0).contains(.reenteredFillBesideSiblingDeclaringLabel))
+		func difference(seed: UInt64, throughCorner: Bool, label: String = "reentryTag", feature: String = "nil", knownRight: String = "<23> S5_ReentryTag") -> DifferentialValueDifference {
+			let prefix = "S\(seed)_"
+			let corner = throughCorner ? ["reentryCornerBuilder", "instantiate()", "reentryHub"] : []
+			return DifferentialValueDifference(
+				probe: "\(prefix)ReentryApp.mock()",
+				path: ["<1> \(prefix)ReentryApp", "reentryScreen", "reentryService", "reentryHub"] + corner + ["reentryScreenBuilder", "instantiate()", "reentryService", label],
+				feature: "\(label): \(feature)",
+				knownRight: "\(label): \(knownRight)",
+			)
+		}
+		let reentryTag = difference(seed: 5, throughCorner: true)
+		let otherInstance = difference(seed: 5, throughCorner: true, feature: "<109> S5_ReentryTag", knownRight: "<23> S5_ReentryTag (seen, first at <1> S5_ReentryApp > reentryScreen)")
+		let noCorner = difference(seed: 5, throughCorner: false)
+		let otherLabel = difference(seed: 5, throughCorner: true, label: "reentryHub", feature: "<9> S5_ReentryHub", knownRight: "<4> S5_ReentryHub")
+		let otherSeed = difference(seed: 0, throughCorner: true, knownRight: "<23> S0_ReentryTag")
+		let comparison = DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [reentryTag, otherInstance, noCorner, otherLabel])
+		#expect(GraphFuzzerOracle.statedPublicMockValueDivergences(in: comparison, of: runs(seed: 5)) == [reentryTag, otherInstance])
+		let otherSeedComparison = DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [otherSeed])
+		#expect(GraphFuzzerOracle.statedPublicMockValueDivergences(in: otherSeedComparison, of: runs(seed: 0)) == [])
+	}
+
 	// MARK: Private
 
 	/// `file` with every access modifier and every `generateMock:` argument erased, and each line trimmed.
