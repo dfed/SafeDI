@@ -317,7 +317,7 @@ extension TypeKeyLayout {
 		// The closure reads the bodies alone: one that reads `self` copies the layout.
 		let layoutBodies = bodies
 		guard var representative = representative(of: owner),
-		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in layoutBodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -350,8 +350,17 @@ extension TypeKeyLayout {
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
 			let end = statements(ofClass: owner).count
+			let recordArguments = representative.arguments
+			let replacedArgumentValues = representative.argumentValues
 			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
-				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+				self.spelledArgumentValues(recordArguments, replacedAt: replacedArgumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+			}
+			// A builder that answers with nothing the body builds is tried before the body builds the place's children
+			// (`ConstructionAlternative.answersBeforeBody`).
+			if !body.isEmpty {
+				guard let early = spelledEarlyReturns(of: representative, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
+				body = early.statements.map { GeneratedCode.indented(.text($0), by: ScopeGenerator.standardIndent) } + body
+				representative = early.record
 			}
 			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)

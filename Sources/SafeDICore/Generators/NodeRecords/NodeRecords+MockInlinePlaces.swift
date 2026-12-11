@@ -36,13 +36,18 @@ extension NodeRecords {
 			record.returnsPropertyType = true
 		}
 		let override = record.alternatives.last { $0.bindingName == ReservedName.configurationBuilderPropertyName }
-		record.alternatives.insert(ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
 			use: builderUse(of: record),
 			resultWrapper: nil,
-		), at: 0)
+		)
+		// A wrapper's builder is called with what the wrapper forwards alone, so the place builds no child where it answers,
+		// as 2.4.5 decides at the wrapper. 2.4.5 builds a constant's children before it reads the builder, and so does its
+		// function here.
+		alternative.answersBeforeBody = !record.property.propertyType.isConstant
+		record.alternatives.insert(alternative, at: 0)
 		return record
 	}
 
