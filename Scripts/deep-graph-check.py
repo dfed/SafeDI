@@ -159,6 +159,20 @@ def graph_cycles_nested_in_seam(depth):
     return [("App", [], source)]
 
 
+def graph_sendable_mock_chain(depth):
+    """A `Sendable` root, with a mock, above a chain of `depth` `Sendable` features, each building the next through a
+    `SendableInstantiator`, so each feature's `@Sendable` builder function is declared inside the one before it and the
+    root's mock takes an override for every one of them."""
+    service = ("@Received", "service", "Service")
+    sendable = "Instantiable, Sendable"
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [], conformances=sendable)
+    source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "SendableInstantiator<Feature0>")], conformances=sendable)
+    for feature in range(depth):
+        following = [("@Instantiated", f"feature{feature + 1}", f"SendableInstantiator<Feature{feature + 1}>")] if feature + 1 < depth else []
+        source += declaration("@Instantiable", f"Feature{feature}", [service] + following, conformances=sendable)
+    return [("App", [], source)]
+
+
 GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
@@ -167,6 +181,7 @@ GRAPHS = {
     "seam under a seam": graph_seam_under_seam,
     "mock of a mock": graph_mock_of_mock,
     "cycles nested in a seam": graph_cycles_nested_in_seam,
+    "sendable mock chain": graph_sendable_mock_chain,
 }
 
 

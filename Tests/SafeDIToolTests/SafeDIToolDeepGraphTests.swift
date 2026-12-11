@@ -124,6 +124,16 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		#expect(Self.levels(named: "B", builtIn: generated["Hub+SafeDI.swift"]) == Set(1...Self.depth))
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_buildsEveryFeature_whenSendableBuilderFunctionsOfMockNestDeeperThanSmallStackRecursesFor() async throws {
+		let generated = try await generatedOnSmallStack(Self.sendableMockChain(depth: Self.depth))
+
+		// Each file is thousands of lines, so the levels it builds stand in for its text.
+		#expect(Self.levels(named: "Feature", builtIn: generated["Root+SafeDI.swift"]) == Self.everyLevel)
+		#expect(Self.levels(named: "Feature", builtIn: generated["Root+SafeDIMock.swift"]) == Self.everyLevel)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -256,6 +266,22 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		for feature in 0..<depth {
 			let following = feature + 1 < depth ? [("@Instantiated", "feature\(feature + 1)", "Instantiator<Feature\(feature + 1)>")] : []
 			types.append(type("Feature\(feature)", [("@Received", "service", "Service")] + following))
+		}
+		return types
+	}
+
+	/// A `Sendable` root, with a mock, above a chain of `depth` `Sendable` features, each building the next through a
+	/// `SendableInstantiator`, so each feature's `@Sendable` builder function is declared inside the one before it and
+	/// the root's mock takes an override for every one of them.
+	private static func sendableMockChain(depth: Int) -> [String] {
+		let sendable = "Instantiable, Sendable"
+		var types = [
+			type("Service", conformances: sendable, []),
+			type("Root", attribute: "@Instantiable(isRoot: true, generateMock: true)", conformances: sendable, [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "SendableInstantiator<Feature0>")]),
+		]
+		for feature in 0..<depth {
+			let following = feature + 1 < depth ? [("@Instantiated", "feature\(feature + 1)", "SendableInstantiator<Feature\(feature + 1)>")] : []
+			types.append(type("Feature\(feature)", conformances: sendable, [("@Received", "service", "Service")] + following))
 		}
 		return types
 	}
