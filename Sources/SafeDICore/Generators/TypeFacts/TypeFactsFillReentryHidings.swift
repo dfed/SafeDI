@@ -658,10 +658,13 @@ extension TypeFactsGraph {
 				let membersOnPath: [DeclarationID]
 			}
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
-				// A state of a set above the re-entering call that declares a label the fill receives before one of its steps
-				// into the set: 2.4.5's call of that state from inside the set closes on the place entered before, so the fill
-				// re-entered beneath it reads that first place's declaration, which no function of the layout passes.
-				if pathLabels != nil, setsAboveReentry.contains(where: { !pathSetDeclarers(of: label, in: $0).isEmpty }) {
+				// A state of a path set above the re-entering call that declares a label the fill receives before one of its
+				// steps into the set: 2.4.5's call of a state of the set closes on the place entered before, so the fill
+				// re-entered beneath reads the declaration of the path that place was entered by, which no function of the
+				// layout passes. A declarer on no path from an entry to the call counts too: its call back into the set passes
+				// its own declaration to the place it closes on. In one simple cycle the closed-on function's parameters pass
+				// what 2.4.5 passes (`NodeRecords`' closed-on arguments).
+				guard pathLabels == nil || !setsAboveReentry.contains(where: { !isSimpleByComponent[$0] && !pathSetDeclarers(of: label, in: $0).isEmpty }) else {
 					return .closesCycle
 				}
 				var visitedWithFirst = Set<Visit>()

@@ -2782,6 +2782,185 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_refusesRoots_whenPathSetStateOnNoPathToCallDeclaresLabelBeforeClosingOnEntry() async {
+		// The fill's tree enters the cycles at `A` and at `B`. `C` builds `tag` before its `a`, which closes on the `A` entered
+		// before, so `C` is on no path from an entry to the call beneath `A`, yet 2.4.5's call passes `C`'s `tag` to that `A`,
+		// whose fill re-entered beneath reads it; no function of the layout passes it, so each root is refused.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>, tag: Tag?) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, a: A) {
+			        self.tag = tag
+			        self.a = a
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesTreesUnbuilt_whenStateOfSimpleCycleDeclaresLabelBeforeClosingOnEntry() async throws {
+		// `A` and `C` are one simple cycle, and `C` builds `tag` before its `a`, which closes on `A`: the function `A`'s
+		// closing call takes passes `C`'s `tag`, as 2.4.5 does, so the roots are left unbuilt with the trees' code.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, tag: Tag?) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, a: A) {
+			        self.tag = tag
+			        self.a = a
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+	}
+
+	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsCyclesEnteredAtTwoStates() async throws {
 		// The fill's tree enters the cycles through `A` at `A` and at `B`, so which step closes follows the path, which the
 		// fold does not model; but the call that builds `Screen` again is no step beneath the cycles, so whichever closes, the
