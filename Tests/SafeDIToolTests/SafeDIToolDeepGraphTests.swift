@@ -114,6 +114,16 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		#expect(mocksNotBuildingNextFeature == [])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesSeamAndRoot_whenCyclesNestedInSeamAreDeeperThanSmallStackRecursesFor() async throws {
+		let generated = try await generatedOnSmallStack(Self.cyclesNestedInSeam(depth: Self.depth))
+
+		// The seam's file is thousands of lines, so the levels it builds stand in for its text.
+		#expect(Set(generated.keys) == ["Hub+SafeDI.swift", "Root+SafeDI.swift"])
+		#expect(Self.levels(named: "B", builtIn: generated["Hub+SafeDI.swift"]) == Set(1...Self.depth))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -291,5 +301,29 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		(0..<depth).map { feature in
 			type("Feature\(feature)", attribute: "@Instantiable(generateMock: true)", feature + 1 < depth ? [("@Instantiated", "feature\(feature + 1)", "Feature\(feature + 1)")] : [])
 		}
+	}
+
+	/// A root that instantiates a seam, which builds `A`, which builds `X`, which forwards `count` and builds the first of
+	/// `depth` types: each builds the next and builds the one before it again, the first builds `A` again, and each reads
+	/// `count` only if available, so `count` is a parameter of `depth` cycles nested one inside the next. The last builds
+	/// `D`, which forwards `count` and builds the last again.
+	private static func cyclesNestedInSeam(depth: Int) -> [String] {
+		func instantiator(_ name: String) -> (macro: String, label: String, type: String) {
+			("@Instantiated", "\(name.prefix(1).lowercased())\(name.dropFirst())Builder", "Instantiator<\(name)>")
+		}
+		let count = (macro: "@Received(onlyIfAvailable: true)", label: "count", type: "Int?")
+		var types = [
+			type("A", [instantiator("X")]),
+			type("X", [("@Forwarded", "count", "Int"), instantiator("B1")]),
+		]
+		for level in 1...depth {
+			let following = level < depth ? instantiator("B\(level + 1)") : instantiator("D")
+			let again = level == 1 ? instantiator("A") : instantiator("B\(level - 1)")
+			types.append(type("B\(level)", [count, following, again]))
+		}
+		types.append(type("D", [("@Forwarded", "count", "Int"), instantiator("B\(depth)")]))
+		types.append(type("Hub", attribute: "@Instantiable(generateDependencyTree: true)", [instantiator("A")]))
+		types.append(type("Root", attribute: "@Instantiable(isRoot: true)", [("@Instantiated", "hub", "Hub")]))
+		return types
 	}
 }
