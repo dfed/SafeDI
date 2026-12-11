@@ -5802,12 +5802,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 220),
-		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 440),
-		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 880),
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 2, expectedWork: 320),
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 4, expectedWork: 420),
-		LabelsAnsweredApartGrowth(familyCount: 10, depth: 8, expectedWork: 620),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 0, expectedWork: 100),
+		LabelsAnsweredApartGrowth(familyCount: 20, depth: 0, expectedWork: 200),
+		LabelsAnsweredApartGrowth(familyCount: 40, depth: 0, expectedWork: 400),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 2, expectedWork: 200),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 4, expectedWork: 300),
+		LabelsAnsweredApartGrowth(familyCount: 10, depth: 8, expectedWork: 500),
 	])
 	mutating func mock_readsEachVariantsLabelsAnsweredApartOnce_whenFamiliesOrDepthGrow(growth: LabelsAnsweredApartGrowth) async throws {
 		// Each family is the shape of `mock_passesMockRootsValueToMemberOfCycleItBuildsLazily_whenMembersCallsAnswerLabelApart`,
@@ -5825,7 +5825,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			work += counted.elementCount
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Linear in the families and in the depth, 22 a family and 5 more a family for each type of the chain: each variant's
+		// Linear in the families and in the depth, 10 a family and 5 more a family for each type of the chain: each variant's
 		// own reads are read once, however many twins, members between and calls ask for its labels.
 		#expect(work == growth.expectedWork)
 	}
