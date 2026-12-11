@@ -778,6 +778,91 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `T4` and `T7` each instantiate `v2: (any Signal)?` only if available, which nothing fulfills, so `mock()` takes one
+	/// override of it. `T7` is built beneath `T5`, which instantiates `v2: Instantiator<T6>`, hiding `mock()`'s binding of the
+	/// label there, so `mock()` binds the override under a name apart, which each type binds its `v2` from, as 2.4.5 binds
+	/// the override where each type declares it, where the layout before passed `T7` `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsOverrideUnderNameApart_whenTypeBetweenDeclaresLabelOfUnavailableDependencyAsAnotherType() async throws {
+		let files = ["Fixture.swift": Self.unavailableDependencyBeneathAnotherDeclarationOfItsLabel]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: T4.SafeDIMockConfiguration = .init(),
+		            v2: (any Signal)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a
+		            )
+		            self.v2 = v2
+		        }
+
+		        var a: T4.SafeDIMockConfiguration { __safeDI_storage.a }
+		        let v2: (any Signal)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: T4.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		            }
+
+		            let a: T4.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let v2_Signal: (any Signal)? = safeDIOverrides.v2
+		        func __safeDI_b(safeDIOverrides: T5.SafeDIMockConfiguration) -> T5 {
+		            let v2 = Instantiator<T6> {
+		                __safeDI_v2(safeDIOverrides: safeDIOverrides.v2)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v2) } else { T5(v2: v2) }
+		        }
+		        func __safeDI_v2(safeDIOverrides: T6.SafeDIMockConfiguration) -> T6 {
+		            let c: T7 = __safeDI_c(safeDIOverrides: safeDIOverrides.c)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(c) } else { T6(c: c) }
+		        }
+		        func __safeDI_c(safeDIOverrides: (((any Signal)?) -> T7)?) -> T7 {
+		            let v2: (any Signal)? = v2_Signal
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(v2) } else { T7(v2: v2) }
+		        }
+		        func __safeDI_a(safeDIOverrides: T4.SafeDIMockConfiguration) -> T4 {
+		            let b: T5 = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+		            let v2: (any Signal)? = v2_Signal
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b, v2) } else { T4(b: b, v2: v2) }
+		        }
+		        let a: T4 = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return Root(a: a)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("{ let signal = Ping(); let root = Root.mock(safeDIOverrides: .init(v2: signal)); return (root.a.v2 === signal, root.a.b.v2.instantiate().c.v2 === signal) }()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe { let signal = Ping(); let root = Root.mock(safeDIOverrides: .init(v2: signal)); return (root.a.v2 === signal, root.a.b.v2.instantiate().c.v2 === signal) }()
+		(Bool, Bool)
+		  .0: Bool true
+		  .1: Bool true
+
+		""")
+	}
+
 	/// `T2`, on a cycle with `T4`, renames the instance of the lazy `v2` the mock root `T0` builds to `y2`, received only
 	/// if available. `T2`'s function takes `v2` as an optional cycle parameter, `nil` at the mock root's call through its
 	/// own `v2`, and the root's wrapper at the call beneath `T4`. The rename reads the instance through that optional, as
@@ -3421,6 +3506,61 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
+	private static let unavailableDependencyBeneathAnotherDeclarationOfItsLabel = """
+	public protocol Signal: AnyObject {}
+
+	public final class Ping: Signal {
+		public init() {}
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+		public init(a: T4) {
+			self.a = a
+		}
+
+		@Instantiated let a: T4
+	}
+
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(b: T5, v2: (any Signal)?) {
+			self.b = b
+			self.v2 = v2
+		}
+
+		@Instantiated let b: T5
+		@Instantiated(onlyIfAvailable: true) let v2: (any Signal)?
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+		public init(v2: Instantiator<T6>) {
+			self.v2 = v2
+		}
+
+		@Instantiated let v2: Instantiator<T6>
+	}
+
+	@Instantiable
+	public final class T6: Instantiable {
+		public init(c: T7) {
+			self.c = c
+		}
+
+		@Instantiated let c: T7
+	}
+
+	@Instantiable
+	public final class T7: Instantiable {
+		public init(v2: (any Signal)?) {
+			self.v2 = v2
+		}
+
+		@Instantiated(onlyIfAvailable: true) let v2: (any Signal)?
+	}
+	"""
+
 	private static let renameOfOverrideNamedApartBesideValueOfLabel = """
 	@Instantiable
 	public final class X: Instantiable {
