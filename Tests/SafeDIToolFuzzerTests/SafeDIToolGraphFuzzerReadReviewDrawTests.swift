@@ -62,4 +62,100 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_ReentryTop") } == true)
 	}
+
+	@Test
+	func baseCorpus_drawsOnlyIfAvailableReadOnTwoRoutesOneBeneathItsProvider_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var fulfilledByProtocol = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let source = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
+			guard source.contains("_RouteRoot") else { continue }
+			drawn += 1
+			if source.contains("_RouteValue") {
+				fulfilledByProtocol += 1
+			}
+		}
+		#expect(drawn == 632)
+		#expect(fulfilledByProtocol == 329)
+	}
+
+	@Test(arguments: [UInt64(12), 13, 133, 141])
+	func generate_acceptsRouteRootAndCompiles_whenOnlyIfAvailableReadIsReachedOnTwoRoutesOneBeneathItsProvider(seed: UInt64) async throws {
+		// 2.4.5 accepts `RouteRoot`'s tree, and its mock compiles; so must the line, whatever value it hands each reader.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_RouteRoot"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_RouteRoot") } == true)
+	}
+
+	@Test
+	func baseCorpus_drawsTypeBuiltAsItselfAndAsProtocolInOneCycle_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var mixesSendableForms = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let source = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
+			guard source.contains("_FormRoot") else { continue }
+			drawn += 1
+			if source.contains("SendableErasedInstantiator<(), any S\(seed)_FormProtocol>") != source.contains("SendableInstantiator<S\(seed)_FormHead>") {
+				mixesSendableForms += 1
+			}
+		}
+		#expect(drawn == 796)
+		#expect(mixesSendableForms == 107)
+	}
+
+	@Test(arguments: [UInt64(18), 30, 45, 104])
+	func generate_acceptsFormRootAndCompiles_whenCycleBuildsTypeAsItselfAndAsProtocol(seed: UInt64) async throws {
+		// 2.4.5 accepts `FormRoot`'s tree, and its mock compiles; so must the line, whatever value it hands each reader.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_FormRoot"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_FormRoot") } == true)
+	}
+
+	@Test
+	func corpora_drawCountedDefaults_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawnInBase = 0
+		var drawnInSeam = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let base = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
+			if base.contains("S\(seed)_DefaultCounts.next()") {
+				drawnInBase += 1
+			}
+			guard seed < 2000 else { continue }
+			let seam = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree]).swiftFileContent.joined(separator: "\n")
+			}
+			if seam.contains("S\(seed)_DefaultCounts.next()") {
+				drawnInSeam += 1
+			}
+		}
+		#expect(drawnInBase == 1263)
+		#expect(drawnInSeam == 249)
+	}
 }

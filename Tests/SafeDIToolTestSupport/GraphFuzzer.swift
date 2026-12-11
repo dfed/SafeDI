@@ -3117,6 +3117,9 @@ enum GraphFuzzerGenerator {
 			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
 			sendableChildWithDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sendableChildWithDefaultRandomSeedMask)
 			reenteredOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredOnlyIfAvailableReadRandomSeedMask)
+			twoRouteOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twoRouteOnlyIfAvailableReadRandomSeedMask)
+			twoFormCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twoFormCycleRandomSeedMask)
+			countedDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.countedDefaultRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3230,6 +3233,13 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingTypeBuildingItselfBesideSendableChildWithDefault(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingOnlyIfAvailableReadInCycleReenteredTwoWays(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingOnlyIfAvailableReadOnTwoRoutesOneBeneathItsProvider(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingTypeBuiltAsItselfAndAsProtocolInOneCycle(to: finalDeclarations)
+			// Drawn after every other draw of the graph's types, from a stream of its own, so that every other draw of a
+			// graph it draws in is drawn as before.
+			finalDeclarations = addingCountedDefaults(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3795,6 +3805,15 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingOnlyIfAvailableReadInCycleReenteredTwoWays`'s choices: whether a graph gains `ReentryTop`'s
 		/// tree, and every shape of it.
 		private var reenteredOnlyIfAvailableReadRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingOnlyIfAvailableReadOnTwoRoutesOneBeneathItsProvider`'s choices: whether a graph gains
+		/// `RouteRoot`'s tree, and every shape of it.
+		private var twoRouteOnlyIfAvailableReadRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingTypeBuiltAsItselfAndAsProtocolInOneCycle`'s choices: whether a graph gains `FormRoot`'s tree,
+		/// and every shape of it.
+		private var twoFormCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCountedDefaults`'s choices: whether a graph's types gain defaults that count themselves, and
+		/// which.
+		private var countedDefaultRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9795,6 +9814,200 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let reenteredOnlyIfAvailableReadRandomSeedMask: UInt64 = 0x5265656E7472794F
+
+		// MARK: An only-if-available read on two routes, one beneath its provider
+
+		/// Adds, to one base corpus graph in eight, `RouteRoot`'s tree: a type reached on two routes reads `routeValue`
+		/// only if available, and only one route passes beneath the type that instantiates it. `RouteRoot`, whose mock is
+		/// generated, builds `RouteMiddle` and `RouteHolder`; `RouteHolder` instantiates `routeValue` and builds
+		/// `RouteMiddle` too, and `RouteMiddle` builds `RouteReader`, now and then through `RouteInner`, which reads
+		/// `routeValue` only if available. So the reader beneath `RouteHolder` reads the holder's value, and the one beneath
+		/// `RouteRoot` reads none. A read review found a line that handed the first one the mock's own override of the
+		/// value instead, and read the instance of a lazy value the reader only holds. The value is declared, by draw, as a
+		/// `LazilyInstantiated` (a `SendableLazilyInstantiated` where the graph's wrappers are `Sendable`, as in the find),
+		/// an instantiator of the concrete type, or by value, and half the graphs declare it as the protocol `RouteValue` fulfilled by
+		/// `RouteDefaultValue` (`fulfilledByType:`), the rest as the concrete type. `RouteRoot` reaches `RouteMiddle`
+		/// through a builder or, one graph in five, by value; `RouteHolder` always through a builder. Each type's properties
+		/// are in an order of their own. `twoRouteOnlyIfAvailableReadRandom` draws only for this pass, after every other,
+		/// and only in the base corpus.
+		private mutating func addingOnlyIfAvailableReadOnTwoRoutesOneBeneathItsProvider(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, twoRouteOnlyIfAvailableReadRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: twoRouteOnlyIfAvailableReadRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalConformances: [String] = [], precedingDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the generator relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, twoRouteOnlyIfAvailableReadRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances + additionalConformances,
+				)
+				declaration.precedingDeclarations = precedingDeclarations
+				declarations.append(declaration)
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			func builder(_ suffix: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "route\(suffix)Builder", type: "\(instantiator)<\(name("Route" + suffix))>")
+			}
+			let readsThroughInner = twoRouteOnlyIfAvailableReadRandom.percentChance(30)
+			let rootBuildsMiddleByValue = twoRouteOnlyIfAvailableReadRandom.percentChance(20)
+			let isProtocol = twoRouteOnlyIfAvailableReadRandom.percentChance(50)
+			let valueType = isProtocol ? name("RouteValue") : name("RouteDefaultValue")
+			let wrapped = switch twoRouteOnlyIfAvailableReadRandom.integer(in: 0...3) {
+			case 0, 1: "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(valueType)>"
+			// The macro takes an instantiator of a protocol only erased, which the find did not draw.
+			case 2 where !isProtocol: "\(instantiator)<\(valueType)>"
+			default: valueType
+			}
+			let instantiatedAttribute = isProtocol ? "@Instantiated(fulfilledByType: \"\(name("RouteDefaultValue"))\")" : "@Instantiated"
+			append("RouteRoot", arguments: ["generateMock: true"], [
+				rootBuildsMiddleByValue ? PropertyDeclaration(attribute: "@Instantiated", label: "routeMiddle", type: name("RouteMiddle")) : builder("Middle"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "routeHolder", type: name("RouteHolder")),
+			])
+			append("RouteHolder", [PropertyDeclaration(attribute: instantiatedAttribute, label: "routeValue", type: wrapped), builder("Middle")])
+			append("RouteMiddle", [readsThroughInner ? builder("Inner") : builder("Reader")])
+			if readsThroughInner {
+				append("RouteInner", [builder("Reader")])
+			}
+			append("RouteReader", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "routeValue", type: wrapped + "?")])
+			append(
+				"RouteDefaultValue",
+				[],
+				additionalConformances: isProtocol ? [name("RouteValue")] : [],
+				precedingDeclarations: isProtocol ? ["public protocol \(name("RouteValue"))\(sendability == .nonSendable ? "" : ": Sendable") {}"] : [],
+			)
+			return declarations
+		}
+
+		private static let twoRouteOnlyIfAvailableReadRandomSeedMask: UInt64 = 0x526F757465526561
+
+		// MARK: A type built as itself and as a protocol in one cycle
+
+		/// Adds, to one base corpus graph in six, `FormRoot`'s tree: a cycle through builders in which `FormHead` is built
+		/// both as itself and as `FormProtocol`, a protocol it fulfills (`fulfillingAdditionalTypes:`). `FormRoot`, whose
+		/// mock is generated, enters the cycle at `FormHead` (by value or through a builder) or, one graph in three, at
+		/// `FormTail`. `FormHead` builds `FormBody`, which builds `FormTail` and, half the time, `FormLink`. `FormTail`
+		/// builds `FormHead` as the protocol, through an erased builder (`fulfilledByType:`), and `FormLink`, or `FormTail`
+		/// where there is no link, builds it as itself, through a builder. A builder is `Sendable` at random, in a mixed
+		/// graph per builder, so one cycle mixes the forms, as the finds did. Every type takes a default-valued `formStamp`
+		/// that counts itself (`FormStamps.next()`), stored, so each build's default shows. A read review found lines
+		/// that read the wrong override for one of the forms, and evaluated a default extra times. Each type's properties
+		/// are in an order of their own. `twoFormCycleRandom` draws only for this pass, after every other, and only in the
+		/// base corpus.
+		private mutating func addingTypeBuiltAsItselfAndAsProtocolInOneCycle(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, twoFormCycleRandom.percentChance(16), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			let stamps = name("FormStamps")
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalConformances: [String] = [], precedingDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the generator relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, twoFormCycleRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances + additionalConformances,
+					defaultValuedParameters: [ParameterDeclaration(name: "formStamp", type: "Int", defaultValue: "\(stamps).next()")],
+				)
+				declaration.precedingDeclarations = precedingDeclarations
+				declarations.append(declaration)
+			}
+			// Whether a builder is `Sendable`: never in a graph of plain wrappers, always in a `Sendable` graph, and at
+			// random per builder in a mixed one, whose types are all `@unchecked Sendable`.
+			func isSendableBuilder() -> Bool {
+				switch sendability {
+				case .nonSendable: false
+				case .sendable: true
+				case .mixed: twoFormCycleRandom.percentChance(50)
+				}
+			}
+			let protocolName = name("FormProtocol")
+			func asItself(_ label: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: label, type: "\(isSendableBuilder() ? "SendableInstantiator" : "Instantiator")<\(name("FormHead"))>")
+			}
+			func asProtocol(_ label: String) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FormHead"))\")", label: label, type: "\(isSendableBuilder() ? "SendableErasedInstantiator" : "ErasedInstantiator")<(), any \(protocolName)>")
+			}
+			let entersAtTail = twoFormCycleRandom.percentChance(33)
+			let entersHeadByValue = twoFormCycleRandom.percentChance(50)
+			let buildsLink = twoFormCycleRandom.percentChance(50)
+			append("FormRoot", arguments: ["generateMock: true"], [
+				entersAtTail
+					? PropertyDeclaration(attribute: "@Instantiated", label: "formTail", type: name("FormTail"))
+					: entersHeadByValue ? PropertyDeclaration(attribute: "@Instantiated", label: "formHead", type: name("FormHead")) : asItself("formHeadBuilder"),
+			])
+			append(
+				"FormHead",
+				arguments: ["fulfillingAdditionalTypes: [\(protocolName).self]"],
+				[PropertyDeclaration(attribute: "@Instantiated", label: "formBody", type: name("FormBody"))],
+				additionalConformances: [protocolName],
+				precedingDeclarations: [
+					"public protocol \(protocolName)\(sendability == .nonSendable ? "" : ": Sendable") {}",
+					"public enum \(stamps) {\n\tnonisolated(unsafe) private static var last = 0\n\n\tpublic static func next() -> Int {\n\t\tlast += 1\n\t\treturn last\n\t}\n}",
+				],
+			)
+			append("FormBody", [PropertyDeclaration(attribute: "@Instantiated", label: "formTail", type: name("FormTail"))] + (buildsLink ? [PropertyDeclaration(attribute: "@Instantiated", label: "formLink", type: name("FormLink"))] : []))
+			append("FormTail", [asProtocol("anyFormHeadBuilder")] + (buildsLink ? [] : [asItself("formHeadBuilder")]))
+			if buildsLink {
+				append("FormLink", [asItself("formHeadBuilder")])
+			}
+			return declarations
+		}
+
+		private static let twoFormCycleRandomSeedMask: UInt64 = 0x54776F466F726D73
+
+		// MARK: Defaults that count themselves
+
+		/// Gives, in one graph in four of any corpus, two types in five a default-valued parameter whose default counts
+		/// each time it is evaluated (`DefaultCounts.next()`), so that a default evaluated more often or less often than
+		/// 2.4.5 evaluates it, or one evaluated once and shared, shifts the counts every later build stores. The default is
+		/// one of three forms: a plain `Int`, which the type stores; an optional `Int?`, stored; or an
+		/// `@autoclosure @escaping @Sendable () -> Int`, which the type does not store, so it counts only where generated
+		/// code evaluates it, and shifts the counts stored after it. Only a graph in one module draws them, where every
+		/// type sees the counter. A read review found lines that evaluated a default extra times in a lazy cycle, and
+		/// shared one default between builds; the corpora drew only literal defaults, which show neither.
+		/// `countedDefaultRandom` draws only for this pass, after every other draw of the graph's types.
+		private mutating func addingCountedDefaults(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard countedDefaultRandom.percentChance(25), GraphFuzzerGenerator.drawsReadReviewFinds, declarations.allSatisfy({ $0.module == nil }) else { return declarations }
+			var declarations = declarations
+			let counts = "\(prefix)DefaultCounts"
+			var addedAny = false
+			for index in declarations.indices where countedDefaultRandom.percentChance(40) && !declarations[index].defaultValuedParameters.contains(where: { $0.name == "countedDefault" }) {
+				let parameter = switch countedDefaultRandom.integer(in: 0...2) {
+				case 0: ParameterDeclaration(name: "countedDefault", type: "Int", defaultValue: "\(counts).next()")
+				case 1: ParameterDeclaration(name: "countedDefault", type: "Int?", defaultValue: "\(counts).next()")
+				default: ParameterDeclaration(name: "countedDefault", type: "@autoclosure @escaping @Sendable () -> Int", defaultValue: "\(counts).next()", isStored: false)
+				}
+				declarations[index].defaultValuedParameters.append(parameter)
+				addedAny = true
+			}
+			if addedAny, let first = declarations.indices.first {
+				declarations[first].precedingDeclarations.append("public enum \(counts) {\n\tnonisolated(unsafe) private static var last = 0\n\n\tpublic static func next() -> Int {\n\t\tlast += 1\n\t\treturn last\n\t}\n}")
+			}
+			return declarations
+		}
+
+		private static let countedDefaultRandomSeedMask: UInt64 = 0x436F756E74446566
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
