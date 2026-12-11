@@ -6041,6 +6041,90 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""")
 	}
 
+	/// The public mock root `R` promotes `t2Builder`, which `A` receives, and `B` instantiates a `t2Builder` of its own;
+	/// both bind through one `_received` function, since `T2` is on a cycle whose `T1` receives `t2Builder`. Only the root's
+	/// binding reads first the builder `mock()` takes: `B`'s builder, and every `T1` beneath it, is `B`'s own, as 2.4.5
+	/// builds it, and the mock compiles though `B`'s function is written after the root's `t2Builder`.
+	@Test
+	mutating func mock_handsOtherParentItsOwnBuilder_whenItBindsPromotedBuilderThroughSharedReceivedFunction() async throws {
+		let fixture = """
+		@Instantiable(generateMock: .public)
+		public final class R: Instantiable {
+		    public init(a: A, b: B) {
+		        self.a = a
+		        self.b = b
+		    }
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+		    @Received let t2Builder: Instantiator<T2>
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(t2Builder: Instantiator<T2>, t0: T0) {
+		        self.t2Builder = t2Builder
+		        self.t0 = t0
+		    }
+		    @Instantiated let t2Builder: Instantiator<T2>
+		    @Instantiated let t0: T0
+		}
+
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(t2Lazy: LazilyInstantiated<T2>, t1: T1) {
+		        self.t2Lazy = t2Lazy
+		        self.t1 = t1
+		    }
+		    @Instantiated let t2Lazy: LazilyInstantiated<T2>
+		    @Instantiated let t1: T1
+		}
+
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+		    @Received let t2Builder: Instantiator<T2>
+		}
+
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(t0Builder: Instantiator<T0>) {
+		        self.t0Builder = t0Builder
+		    }
+		    @Instantiated let t0Builder: Instantiator<T0>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "B and the T1s beneath it build with B's builder", expression: "{ var made = 0; let r = R.mock(t2Builder: Instantiator<T2> { made += 1; return R.mock().b.t2Builder.instantiate() }); _ = r.b.t2Builder.instantiate(); _ = r.b.t0.t1.t2Builder.instantiate(); _ = r.b.t0.t2Lazy.instance.t0Builder.instantiate().t1.t2Builder.instantiate(); return made }()"),
+				DifferentialValueProbe(name: "A builds with the builder mock() takes", expression: "{ var made = 0; let r = R.mock(t2Builder: Instantiator<T2> { made += 1; return R.mock().b.t2Builder.instantiate() }); _ = r.a.t2Builder.instantiate(); return made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe B and the T1s beneath it build with B's builder
+		Int 0
+		probe A builds with the builder mock() takes
+		Int 1
+
+		""")
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

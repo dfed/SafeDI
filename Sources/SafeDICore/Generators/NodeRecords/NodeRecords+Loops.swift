@@ -1231,7 +1231,6 @@ extension NodeRecords {
 			let name = names[member] ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
-			rebinding.wrapperValueTriedFirst = promotedWrapperTriedFirst(binding: rebound, in: world)
 			rebindings.append(rebinding)
 		}
 		return rebindings
@@ -1407,6 +1406,12 @@ extension NodeRecords {
 				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
 			}
 		}
+		// Only the root's binding reads first the wrapper `mock()` takes: another parent binds its own, as 2.4.5 does, though
+		// both bind through one function.
+		var returnedCall = function.returnedCall
+		if !isWrittenByRootBody {
+			returnedCall.wrapperValueTriedFirst = nil
+		}
 		record.function = CallingFunction(
 			name: function.name,
 			isSendable: function.isSendable,
@@ -1414,7 +1419,7 @@ extension NodeRecords {
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
 			rebindings: function.rebindings,
-			returnedCall: function.returnedCall,
+			returnedCall: returnedCall,
 			bindingIsErased: function.bindingIsErased,
 			bindingArguments: bindingArguments,
 		)
