@@ -104,8 +104,8 @@ extension NodeRecords {
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
-	///   - isInsideSendableFunction: Whether a `@Sendable` function above the call encloses it: a `Sendable` wrapper's builder
-	///     function, or a `@Sendable` fill of a call above it.
+	///   - isInsideSendableFunctionInsideFill: Whether a `@Sendable` function above the call encloses it (a `Sendable`
+	///     wrapper's builder function, or a `@Sendable` fill of a call above it), and a fill of a call above it encloses it too.
 	///   - cycleVariantsMadeBefore: The variants of the per-type plan of the world's cycles made before the call, in the
 	///     plan's order, which a loop of builders inside a fill calls by index (`NodeRecords.cycleVariants`).
 	///   - loopRebindings: What the call's function binds before its guard, as `seamCallRecord`'s: the member calls a seam's
@@ -124,18 +124,23 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		functionsClosedOnOutsideOf: (VariantID) -> Set<String>,
-		isInsideSendableFunction: Bool = false,
+		isInsideSendableFunctionInsideFill: Bool = false,
 		cycleVariantsMadeBefore: (() throws(NodeRecordRefusal) -> [CycleVariantRecord])? = nil,
 		reenteredCallsClosedOnBy: (VariantID) -> Result<[String: AliasPlaceRecord], NodeRecordRefusal>,
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let (construction, record, reads, reentered) = try inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping)
-		// A call built in a `@Sendable` function of its own inside another `@Sendable` function shares the fills and dispatchers
-		// of the calls of its seam laid out beside it, which the body around its function declares: a plain one there is
-		// captured by the call's `@Sendable` function, which does not compile, so the root is refused until such a call
-		// declares its own.
-		guard !isInsideSendableFunction || !construction.isSendable || records.dispatchers.allSatisfy(\.isSendable) && records.fills.allSatisfy(\.signature.isSendable) else { throw NodeRecordRefusal.fill }
+		// A call built in a `@Sendable` function of its own inside another `@Sendable` function and inside a fill of a call above
+		// it shares the fills and dispatchers the root may declare once (`rootFunctionFillKeys`, `rootFunctionDispatcherKeys`)
+		// with the calls of its seam laid out beside it, which the body of the fill around its function declares: a plain one
+		// there is captured by the call's `@Sendable` function, which does not compile, so the root is refused until such a call
+		// declares its own. A plain fill inlined in its dispatcher is declared inside that dispatcher, and outside every fill the
+		// root keeps a plain fill a `@Sendable` function calls where its call put it, inside the call's function, so neither is
+		// a capture.
+		let namesPlainFunctionDeclaredOnce = records.dispatchers.contains { !$0.isSendable && records.decisions.rootFunctionDispatcherKeys.contains($0.key) }
+			|| records.fills.contains { !$0.signature.isSendable && records.decisions.rootFunctionFillKeys.contains($0.facts.key) }
+		guard !isInsideSendableFunctionInsideFill || !construction.isSendable || !namesPlainFunctionDeclaredOnce else { throw NodeRecordRefusal.fill }
 		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its other children and their functions, its dispatchers and its fills.

@@ -161,9 +161,171 @@ struct SafeDIToolSeamFillBuildingSeamHeldPlainlyAndSendablyTests: ~Copyable {
 		self.filesToDelete += filesToDelete
 	}
 
+	/// A `Sendable` wrapper the root holds builds a type that holds the seam in a `SendableInstantiator`, so the seam’s call is
+	/// built in a `@Sendable` function of its own inside another. Its one fill builds nothing and is inlined in its
+	/// dispatcher, which the root declares `@Sendable` at its top: the call’s function names no plain function, so the root is
+	/// generated, not refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSendableCallNamingSendableDispatcher_whenSendableWrapperHoldsTypeHoldingSeamInSendableInstantiator() async throws {
+		let output = try await generate(
+			rootDeclarations: ["@Instantiated let wrapperBuilder: SendableInstantiator<Wrapper>"],
+			serviceDeclarations: [],
+			otherTypes: [seamFixtureType(named: "Wrapper", declarations: ["@Instantiated let panelSendableBuilder: SendableInstantiator<Panel>"], conformances: ", @unchecked Sendable")],
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + Self.expectedAppWhenSendableWrapperHoldsTypeHoldingSeamSendably])
+	}
+
+	/// As above, but the fill builds the seam again in an `Instantiator`, so it is a plain function a `@Sendable` dispatcher
+	/// calls. No fill encloses the call, so the root keeps the fill and its dispatcher where the call put them, inside the
+	/// call’s `@Sendable` function, and the root is generated, not refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsPlainFillInsideSendableCall_whenSendableWrapperHoldsTypeHoldingSeamInSendableInstantiatorAndFillBuildsItAgain() async throws {
+		let output = try await generate(
+			rootDeclarations: ["@Instantiated let wrapperBuilder: SendableInstantiator<Wrapper>"],
+			serviceDeclarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"],
+			otherTypes: [seamFixtureType(named: "Wrapper", declarations: ["@Instantiated let panelSendableBuilder: SendableInstantiator<Panel>"], conformances: ", @unchecked Sendable")],
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + Self.expectedAppWhenSendableWrapperHoldsTypeHoldingSeamSendablyAndFillBuildsItAgain])
+	}
+
+	/// The root holds the seam `Drawer` in a `SendableInstantiator`, and `Drawer`’s fill holds the seam `Panel` in one, whose
+	/// fill builds nothing. `Panel`’s call is built in a `@Sendable` function of its own inside `Drawer`’s, and names only the
+	/// `@Sendable` dispatcher the root declares at its top, which holds the plain fill inlined, so the root is generated.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSendableCallNamingSendableDispatcher_whenSendablyHeldSeamsFillHoldsOtherSeamInSendableInstantiator() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol DrawerService: Sendable {}",
+				"public protocol PanelService: Sendable {}",
+				seamFixtureType(named: "Drawer", isSeam: true, declarations: ["@Instantiated let drawerService: any DrawerService"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let panelService: any PanelService"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				seamFixtureType(named: "DefaultDrawerService", declarations: ["@Instantiated let panelSendableBuilder: SendableInstantiator<Panel>"], conformances: ", @unchecked Sendable, DrawerService")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [DrawerService.self])\n"),
+				seamFixtureType(named: "DefaultPanelService", declarations: [], conformances: ", @unchecked Sendable, PanelService")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [PanelService.self])\n"),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let drawerSendableBuilder: SendableInstantiator<Drawer>"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + Self.expectedAppWhenSendablyHeldSeamsFillHoldsOtherSeamSendably])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The root declares the `@Sendable` dispatcher, with the fill inlined, at its top, and the call inside `Wrapper`’s
+	/// `@Sendable` builder function names it.
+	private static let expectedAppWhenSendableWrapperHoldsTypeHoldingSeamSendably =
+		"""
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_serviceBuilder_Panel() -> Panel.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: {
+		                let service: any Service = DefaultService()
+		                return service
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
+		            @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Panel {
+		                _ = Panel.__safeDI_Panel_0C95A208935C529F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
+		            }
+		            let panelSendableBuilder = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder)
+		            return Wrapper(panelSendableBuilder: panelSendableBuilder)
+		        }
+		        let wrapperBuilder = SendableInstantiator<Wrapper>(__safeDI_wrapperBuilder)
+		        self.init(wrapperBuilder: wrapperBuilder)
+		    }
+		}
+		"""
+
+	/// The call keeps its plain fill and dispatcher in its own `@Sendable` function.
+	private static let expectedAppWhenSendableWrapperHoldsTypeHoldingSeamSendablyAndFillBuildsItAgain =
+		"""
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
+		            @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Panel {
+		                _ = Panel.__safeDI_Panel_0C95A208935C529F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_serviceBuilder_Panel_service() -> any Service {
+		                    func __safeDI_service() -> DefaultService {
+		                        func __safeDI_panelBuilder() -> Panel {
+		                            _ = Panel.__safeDI_Panel_0C95A208935C529F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
+		                        }
+		                        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		                        return DefaultService(panelBuilder: panelBuilder)
+		                    }
+		                    let service: any Service = __safeDI_service()
+		                    return service
+		                }
+		                func __safeDI_serviceBuilder_Panel() -> Panel.__safeDI_ServiceCarrier<any Service> {
+		                    .init(service: { __safeDI_serviceBuilder_Panel_service() })
+		                }
+		                return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
+		            }
+		            let panelSendableBuilder = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder)
+		            return Wrapper(panelSendableBuilder: panelSendableBuilder)
+		        }
+		        let wrapperBuilder = SendableInstantiator<Wrapper>(__safeDI_wrapperBuilder)
+		        self.init(wrapperBuilder: wrapperBuilder)
+		    }
+		}
+		"""
+
+	/// The root declares `Panel`’s `@Sendable` dispatcher, with the fill inlined, at its top, and `Panel`’s call inside
+	/// `Drawer`’s fill names it from its `@Sendable` builder function.
+	private static let expectedAppWhenSendablyHeldSeamsFillHoldsOtherSeamSendably =
+		"""
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        @Sendable nonisolated func __safeDI_panelServiceBuilder_Panel() -> Panel.__safeDI_PanelServiceCarrier<any PanelService> {
+		            .init(panelService: {
+		                let panelService: any PanelService = DefaultPanelService()
+		                return panelService
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_drawerSendableBuilder() -> Drawer {
+		            _ = Drawer.__safeDI_Drawer_341A67947A9EB162.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_drawerServiceBuilder_Drawer_drawerService() -> any DrawerService {
+		                func __safeDI_drawerService() -> DefaultDrawerService {
+		                    @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Panel {
+		                        _ = Panel.__safeDI_Panel_1F4DECEFEF17A695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Panel(__safeDI_panelServiceBuilder: __safeDI_panelServiceBuilder_Panel())
+		                    }
+		                    let panelSendableBuilder = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder)
+		                    return DefaultDrawerService(panelSendableBuilder: panelSendableBuilder)
+		                }
+		                let drawerService: any DrawerService = __safeDI_drawerService()
+		                return drawerService
+		            }
+		            func __safeDI_drawerServiceBuilder_Drawer() -> Drawer.__safeDI_DrawerServiceCarrier<any DrawerService> {
+		                .init(drawerService: { __safeDI_drawerServiceBuilder_Drawer_drawerService() })
+		            }
+		            return Drawer(__safeDI_drawerServiceBuilder: __safeDI_drawerServiceBuilder_Drawer())
+		        }
+		        let drawerSendableBuilder = SendableInstantiator<Drawer>(__safeDI_drawerSendableBuilder)
+		        self.init(drawerSendableBuilder: drawerSendableBuilder)
+		    }
+		}
+		"""
 
 	/// A type of the fill’s tree that holds the seam again in an `Instantiator`, which the fill builds in a
 	/// `SendableInstantiator`.
