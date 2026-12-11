@@ -252,6 +252,11 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Whether the place makes again a member of a loop of builders that its parent's body builds through the member's
+	/// own function, declared where its place is, as a call of a seam is (`NodeRecords.init`'s loop members), never through
+	/// a `_received` function: a `_received` function that holds the place stays where its statement is
+	/// (`CallingFunction.isDeclaredWhereEveryFunctionIs`), in sight of that function.
+	var callsFunctionDeclaredWhereItsPlaceIs = false
 	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
@@ -399,6 +404,7 @@ final class CallingFunction: Sendable {
 	/// declares beside the body's own, at a level that holds no place of the member (`rebindingCalls(of:)`).
 	var isDeclaredWhereEveryFunctionIs: Bool {
 		guard bindingArguments.isEmpty else { return true }
+		guard !rebindings.contains(where: \.callsFunctionDeclaredWhereItsPlaceIs) else { return false }
 		var reboundLabels = Set<String>()
 		for rebinding in rebindings {
 			guard rebinding.cycleArguments.allSatisfy({ Self.readsNothingOfTheBody($0, reboundLabels: reboundLabels) }) else { return false }
