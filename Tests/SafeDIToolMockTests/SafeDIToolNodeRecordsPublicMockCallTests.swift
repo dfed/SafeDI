@@ -316,6 +316,213 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_triesPassedValueAtCallOfEachFunction_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays() async throws {
+		// `Desk`’s mock takes `reader` and `writer`, which it receives, and calls `Reader`’s and `Writer`’s public mocks,
+		// which read `count` spelled two ways, so each call is built in a function that binds `count` again. The value
+		// `mock()` takes is tried at the function’s call, where `mock()`’s parameter is in scope, never inside the function.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Reader.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Reader: Instantiable {
+			    package init(count: Swift.Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Swift.Int?
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Writer: Instantiable {
+			    package init(count: Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Int?
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Desk.swift": """
+			import Feature
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Desk: Instantiable {
+			    public init(reader: Reader, writer: Writer) { self.reader = reader; self.writer = writer }
+			    @Received let reader: Reader
+			    @Received let writer: Writer
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Desk" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Desk {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            reader: ((Swift.Int?) -> Reader)? = nil,
+		            writer: ((Int?) -> Writer)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                reader: reader,
+		                writer: writer
+		            )
+		        }
+
+		        public var reader: ((Swift.Int?) -> Reader)? { __safeDI_storage.reader }
+		        public var writer: ((Int?) -> Writer)? { __safeDI_storage.writer }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                reader: ((Swift.Int?) -> Reader)?,
+		                writer: ((Int?) -> Writer)?
+		            ) {
+		                self.reader = reader
+		                self.writer = writer
+		            }
+
+		            let reader: ((Swift.Int?) -> Reader)?
+		            let writer: ((Int?) -> Writer)?
+		        }
+		    }
+
+		    public static func mock(
+		        count_Int: Int? = nil,
+		        count_Swift_Int: Swift.Int? = nil,
+		        reader: Reader? = nil,
+		        writer: Writer? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Desk {
+		        Desk.__safeDI_mock(count_Int: count_Int, count_Swift_Int: count_Swift_Int, reader: reader, writer: writer, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        count_Int: Int? = nil,
+		        count_Swift_Int: Swift.Int? = nil,
+		        reader: Reader? = nil,
+		        writer: Writer? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Desk {
+		        _ = Reader.__safeDI_Reader_mock_A253A38B7D1B9A19.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_reader() -> Reader {
+		            let count: Swift.Int? = count_Swift_Int
+		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(count) } else { Reader.__safeDI_mock(count: count) }
+		        }
+		        let reader: Reader = if let reader { reader } else { __safeDI_reader() }
+		        _ = Writer.__safeDI_Writer_mock_DB38DDF11649D95A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_writer() -> Writer {
+		            let count: Int? = count_Int
+		            return if let safeDIBuilder = safeDIOverrides.writer { safeDIBuilder(count) } else { Writer.__safeDI_mock(count: count) }
+		        }
+		        let writer: Writer = if let writer { writer } else { __safeDI_writer() }
+		        return Desk(reader: reader, writer: writer)
+		    }
+		}
+
+		extension Desk {
+		    public enum __safeDI_Desk_mock_02678F41C1AA664B {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// The graph of `mock_triesPassedValueAtCallOfEachFunction_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays`,
+	/// with each type carrying a marker. `Desk` holds the `Reader` and the `Writer` `mock()` is passed, and builds each one it
+	/// is not passed, passing both, one, or neither.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsEachPassedValueAndBuildsTheOthers_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays() async throws {
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Reader.swift": """
+			import SafeDI
+
+			public protocol Marked: AnyObject {
+			    var marker: String { get set }
+			}
+
+			public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+			    value.marker = marker
+			    return value
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Reader: Instantiable, Marked {
+			    package init(count: Swift.Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Swift.Int?
+			    public var marker = "built"
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Writer: Instantiable, Marked {
+			    package init(count: Int?) { self.count = count }
+			    @Received(onlyIfAvailable: true) let count: Int?
+			    public var marker = "built"
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Desk.swift": """
+			import Feature
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Desk: Instantiable {
+			    public init(reader: Reader, writer: Writer) { self.reader = reader; self.writer = writer }
+			    @Received public let reader: Reader
+			    @Received public let writer: Writer
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		let probes = [
+			("neither", "Desk.mock()"),
+			("reader", "Desk.mock(reader: marked(Reader.mock(), \"passed reader\"))"),
+			("writer", "Desk.mock(writer: marked(Writer.mock(), \"passed writer\"))"),
+			("both", "Desk.mock(reader: marked(Reader.mock(), \"passed reader\"), writer: marked(Writer.mock(), \"passed writer\"))"),
+		]
+		var descriptionsByProbe = [String: String]()
+		for (name, expression) in probes {
+			let description = try await DifferentialValueOracle.describe(
+				DifferentialValuePath(output: output, modules: modules),
+				probes: [DifferentialValueProbe(name: name, expression: "{ let desk = \(expression); return desk.reader.marker + \"/\" + desk.writer.marker }()")],
+				filesToDelete: &filesToDelete,
+			)
+			// Nothing is described where compile verification is off.
+			guard let description else { return }
+			descriptionsByProbe[name] = description
+		}
+		#expect(descriptionsByProbe == [
+			"neither": "probe neither\nString \"built/built\"\n",
+			"reader": "probe reader\nString \"passed reader/built\"\n",
+			"writer": "probe writer\nString \"built/passed writer\"\n",
+			"both": "probe both\nString \"passed reader/passed writer\"\n",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_entersFillsChildLeftOut_whenBuilderBeneathChildReadsNearestPlaceOfChildsType() async throws {
 		// `LiveNavigator`, the fill of `Panel`’s place, builds a `Meter`, which `Root` configures through `Dial`. The fill
 		// hands its `Meter` a configuration made afresh, and the `Meter`s that `Dial`’s builder beneath it makes look up the
