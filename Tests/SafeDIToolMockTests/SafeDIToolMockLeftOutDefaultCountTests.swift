@@ -123,6 +123,87 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureExtractionStartsAtWrapperTheRootNamesApart() async throws {
+		// `Token` is built at the root's level twice, as a `LazilyInstantiated` and a `SendableLazilyInstantiated`, so the
+		// root names each apart and its overrides hold each under that name. The `LazilyInstantiated` one starts an
+		// extraction of its `@Sendable` `@autoclosure` default beside `Source`'s, which starts one beneath another, and reads
+		// its field under the name apart.
+		let fixture = [
+			"Counter.swift": Self.counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(source: Source, pinner: Pinner, other: Other) {
+			        self.source = source
+			        self.pinner = pinner
+			        self.other = other
+			    }
+
+			    @Instantiated public let source: Source
+			    @Instantiated public let pinner: Pinner
+			    @Instantiated public let other: Other
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(leaf: Leaf, countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        self.leaf = leaf
+			        polled = countedDefault()
+			    }
+
+			    @Instantiated public let leaf: Leaf
+			    public let polled: Int
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        polled = countedDefault()
+			    }
+
+			    public let polled: Int
+			}
+			""",
+			"Pinner.swift": """
+			@Instantiable
+			public final class Pinner: Instantiable {
+			    public init(token: LazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received public let token: LazilyInstantiated<Token>
+			}
+
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>) {
+			        self.token = token
+			    }
+
+			    @Received public let token: SendableLazilyInstantiated<Token>
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init(countedDefault: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) {
+			        polled = countedDefault()
+			    }
+
+			    public let polled: Int
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock()"),
+			DifferentialValueProbe(name: "pinner's token", expression: "Root.mock(safeDIOverrides: .init(token_LazilyInstantiated__Token: .init(countedDefault: 7))).pinner.token.instance.polled"),
+			DifferentialValueProbe(name: "other's token", expression: "Root.mock(safeDIOverrides: .init(token_SendableLazilyInstantiated__Token: .init(countedDefault: 8))).other.token.instance.polled"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenLoopMemberTakesSendableAutoclosureFieldsAsArguments() async throws {
 		// `T7`, built by the root and by `LoopLevel`, and on the loop `T7 -> T8 -> T7`, is handed its `@Sendable` `@autoclosure`
 		// field as an argument of its function. The loop's call of that function, from `T8`'s builder, hands it too, read of

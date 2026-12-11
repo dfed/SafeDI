@@ -347,7 +347,9 @@ extension NodeRecords {
 		}
 		let configuration = labels.prefix(labelsBeneathStart)
 		let path = labels.reversed().joined(separator: "_")
-		var configurationValue = mockConfigurationField(named: startLabel)
+		// A child of the root's level the mock root names apart is overridden under that name (`mockConstructionRecord`).
+		let startFieldName = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(start) && !bindsUnderLabelBesideNameApart(start, in: world) ? world.property(of: start).flatMap(world.rootLevelNames.nameApart(of:)) : nil
+		var configurationValue = mockConfigurationField(named: startFieldName ?? startLabel)
 		for label in configuration.reversed() {
 			configurationValue = .member(label, of: configurationValue)
 		}
