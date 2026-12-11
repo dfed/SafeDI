@@ -177,8 +177,10 @@ extension NodeRecords {
 		/// of each of `pinningVariants`. A pinning variant's own receive of the label, which it binds again under the label from
 		/// the name the mock root binds it apart, is passed that name instead, so its body holds the label only as the `nil` its
 		/// calls hand on.
+		/// A pinning variant's own receive of the label only if available, in the form bound to `nil`, is beneath the pin too
+		/// and reads that `nil`, as 2.4.5 passes it (release acceptance seed 2005).
 		/// - Throws: `onlyIfAvailableAnsweredApart` where a pinning variant declares the label or reads it otherwise than from a
-		///   name apart.
+		///   name apart or as that receive.
 		private mutating func bindLabelToNil(_ property: Property, in pinningVariants: Set<VariantID>, into namesBoundToNil: inout [Int: Set<Property>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			let label = property.label
 			for pinningVariant in pinningVariants.sorted() where pinningVariant != world.rootVariant {
@@ -189,7 +191,7 @@ extension NodeRecords {
 					receivesBoundAgain[Int(pinningVariant)].remove(at: index)
 				}
 				guard !receivesBoundAgain[Int(pinningVariant)].contains(where: { $0.property.label == label }),
-				      scope.instantiable.dependencies.allSatisfy({ $0.property.label != label || wrapperArgumentNames[Int(pinningVariant)][$0.property] != nil })
+				      scope.instantiable.dependencies.allSatisfy({ $0.property.label != label || wrapperArgumentNames[Int(pinningVariant)][$0.property] != nil || ($0.source == .received(onlyIfAvailable: true) && $0.property == property) })
 				else { throw .onlyIfAvailableAnsweredApart }
 				namesBoundToNil[Int(pinningVariant), default: []].insert(property)
 			}
