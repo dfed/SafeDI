@@ -69,6 +69,26 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureDefaultIsBuiltBeneathCycleNamedInEitherOrder() async throws {
+		// The names decide which edge of the cycle the configurations leave out: `Bravo` → `Alpha` where `Alpha` is the
+		// entry, and `Alpha` → `Bravo` where `Bravo` is. In the second, `Poll`, whose construction passes a `@Sendable`
+		// `@autoclosure` default, is reached only beneath the edge left out, so it has no configuration to read the
+		// default's field of, and is built with its own default.
+		for (entry, holder) in [("Alpha", "Bravo"), ("Bravo", "Alpha")] {
+			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+				fixtureFiles: Self.sendableAutoclosureBeneathCycle(entry: entry, holder: holder),
+				probes: [
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate()"),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate()"),
+					DifferentialValueProbe(name: "interval polled beneath the cycle", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate().poll.interval"),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredBeneathSiblingWithDefault() async throws {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
 			fixtureFiles: Self.reenteredCycle(followers: "followersBuilder: Instantiator<Followers>", followersRead: "followersBuilder.instantiate()"),
@@ -1631,6 +1651,62 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"Root.swift": root(entry: entry),
 			"\(entry).swift": link(entry, next: badgeHolder, buildsBadge: false),
 			"\(badgeHolder).swift": link(badgeHolder, next: entry, buildsBadge: true),
+		]
+	}
+
+	/// `Root` receives `entry`'s builder, `entry` ↔ `holder` through `Instantiator`s, and `holder` builds a `Poller`, which
+	/// builds a `Poll` whose construction takes a `@Sendable` `@autoclosure` with a default.
+	private static func sendableAutoclosureBeneathCycle(entry: String, holder: String) -> [String: String] {
+		[
+			"Counter.swift": counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(entryBuilder: Instantiator<\(entry)>) {
+			        self.entryBuilder = entryBuilder
+			    }
+
+			    @Received public let entryBuilder: Instantiator<\(entry)>
+			}
+			""",
+			"\(entry).swift": link(entry, next: holder, buildsBadge: false),
+			"\(holder).swift": """
+			@Instantiable
+			public final class \(holder): Instantiable {
+			    public init(nextBuilder: Instantiator<\(entry)>, pollerBuilder: Instantiator<Poller>) {
+			        self.nextBuilder = nextBuilder
+			        self.pollerBuilder = pollerBuilder
+			    }
+
+			    @Instantiated public let nextBuilder: Instantiator<\(entry)>
+			    @Instantiated public let pollerBuilder: Instantiator<Poller>
+			}
+			""",
+			"Poller.swift": """
+			@Instantiable
+			public final class Poller: Instantiable {
+			    public init(poll: Poll) {
+			        self.poll = poll
+			    }
+
+			    @Instantiated public let poll: Poll
+			}
+
+			public final class Poll {
+			    public init(interval: Int) {
+			        self.interval = interval
+			    }
+
+			    public let interval: Int
+			}
+
+			@Instantiable
+			extension Poll: Instantiable {
+			    public static func instantiate(interval: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) -> Poll {
+			        Poll(interval: interval())
+			    }
+			}
+			""",
 		]
 	}
 
