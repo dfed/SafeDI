@@ -814,7 +814,7 @@ extension TypeKeyLayout {
 	/// call that builds its place.
 	func namesRead(byCloserAt site: CallSite) -> [String: String] {
 		var namesRead = [String: String]()
-		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label {
+		for (label, argument) in cycleArgumentsByCloser[site] ?? [:] where argument.label != label && nameSeen(by: argument, atEdge: (parent: site.owner, position: site.index)) != label {
 			namesRead[label] = argument.label
 		}
 		return namesRead
