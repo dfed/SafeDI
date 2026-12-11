@@ -31,13 +31,10 @@
 extension NodeRecords {
 	/// The labels each member of `cycleVariants` captures: each one a call closing on the member passes because a body
 	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
-	/// from the members, other than through a re-entered fill, receives. Empty where the world re-enters no fill or no
+	/// from the members, other than through a re-entered fill, receives from above the members. Empty where the world re-enters no fill or no
 	/// member captures a label.
 	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [Property]] {
 		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
-		// The labels a declaration the members reach without re-entering a fill receives, which 2.4.5 passes each call's
-		// nearest declaration of, as the per-type plan does.
-		var receivedOutsideFills = Set<String>()
 		// The labels the re-entered fills read, which bound what any place captures.
 		var labelsFillsRead = Set<String>()
 		var fillReadProperties = [String: Property]()
@@ -46,16 +43,6 @@ extension NodeRecords {
 		while let declaration = pending.popLast() {
 			guard !isVisited[Int(declaration)] else { continue }
 			isVisited[Int(declaration)] = true
-			for dependency in world.scope(of: declaration).instantiable.dependencies {
-				switch dependency.source {
-				case .received:
-					receivedOutsideFills.insert(dependency.property.label)
-				case let .aliased(fulfillingProperty, _, _):
-					receivedOutsideFills.insert(fulfillingProperty.label)
-				case .instantiated, .forwarded:
-					break
-				}
-			}
 			for (edgeIndex, child) in world.edges(from: declaration).enumerated() {
 				if whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
 					labelsFillsRead.formUnion(world.reads(of: child).map { world.text(ofLabel: world.read($0).label) })
@@ -70,6 +57,40 @@ extension NodeRecords {
 					}
 				} else {
 					pending.append(child)
+				}
+			}
+		}
+		// The labels a declaration the members reach without re-entering a fill receives from above the members, which
+		// 2.4.5 passes each call's nearest declaration of, as the per-type plan does. A receive a declaration on the way
+		// satisfies, one declared before the step to the receiver's branch, reads that declaration, not one above the
+		// members, so it leaves the label to the places: one walk per label a fill reads, each declaration once.
+		var receivedOutsideFills = Set<String>()
+		for label in labelsFillsRead.sorted() {
+			var isReached = [Bool](repeating: false, count: world.declarationCount)
+			var pendingForLabel = cycleVariants.map(world.declaration(of:))
+			walk: while let declaration = pendingForLabel.popLast() {
+				guard !isReached[Int(declaration)] else { continue }
+				isReached[Int(declaration)] = true
+				let dependencies = world.scope(of: declaration).instantiable.dependencies
+				for dependency in dependencies {
+					switch dependency.source {
+					case .received where dependency.property.label == label:
+						receivedOutsideFills.insert(label)
+						break walk
+					case let .aliased(fulfillingProperty, _, _) where fulfillingProperty.label == label:
+						receivedOutsideFills.insert(label)
+						break walk
+					case .received, .aliased, .instantiated, .forwarded:
+						break
+					}
+				}
+				let dependencyLabels = dependencies.map(\.property.label)
+				let declaredPosition = labelsDeclaredInBody(of: declaration, in: world).contains(label) ? dependencyLabels.firstIndex(of: label) : nil
+				for (edgeIndex, child) in world.edges(from: declaration).enumerated() where !whole.isReenteredFill(from: declaration, edgeIndex: edgeIndex) {
+					let builtPosition = world.property(of: child).flatMap { dependencyLabels.firstIndex(of: $0.label) } ?? dependencyLabels.count
+					if declaredPosition.map({ $0 > builtPosition }) ?? true {
+						pendingForLabel.append(child)
+					}
 				}
 			}
 		}

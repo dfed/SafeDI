@@ -535,20 +535,25 @@ extension TypeFactsGraph {
 				guard let found = pathSetEntries(reached: reached, componentByState: componentByState, membersByComponent: membersByComponent, components: setsAboveReentry) else { return .closesCycle }
 				entriesByPathSet = found
 			}
-			/// Whether a path from `start` inside path set `component` that passes no `avoided` reaches `target`, each state and
-			/// step once.
+			/// The states of path set `component` a path from `start` that passes no `avoided` reaches, each state and step once,
+			/// walked once for each start and avoided state of a set: the fold asks it per label, declarer and target.
+			var reachedAvoiding = [[Int]: Set<Int>]()
+			/// Whether a path from `start` inside path set `component` that passes no `avoided` reaches `target`.
 			func pathSetReaches(_ target: Int, from start: Int, avoiding avoided: Int, in component: Int) -> Bool {
-				guard start != avoided else { return false }
-				var isReached: Set<Int> = [start]
-				var pending = [start]
-				while let state = pending.popLast() {
-					work += 1
-					guard state != target else { return true }
-					for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component && step.target != avoided && isReached.insert(step.target).inserted {
-						pending.append(step.target)
+				if let reached = reachedAvoiding[[start, avoided, component]] {
+					return reached.contains(target)
+				} else {
+					var isReached: Set<Int> = start == avoided ? [] : [start]
+					var pending = Array(isReached)
+					while let state = pending.popLast() {
+						work += 1
+						for step in steps(of: state) where !step.entersFill && componentByState[step.target] == component && step.target != avoided && isReached.insert(step.target).inserted {
+							pending.append(step.target)
+						}
 					}
+					reachedAvoiding[[start, avoided, component]] = isReached
+					return isReached.contains(target)
 				}
-				return false
 			}
 			/// Whether a path from `start` inside path set `component` that passes none of `avoided` reaches `target`, each
 			/// state and step once.
