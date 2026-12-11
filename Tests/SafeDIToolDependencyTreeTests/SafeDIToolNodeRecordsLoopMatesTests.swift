@@ -213,6 +213,36 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFunctionDeclaredInsideItsCallersBody_whenCycleBeneathCapturesBuilderTheCallerDeclaresAfterIt() async throws {
+		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures
+		// `t4Builder`. `T4`'s function calls `T2`'s, so the two are one call component, yet each call of `T2`'s function
+		// binds its own `t4Builder`: `T4`'s function, declared before that binding, captures nothing of it, where it was
+		// refused as capturing a binding declared after it. Both still capture the root's `t1`, which `T5` reads.
+		let fixtureFiles = ["Root.swift": Self.builderDeclaredAfterCalleeFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.builderDeclaredAfterCalleeText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.builderDeclaredAfterCalleeTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builder captured beneath the cycle",
+					expression: "{ let t2 = Root().t2; let inner = t2.t4Builder.instantiate().t2Builder.instantiate(); return [t2.t6.t5Builder.instantiate().t4Builder === t2.t4Builder, inner.t6.t5Builder.instantiate().t4Builder === inner.t4Builder, inner.t4Builder === t2.t4Builder, inner.t6.t5Builder.instantiate().t1 === t2.t6.t5Builder.instantiate().t1] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -886,6 +916,146 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
 	        self.init(hubBuilder: hubBuilder, panelBuilder: panelBuilder, openerBuilder: openerBuilder)
+	    }
+	}
+	"""
+
+	/// A root that builds `T1` and `T2`, whose `T4` builder builds `T2` again and whose `T6` builds a `T5` receiving the
+	/// root's `t1` and `T2`'s `t4Builder`, beside a `T0` builder that receives itself.
+	private static let builderDeclaredAfterCalleeFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(t1: T1, t2: T2, t0Builder: Instantiator<T0>) {
+	        self.t1 = t1
+	        self.t2 = t2
+	        self.t0Builder = t0Builder
+	    }
+	    @Instantiated let t1: T1
+	    @Instantiated let t2: T2
+	    @Instantiated let t0Builder: Instantiator<T0>
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+	    public init(t0Builder: Instantiator<T0>) {
+	        self.t0Builder = t0Builder
+	    }
+	    @Received let t0Builder: Instantiator<T0>
+	}
+
+	@Instantiable
+	public final class T2: Instantiable {
+	    public init(t6: T6, t4Builder: Instantiator<T4>) {
+	        self.t6 = t6
+	        self.t4Builder = t4Builder
+	    }
+	    @Instantiated let t6: T6
+	    @Instantiated let t4Builder: Instantiator<T4>
+	}
+
+	@Instantiable
+	public final class T4: Instantiable {
+	    public init(t2Builder: Instantiator<T2>) {
+	        self.t2Builder = t2Builder
+	    }
+	    @Instantiated let t2Builder: Instantiator<T2>
+	}
+
+	@Instantiable
+	public final class T6: Instantiable {
+	    public init(t5Builder: Instantiator<T5>) {
+	        self.t5Builder = t5Builder
+	    }
+	    @Instantiated let t5Builder: Instantiator<T5>
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+	    public init(t1: T1, t4Builder: Instantiator<T4>) {
+	        self.t1 = t1
+	        self.t4Builder = t4Builder
+	    }
+	    @Received let t1: T1
+	    @Received let t4Builder: Instantiator<T4>
+	}
+
+	@Instantiable
+	public final class T1: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let builderDeclaredAfterCalleeText = """
+	extension Root {
+	    public convenience init() {
+	        let t1 = T1()
+	        func __safeDI_t2() -> T2 {
+	            func __safeDI_t4Builder() -> T4 {
+	                let t2Builder = Instantiator<T2>(__safeDI_t2)
+	                return T4(t2Builder: t2Builder)
+	            }
+	            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+	            func __safeDI_t6() -> T6 {
+	                func __safeDI_t5Builder() -> T5 {
+	                    T5(t1: t1, t4Builder: t4Builder)
+	                }
+	                let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	                return T6(t5Builder: t5Builder)
+	            }
+	            let t6: T6 = __safeDI_t6()
+	            return T2(t6: t6, t4Builder: t4Builder)
+	        }
+	        let t2: T2 = __safeDI_t2()
+	        func __safeDI_t0Builder() -> T0 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	            return T0(t0Builder: t0Builder)
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	        self.init(t1: t1, t2: t2, t0Builder: t0Builder)
+	    }
+	}
+	"""
+
+	/// 2.4.5's text of the root.
+	private static let builderDeclaredAfterCalleeTreeText = """
+	extension Root {
+	    public convenience init() {
+	        let t1 = T1()
+	        func __safeDI_t2() -> T2 {
+	            func __safeDI_t4Builder() -> T4 {
+	                func __safeDI_t2Builder() -> T2 {
+	                    let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+	                    func __safeDI_t6() -> T6 {
+	                        func __safeDI_t5Builder() -> T5 {
+	                            T5(t1: t1, t4Builder: t4Builder)
+	                        }
+	                        let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	                        return T6(t5Builder: t5Builder)
+	                    }
+	                    let t6: T6 = __safeDI_t6()
+	                    return T2(t6: t6, t4Builder: t4Builder)
+	                }
+	                let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	                return T4(t2Builder: t2Builder)
+	            }
+	            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+	            func __safeDI_t6() -> T6 {
+	                func __safeDI_t5Builder() -> T5 {
+	                    T5(t1: t1, t4Builder: t4Builder)
+	                }
+	                let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	                return T6(t5Builder: t5Builder)
+	            }
+	            let t6: T6 = __safeDI_t6()
+	            return T2(t6: t6, t4Builder: t4Builder)
+	        }
+	        let t2: T2 = __safeDI_t2()
+	        func __safeDI_t0Builder() -> T0 {
+	            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	            return T0(t0Builder: t0Builder)
+	        }
+	        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+	        self.init(t1: t1, t2: t2, t0Builder: t0Builder)
 	    }
 	}
 	"""
