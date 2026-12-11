@@ -5615,6 +5615,605 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesTreeUnbuilt_whenTypeBeneathMemberReceivesLabelReenteredFillReads() async throws {
+		// `K`, which `A` builds before any member declares `tag`, receives `tag` only if available, so a member reads `tag`
+		// from above the members, which 2.4.5 passes each call's nearest declaration of: no place captures it.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>, tag: Tag?) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(k: K, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.k = k
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let k: K
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, a: A) {
+			        self.tag = tag
+			        self.a = a
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class K: Instantiable {
+			    public init(tag: Tag?) {
+			        self.tag = tag
+			    }
+
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreeUnbuilt_whenTypeBeneathMemberRenamesLabelReenteredFillReads() async throws {
+		// As above, but `K` reads `tag` through a rename only if available, which receives `tag` from above the members too.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>, tag: Tag?) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(k: K, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.k = k
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let k: K
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A, tag: Tag) {
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, a: A) {
+			        self.tag = tag
+			        self.a = a
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let a: A
+			}
+
+			@Instantiable
+			public final class K: Instantiable {
+			    public init(label: Tag?) {
+			        self.label = label
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "tag", ofType: Tag.self, onlyIfAvailable: true) let label: Tag?
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreeUnbuilt_whenMemberCapturingLabelReceivesAnotherValue() async throws {
+		// `C` and `B` declare `tag`, which the places carry, and every member receives `anchor`, which `DefaultService`
+		// declares above the members: a member's body declares none of what it receives.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Anchor: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(anchor: Anchor, a: A, bBuilder: Instantiator<B>, tag: Tag?) {
+			        self.anchor = anchor
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let anchor: Anchor
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(anchor: Anchor, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.anchor = anchor
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Received let anchor: Anchor
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(anchor: Anchor, a: A, tag: Tag) {
+			        self.anchor = anchor
+			        self.a = a
+			        self.tag = tag
+			    }
+
+			    @Received let anchor: Anchor
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(anchor: Anchor, tag: Tag, a: A) {
+			        self.anchor = anchor
+			        self.tag = tag
+			        self.a = a
+			    }
+
+			    @Received let anchor: Anchor
+			    @Instantiated let tag: Tag
+			    @Instantiated let a: A
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreeUnbuilt_whenMembersCaptureTwoLabelsReenteredFillReads() async throws {
+		// `B` and `C` each declare `tag` and `mark`, both of which the re-entered fill reads, so each place `A` is handed
+		// holds the two together.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(a: A, bBuilder: Instantiator<B>, tag: Tag?, mark: Mark?) {
+			        self.a = a
+			        self.bBuilder = bBuilder
+			        self.tag = tag
+			        self.mark = mark
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			    @Received(onlyIfAvailable: true) let mark: Mark?
+			}
+
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, screenBuilder: Instantiator<Screen>) {
+			        self.bBuilder = bBuilder
+			        self.cBuilder = cBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: A, tag: Tag, mark: Mark) {
+			        self.a = a
+			        self.tag = tag
+			        self.mark = mark
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let tag: Tag
+			    @Instantiated let mark: Mark
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tag: Tag, mark: Mark, a: A) {
+			        self.tag = tag
+			        self.mark = mark
+			        self.a = a
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let mark: Mark
+			    @Instantiated let a: A
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreesUnbuilt_whenEntryOfPathSetAndStateOnSomePathsToCallBothDeclareLabel() async throws {
+		// `Q`, `M` and `T` form one set, entered at `Q` alone, which holds the cycle of `M` and `T` without `Q`, so it is a
+		// path set. `Q`, the entry, and `T`, which a path from `Q` to `M`, which calls `Screen`, passes or does not, both
+		// declare `tag`: every path entered at `Q` meets `Q`'s first.
+		try await expectFilledCallReports(
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(qBuilder: Instantiator<Q>, tag: Tag?) {
+			        self.qBuilder = qBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Q: Instantiable {
+			    public init(tag: Tag, mBuilder: Instantiator<M>, tBuilder: Instantiator<T>) {
+			        self.tag = tag
+			        self.mBuilder = mBuilder
+			        self.tBuilder = tBuilder
+			    }
+
+			    @Instantiated let tag: Tag
+			    @Instantiated let mBuilder: Instantiator<M>
+			    @Instantiated let tBuilder: Instantiator<T>
+			}
+
+			@Instantiable
+			public final class T: Instantiable {
+			    public init(qBuilder: Instantiator<Q>, tag: Tag, mBuilder: Instantiator<M>) {
+			        self.qBuilder = qBuilder
+			        self.tag = tag
+			        self.mBuilder = mBuilder
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			    @Instantiated let tag: Tag
+			    @Instantiated let mBuilder: Instantiator<M>
+			}
+
+			@Instantiable
+			public final class M: Instantiable {
+			    public init(tBuilder: Instantiator<T>, screenBuilder: Instantiator<Screen>) {
+			        self.tBuilder = tBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let tBuilder: Instantiator<T>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_refusesRoots_whenFunctionOfPathSetEntryTakesOtherParametersAtItsPlaces() async {
+		// `Q`, `T`, `S` and `M` form one set, entered at `Q` and at `S`. `Q`'s function takes `tag`, which `T` declares,
+		// where the walk enters at `Q` and the cycle closes back on it, and nothing where it enters at `S`, so its places take
+		// different parameters and the fold of the fill's re-entering calls declines (`fillClosesCycleAndBuildsSeamAgain`):
+		// each root is refused.
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(qBuilder: Instantiator<Q>, sBuilder: Instantiator<S>, tag: Tag?) {
+			        self.qBuilder = qBuilder
+			        self.sBuilder = sBuilder
+			        self.tag = tag
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Q: Instantiable {
+			    public init(mBuilder: Instantiator<M>, tBuilder: Instantiator<T>) {
+			        self.mBuilder = mBuilder
+			        self.tBuilder = tBuilder
+			    }
+
+			    @Instantiated let mBuilder: Instantiator<M>
+			    @Instantiated let tBuilder: Instantiator<T>
+			}
+
+			@Instantiable
+			public final class T: Instantiable {
+			    public init(sBuilder: Instantiator<S>, tag: Tag, mBuilder: Instantiator<M>) {
+			        self.sBuilder = sBuilder
+			        self.tag = tag
+			        self.mBuilder = mBuilder
+			    }
+
+			    @Instantiated let sBuilder: Instantiator<S>
+			    @Instantiated let tag: Tag
+			    @Instantiated let mBuilder: Instantiator<M>
+			}
+
+			@Instantiable
+			public final class M: Instantiable {
+			    public init(tBuilder: Instantiator<T>, screenBuilder: Instantiator<Screen>) {
+			        self.tBuilder = tBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let tBuilder: Instantiator<T>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class S: Instantiable {
+			    public init(qBuilder: Instantiator<Q>) {
+			        self.qBuilder = qBuilder
+			    }
+
+			    @Instantiated let qBuilder: Instantiator<Q>
+			}
+
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
 		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
