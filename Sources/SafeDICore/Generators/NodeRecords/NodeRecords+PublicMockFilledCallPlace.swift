@@ -296,11 +296,15 @@ extension NodeRecords {
 			reenteredRecord.arguments.removeLast()
 		}
 		// Nor does it read the override closure that builds the called type where the called mock takes no overrides: the
-		// body that builds it again inside the fill holds no configuration, and the walk calls the mock with none. Nor the
-		// value `mock()` takes for a call its root promotes: the call built again is another place's, which builds its own.
+		// body that builds it again inside the fill holds no configuration, and the walk calls the mock with none. Nor, whether
+		// or not the called mock takes overrides, the value `mock()` takes for a call its root promotes, nor that value tried
+		// before the wrapper: the call built again is another place's, which builds its own, as 2.4.5 writes it.
 		if !call.takesOverrides {
 			reenteredRecord.alternatives = []
+		} else {
+			reenteredRecord.alternatives.removeAll { $0.use == .boundValue }
 		}
+		reenteredRecord.wrapperValueTriedFirst = nil
 		var reentered = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		reentered.declaredFunctionNames = [record.functionName]
 		reentered.call = InPlaceCall(record: reenteredRecord, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
