@@ -663,57 +663,57 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesCallersAnswerIntoCycle_whenFunctionServesPlaceWhereLabelIsBeingBuiltAndPlaceBeneathMockRootsValue() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
-			@Instantiable(generateMock: true)
-			public final class Board: Instantiable {
-			    public init(aisle: Aisle, frameBuilder: Instantiator<Frame>, bench: Bench) {
-			        self.aisle = aisle
-			        self.frameBuilder = frameBuilder
-			        self.bench = bench
-			    }
+		@Instantiable(generateMock: true)
+		public final class Board: Instantiable {
+		    public init(aisle: Aisle, frameBuilder: Instantiator<Frame>, bench: Bench) {
+		        self.aisle = aisle
+		        self.frameBuilder = frameBuilder
+		        self.bench = bench
+		    }
 
-			    @Instantiated let aisle: Aisle
-			    @Instantiated let frameBuilder: Instantiator<Frame>
-			    @Instantiated let bench: Bench
-			}
+		    @Instantiated let aisle: Aisle
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Instantiated let bench: Bench
+		}
 
-			@Instantiable
-			public final class Aisle: Instantiable {
-			    public init(panel: Bench) {
-			        self.panel = panel
-			    }
+		@Instantiable
+		public final class Aisle: Instantiable {
+		    public init(panel: Bench) {
+		        self.panel = panel
+		    }
 
-			    @Instantiated let panel: Bench
-			}
+		    @Instantiated let panel: Bench
+		}
 
-			@Instantiable
-			public final class Bench: Instantiable {
-			    public init(frame: Frame) {
-			        self.frame = frame
-			    }
+		@Instantiable
+		public final class Bench: Instantiable {
+		    public init(frame: Frame) {
+		        self.frame = frame
+		    }
 
-			    @Instantiated let frame: Frame
-			}
+		    @Instantiated let frame: Frame
+		}
 
-			@Instantiable
-			public final class Frame: Instantiable {
-			    public init(lamp: Lamp) {
-			        self.lamp = lamp
-			    }
+		@Instantiable
+		public final class Frame: Instantiable {
+		    public init(lamp: Lamp) {
+		        self.lamp = lamp
+		    }
 
-			    @Instantiated let lamp: Lamp
-			}
+		    @Instantiated let lamp: Lamp
+		}
 
-			@Instantiable
-			public final class Lamp: Instantiable {
-			    public init(frameBuilder: Instantiator<Frame>, panel: Bench?, flag: Bool = false) {
-			        self.frameBuilder = frameBuilder
-			        self.panel = panel
-			    }
+		@Instantiable
+		public final class Lamp: Instantiable {
+		    public init(frameBuilder: Instantiator<Frame>, panel: Bench?, flag: Bool = false) {
+		        self.frameBuilder = frameBuilder
+		        self.panel = panel
+		    }
 
-			    @Instantiated let frameBuilder: Instantiator<Frame>
-			    @Received(onlyIfAvailable: true) let panel: Bench?
-			}
-			"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Received(onlyIfAvailable: true) let panel: Bench?
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Board {
@@ -800,46 +800,46 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesLabelFromItsCalls_whenTwoPlacesOfOneFunctionAnswerReceiveOnlyIfAvailableApart() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
-			@Instantiable(generateMock: true)
-			public final class Board: Instantiable {
-			    public init(frame: Frame, badgeBuilder: Instantiator<Badge>) {
-			        self.frame = frame
-			        self.badgeBuilder = badgeBuilder
-			    }
+		@Instantiable(generateMock: true)
+		public final class Board: Instantiable {
+		    public init(frame: Frame, badgeBuilder: Instantiator<Badge>) {
+		        self.frame = frame
+		        self.badgeBuilder = badgeBuilder
+		    }
 
-			    @Instantiated let frame: Frame
-			    @Instantiated let badgeBuilder: Instantiator<Badge>
-			}
+		    @Instantiated let frame: Frame
+		    @Instantiated let badgeBuilder: Instantiator<Badge>
+		}
 
-			@Instantiable
-			public final class Frame: Instantiable {
-			    public init(badge: Badge) {
-			        self.badge = badge
-			    }
+		@Instantiable
+		public final class Frame: Instantiable {
+		    public init(badge: Badge) {
+		        self.badge = badge
+		    }
 
-			    @Instantiated let badge: Badge
-			}
+		    @Instantiated let badge: Badge
+		}
 
-			@Instantiable
-			public final class Badge: Instantiable {
-			    public init(label: Label) {
-			        self.label = label
-			    }
+		@Instantiable
+		public final class Badge: Instantiable {
+		    public init(label: Label) {
+		        self.label = label
+		    }
 
-			    @Instantiated let label: Label
-			}
+		    @Instantiated let label: Label
+		}
 
-			@Instantiable
-			public final class Label: Instantiable {
-			    public init(frameBuilder: Instantiator<Frame>, badge: Badge?) {
-			        self.frameBuilder = frameBuilder
-			        self.badge = badge
-			    }
+		@Instantiable
+		public final class Label: Instantiable {
+		    public init(frameBuilder: Instantiator<Frame>, badge: Badge?) {
+		        self.frameBuilder = frameBuilder
+		        self.badge = badge
+		    }
 
-			    @Instantiated let frameBuilder: Instantiator<Frame>
-			    @Received(onlyIfAvailable: true) let badge: Badge?
-			}
-			"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Received(onlyIfAvailable: true) let badge: Badge?
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Board {
