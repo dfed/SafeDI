@@ -142,6 +142,14 @@ struct GraphFuzzerCombination: Sendable {
 		let lowerModule: GraphFuzzerModule = .seamModule
 		// With a seam, `B` and everything beneath it live in the seam's module; with a second module alone, the value does.
 		let lowerHoldsBranch = has(.seam) || (has(.secondModule) && random.percentChance(50) && !has(.cycle))
+		// The relations the features sit in, drawn for every combination: the reader built in a second place, the root a
+		// mock root too, `B` reading the value itself, and a public mock reader in the module beneath.
+		let rootIsMockRoot = random.percentChance(50)
+		// `C` reads `B`'s forwarded property only where it is built beneath `B`.
+		let cReadsForwarded = has(.forwarded) && random.percentChance(70)
+		let secondPlaceKind: String? = !cReadsForwarded && random.percentChance(60) ? random.element(of: ["", builderWrapper, isSendableGraph ? "SendableLazilyInstantiated" : "LazilyInstantiated"]) : nil
+		let bReadsValue = has(.passedOverride) || random.percentChance(30)
+		let readerInLower = lowerHoldsBranch || (has(.publicMock) && !has(.cycle) && !has(.forwarded) && random.percentChance(50))
 		func property(_ edge: Int, label: String, type: String) -> PropertyDeclaration {
 			let kind = edgeKinds[edge]
 			return kind.isEmpty
@@ -208,16 +216,30 @@ struct GraphFuzzerCombination: Sendable {
 
 		let valueProperty = PropertyDeclaration(attribute: "@Instantiated", label: "v", type: declaredValueType)
 		// The root, a production root.
-		append("Root", arguments: ["isRoot: true"], (valueAtRoot && valueDeclared ? [valueProperty] : []) + [property(0, label: "a", type: name("A"))])
+		append("Root", arguments: rootIsMockRoot ? ["isRoot: true", "generateMock: true"] : ["isRoot: true"], (valueAtRoot && valueDeclared ? [valueProperty] : []) + [property(0, label: "a", type: name("A"))])
 		// `A`, a mock root.
 		var aProperties = [property(1, label: "b", type: name("B"))]
 		if !valueAtRoot, valueDeclared {
 			aProperties.append(valueProperty)
 		}
+		if let secondPlaceKind {
+			// The reader built again beside `B`, where it sees another provider of the value, or none.
+			aProperties.append(secondPlaceKind.isEmpty
+				? PropertyDeclaration(attribute: "@Instantiated", label: "c2", type: name("C"))
+				: PropertyDeclaration(attribute: "@Instantiated", label: "c2" + (secondPlaceKind.hasSuffix("Instantiator") ? "Builder" : ""), type: "\(secondPlaceKind)<\(name("C"))>"))
+		}
 		if has(.sameLabelTwice), has(.passedOverride) || random.percentChance(50) {
-			// A sibling of `B` that declares the label again.
+			// A sibling of `B` that declares the label again: of another type, or of the value's own type with the reader
+			// built beneath it, where it reads this provider and elsewhere the first.
 			aProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "d", type: name("D")))
-			append("D", arguments: random.percentChance(50) ? ["generateMock: true"] : [], [PropertyDeclaration(attribute: "@Instantiated", label: "v", type: name("V2"))])
+			let readerBeneathD = !cReadsForwarded && random.percentChance(50)
+			append(
+				"D",
+				arguments: random.percentChance(50) ? ["generateMock: true"] : [],
+				readerBeneathD
+					? [PropertyDeclaration(attribute: "@Instantiated", label: "v", type: declaredValueType), PropertyDeclaration(attribute: "@Instantiated", label: "cAtD", type: name("C"))]
+					: [PropertyDeclaration(attribute: "@Instantiated", label: "v", type: name("V2"))],
+			)
 		}
 		append("A", arguments: ["generateMock: true"], defaults: defaults(0), aProperties)
 
@@ -226,10 +248,11 @@ struct GraphFuzzerCombination: Sendable {
 		if has(.forwarded) {
 			bProperties.append(PropertyDeclaration(attribute: "@Forwarded", label: "f", type: name("F")))
 		}
-		if has(.passedOverride) {
+		if bReadsValue {
 			bProperties.append(receiveForm("vAtB"))
 		}
-		if has(.sameLabelTwice), !aProperties.contains(where: { $0.label == "d" }) {
+		// `B` declares the label again only where it does not read it under that label itself.
+		if has(.sameLabelTwice), !aProperties.contains(where: { $0.label == "d" }), !bReadsValue || readsRenamed {
 			bProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "v", type: random.percentChance(50) ? name("V2") : declaredValueType))
 		}
 		if has(.holeAndFill) {
@@ -242,7 +265,7 @@ struct GraphFuzzerCombination: Sendable {
 		}
 		if publicMockAtB {
 			bArguments.append("generateMock: .public")
-		} else if has(.passedOverride) || random.percentChance(50) {
+		} else if bReadsValue || random.percentChance(50) {
 			bArguments.append("generateMock: true")
 		}
 		var bExtra = [String]()
@@ -256,7 +279,7 @@ struct GraphFuzzerCombination: Sendable {
 
 		// `C`, the receiver.
 		var cProperties = [receiveForm("renamedV")]
-		if has(.forwarded), random.percentChance(70) {
+		if cReadsForwarded {
 			cProperties.append(PropertyDeclaration(attribute: "@Received", label: "f", type: name("F")))
 		}
 		if has(.cycle) {
@@ -272,17 +295,18 @@ struct GraphFuzzerCombination: Sendable {
 		var cInitializerAccess: GraphFuzzerGenerator.AccessLevel?
 		if has(.publicMock), !publicMockAtB {
 			cArguments = ["generateMock: .public"]
-			if random.percentChance(40) {
+			// Only mocks call an `internal` initializer from another module, so only where every place of `C` is in its own.
+			if lowerHoldsBranch, secondPlaceKind == nil, !aProperties.contains(where: { $0.label == "d" }), random.percentChance(40) {
 				cInitializerAccess = .internal
 			}
 		}
-		append("C", arguments: cArguments, module: lowerHoldsBranch ? lowerModule : nil, defaults: defaults(2), cProperties)
+		append("C", arguments: cArguments, module: readerInLower ? lowerModule : nil, defaults: defaults(2), cProperties)
 		if let cInitializerAccess, let index = declarations.lastIndex(where: { $0.name == name("C") }) {
 			declarations[index].initializerAccess = cInitializerAccess
 		}
 
 		// The value, and what it fulfills.
-		let valueModule: GraphFuzzerModule? = lowerHoldsBranch || has(.secondModule) ? lowerModule : nil
+		let valueModule: GraphFuzzerModule? = readerInLower || has(.secondModule) ? lowerModule : nil
 		append(
 			"V",
 			arguments: has(.typeErased) ? ["fulfillingAdditionalTypes: [\(protocolName).self]"] : [],
