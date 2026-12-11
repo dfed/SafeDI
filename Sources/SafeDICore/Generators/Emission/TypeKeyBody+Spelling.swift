@@ -490,7 +490,7 @@ extension TypeKeyLayout {
 			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label)
 			{
 				if declaredType.unwrapped.lazilyInstantiatedInstanceType == nil, let textReadingValue = record.textReadingValue, !declaredType.isOptional || record.property.typeDescription.isOptional {
-					return textReadingValue
+					return declaredType.isOptional ? record.textReadingOptionalValue ?? textReadingValue : textReadingValue
 				} else if declaredType.isOptional, declaredType.unwrapped.lazilyInstantiatedInstanceType != nil, let textReadingOptionalWrapper = record.textReadingOptionalWrapper, record.property.typeDescription.isOptional {
 					return textReadingOptionalWrapper
 				}

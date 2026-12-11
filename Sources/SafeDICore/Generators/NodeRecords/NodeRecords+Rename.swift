@@ -223,6 +223,10 @@ extension NodeRecords {
 				)
 			}
 			record.textReadingValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: fulfillingBindingIsOptional)
+			let textReadingOptionalValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: true)
+			if textReadingOptionalValue != record.textReadingValue {
+				record.textReadingOptionalValue = textReadingOptionalValue
+			}
 			if !readsWrapperFromOptionalParameter, !readsOptionalWrapper {
 				record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
 			}

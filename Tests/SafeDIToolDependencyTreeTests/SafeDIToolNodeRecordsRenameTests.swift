@@ -1623,6 +1623,92 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		""", "Unexpected output \(generatedFiles["Screen+SafeDI.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_mapsTheOptionalCycleParameter_whenAnErasedRenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+		// As above, but `Reader`'s rename erases `token` to `AnyToken`. The function takes `token` as an optional value, so the
+		// rename maps it, as 2.4.5 does, never passing a `Token?` to `AnyToken`'s initializer.
+		let fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>", "@Instantiated let token: LazilyInstantiated<Token>"]),
+			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let auth: AnyToken?"#, "@Instantiated let holder: Holder"]),
+			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			"AnyToken.swift": """
+			public final class AnyToken {
+			    public init(_ token: Token) {
+			        self.token = token
+			    }
+
+			    public let token: Token
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: AnyToken? = (token as Token?).map { AnyToken($0) } // Declared as Reader.auth
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let token = Token()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token)
+		            }
+		            return Holder(token: token, readerBuilder: readerBuilder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		""", "Unexpected output \(generatedFiles["Root+SafeDI.swift"] ?? "")")
+		// 2.4.5's tree, which maps the parameter in each copy of the function it writes.
+		let treeRootFile = generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		        func __safeDI_readerBuilder(token: Token?) -> Reader {
+		            let auth: AnyToken? = (token as Token?).map { AnyToken($0) } // Declared as Reader.auth
+		            func __safeDI_holder() -> Holder {
+		                let token = Token()
+		                let readerBuilder = Instantiator<Reader> {
+		                    __safeDI_readerBuilder(token: token)
+		                }
+		                return Holder(token: token, readerBuilder: readerBuilder)
+		            }
+		            let holder: Holder = __safeDI_holder()
+		            return Reader(auth: auth, holder: holder)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token.instance)
+		        }
+		        self.init(readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeRootFile]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().readerBuilder.instantiate().auth?.token"),
+				DifferentialValueProbe("Root().readerBuilder.instantiate().holder.readerBuilder.instantiate().auth?.token"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

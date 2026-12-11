@@ -339,6 +339,9 @@ struct AliasPlaceRecord: Sendable {
 	/// (`TypeKeyLayout.parameterType(combining:)`), as 2.4.6 writes it there
 	/// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`). `nil` for any other rename.
 	var textReadingValue: String?
+	/// `textReadingValue` for a place where the look-up finds the label declared as an optional value, where an erased
+	/// rename maps the value (`(x as X?).map { … }`) and so spells it otherwise; `nil` where the two spell alike.
+	var textReadingOptionalValue: String?
 	/// The text of a rename whose `text` reads a non-optional lazy wrapper's instance, reading it through the optional
 	/// instead (`x?.instance`), for a place where the type key's look-up finds the wrapper declared optional: a cycle
 	/// member's function that takes the wrapper optionally, as it does where a call passes `nil`

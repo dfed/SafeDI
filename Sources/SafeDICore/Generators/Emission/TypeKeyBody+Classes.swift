@@ -272,7 +272,7 @@ extension TypeKeyLayout {
 			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
-			guard let call = record.call else { return .text("alias|\(record.text)|\(record.textInsideSendableFunctions ?? "")|\(record.textReadingNonOptionalWrapper ?? "")|\(record.textReadingValue ?? "")|\(record.textReadingOptionalWrapper ?? "")|\(reads)|\(record.readsOnlyIfAvailable)") }
+			guard let call = record.call else { return .text("alias|\(record.text)|\(record.textInsideSendableFunctions ?? "")|\(record.textReadingNonOptionalWrapper ?? "")|\(record.textReadingValue ?? "")|\(record.textReadingOptionalValue ?? "")|\(record.textReadingOptionalWrapper ?? "")|\(reads)|\(record.readsOnlyIfAvailable)") }
 			return .text("alias|\(inPlaceCallShape(call))|\(reads)|\(record.readsOnlyIfAvailable)")
 		}
 	}
