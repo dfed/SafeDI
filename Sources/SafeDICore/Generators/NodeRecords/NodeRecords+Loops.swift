@@ -1184,8 +1184,8 @@ extension NodeRecords {
 			))
 			// A member whose function takes the fields its construction passes to a `@Sendable` `@autoclosure` is handed them
 			// read of the overrides it is handed, as every place of it hands them
-			// (`sendableAutoclosureFieldArguments(of:readOf:staysOutsideSendableFunctions:in:)`).
-			arguments += sendableAutoclosureFieldArguments(of: member, readOf: overrides, staysOutsideSendableFunctions: staysOutsideSendableFunctions, in: world).map(\.argument)
+			// (`sendableAutoclosureFieldArguments(of:readOf:hasConfiguration:staysOutsideSendableFunctions:in:)`).
+			arguments += sendableAutoclosureFieldArguments(of: member, readOf: overrides, hasConfiguration: true, staysOutsideSendableFunctions: staysOutsideSendableFunctions, in: world).map(\.argument)
 		}
 		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: levelRead, staysOutsideSendableFunctions: staysOutsideSendableFunctions))
