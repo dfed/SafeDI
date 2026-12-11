@@ -36,9 +36,15 @@ extension TypeKeyLayout {
 			layout.reads[body] = bodyReads
 			return true
 		}) else { return false }
+		// A first pass, in which no closer hands on a label, finds which labels each body reads a value of beneath it; the
+		// second hands a closer's label on where its target's reads need it (`escapingReadsOfBody`).
 		escapingReads = Array(repeatedly: [String: PathValue](), count: bodies.count)
 		for body in postOrder {
-			escapingReads[body] = escapingReadsOfBody(body)
+			escapingReads[body] = escapingReadsOfBody(body, readsBeneathClosersTargets: nil)
+		}
+		let readsBeneathClosersTargets = escapingReads
+		for body in postOrder {
+			escapingReads[body] = escapingReadsOfBody(body, readsBeneathClosersTargets: readsBeneathClosersTargets)
 		}
 		// A closer whose record passes a cycle argument `nil` (the path key's closer, made where the closing body declares the
 		// label only after it) passes the label `nil`, though a declaration the type key's look-up finds sits above it: the
@@ -322,7 +328,9 @@ extension TypeKeyLayout {
 
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
-	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+	/// `readsBeneathClosersTargets` holds what each body's reads escape it with where no closer hands a label on; with
+	/// none, no closer hands a label on.
+	func escapingReadsOfBody(_ body: Int, readsBeneathClosersTargets: [[String: PathValue]]?) -> [String: PathValue] {
 		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
 		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
 		// are its own.
@@ -386,8 +394,13 @@ extension TypeKeyLayout {
 		// A closer passes the function it calls each label that function reads and takes as no cycle parameter, which the
 		// path key's function captures from above the loop: where the body's own reads of the label read `nil`, as a receive
 		// only if available of another type does, the label escapes with the declaration the closer passes, so the body's
-		// function takes it from its calls. A declaration the function's own place sees too is no value the closer hands it:
-		// the function's reads resolve to that declaration where the function is declared, so it takes nothing from calls.
+		// function takes it from its calls. A declaration the function's own place sees too is no value the closer hands it
+		// where every read of the label beneath the function, the closer's own aside, reads `nil`: the function then reads
+		// nothing of the label, so it takes nothing from calls. A read of a value beneath it still takes the label from each
+		// call, as the function serves every place that builds its type.
+		guard let readsBeneathClosersTargets else {
+			return escaping.filter { !bodies[body].forwardedLabels.contains($0.key) && !bodies[body].cycleParameterLabels.contains($0.key) }
+		}
 		for case let (index, .closer(_, target)) in statements.enumerated() {
 			for label in reads[target] where escaping[label] == PathValue.none && !bodies[target].cycleParameterLabels.contains(label) {
 				// A declaration of the body's own escapes it nowhere: a closer that builds its own body again (a type's
@@ -399,7 +412,8 @@ extension TypeKeyLayout {
 				} else {
 					false
 				}
-				if value != PathValue.none, !isDeclaredByBody, value != lookUp(label, inBody: bodies[target].parent, before: bodies[target].position) {
+				let targetReadsAValue = readsBeneathClosersTargets[target][label].map { $0 != PathValue.none } ?? false
+				if value != PathValue.none, !isDeclaredByBody, targetReadsAValue || value != lookUp(label, inBody: bodies[target].parent, before: bodies[target].position) {
 					escaping[label] = value
 				}
 			}
