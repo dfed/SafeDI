@@ -389,6 +389,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSharedGraphOutcomes: Unit(of: .record, asserting: .flatInRoots),
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.findingSeamRouteChildren: Unit(of: .seam, asserting: .noInteraction),
+		.readingPlacesOfEveryHoleType: Unit(of: .seam, asserting: .noInteraction),
 		.walkingMockConfigurations: Unit(of: .world, asserting: .noInteraction),
 		.layingOutMockWorldsSendableNamesPerPath: Unit(of: .module, asserting: .flatInRoots),
 		.layingOutMockRootSendableNamesPerPath: Unit(of: .worldBuiltWhole, asserting: .listedDebt),

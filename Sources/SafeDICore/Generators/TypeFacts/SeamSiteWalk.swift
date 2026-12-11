@@ -259,7 +259,7 @@ struct SeamSiteWalk {
 			let callee = callees[callees.startIndex + Int(edgeIndex)]
 			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
 			let opens = edge.opens.opensSendableFunction || world.isMadeSendableByClosingCall(callee)
-			return [SeamRouteChild(
+			return GenerationWork.taking([SeamRouteChild(
 				edgeIndex: edgeIndex,
 				step: SeamSiteWalkStep.OwnPart(kind: .filled, level: SeamPlacesLevelID(variant: key.variant, edge: edgeIndex), callee: callee, declaringDeclaration: -1, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: opens),
 				isHole: false,
@@ -267,7 +267,7 @@ struct SeamSiteWalk {
 				closesCycle: false,
 				childKey: self.key(of: callee, fillEdge: -1, above: above),
 				leadsOn: leadsOn[Int(callee)],
-			)]
+			)], by: .findingSeamRouteChildren)
 		}
 		var children = [SeamRouteChild]()
 		for edgeIndex in Self.edgesInBuildOrder(of: key.variant, in: world) {
@@ -285,7 +285,7 @@ struct SeamSiteWalk {
 				children.append(child(along: edgeIndex, of: key, above: above, isBuiltInLine: isBuiltInLine))
 			}
 		}
-		return children
+		return GenerationWork.taking(children, by: .findingSeamRouteChildren)
 	}
 
 	/// The fills the call at `key`'s scope passes by name that a call above built, in edge order, each with the hole of the

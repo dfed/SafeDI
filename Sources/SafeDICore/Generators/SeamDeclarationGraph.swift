@@ -252,7 +252,10 @@ enum SeamDeclarationGraph {
 					placesByHoleType[holeType, default: []].append(place.place)
 				}
 			}
+			var buildsVisited = 0
+			defer { GenerationWork.record(buildsVisited, by: .readingPlacesOfEveryHoleType) }
 			while let (generator, node, placeHoleTypes) = generatorsToVisit.popLast() {
+				buildsVisited += 1
 				if let type = types[node], firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
 					firstBuildsByType[type, default: []].append(FirstBuild(generator: generator, placeHoleTypes: placeHoleTypes))
 				}
