@@ -755,6 +755,100 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		]
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillReadsRootsLazyWrapper_whenTypeBetweenReceivesItsValueOnlyIfAvailable(fillReadsWrapper: Bool) async throws {
+		// `Root` builds `tag` lazily and `holder`, which receives `tag` only if available by value and calls `Panel`, whose
+		// place `LiveApi` fills. `Holder` binds nothing of its own, as it reads the wrapper's instance, so the fill reads
+		// `Root`'s wrapper: the wrapper where it receives it, else the wrapper's instance, as 2.4.5 does.
+		let fillTag = fillReadsWrapper ? "LazilyInstantiated<Tag>?" : "Tag?"
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Api {}
+
+			@Instantiable
+			public final class Tag: Instantiable {
+				public init() {}
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Min", swiftFileContent: ["""
+			import Core
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+				public init(api: any Api) { self.api = api }
+				@Instantiated public let api: any Api
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Min", swiftFileContent: ["""
+			import Core
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class LiveApi: Api, Instantiable {
+				public init(tag: \(fillTag)) { self.tag = tag }
+				@Received(onlyIfAvailable: true) public let tag: \(fillTag)
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable {
+				public init(panel: Panel, tag: Tag?) { self.panel = panel; self.tag = tag }
+				@Instantiated public let panel: Panel
+				@Received(onlyIfAvailable: true) public let tag: Tag?
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(tag: LazilyInstantiated<Tag>, holder: Holder) { self.tag = tag; self.holder = holder }
+				@Instantiated public let tag: LazilyInstantiated<Tag>
+				@Instantiated public let holder: Holder
+			}
+			"""], dependencies: ["Core", "Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_tag() -> Tag {
+		            Tag()
+		        }
+		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+		        func __safeDI_holder() -> Holder {
+		            func __safeDI_panel() -> Panel {
+		                _ = Panel.__safeDI_Panel_E593F5AED04B9C41.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: {
+		                        let api: any Api = LiveApi(tag: \(fillReadsWrapper ? "tag" : "tag.instance"))
+		                        return api
+		                    })
+		                }
+		                return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel())
+		            }
+		            let panel: Panel = __safeDI_panel()
+		            return Holder(panel: panel, tag: tag.instance)
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        self.init(tag: tag, holder: holder)
+		    }
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, equalThoseOf: Self.oneModule(modules), probe: DifferentialValueProbe(name: "root", expression: "Root()"))
+	}
+
 	/// A probe that builds `Root`, then what each of `builders`, instantiators of `Inner`, builds when forwarded a `Tag` of
 	/// its own: the comparator then sees which `Tag` the `GadgetImpl` on each route holds.
 	private static func probe(builders: [String]) -> DifferentialValueProbe {
