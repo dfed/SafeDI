@@ -259,7 +259,11 @@ extension NodeRecords {
 	/// The record of the call `place` writes where its place is (`InPlaceCall`), its last piece, after the local of its
 	/// override its first parent's body binds; `nil` where `place` writes no such call.
 	static func inPlaceCall(of place: GeneratedCode) -> AliasPlaceRecord? {
-		let last = if case let .sequence(pieces) = place.node { pieces.last ?? place } else { place }
+		let last = if case let .sequence(pieces) = place.node {
+			pieces.last ?? place
+		} else {
+			place
+		}
 		guard case let .place(plan) = last.node, case let .alias(alias) = plan.record, alias.call != nil else { return nil }
 		return alias
 	}
@@ -570,4 +574,3 @@ extension NodeRecords {
 		}
 	}
 }
-
