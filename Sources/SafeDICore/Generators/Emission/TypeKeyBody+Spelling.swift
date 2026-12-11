@@ -485,6 +485,19 @@ extension TypeKeyLayout {
 					return textBoundToNil
 				}
 			}
+			// A rename that reads a lazy wrapper's instance, where the class's look-up finds the label declared as a value, or
+			// the wrapper declared optional, reads the label as it is declared: a cycle member's function whose calls hold the
+			// label in two forms takes it so (`parameterType(combining:)`), as 2.4.6 reads it there.
+			if record.textReadingValue != nil || record.textReadingOptionalWrapper != nil, let fulfillingProperty = record.fulfillingProperty,
+			   case let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index, readByStatementsOwnInitializer: true),
+			   declaration != .none, let declaredType = type(of: declaration, label: fulfillingProperty.label)
+			{
+				if declaredType.unwrapped.lazilyInstantiatedInstanceType == nil, let textReadingValue = record.textReadingValue, !declaredType.isOptional || record.property.typeDescription.isOptional {
+					return declaredType.isOptional ? record.textReadingOptionalValue ?? textReadingValue : textReadingValue
+				} else if declaredType.isOptional, declaredType.unwrapped.lazilyInstantiatedInstanceType != nil, let textReadingOptionalWrapper = record.textReadingOptionalWrapper, record.property.typeDescription.isOptional {
+					return textReadingOptionalWrapper
+				}
+			}
 			// A rename that reads a lazy wrapper's instance through its function's optional parameter, where the class's look-up
 			// finds the wrapper declared non-optional instead, reads its instance directly.
 			if let textReadingDeclaredWrapper = record.textReadingDeclaredWrapper, let fulfillingProperty = record.fulfillingProperty,
@@ -1042,8 +1055,13 @@ extension TypeKeyLayout {
 	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [String: TypeDescription](), sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
+		// The construction a function only the mock root's body calls returns reads as that body does: its reads of a label
+		// the root's body sees under the name the mock binds apart (`PlaceRead.rootBodyLabel`) read that name, which the
+		// function captures. A construction made before the function's own reads what the function's body sees.
+		let readsAsRootBody = owner == 0 || index == statements(ofClass: owner).count && members.allSatisfy { bodies[$0].parent == 0 }
 		for (position, read) in reads.enumerated() {
-			let read = owner == 0 ? read.readInRootBody : read
+			let readsRootName = readsAsRootBody && read.rootBodyLabel != nil
+			let read = readsAsRootBody ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its
@@ -1052,7 +1070,7 @@ extension TypeKeyLayout {
 			} else if let path = replacements[position] {
 				guard let spelled = spelledValuePath(path, inClass: owner, before: index) else { return nil }
 				value = spelled
-			} else if members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
+			} else if !readsRootName, members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
 				value = "nil"
 			} else if let reboundType = reboundTypes[read.label] {
 				// The read is of a member of a loop of builders the call's function made again, its nearest declaration.

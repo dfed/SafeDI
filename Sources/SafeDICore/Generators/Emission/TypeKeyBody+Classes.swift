@@ -178,7 +178,10 @@ extension TypeKeyLayout {
 			var key = [parts.id(of: .callingFunction(
 				name: function.name,
 				isSendable: isInSendableFamily,
-				parameters: function.parameters.map(\.asSource),
+				// The parameters its declaration spells: those its binding hands it too (`CallingFunction.passedParameters`), which
+				// differ between bodies that write one member's `_received` function, as one below the root takes values of its
+				// body the root's captures.
+				parameters: (function.parameters + function.passedParameters).map(\.asSource),
 				typesDeclaredEscaping: function.typesDeclaredEscaping.map(\.asSource).sorted(),
 				returnType: function.returnType.asSource,
 			))]
@@ -272,7 +275,7 @@ extension TypeKeyLayout {
 			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
-			guard let call = record.call else { return .text("alias|\(record.text)|\(record.textInsideSendableFunctions ?? "")|\(record.textReadingNonOptionalWrapper ?? "")|\(reads)|\(record.readsOnlyIfAvailable)") }
+			guard let call = record.call else { return .text("alias|\(record.text)|\(record.textInsideSendableFunctions ?? "")|\(record.textReadingNonOptionalWrapper ?? "")|\(record.textReadingValue ?? "")|\(record.textReadingOptionalValue ?? "")|\(record.textReadingOptionalWrapper ?? "")|\(reads)|\(record.readsOnlyIfAvailable)") }
 			return .text("alias|\(inPlaceCallShape(call))|\(reads)|\(record.readsOnlyIfAvailable)")
 		}
 	}
