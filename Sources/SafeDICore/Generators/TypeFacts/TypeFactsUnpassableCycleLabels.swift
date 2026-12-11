@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The parameters of the functions lazy cycles close on, read from the per-type facts alone: for each declaration on a
 /// cycle that a call beneath it builds again, the labels its function takes in the order its body first receives them
 /// (`CycleParameter`), and the labels no one parameter can pass (`UnpassableCycleLabel`).
@@ -116,7 +115,6 @@ extension TypeFactsGraph {
 		/// (`reentersFill(_:in:closesOn:)`): it reaches nothing.
 		case reenters
 	}
-
 
 	/// What a function's body receives of the labels its component declares.
 	private struct BodyReceives {
