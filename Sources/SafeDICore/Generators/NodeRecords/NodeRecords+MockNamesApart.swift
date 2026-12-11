@@ -148,13 +148,16 @@ extension NodeRecords {
 		/// itself, which no function can bind to `nil` for the calls beneath the pin alone: each such call passes `nil` instead
 		/// (`labelsPassedNilByPinnedCalls`).
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
-		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
-		///   passes no name.
+		///   optional, such as a lazy wrapper's; where its variant is a call of another module's public mock, whose record
+		///   passes no name; or where it binds no name apart again and its variant reads the wrapper `mock()` makes of its
+		///   label (`wrapperArgumentNames`), as `takeNameRead(of:by:in:)` refuses either.
 		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
 					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || world.rootLevelNames.onlyIfAvailableOverrideNames[property.label] != nil else {
+						// The refusals `takeNameRead(of:by:in:)` makes of a receive it binds nowhere again hold here too.
+						guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil, wrapperArgumentNames[variant][property] == nil else { throw .onlyIfAvailableAnsweredApart }
 						labelsPassedNilByPinnedCalls.insert(property.label)
 						continue
 					}
