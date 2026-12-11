@@ -138,12 +138,12 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		        }
 		        func __safeDI_maker(token: Instantiator<Token>) -> Maker {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(token: token)
+		                __safeDI_leafBuilder(token: nil)
 		            }
 		            return Maker(leafBuilder: leafBuilder)
 		        }
-		        func __safeDI_leafBuilder(token: Instantiator<Token>) -> Leaf {
-		            let tokenAlias: Token? = nil // Declared as Leaf.tokenAlias
+		        func __safeDI_leafBuilder(token: Token?) -> Leaf {
+		            let tokenAlias: Token? = token // Declared as Leaf.tokenAlias
 		            return Leaf(tokenAlias: tokenAlias)
 		        }
 		        func __safeDI_middle(source: Source) -> Middle {
@@ -152,12 +152,8 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		            return Middle(token: token, screen: screen)
 		        }
 		        func __safeDI_screen(source: Source, token: Token) -> Screen {
-		            let leaf: Leaf = __safeDI_leaf(token: token)
+		            let leaf: Leaf = __safeDI_leafBuilder(token: token)
 		            return Screen(leaf: leaf, source: source)
-		        }
-		        func __safeDI_leaf(token: Token) -> Leaf {
-		            let tokenAlias: Token? = token // Declared as Leaf.tokenAlias
-		            return Leaf(tokenAlias: tokenAlias)
 		        }
 		        func __safeDI_host() -> Host {
 		            let token = Instantiator<Token>(__safeDI_token)
