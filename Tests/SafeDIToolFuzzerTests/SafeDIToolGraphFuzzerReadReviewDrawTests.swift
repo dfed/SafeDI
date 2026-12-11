@@ -225,4 +225,38 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_LabelTop") } == true)
 	}
+
+	@Test
+	func baseCorpus_drawsOnlyIfAvailableReaderBeneathDeclarerAndReceiver_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var renamed = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+			guard let reader = fixture.swiftFileContent.first(where: { $0.contains("class S\(seed)_DualReadReader") }) else { continue }
+			drawn += 1
+			if reader.contains("let dualReadAlias:") {
+				renamed += 1
+			}
+		}
+		#expect(drawn == 572)
+		#expect(renamed == 190)
+	}
+
+	@Test(arguments: [UInt64(21), 93, 208, 305])
+	func generate_acceptsDualReadTopAndCompiles_whenReaderIsBuiltBeneathDeclarerAndReceiver(seed: UInt64) async throws {
+		// 2.4.5 accepts `DualReadTop`'s tree, and its mocks compile; so must the line, whatever value it hands each reader.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_DualReadTop"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_DualReadTop") } == true)
+	}
 }

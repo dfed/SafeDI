@@ -3121,6 +3121,7 @@ enum GraphFuzzerGenerator {
 			twoFormCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twoFormCycleRandomSeedMask)
 			countedDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.countedDefaultRandomSeedMask)
 			labelOfAnotherTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.labelOfAnotherTypeRandomSeedMask)
+			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.declarerAndReceiverRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3243,6 +3244,7 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingCountedDefaults(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingLabelReceivedAsAnotherTypeAtMockRoot(to: finalDeclarations)
+			finalDeclarations = addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3819,6 +3821,8 @@ enum GraphFuzzerGenerator {
 		private var countedDefaultRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingLabelReceivedAsAnotherTypeAtMockRoot`'s choices.
 		private var labelOfAnotherTypeRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver`'s choices.
+		private var declarerAndReceiverRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10073,6 +10077,78 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let labelOfAnotherTypeRandomSeedMask: UInt64 = 0x4C6162656C4F7468
+
+		// MARK: An only-if-available reader beneath a declarer and beneath a receiver
+
+		/// The base corpus's draw, in one graph of eight when read-review finds are drawn, of one only-if-available reader
+		/// built both beneath a type that receives its label as a concrete type and beneath one that declares the label
+		/// as a protocol the concrete type also fulfills. `DualReadTop` (a mock root, or beneath `DualReadWrap`, the mock root, half
+		/// the time) receives `dualReadValue: DualReadValue` and builds `DualReadReader` and `DualReadHolder`; `DualReadHolder` instantiates
+		/// `dualReadValue: any DualReadValueProtocol` and builds `DualReadReader` again. `DualReadReader` receives the protocol only if
+		/// available, under the label or, in a third of graphs, renamed (`fulfilledByDependencyNamed: "dualReadValue"`), and
+		/// half the time builds `DualReadChild`, which receives it only if available as well. A read review found the one
+		/// shared reader function passing `nil` on every route, in 2.4.6 too, while the reader beneath `DualReadHolder` has its
+		/// nearest declaration there. Each type's properties are in an order of their own. `declarerAndReceiverRandom`
+		/// draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingOnlyIfAvailableReaderBeneathDeclarerAndReceiver(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, declarerAndReceiverRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], extraConformances: [String] = [], extraDeclarations: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the generator relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, declarerAndReceiverRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: extraConformances + conformances,
+					additionalDeclarations: extraDeclarations,
+				))
+			}
+			let protocolName = name("DualReadValueProtocol")
+			let wraps = declarerAndReceiverRandom.percentChance(50)
+			let renames = declarerAndReceiverRandom.percentChance(33)
+			let buildsChild = declarerAndReceiverRandom.percentChance(50)
+			let readerLabel = renames ? "dualReadAlias" : "dualReadValue"
+			let readerAttribute = renames
+				? "@Received(fulfilledByDependencyNamed: \"dualReadValue\", ofType: (any \(protocolName)).self, onlyIfAvailable: true)"
+				: "@Received(onlyIfAvailable: true)"
+			if wraps {
+				append("DualReadWrap", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "dualReadTop", type: name("DualReadTop"))])
+			}
+			append("DualReadTop", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Received", label: "dualReadValue", type: name("DualReadValue")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "dualReadReader", type: name("DualReadReader")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "dualReadHolder", type: name("DualReadHolder")),
+			])
+			append("DualReadHolder", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "dualReadValue", type: "any \(protocolName)"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "dualReadReader", type: name("DualReadReader")),
+			])
+			var readerProperties = [PropertyDeclaration(attribute: readerAttribute, label: readerLabel, type: "(any \(protocolName))?")]
+			if buildsChild {
+				readerProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "dualReadChild", type: name("DualReadChild")))
+				append("DualReadChild", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: readerLabel, type: "(any \(protocolName))?")])
+			}
+			append("DualReadReader", arguments: ["generateMock: true"], readerProperties)
+			append(
+				"DualReadValue",
+				arguments: ["fulfillingAdditionalTypes: [\(protocolName).self]"],
+				extraConformances: [protocolName],
+				extraDeclarations: ["public protocol \(protocolName)\(sendability == .nonSendable ? "" : ": Sendable") {}"],
+				[],
+			)
+			return declarations
+		}
+
+		private static let declarerAndReceiverRandomSeedMask: UInt64 = 0x50696E5265636569
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
