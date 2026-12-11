@@ -1020,8 +1020,12 @@ extension NodeRecords {
 	/// where its function takes them, then the level's, where its function takes that.
 	/// A member whose function takes the places a mock's cycles entered is handed its overrides with those places, held by
 	/// the function `declaration` that rebinds it, as every other call of that function hands them.
-	static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
+	/// - Parameter levelRead: What the rebinding reads the level as: by default the parameter `level` names, which the
+	///   function that rebinds `member` takes; where another member's `_received` function makes `member` again, the value
+	///   the level is handed where that rebinding is written.
+	static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, readingLevelAs levelRead: ValuePath? = nil, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
 		var arguments = [PassedArgument]()
+		let levelRead = levelRead ?? .passedArgument(level.parameterName)
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
 		// The level's argument is of its home level's type, which has no field of a member the home's configuration leaves
@@ -1046,7 +1050,7 @@ extension NodeRecords {
 				handed
 			}
 			let configurationType = mockConfigurationType(of: world.scope(of: member).instantiable, in: world)
-			let field: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName))
+			let field: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
 			// The level's overrides are optional where its home may be entered left out, but never the struct a loop of
 			// `@Sendable` members is handed, which a level binds of its own locals.
 			let levelIsOptional = if case .optional = level.type {
@@ -1072,7 +1076,7 @@ extension NodeRecords {
 					parameterName: entered.parameterName,
 					type: entered.type,
 					value: optionalHome
-						? .spliced([.text("\(level.parameterName).map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)])
+						? .spliced([.value(levelRead), .text(".map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)])
 						: .spliced([.value(field), .text(".map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)]),
 					staysOutsideSendableFunctions: entered.staysOutsideSendableFunctions,
 				))
@@ -1089,12 +1093,12 @@ extension NodeRecords {
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName)),
+				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead),
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}
 		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
-			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: staysOutsideSendableFunctions))
+			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: levelRead, staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
 	}
@@ -1384,12 +1388,22 @@ extension NodeRecords {
 		// level's body below the root, it is out of reach of that body, so it takes each value of the body its returned
 		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
 		// 2.4.5's function nested in that body captures.
+		var rebindings = function.rebindings
 		if !isWrittenByRootBody, !bindingArguments.isEmpty {
 			let reboundLabels = Set(function.rebindings.map(\.property.label))
 			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
+			var takenValues = [PassedArgument]()
 			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
 				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
-				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+				takenValues.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+			}
+			bindingArguments += takenValues
+			// A rebinding of the member itself calls the function again, which takes those values too: it hands each the
+			// function's own, as every lap closes on the same call.
+			for index in rebindings.indices where rebindings[index].closedOnFunctionName == function.name {
+				rebindings[index].passedArguments += takenValues.map { value in
+					PassedArgument(parameterName: value.parameterName, type: value.type, value: .passedArgument(value.parameterName), staysOutsideSendableFunctions: value.staysOutsideSendableFunctions)
+				}
 			}
 		}
 		record.function = CallingFunction(
@@ -1398,7 +1412,7 @@ extension NodeRecords {
 			parameters: function.parameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
-			rebindings: function.rebindings,
+			rebindings: rebindings,
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
 			bindingArguments: bindingArguments,

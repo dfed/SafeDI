@@ -3041,12 +3041,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return Hub(cardMaker: cardMaker, anyPanelBuilder: anyPanelBuilder)
 			        }
 			        func __safeDI_anyPanelBuilder() -> Panel {
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received_)
+			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
 			            return Panel(pageBuilder: pageBuilder)
-			        }
-			        func __safeDI_pageBuilder_received_() -> Page {
-			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder)
-			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
 			        }
 			        func __safeDI_cardBuilder() -> Card {
 			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
