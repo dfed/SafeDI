@@ -1030,6 +1030,18 @@ extension NodeRecords {
 		return arguments
 	}
 
+	/// `value`, an argument `mockLoopRebindingArguments(of:level:reboundIn:in:levels:slots:)` makes inside a member's function, which
+	/// reads the level as that function's parameter, read instead as `level` hands it where the rebinding is written.
+	static func value(_ value: ValuePath, readingLevel level: PassedArgument) -> ValuePath {
+		if value == .passedArgument(level.parameterName) {
+			level.value
+		} else if case let .memberRead(name, of: base) = value {
+			.member(name, of: Self.value(base.value, readingLevel: level))
+		} else {
+			value
+		}
+	}
+
 	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
 	/// home level is the root's, which names it apart (`MockRootNames`) and whose overrides hold it under that name.
 	static func levelFieldLabel(of member: DeclarationID, property: Property, in world: some NodeRecordVariantFacts, levels: MockLoopLevels) -> String {
