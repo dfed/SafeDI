@@ -191,4 +191,38 @@ struct SafeDIToolGraphFuzzerReadReviewDrawTests {
 		let failures = try await GraphFuzzerOracle.compilationFailures(of: [toolRuns])
 		#expect(failures.isEmpty, "\(failures.values.map { String(describing: $0) }.joined(separator: "\n"))")
 	}
+
+	@Test
+	func baseCorpus_drawsLabelReceivedAsAnotherTypeAtMockRoot_inPinnedNumberOfGraphs() {
+		// The draw is deterministic, so a change in its share is a reviewed diff.
+		var drawn = 0
+		var topBuildsReader = 0
+		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
+			let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed) }
+			guard let top = fixture.swiftFileContent.first(where: { $0.contains("class S\(seed)_LabelTop") }) else { continue }
+			drawn += 1
+			if top.contains("let labelReader: S\(seed)_LabelReader") {
+				topBuildsReader += 1
+			}
+		}
+		#expect(drawn == 583)
+		#expect(topBuildsReader == 286)
+	}
+
+	@Test(arguments: [UInt64(12), 95, 259, 539])
+	func generate_acceptsLabelTopAndCompiles_whenMockRootReceivesLabelAsAnotherType(seed: UInt64) async throws {
+		// 2.4.5 accepts `LabelTop`'s tree, and its mock compiles; so must the line, whatever value it hands each reader.
+		let fixture = GraphFuzzerGenerator.$drawsReadReviewFinds.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		#expect(fixture.swiftFileContent.joined(separator: "\n").contains("S\(seed)_LabelTop"))
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles?.values.contains { $0.contains("extension S\(seed)_LabelTop") } == true)
+	}
 }

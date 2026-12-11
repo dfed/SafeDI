@@ -3120,6 +3120,7 @@ enum GraphFuzzerGenerator {
 			twoRouteOnlyIfAvailableReadRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twoRouteOnlyIfAvailableReadRandomSeedMask)
 			twoFormCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twoFormCycleRandomSeedMask)
 			countedDefaultRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.countedDefaultRandomSeedMask)
+			labelOfAnotherTypeRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.labelOfAnotherTypeRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3240,6 +3241,8 @@ enum GraphFuzzerGenerator {
 			// Drawn after every other draw of the graph's types, from a stream of its own, so that every other draw of a
 			// graph it draws in is drawn as before.
 			finalDeclarations = addingCountedDefaults(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLabelReceivedAsAnotherTypeAtMockRoot(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3814,6 +3817,8 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingCountedDefaults`'s choices: whether a graph's types gain defaults that count themselves, and
 		/// which.
 		private var countedDefaultRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLabelReceivedAsAnotherTypeAtMockRoot`'s choices.
+		private var labelOfAnotherTypeRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10008,6 +10013,66 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let countedDefaultRandomSeedMask: UInt64 = 0x436F756E74446566
+
+		// MARK: A label the mock root receives as another type
+
+		/// Adds, to one base corpus graph in eight while `drawsReadReviewFinds` is set, `LabelTop`'s tree: `LabelTop`,
+		/// whose mock is generated, receives `labelValue` as `String` or `Int`, so that its mock takes it as a parameter,
+		/// and builds `LabelHolder`, which instantiates `labelValue` as `LabelValue` (by value or, in a third of graphs,
+		/// lazily) and builds `LabelReader` (by value or through a builder), which receives it only if available. Half
+		/// the time `LabelTop` also builds a `LabelReader` of its own, beside the label of the other type. A read review
+		/// found every only-if-available reader of such a label handed `nil`, in 2.4.6 too; the reader beneath
+		/// `LabelHolder` has its nearest declaration in `LabelHolder`. Each type's properties are in an order of their
+		/// own. `labelOfAnotherTypeRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingLabelReceivedAsAnotherTypeAtMockRoot(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, labelOfAnotherTypeRandom.percentChance(12), GraphFuzzerGenerator.drawsReadReviewFinds else { return declarations }
+			var declarations = declarations
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: labelOfAnotherTypeRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the generator relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, labelOfAnotherTypeRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let otherType = labelOfAnotherTypeRandom.percentChance(50) ? "String" : "Int"
+			let topBuildsReader = labelOfAnotherTypeRandom.percentChance(50)
+			let holdsLazily = labelOfAnotherTypeRandom.percentChance(33)
+			let readsThroughBuilder = labelOfAnotherTypeRandom.percentChance(30)
+			let valueType = holdsLazily ? "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(name("LabelValue"))>" : name("LabelValue")
+			let reader = readsThroughBuilder
+				? PropertyDeclaration(attribute: "@Instantiated", label: "labelReaderBuilder", type: "\(isSendable ? "SendableInstantiator" : "Instantiator")<\(name("LabelReader"))>")
+				: PropertyDeclaration(attribute: "@Instantiated", label: "labelReader", type: name("LabelReader"))
+			var topProperties = [
+				PropertyDeclaration(attribute: "@Received", label: "labelValue", type: otherType),
+				PropertyDeclaration(attribute: "@Instantiated", label: "labelHolder", type: name("LabelHolder")),
+			]
+			if topBuildsReader {
+				topProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "labelReader", type: name("LabelReader")))
+			}
+			append("LabelTop", arguments: ["generateMock: true"], topProperties)
+			append("LabelHolder", [PropertyDeclaration(attribute: "@Instantiated", label: "labelValue", type: valueType), reader])
+			append("LabelReader", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "labelValue", type: valueType + "?")])
+			append("LabelValue", [])
+			return declarations
+		}
+
+		private static let labelOfAnotherTypeRandomSeedMask: UInt64 = 0x4C6162656C4F7468
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
