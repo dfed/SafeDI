@@ -316,6 +316,155 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsNoOverrideOfCallInSendableFunction_whenPublicMockRootFillsPlaceOfCalledMockThatTakesNoOverrides() async throws {
+		// `Deck`’s public mock builds `Card`, another module’s public mock that takes no overrides, in the `@Sendable` function
+		// of a `SendableInstantiator`, and fills `Card`’s place with `DefaultSource`, whose `meter` it passes up. The call
+		// cannot hand that fill to a closure a person writes, so `Deck`’s overrides hold no member for it, and the function
+		// reads no local of one.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Card.swift": """
+			import SafeDI
+
+			public protocol Source: AnyObject, Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable, Sendable {
+			    init(source: any Source) { self.source = source }
+			    @Instantiated public let source: any Source
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Deck.swift": """
+			import Core
+			import SafeDI
+
+			public protocol Meter: AnyObject, Sendable {}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Source).self])
+			public final class DefaultSource: Source, Instantiable, Sendable {
+			    public init(meter: any Meter) { self.meter = meter }
+			    @Instantiated let meter: any Meter
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Deck: Instantiable, Sendable {
+			    public init(cardBuilder: SendableInstantiator<Card>) { self.cardBuilder = cardBuilder }
+			    @Instantiated let cardBuilder: SendableInstantiator<Card>
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Deck" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Deck {
+		    nonisolated public enum SafeDIMockScope_Meter {
+		        nonisolated public enum DefaultSource_Scope {
+		            nonisolated public struct meter_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let meter: (meter_Values) -> __safeDI_Built
+
+		                public init(meter: @escaping (meter_Values) -> __safeDI_Built) {
+		                    self.meter = meter
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(meter: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_Meter {
+		        nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let cardBuilder_sourceBuilder: @Sendable (cardBuilder_sourceBuilder_Values) -> Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(cardBuilder_sourceBuilder: @escaping @Sendable (cardBuilder_sourceBuilder_Values) -> Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.cardBuilder_sourceBuilder = cardBuilder_sourceBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(cardBuilder_sourceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {}
+		    }
+
+		    public static func mock(
+		        meterSendableBuilder: @escaping @Sendable () -> any Meter,
+		        sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Deck {
+		        Deck.__safeDI_mock(meterSendableBuilder: .init(__safeDI_noScope: meterSendableBuilder), sourceSendableBuilder: sourceSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        meterSendableBuilder __safeDI_meterSendableBuilder: Deck.SafeDISendableMockScope_Meter.__safeDI_Builder<any Meter>,
+		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Deck {
+		        @Sendable nonisolated func __safeDI_cardBuilder() -> Card {
+		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder.cardBuilder_sourceBuilder(SafeDISendableMockScope_Meter.cardBuilder_sourceBuilder_Values())
+		            func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_cardBuilder_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
+		                func __safeDI_source() -> DefaultSource {
+		                    let meter: any Meter = __safeDI_cardBuilder_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
+		                    return DefaultSource(meter: meter)
+		                }
+		                let source: any Source = __safeDI_source()
+		                return source
+		            }
+		            func __safeDI_sourceBuilder_Card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		                .init(source: { scope in __safeDI_sourceBuilder_Card_source(scope, __safeDI_cardBuilder_sourceBuilder: up.source(scope)) })
+		            }
+		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card(up: __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder))
+		        }
+		        let cardBuilder = SendableInstantiator<Card>(__safeDI_cardBuilder)
+		        return Deck(cardBuilder: cardBuilder)
+		    }
+		}
+
+		extension Deck {
+		    public enum __safeDI_Deck_mock_3EE1BC091933D756 {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(),

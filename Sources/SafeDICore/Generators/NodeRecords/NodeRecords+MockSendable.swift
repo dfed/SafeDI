@@ -446,8 +446,10 @@ extension NodeRecords {
 		guard world.isMockWorld, let built = builtRecord, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
 		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
-		// A call through which a public mock root passes a place up has no override (`publicMockCallInputs`).
-		guard !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
+		// A call nothing configures has no override to read: one through which a public mock root passes a place up
+		// (`publicMockCallInputs`), and one of a mock that takes no overrides whose record holds no override closure, such
+		// as a call a public mock root fills (`isCallNothingConfigures(_:record:in:)`).
+		guard !isCallNothingConfigures(declaration, record: record, in: world) else { return nil }
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil

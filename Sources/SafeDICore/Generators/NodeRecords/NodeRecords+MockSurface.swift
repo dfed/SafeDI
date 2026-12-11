@@ -94,12 +94,19 @@ extension NodeRecords {
 	/// the call cannot hand a builder it fills as a function a person could write
 	/// (`PublicMockFilledCallRecords.overrideFillsByLabel`).
 	func isCallNothingConfigures(_ variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
-		let declaration = declarationByVariant[Int(variant)]
+		Self.isCallNothingConfigures(declarationByVariant[Int(variant)], record: records[Int(variant)], in: world)
+	}
+
+	/// Whether `declaration`, whose place `record` builds, is a call of another module's public mock that nothing
+	/// configures (`isCallNothingConfigures(_:in:)`). A configuration holds no member for it, so no body reads one: the
+	/// configuration's fields (`mockConfigurationChildren(of:in:frontier:)`) and the local a `@Sendable` function reads its
+	/// override into (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`) both ask this.
+	static func isCallNothingConfigures(_ declaration: DeclarationID, record: PlaceRecord?, in world: some NodeRecordVariantFacts) -> Bool {
 		guard let call = world.scope(of: declaration).publicMockCall else { return false }
-		if Self.publicMockRootPassesPlaceUp(through: declaration, in: world) {
+		if publicMockRootPassesPlaceUp(through: declaration, in: world) {
 			return true
 		}
-		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record else { return false }
+		guard case let .alias(alias) = record, let record = alias.call?.record else { return false }
 		// The value `mock()` takes for a call its root promotes is tried first (`publicMockPromotedAlternative(named:of:)`), and
 		// configures nothing: only an override closure is a member of the configuration.
 		return !call.takesOverrides && !record.alternatives.contains { $0.bindingName == ReservedName.configurationBuilderPropertyName }
