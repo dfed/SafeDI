@@ -2655,6 +2655,10 @@ enum GraphFuzzerGenerator {
 	/// draw them so that they compare each reader with 2.4.5's from now on.
 	@TaskLocal static var drawsReadReviewFinds = false
 
+	/// The combination of features the generator draws in place of a corpus graph (`GraphFuzzerCombination`), or `nil`
+	/// for the corpus's own graph. Only the combination hunt sets it.
+	@TaskLocal static var drawnCombination: GraphFuzzerCombination?
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3124,11 +3128,15 @@ enum GraphFuzzerGenerator {
 			declarerAndReceiverRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.declarerAndReceiverRandomSeedMask)
 			lazyRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyRenameRandomSeedMask)
 			holeRenameRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.holeRenameRandomSeedMask)
+			combinationRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.combinationRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
 			let sendabilityRoll = random.integer(in: 0...99)
-			sendability = if sendabilityRoll < 15 {
+			// A combination's graph spells each type's sendability itself.
+			sendability = if GraphFuzzerGenerator.drawnCombination != nil {
+				.nonSendable
+			} else if sendabilityRoll < 15 {
 				.sendable
 			} else if sendabilityRoll < 40 {
 				.mixed
@@ -3140,6 +3148,9 @@ enum GraphFuzzerGenerator {
 		}
 
 		mutating func build() -> [String] {
+			if let combination = GraphFuzzerGenerator.drawnCombination {
+				return buildCombination(combination)
+			}
 			buildInstantiationStructure()
 			computeDominatorsAndDependencies()
 
@@ -3831,6 +3842,8 @@ enum GraphFuzzerGenerator {
 		private var lazyRenameRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOnlyIfAvailableRenameInsideHoleFill`'s choices.
 		private var holeRenameRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only the choices of `GraphFuzzerGenerator.drawnCombination`'s graph.
+		private var combinationRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -10291,6 +10304,21 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let holeRenameRandomSeedMask: UInt64 = 0x486F6C6552656E61
+
+		private static let combinationRandomSeedMask: UInt64 = 0x436F6D626F547269
+
+		/// The sources of `combination`'s graph alone, split across modules as its types say.
+		private mutating func buildCombination(_ combination: GraphFuzzerCombination) -> [String] {
+			var declarations = combination.declarations(prefix: prefix, random: &combinationRandom)
+			if declarations.contains(where: { $0.module == .seamModule }) {
+				for index in declarations.indices where declarations[index].module == nil {
+					declarations[index].module = .samePackageCaller
+				}
+				presentModules = Set(declarations.compactMap(\.module))
+			}
+			let sources = declarations.map(source(of:))
+			return storesEveryParameter ? addingCreationStamps(to: sources) : sources
+		}
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
