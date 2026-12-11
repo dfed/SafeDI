@@ -2734,6 +2734,10 @@ struct NodeRecords: Sendable {
 				}.map { !mockLoopLevels.takingLevel.contains(world.declaration(of: $0)) } ?? false
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain
 				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[parent] ?? [:], in: world)
+				// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
+				for (index, (member, _)) in madeAgain.enumerated() where !world.isMockWorld && kinds[Int(member)] == .seamCall {
+					rebindings[index].callsFunctionDeclaredWhereItsPlaceIs = true
+				}
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
