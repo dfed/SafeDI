@@ -1121,9 +1121,11 @@ struct NodeRecords: Sendable {
 		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
 		// the walk first reaches a place on a cycle, the member itself among them (a builder whose tree receives its own
 		// label): each is a declaration of that function's body, which the root's body does not hold, so a function of the
-		// per-type plan, declared in the root's body, takes it from its calls. A mate on a cycle counts too: a function that
-		// closes a loop of the root's builders makes it again at its top, as 2.4.5 does (`T1` making `t2Builder` again above
-		// the `T5` it builds by value, whose loop through `T3` and `T4` reads it).
+		// per-type plan, declared in the root's body, takes it from its calls. A mate on a cycle counts only where the function
+		// that makes it again is on no cycle itself, as 2.4.5 makes it (`T1` making `t2Builder` again above the `T5` it builds
+		// by value, whose loop through `T3` and `T4` reads it). A function on a cycle is one of the per-type plan's own, whose
+		// `_received` function makes its mates on a cycle again before each call (two loop members whose functions take each
+		// other as cycle parameters), so the cycle beneath it takes nothing for them.
 		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
@@ -1377,7 +1379,7 @@ struct NodeRecords: Sendable {
 					}
 					var matesAbove = top.matesMadeAgainAbove
 					if top.variant != world.rootVariant {
-						for property in world.madeAgainProperties(of: top.variant) {
+						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where !world.isOnCycle(member) || !isOnCycle(top.variant) {
 							matesAbove[property.label] = property
 						}
 					}
