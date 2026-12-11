@@ -198,7 +198,9 @@ extension NodeRecords {
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
 		guard isBuiltInSendableFunction(declaration, in: world) || isWrapperSentToActor(declaration, in: world), !handsMockEnteredPlaces(from: parent, to: declaration, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world), publicMockEnteredConfigurationLocal(of: declaration, handedBy: parent, in: world, slots: slots) == nil else { return nil }
-		let local = mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
+		// A call of another module's public mock binds what its function is handed in place of a configuration
+		// (`publicMockCallEnteredOverrides(of:in:)`).
+		let local = mockOverridesLocal(of: declaration, labeled: label, typed: publicMockCallEnteredOverrides(of: declaration, in: world)?.type ?? mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 		// A parent of the same label built in a `@Sendable` function reads its own override into a local of this name, which
 		// the binding reads: the binding takes a name apart from it, or it would read itself.
 		guard isBuiltInSendableFunction(parent, in: world), let parentProperty = world.property(of: parent), mockBoundLabel(of: parent, property: parentProperty, in: world) == label else { return local }
@@ -222,7 +224,7 @@ extension NodeRecords {
 				? .choice(
 					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
 					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-					whenSet: .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
+					whenSet: publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
 					otherwise: field,
 				)
 				: field)
