@@ -1388,6 +1388,142 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFromNodeRecords_whenCycleThroughAnotherTypeClosesOnRootChildNamedApartThatAnotherParentBuildsInLine() async throws {
+		// As `mock_laysOutFromNodeRecords_whenRootChildNamedApartThatAnotherParentBuildsInLineIsOnCycle`, but `Step`'s cycle
+		// closes through `Page`, whose `stepBuilder` closes on the root's child named apart. That child's one record names
+		// its function by its label, since `Link`'s `Screen` builds it in line too, so the closing call refers to it by that
+		// name (`CycleFunctionNames`).
+		let fixture = [
+			"Screen.swift": seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Received let linkBuilder: Instantiator<Link>"])
+				.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(generateMock: true)"),
+			"Step.swift": seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let pageBuilder: Instantiator<Page>"]),
+			"Page.swift": seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			"Link.swift": seamFixtureType(named: "Link", isFinalClass: true, declarations: ["@Received let stepBuilder: Instantiator<Screen>"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let screen = reports.filter { $0.isMockRoot && $0.root == "Screen" }
+		#expect(screen.map(\.everyRefusal) == [[]])
+		#expect(screen.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == walkOutput.mockFiles["Screen+SafeDIMock.swift"])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            stepBuilder_Step: Step.SafeDIMockConfiguration = .init(),
+		            linkBuilder: ((Instantiator<Screen>) -> Link)? = nil,
+		            stepBuilder_Screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stepBuilder_Step: stepBuilder_Step,
+		                linkBuilder: linkBuilder,
+		                stepBuilder_Screen: stepBuilder_Screen
+		            )
+		        }
+
+		        var stepBuilder_Step: Step.SafeDIMockConfiguration { __safeDI_storage.stepBuilder_Step }
+		        var linkBuilder: ((Instantiator<Screen>) -> Link)? { __safeDI_storage.linkBuilder }
+		        var stepBuilder_Screen: Screen.SafeDIMockConfiguration { __safeDI_storage.stepBuilder_Screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stepBuilder_Step: Step.SafeDIMockConfiguration,
+		                linkBuilder: ((Instantiator<Screen>) -> Link)?,
+		                stepBuilder_Screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.stepBuilder_Step = stepBuilder_Step
+		                self.linkBuilder = linkBuilder
+		                self.stepBuilder_Screen = stepBuilder_Screen
+		            }
+
+		            let stepBuilder_Step: Step.SafeDIMockConfiguration
+		            let linkBuilder: ((Instantiator<Screen>) -> Link)?
+		            let stepBuilder_Screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(1, Page.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder) } else { Step(pageBuilder: pageBuilder) }
+		        }
+		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder)) }
+		            return Page(stepBuilder: stepBuilder)
+		        }
+		        let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder_Step)) }
+		        func __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Link {
+		            let stepBuilder_Screen = Instantiator<Screen> {
+		                __safeDI_stepBuilder_Screen(safeDIOverrides: __safeDI_Screen_loopConfiguration.stepBuilder_Screen, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder: Instantiator<Screen> = stepBuilder_Screen
+		            return if let safeDIBuilder = safeDIOverrides.linkBuilder { safeDIBuilder(stepBuilder) } else { Link(stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder_Screen(safeDIOverrides: Screen.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder, linkBuilder) } else { Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder) }
+		        }
+		        let linkBuilder = Instantiator<Link> {
+		            __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: safeDIOverrides)
+		        }
+		        return Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stepBuilder: Step.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Step>, Instantiator<Link>) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stepBuilder: stepBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stepBuilder: Step.SafeDIMockConfiguration { __safeDI_storage.stepBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Step>, Instantiator<Link>) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stepBuilder: Step.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Step>, Instantiator<Link>) -> Screen)?
+		            ) {
+		                self.stepBuilder = stepBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stepBuilder: Step.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Step>, Instantiator<Link>) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsRootChildApart_whenForwardedParameterHoldsItsLabelAndAnotherParentBuildsItInLine() async throws {
 		// `Root` forwards `x: X?` and promotes `A`'s `x: X`, which it names `x_X` beside the parameter. `B` builds the same
 		// `x: X` declaration in line, so the node's record binds its label in `B`'s body, but the root's place keeps the name
@@ -1752,6 +1888,118 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        }
 		        let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)
 		        let v_V = if let safeDIBuilder = safeDIOverrides.v_V { safeDIBuilder() } else { V() }
+		        func __safeDI_a() -> A {
+		            let v: V = v_V
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v) } else { A(v: v) }
+		        }
+		        let a: A = __safeDI_a()
+		        return Root(v: v_V_Optional, a: a, b: b, c: c)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsBothRootChildrenApartInFunctions_whenEachIsAlsoBuiltInLineByAnotherParentAndTakesDefaultValuedArgument() async throws {
+		// As `mock_bindsBothRootChildrenApart_whenEachIsAlsoBuiltInLineByAnotherParent`, but `V` takes a default-valued
+		// argument, so each place of `v` is built by a function that takes its configuration. The four functions are one,
+		// declared once at the root under the first name apart, and each place binds its own value: the root's under its
+		// names apart, `B`'s and `C`'s under the label.
+		let fixture = [
+			"V.swift": "@Instantiable public final class V: Instantiable { public init(stamp: Int = 0) {} }",
+			"A.swift": "@Instantiable public final class A: Instantiable { public init(v: V) { self.v = v }; @Received let v: V }",
+			"B.swift": "@Instantiable public final class B: Instantiable { public init(v: V) { self.v = v }; @Instantiated let v: V }",
+			"C.swift": "@Instantiable public final class C: Instantiable { public init(v: V?) { self.v = v }; @Instantiated(onlyIfAvailable: true) let v: V? }",
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(v: V?, a: A, b: B, c: C) { self.v = v; self.a = a; self.b = b; self.c = c }
+			    @Instantiated(onlyIfAvailable: true) let v: V?
+			    @Received let a: A
+			    @Instantiated let b: B
+			    @Instantiated let c: C
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let root = reports.filter { $0.isMockRoot && $0.root == "Root" }
+		#expect(root.map(\.everyRefusal) == [[]])
+		#expect(root.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            v_V_Optional: V.SafeDIMockConfiguration = .init(),
+		            b: B.SafeDIMockConfiguration = .init(),
+		            c: C.SafeDIMockConfiguration = .init(),
+		            v_V: V.SafeDIMockConfiguration = .init(),
+		            a: ((V) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                v_V_Optional: v_V_Optional,
+		                b: b,
+		                c: c,
+		                v_V: v_V,
+		                a: a
+		            )
+		        }
+
+		        var v_V_Optional: V.SafeDIMockConfiguration { __safeDI_storage.v_V_Optional }
+		        var b: B.SafeDIMockConfiguration { __safeDI_storage.b }
+		        var c: C.SafeDIMockConfiguration { __safeDI_storage.c }
+		        var v_V: V.SafeDIMockConfiguration { __safeDI_storage.v_V }
+		        var a: ((V) -> A)? { __safeDI_storage.a }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                v_V_Optional: V.SafeDIMockConfiguration,
+		                b: B.SafeDIMockConfiguration,
+		                c: C.SafeDIMockConfiguration,
+		                v_V: V.SafeDIMockConfiguration,
+		                a: ((V) -> A)?
+		            ) {
+		                self.v_V_Optional = v_V_Optional
+		                self.b = b
+		                self.c = c
+		                self.v_V = v_V
+		                self.a = a
+		            }
+
+		            let v_V_Optional: V.SafeDIMockConfiguration
+		            let b: B.SafeDIMockConfiguration
+		            let c: C.SafeDIMockConfiguration
+		            let v_V: V.SafeDIMockConfiguration
+		            let a: ((V) -> A)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_v_V_Optional(safeDIOverrides: V.SafeDIMockConfiguration) -> V {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { V(stamp: safeDIOverrides.stamp) }
+		        }
+		        let v_V_Optional: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v_V_Optional)
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let v: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { B(v: v) }
+		        }
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+		        func __safeDI_c(safeDIOverrides: C.SafeDIMockConfiguration) -> C {
+		            let v: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { C(v: v) }
+		        }
+		        let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)
+		        let v_V: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v_V)
 		        func __safeDI_a() -> A {
 		            let v: V = v_V
 		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v) } else { A(v: v) }
@@ -2889,13 +3137,14 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToOwnChildsReceiveOnlyIfAvailable_whenMockedTypesOwnRequiredReceivePinsLabelAsAnotherType() async throws {
-		// Ruling: `Root` receives `value` as a `Holder` (its rename `renamed`), so for anything `Root` builds the nearest
-		// declaration of `value` is a `Holder`, and `Reader`'s `value: Token?` has nothing to read: the mocked type's own
-		// required receive of the label as another type pins it, and the mock passes `nil` in either declaration order.
-		// 2.4.5 passes `value_Token` where the rename is declared first and `nil` where `reader` is, an answer that depends
-		// on declaration order. Production refuses this graph: `Keeper`, in the tree of the `Holder` declared as `value`,
-		// receives `value` as a `Token`. `mock()` and `SafeDIOverrides` are 2.4.5's in both orders, and the `value_Token`
-		// override still reaches `Keeper`.
+		// A deliberate difference from 2.4.5, by the rule on the mocked type’s own required receives in
+		// `.claude/rules/mock-root-promotion.md`: `Root` receives `value` as a `Holder` (its rename `renamed`), so for
+		// anything `Root` builds the nearest declaration of `value` is a `Holder`, and `Reader`'s `value: Token?` has
+		// nothing to read: the mocked type's own required receive of the label as another type pins it, and the mock
+		// passes `nil` in either declaration order. 2.4.5 passes `value_Token` where the rename is declared first and
+		// `nil` where `reader` is, an answer that depends on declaration order. Production refuses this graph:
+		// `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`. `mock()` and
+		// `SafeDIOverrides` are 2.4.5's in both orders, and the `value_Token` override still reaches `Keeper`.
 		let leaves = [
 			"Token.swift": "@Instantiable public final class Token: Instantiable { public init() {} }",
 			"Keeper.swift": "@Instantiable public final class Keeper: Instantiable { public init(value: Token) { self.value = value }; @Received let value: Token }",
