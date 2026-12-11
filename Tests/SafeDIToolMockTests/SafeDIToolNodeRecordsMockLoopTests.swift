@@ -797,87 +797,87 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	@Test
 	mutating func mock_readsMemberFieldThroughOptionalHome_whenFieldOfMockRootsLoopStructIsNilWhereLevelLeavesMemberOut() async throws {
 		let fixture = """
-			public final class Stamp {
-			    public init() {}
-			}
+		public final class Stamp {
+		    public init() {}
+		}
 
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(t2Builder: Instantiator<T2>, t0Builder: Instantiator<T0>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, service: Service, stamp: Stamp = Stamp()) {
-			        self.t2Builder = t2Builder
-			        self.t0Builder = t0Builder
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			        self.service = service
-			        self.stamp = stamp
-			    }
-			    @Instantiated let t2Builder: Instantiator<T2>
-			    @Instantiated let t0Builder: Instantiator<T0>
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			    @Instantiated let service: Service
-			    let stamp: Stamp
-			}
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(t2Builder: Instantiator<T2>, t0Builder: Instantiator<T0>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, service: Service, stamp: Stamp = Stamp()) {
+		        self.t2Builder = t2Builder
+		        self.t0Builder = t0Builder
+		        self.t7Builder = t7Builder
+		        self.t8Builder = t8Builder
+		        self.service = service
+		        self.stamp = stamp
+		    }
+		    @Instantiated let t2Builder: Instantiator<T2>
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let t7Builder: Instantiator<T7>
+		    @Instantiated let t8Builder: Instantiator<T8>
+		    @Instantiated let service: Service
+		    let stamp: Stamp
+		}
 
-			@Instantiable
-			public final class Service: Instantiable {
-			    public init() {}
-			}
+		@Instantiable
+		public final class Service: Instantiable {
+		    public init() {}
+		}
 
-			@Instantiable
-			public final class T0: Instantiable {
-			    public init(t2Builder: Instantiator<T2>, stamp: Stamp = Stamp()) {
-			        self.t2Builder = t2Builder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let t2Builder: Instantiator<T2>
-			    let stamp: Stamp
-			}
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(t2Builder: Instantiator<T2>, stamp: Stamp = Stamp()) {
+		        self.t2Builder = t2Builder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let t2Builder: Instantiator<T2>
+		    let stamp: Stamp
+		}
 
-			@Instantiable
-			public final class T2: Instantiable {
-			    public init(service: Service, stamp: Stamp = Stamp()) {
-			        self.service = service
-			        self.stamp = stamp
-			    }
-			    @Received let service: Service
-			    let stamp: Stamp
-			}
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(service: Service, stamp: Stamp = Stamp()) {
+		        self.service = service
+		        self.stamp = stamp
+		    }
+		    @Received let service: Service
+		    let stamp: Stamp
+		}
 
-			@Instantiable
-			public final class T7: Instantiable {
-			    public init(t8Builder: Instantiator<T8>?, t9Builder: Instantiator<T9>, stamp: Stamp = Stamp()) {
-			        self.t8Builder = t8Builder
-			        self.t9Builder = t9Builder
-			        self.stamp = stamp
-			    }
-			    @Received(onlyIfAvailable: true) let t8Builder: Instantiator<T8>?
-			    @Instantiated let t9Builder: Instantiator<T9>
-			    let stamp: Stamp
-			}
+		@Instantiable
+		public final class T7: Instantiable {
+		    public init(t8Builder: Instantiator<T8>?, t9Builder: Instantiator<T9>, stamp: Stamp = Stamp()) {
+		        self.t8Builder = t8Builder
+		        self.t9Builder = t9Builder
+		        self.stamp = stamp
+		    }
+		    @Received(onlyIfAvailable: true) let t8Builder: Instantiator<T8>?
+		    @Instantiated let t9Builder: Instantiator<T9>
+		    let stamp: Stamp
+		}
 
-			@Instantiable(generateMock: true)
-			public final class T8: Instantiable {
-			    public init(t7Builder: Instantiator<T7>, stamp: Stamp = Stamp()) {
-			        self.t7Builder = t7Builder
-			        self.stamp = stamp
-			    }
-			    @Received let t7Builder: Instantiator<T7>
-			    let stamp: Stamp
-			}
+		@Instantiable(generateMock: true)
+		public final class T8: Instantiable {
+		    public init(t7Builder: Instantiator<T7>, stamp: Stamp = Stamp()) {
+		        self.t7Builder = t7Builder
+		        self.stamp = stamp
+		    }
+		    @Received let t7Builder: Instantiator<T7>
+		    let stamp: Stamp
+		}
 
-			@Instantiable
-			public final class T9: Instantiable {
-			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, stamp: Stamp = Stamp()) {
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			    let stamp: Stamp
-			}
-			"""
+		@Instantiable
+		public final class T9: Instantiable {
+		    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, stamp: Stamp = Stamp()) {
+		        self.t7Builder = t7Builder
+		        self.t8Builder = t8Builder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let t7Builder: Instantiator<T7>
+		    @Instantiated let t8Builder: Instantiator<T8>
+		    let stamp: Stamp
+		}
+		"""
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
