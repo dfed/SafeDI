@@ -381,6 +381,29 @@ extension NodeRecords {
 			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
 			built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? configuredAfresh : nil }, otherwise: overrides), declaration: declaration, placedBy: parent, in: world)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
+		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], isConfigured(declaration, in: world), built.hasFunction {
+			// A configured node that takes no places, built in the body of a place that may be entered along an edge the
+			// configurations leave out, reads its field of that body's configuration only where the place was not entered so:
+			// there the configuration is made afresh, and reading it would evaluate defaults no construction keeps. The body
+			// hands the node's function a new configuration instead, as the call of a node that takes the places does
+			// (`mockArgumentsHanded(to:labeled:by:in:slots:)`), which holds no override.
+			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
+			built.passedArguments = built.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(
+						parameterName: argument.parameterName,
+						type: argument.type,
+						value: .choice(
+							byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+							of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+							whenSet: configuredAfresh,
+							otherwise: argument.value,
+						),
+						staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions,
+					)
+					: argument
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
 			// A node a closure overrides, built in the body of a place that may be entered along an edge the configurations
 			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's

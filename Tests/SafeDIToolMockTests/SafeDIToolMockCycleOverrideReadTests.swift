@@ -2077,6 +2077,231 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
+	/// `Leafy` builds a child a closure overrides, so it is configured, yet its initializer takes no default-valued parameter
+	/// and nothing beneath it reads one, so its function takes no places. Built in the function of a place that may be
+	/// entered along the edge the configurations leave out (`Detail`'s, beneath `Sheet`'s `detailBuilder`; named `Window`,
+	/// `Screen`'s, beneath `Window`'s `screenBuilder`, where `Screen` builds `Leafy` too), its override is read of that
+	/// place's configuration only where the place was not entered so: there the configuration is made afresh, and reading
+	/// it would evaluate `Sheet`'s and `Badge`'s default-valued parameters once more for each construction.
+	@Test
+	mutating func mock_readsConfiguredChildsOverrideOnlyWherePlaceWasNotEnteredLeftOut_whenChildTakesNoPlacesBesideDefaultValuedSibling() async throws {
+		let detailOutput = try await executeSafeDIToolTest(
+			swiftFileContent: Self.leafBesideDefaultValuedSiblingCycle(builtTypeName: "Detail", screenBuildsLeafy: false),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		let windowOutput = try await executeSafeDIToolTest(
+			swiftFileContent: Self.leafBesideDefaultValuedSiblingCycle(builtTypeName: "Window", screenBuildsLeafy: true),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(detailOutput.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            sheet: Sheet.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                sheet: sheet
+		            )
+		        }
+
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                sheet: Sheet.SafeDIMockConfiguration
+		            ) {
+		                self.sheet = sheet
+		            }
+
+		            let sheet: Sheet.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_sheet(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let detailBuilder = Instantiator<Detail> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Detail.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Sheet(detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.mode, detailBuilder) } else { Sheet(mode: __safeDI_entered.configuration.mode, detailBuilder: detailBuilder) }
+		        }
+		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let leafy: Leafy = __safeDI_leafy(safeDIOverrides: __safeDI_entered.isLeftOut ? Leafy.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafy)
+		            let badge: Badge = __safeDI_badge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Badge.SafeDIMockConfiguration() : __safeDI_entered.configuration.badge))
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? Screen.SafeDIMockConfiguration() : __safeDI_entered.configuration.screenBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Detail(leafy: leafy, badge: badge, screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafy, badge, screenBuilder) } else { Detail(leafy: leafy, badge: badge, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.sheet))
+		            return if __safeDI_entered.isLeftOut { Screen(sheet: sheet) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(sheet) } else { Screen(sheet: sheet) }
+		        }
+		        func __safeDI_leafy(safeDIOverrides: Leafy.SafeDIMockConfiguration) -> Leafy {
+		            let twig = if let safeDIBuilder = safeDIOverrides.twig { safeDIBuilder() } else { Twig() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(twig) } else { Leafy(twig: twig) }
+		        }
+		        func __safeDI_badge(__safeDI_entered: __safeDI_Entered<Badge.SafeDIMockConfiguration>) -> Badge {
+		            return if __safeDI_entered.isLeftOut { Badge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count) } else { Badge(count: __safeDI_entered.configuration.count) }
+		        }
+		        let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.sheet))
+		        return Screen(sheet: sheet)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            sheet: Sheet.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Sheet) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                sheet: sheet,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Sheet) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                sheet: Sheet.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Sheet) -> Screen)?
+		            ) {
+		                self.sheet = sheet
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let sheet: Sheet.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Sheet) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		#expect(windowOutput.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leafy: Leafy.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leafy: leafy,
+		                sheet: sheet
+		            )
+		        }
+
+		        var leafy: Leafy.SafeDIMockConfiguration { __safeDI_storage.leafy }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leafy: Leafy.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration
+		            ) {
+		                self.leafy = leafy
+		                self.sheet = sheet
+		            }
+
+		            let leafy: Leafy.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_leafy(safeDIOverrides: Leafy.SafeDIMockConfiguration) -> Leafy {
+		            let twig = if let safeDIBuilder = safeDIOverrides.twig { safeDIBuilder() } else { Twig() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(twig) } else { Leafy(twig: twig) }
+		        }
+		        let leafy: Leafy = __safeDI_leafy(safeDIOverrides: safeDIOverrides.leafy)
+		        func __safeDI_sheet(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let detailBuilder = Instantiator<Window> { __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Window.SafeDIMockConfiguration() : __safeDI_entered.configuration.detailBuilder)) }
+		            return if __safeDI_entered.isLeftOut { Sheet(detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.mode, detailBuilder) } else { Sheet(mode: __safeDI_entered.configuration.mode, detailBuilder: detailBuilder) }
+		        }
+		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Window.SafeDIMockConfiguration>) -> Window {
+		            let leafy: Leafy = __safeDI_leafy(safeDIOverrides: __safeDI_entered.isLeftOut ? Leafy.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafy)
+		            let badge: Badge = __safeDI_badge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Badge.SafeDIMockConfiguration() : __safeDI_entered.configuration.badge))
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, Screen.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Window(leafy: leafy, badge: badge, screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafy, badge, screenBuilder) } else { Window(leafy: leafy, badge: badge, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let leafy: Leafy = __safeDI_leafy(safeDIOverrides: __safeDI_entered.isLeftOut ? Leafy.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafy)
+		            let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.sheet))
+		            return if __safeDI_entered.isLeftOut { Screen(leafy: leafy, sheet: sheet) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafy, sheet) } else { Screen(leafy: leafy, sheet: sheet) }
+		        }
+		        func __safeDI_badge(__safeDI_entered: __safeDI_Entered<Badge.SafeDIMockConfiguration>) -> Badge {
+		            return if __safeDI_entered.isLeftOut { Badge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count) } else { Badge(count: __safeDI_entered.configuration.count) }
+		        }
+		        let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.sheet))
+		        return Screen(leafy: leafy, sheet: sheet)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            leafy: Leafy.SafeDIMockConfiguration = .init(),
+		            sheet: Sheet.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Leafy, Sheet) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leafy: leafy,
+		                sheet: sheet,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leafy: Leafy.SafeDIMockConfiguration { __safeDI_storage.leafy }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Leafy, Sheet) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leafy: Leafy.SafeDIMockConfiguration,
+		                sheet: Sheet.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Leafy, Sheet) -> Screen)?
+		            ) {
+		                self.leafy = leafy
+		                self.sheet = sheet
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leafy: Leafy.SafeDIMockConfiguration
+		            let sheet: Sheet.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Leafy, Sheet) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2118,6 +2343,77 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 			    }
 			    @Instantiated let badge: Badge
 			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(count: Int = 1) { self.count = count }
+			    let count: Int
+			}
+			""",
+		]
+	}
+
+	/// The cycle of `Screen`, `Sheet` and the type `Sheet` builds, named `builtTypeName`, which builds `Screen` again, a
+	/// `Badge` whose initializer has a default-valued parameter, and a `Leafy` that builds a `Twig`, neither of whose
+	/// initializers has one; `Screen` builds a `Leafy` too where `screenBuildsLeafy`.
+	private static func leafBesideDefaultValuedSiblingCycle(builtTypeName: String, screenBuildsLeafy: Bool) -> [String] {
+		[
+			screenBuildsLeafy
+				? """
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(leafy: Leafy, sheet: Sheet) {
+				        self.leafy = leafy
+				        self.sheet = sheet
+				    }
+				    @Instantiated let leafy: Leafy
+				    @Instantiated let sheet: Sheet
+				}
+				"""
+				: """
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(sheet: Sheet) { self.sheet = sheet }
+				    @Instantiated let sheet: Sheet
+				}
+				""",
+			"""
+			@Instantiable
+			public final class Sheet: Instantiable {
+			    public init(mode: Int = 1, detailBuilder: Instantiator<\(builtTypeName)>) {
+			        self.mode = mode
+			        self.detailBuilder = detailBuilder
+			    }
+			    @Instantiated let detailBuilder: Instantiator<\(builtTypeName)>
+			    let mode: Int
+			}
+			""",
+			"""
+			@Instantiable
+			public final class \(builtTypeName): Instantiable {
+			    public init(leafy: Leafy, badge: Badge, screenBuilder: Instantiator<Screen>) {
+			        self.leafy = leafy
+			        self.badge = badge
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let leafy: Leafy
+			    @Instantiated let badge: Badge
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leafy: Instantiable {
+			    public init(twig: Twig) { self.twig = twig }
+			    @Instantiated let twig: Twig
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Twig: Instantiable {
+			    public init() {}
 			}
 			""",
 			"""
