@@ -301,7 +301,7 @@ extension NodeRecords {
 					// (`mockSendableRefusals(of:in:filledCalls:)`). Its fields are then read where its override is.
 					let takesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 					let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName })
-					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
+					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, hasConfiguration: hasConfiguration, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
 					record.passedArguments += takesEnteredPlaces ? [] : fieldArguments.map(\.argument)
 					for (position, argument) in fieldArguments {
 						record.argumentValues[position] = .spliced([.value(.passedArgument(argument.parameterName)), .text("()")])

@@ -76,6 +76,7 @@ func executeSafeDIToolTest(
 	moduleMembershipArguments: [String] = [],
 	treeForcersOutput: URL? = nil,
 	generatesAsRunNoTestObserves: Bool = false,
+	checksEveryWorldReport: Bool = true,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
@@ -346,7 +347,7 @@ func executeSafeDIToolTest(
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, checksEveryWorldReport: checksEveryWorldReport, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
@@ -560,6 +561,7 @@ func executeSafeDIToolTest(
 func generateUnderTestObservers(
 	tool: Generate,
 	generatesAsRunNoTestObserves: Bool = false,
+	checksEveryWorldReport: Bool = true,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
@@ -585,10 +587,13 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`).
-	observers.append { generate in
-		try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
-			try await generate()
+	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`). A world's report draws every
+	// path through it, so a test whose graphs double their paths with each level asks for none (`checksEveryWorldReport`).
+	if checksEveryWorldReport {
+		observers.append { generate in
+			try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
+				try await generate()
+			}
 		}
 	}
 	observers.append { generate in
