@@ -310,9 +310,9 @@ extension MockEnteredSlot {
 		let leftOut = leavesOut ? "\(ownFieldLeftOut) || self.\(isLeftOut)" : ownFieldLeftOut
 		let nearestValue = isSendable ? "\(configuration): nearest" : "made: nearest"
 		let found = switch (isSendable, leavesOut) {
-		case (true, true): ".init(\(configuration): place.\(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
+		case (true, true): ".init(\(configuration): place.\(isLeftOut) && \(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
 		case (true, false): ".init(\(configuration): found.\(configuration), top: place)"
-		case (false, true): ".init(made: place.\(isLeftOut) ? \(made)(handed) : found.made, top: place, \(isLeftOut): place.\(isLeftOut))"
+		case (false, true): ".init(made: place.\(isLeftOut) && \(isLeftOut) ? \(made)(handed) : found.made, top: place, \(isLeftOut): place.\(isLeftOut))"
 		case (false, false): ".init(made: found.made, top: place)"
 		}
 		var lines = [

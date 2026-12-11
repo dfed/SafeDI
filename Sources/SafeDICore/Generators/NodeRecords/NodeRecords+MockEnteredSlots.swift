@@ -110,7 +110,7 @@ struct MockEnteredSlots: Sendable {
 		// Every world numbers and names its own slots, from its own declarations alone, so that no other mock root of the
 		// module, nor its name, changes a mock's text.
 		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
-		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))
+		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, configurationBuilt: configurationBuilt(by:))
 		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
@@ -476,27 +476,21 @@ struct MockEnteredSlots: Sendable {
 		return false
 	}
 
-	/// The identity a slot answers for: a cycle as cycle validation keys it, or, in a world whose calls read their own field
-	/// first (`readsFieldBeforeNearest`), the key the walk closes a node on an ancestor by (`MockLowering.cycleNodeKey(of:builtAs:)`),
-	/// which joins cycles the walk does not tell apart, such as a plain and a `@Sendable` builder of one type: the walk's
-	/// node of the one reads the override of an ancestor of the other.
-	private enum SlotIdentity: Hashable {
-		case cycle(CycleID)
-		case walkKey(String)
-	}
-
 	/// The slots of a world, numbered and named over the world alone: a slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
 	/// earlier slot took it, and a nearest-of-type member per configuration the world builds under two identities.
-	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, keyedByWalkKey: Bool, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
-		func identity(of declaration: DeclarationID, builtAs property: Property) -> SlotIdentity {
-			keyedByWalkKey ? .walkKey(MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)) : .cycle(world.cycle(of: declaration))
-		}
+	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
 		// The identities a path can close on: of each declaration on a cycle that is built as a property.
 		var closableIdentities = Set<CycleID>()
 		for (declaration, _) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
 			closableIdentities.insert(world.cycle(of: declaration))
 		}
-		var slotIndexByIdentity = [SlotIdentity: Int32]()
+		// A slot answers for a cycle as cycle validation keys it, the property and the concrete type, also in a world whose
+		// calls read their own field first (`readsFieldBeforeNearest`): a call returns to the place of its slot, as 2.4's walk
+		// calls the function of the node around it of the same property. A node that only repeats a node's walk key
+		// (`MockLowering.cycleNodeKey(of:builtAs:)`), such as a `@Sendable` builder beneath a plain one of the type, or the
+		// type beneath a protocol it fulfills, is built where it is, beneath the places entered above it, and reads the
+		// nearest configuration of its type, as the walk builds such a node in a function of its own.
+		var slotIndexByIdentity = [CycleID: Int32]()
 		var slotIndexByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
 		var labelsAndConfigurations = [(label: String, configuration: MockEnteredConfiguration)]()
 		// The identities that build each configuration, a twin once: where a slot's configuration is built under another,
@@ -508,7 +502,7 @@ struct MockEnteredSlots: Sendable {
 			identitiesByConfiguration[configurationBuilt(declaration), default: []].insert(world.cycle(of: declaration))
 		}
 		for (declaration, property) in declarationsBuiltAsProperties where closableIdentities.contains(world.cycle(of: declaration)) {
-			let identity = identity(of: declaration, builtAs: property)
+			let identity = world.cycle(of: declaration)
 			if let index = slotIndexByIdentity[identity] {
 				slotIndexByDeclaration[Int(declaration)] = index
 			} else {

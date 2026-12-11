@@ -1456,8 +1456,8 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's world whose cycles build one concrete type as two types reads a node's own field before the nearest of
 			// its type (`MockEnteredSlots.readsFieldBeforeNearest`), where a call finds the node of its property and type around
-			// it by its slot, keyed as the walk keys a node (`MockLowering.cycleNodeKey(of:builtAs:)`), which joins the cycles
-			// that share a key: each cycle then answers for one key of the walk's, or the world keeps the walk.
+			// it by its slot, keyed as cycle validation keys a cycle: each cycle answers for one key of the walk's
+			// (`MockLowering.cycleNodeKey(of:builtAs:)`), or the world keeps the walk.
 			if world.isMockWorld, MockEnteredSlots.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: cycleVariants.lazy.compactMap { variant in
 				let declaration = world.declaration(of: variant)
 				return world.property(of: declaration).map { (declaration, $0) }
