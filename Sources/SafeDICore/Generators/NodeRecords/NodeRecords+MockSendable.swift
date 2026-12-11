@@ -522,7 +522,7 @@ extension NodeRecords {
 	/// node's local of the parent's, which a local of one name would read before declaring it (a `t1Builder` built in
 	/// the function of the root's `t1Builder`). A world that takes rows refuses a node whose local's name a node takes
 	/// (`mockSendableRefusals(of:in:filledCalls:)`), so its locals keep their names.
-	private static func mockOverridesLocalName(of declaration: DeclarationID, labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
+	static func mockOverridesLocalName(of declaration: DeclarationID, labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
 		let taken = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)

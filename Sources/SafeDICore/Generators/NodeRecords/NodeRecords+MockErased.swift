@@ -21,9 +21,12 @@
 extension NodeRecords {
 	/// Whether `declaration`, a node of a mock root's world, is erased, so that its override returns the property's type
 	/// (`mockErasedDecoration(of:)`): an `ErasedInstantiator`, which production's term claims, and any node whose value is
-	/// erased to its property's type, a `LazilyInstantiated`, a `Sendable` wrapper and a public mock call included.
+	/// erased to its property's type, a `LazilyInstantiated`, a `Sendable` wrapper and a public mock call included. A
+	/// `SendableErasedInstantiator`, which production's term leaves to its wrapper, is one too: a mock's function of it
+	/// returns its property's type (`mockConstructionRecord`'s `typeFunctionReturns`), which a `_received` function that
+	/// returns its call returns too (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:returnsPropertyType:in:)`).
 	static func isMockErased(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		erasedClaim(of: declaration, in: world) != nil || world.isErased(declaration)
+		erasedClaim(of: declaration, in: world) != nil || world.isErased(declaration) || world.kind(of: declaration) == .sendableErasedInstantiator
 	}
 
 	/// `record`, a mock's record of a node erased to its property's type or built as an `ErasedInstantiator` or an erased

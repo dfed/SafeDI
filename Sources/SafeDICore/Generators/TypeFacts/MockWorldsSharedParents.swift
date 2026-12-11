@@ -289,12 +289,16 @@ final class MockWorldSharedParents {
 
 	/// Whether some parent the world reaches the shared declaration `node` through is an actor the mock builds with its
 	/// initializer. A declaration the world asks of is one it reaches, through some parent: a record asks only of the
-	/// declarations of a variant the world reaches.
+	/// declarations of a variant the world reaches. A declaration the world keeps top is asked of by a row only beneath a
+	/// shared declaration that builds it too (`MockWorldsSharedGraph.ParentsInWalkOrder.topBeneathShared`), where the row
+	/// builds it: it answers from the shared parents the world reaches it through, never the world's top parents, as the
+	/// expansion of rows binds its override's local from the shared graph's parents (`MockWorldsExpandedRows`), so that a
+	/// row that reads the local finds it bound.
 	func isSentToActor(ofShared node: Int32) -> Bool {
 		switch fold.actorParents[Int(node)] {
 		case .none: false
 		case .all: true
-		case .mixed: parents(ofShared: node).contains(where: isActorBuiltWithInitializer)
+		case .mixed: (isTop(node) ? sharedParentsReached(of: node) : parents(ofShared: node)).contains(where: isActorBuiltWithInitializer)
 		}
 	}
 

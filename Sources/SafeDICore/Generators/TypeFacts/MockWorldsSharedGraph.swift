@@ -1180,11 +1180,13 @@ extension MockWorldsSharedGraph {
 		let parentsAnswers = world.sharedParents(in: self)
 		var walked = [String]()
 		// A row asks of a shared declaration the world keeps top, beneath a shared one it reaches, as of any shared one, and
-		// reads no parent of it, as the walk's shared declarations list none for it (`MockWorldSharedParents.parents(ofShared:)`):
-		// so no constant of the fold may answer it otherwise.
+		// reads no parent of it, as the walk's shared declarations list none for it (`MockWorldSharedParents.parents(ofShared:)`),
+		// but whether it is sent to an actor, which it answers of the shared parents the walk lists for it beneath shared
+		// ones: so no constant of the fold may answer it otherwise.
 		for declaration in Self.askedDeclarations(of: walk) {
 			let parents = walk.shared.first { $0.declaration == declaration }?.parents ?? []
-			walked.append("d\(declaration) one \(parents.count == 1) actor \(parents.contains(where: parentsAnswers.isActorBuiltWithInitializer)) first \(capturesLocal(parents.first, excludingRoot: false))")
+			let actorParents = walk.topBeneathShared[declaration]?.filter(\.isShared) ?? parents
+			walked.append("d\(declaration) one \(parents.count == 1) actor \(actorParents.contains(where: parentsAnswers.isActorBuiltWithInitializer)) first \(capturesLocal(parents.first, excludingRoot: false))")
 		}
 		var topParents = [(topNode: Int, parents: [Parent])]()
 		for (sharedNode, parents) in walk.shared where parents.contains(where: \.isShared) {

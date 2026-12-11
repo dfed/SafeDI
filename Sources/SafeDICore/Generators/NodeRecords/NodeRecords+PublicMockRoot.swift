@@ -140,7 +140,8 @@ extension NodeRecords {
 
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
-	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
+	/// node: each bound to its member of the field of its parent's overrides under its label, built in place, after the
+	/// local of that field whole where the function is handed it (`mockSendableOverrideSlot(of:labeled:typed:in:)`).
 	/// - Parameter sendableAutoclosureExtractionStartByDeclaration: By declaration, the node that starts the extraction whose
 	///   locals it reads (`checkSendableAutoclosureExtractions(in:slots:)`).
 	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?, callsNothingConfigures: Set<DeclarationID> = []) -> [BuiltPlaceRecord]? {
@@ -159,9 +160,18 @@ extension NodeRecords {
 		// mock's `SafeDIOverrides` or a closure that builds the called type (`publicMockCallClaim(of:in:filledCalls:)`).
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, world.scope(of: declaration).publicMockCall == nil, isOverriddenByConfiguration(declaration, in: world), !publicMockRootPassesPlaceUp(through: declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
-		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
+		let fieldBindings = publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))
 		}
+		// A node that starts no extraction, as one with more than one parent, is handed its configuration whole where its
+		// children read it (`mockSendableOverrideSlot(of:labeled:typed:in:)`): the function cannot capture the configuration
+		// of the body around it, which is not `Sendable`, so each parent binds that local too, before the locals of its fields.
+		let configurationLocalName = mockOverridesLocalName(of: declaration, labeled: built.property.label, isConfigured: true, in: world)
+		let configurationBinding = built.passedArguments.lazy.compactMap { argument -> BuiltPlaceRecord? in
+			guard case let .read(read) = argument.value, read.label == configurationLocalName else { return nil }
+			return mockOverridesBinding(of: read, to: field)
+		}.first
+		return (configurationBinding.map { [$0] } ?? []) + fieldBindings
 	}
 
 	/// The value of the field `argument` of a public mock's configuration that `local` holds (`publicMockSendableLocals(of:labeled:in:)`),

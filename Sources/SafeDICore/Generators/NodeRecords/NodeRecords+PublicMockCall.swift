@@ -653,6 +653,7 @@ extension NodeRecords {
 			passedUpMembers: passedUpMembers,
 			hasFunction: hasFunction,
 			isSendable: isSendable,
+			callsItselfInside: !loopRebindings.isEmpty,
 			slot: slot,
 			callsField: call.takesOverrides && (isSendable || callReadsOverridesOfSendableForm(declaration, in: world) == true),
 			isErased: world.isErased(declaration),
@@ -759,13 +760,17 @@ extension NodeRecords {
 			func made(by field: ValuePath) -> ValuePath {
 				madeByOverridesField(field)
 			}
-			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
+			// A `@Sendable` function that calls itself inside takes the field's `@Sendable` closure and makes the overrides
+			// itself: that call hands its parameter on from a `@Sendable` closure, which cannot capture the called mock's
+			// overrides, not `Sendable`, as 2.4.5's walk made them in each call of the function.
+			let functionMakesOverrides = inputs.isSendable && inputs.callsItselfInside
+			values[arguments.count] = callsField && (slot.passedArguments.isEmpty || functionMakesOverrides) ? made(by: slot.value) : slot.value
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
-			// The function is handed the overrides made, so its parameter takes the called mock's overrides, not the field's
-			// `@Sendable` closure that a call built in a `@Sendable` function of its own reads.
-			passedArguments = callsField
+			// Any other function is handed the overrides made, so its parameter takes the called mock's overrides, not the
+			// field's `@Sendable` closure that a call built in a `@Sendable` function of its own reads.
+			passedArguments = callsField && !functionMakesOverrides
 				? slot.passedArguments.map { argument in
 					PassedArgument(parameterName: argument.parameterName, type: overridesProperty.typeDescription, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
@@ -957,6 +962,9 @@ struct PublicMockCallInputs: Sendable {
 	let hasFunction: Bool
 	/// Whether the call's function is `@Sendable`: the call is held in a `Sendable` wrapper (`NodeRecords.isBuiltInSendableFunction(_:in:)`).
 	let isSendable: Bool
+	/// Whether the call's function calls itself inside, handing its overrides on: a loop of builders' rebinding of the
+	/// call (`loopRebindings`). A cycle's closing call hands the places entered instead, which hold the overrides.
+	let callsItselfInside: Bool
 	/// The call's override, as its construction reads it and as each call of its function hands it, or `nil` where it has
 	/// none.
 	let slot: (value: ValuePath, passedArguments: [PassedArgument])?
