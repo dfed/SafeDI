@@ -45,6 +45,253 @@ struct SafeDIToolMockSendableBoundaryConfigurationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableOverrideClosureWithEnteredPlaces_whenBuilderOfPublicMockThatTakesNoOverridesIsBeneathSendableLoop() async throws {
+		// `Panel`’s configuration is of the `Sendable` form, so it holds the override of `Badge`’s public mock, which takes
+		// no overrides, as a `@Sendable` closure, which the builder’s function is handed with the places as it is held.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "feature", swiftFileContent: [
+					"""
+					import SafeDI
+
+					public final class Stamp: Sendable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: .public)
+					public final class Badge: Instantiable {
+					    init(stamp: Stamp = Stamp()) {
+					        self.stamp = stamp
+					    }
+
+					    let stamp: Stamp
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+					"""
+					import Feature
+					import SafeDI
+
+					@Instantiable(generateMock: .public)
+					public final class Root: Instantiable {
+					    public init(panelBuilder: SendableInstantiator<Panel>) {
+					        self.panelBuilder = panelBuilder
+					    }
+
+					    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+					}
+
+					@Instantiable
+					public final class Panel: Instantiable, @unchecked Sendable {
+					    public init(panelBuilder: SendableInstantiator<Panel>, badgeBuilder: Instantiator<Badge>) {
+					        self.panelBuilder = panelBuilder
+					        self.badgeBuilder = badgeBuilder
+					    }
+
+					    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+					    @Instantiated let badgeBuilder: Instantiator<Badge>
+					}
+					""",
+				], dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder
+		            )
+		        }
+
+		        public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: __safeDI_App_Panel_MockConfiguration
+		            ) {
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+		        @Sendable nonisolated func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
+		            let panelBuilder = SendableInstantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Panel_MockConfiguration())) }
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badgeBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.badgeBuilder))
+		            }
+		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        _ = Badge.__safeDI_Badge_mock_0558899C30106948.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        @Sendable nonisolated func __safeDI_badgeBuilder(__safeDI_entered: __safeDI_Entered<(@Sendable () -> Badge)?>) -> Badge {
+		            if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder() } else { Badge.__safeDI_mock() }
+		        }
+		        let panelBuilder = SendableInstantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_panelBuilder__overrides)) }
+		        return Root(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Panel_MockConfiguration: Sendable {
+		    public init(
+		        badgeBuilder: (@Sendable () -> Badge)? = nil,
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Instantiator<Badge>) -> Panel)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            badgeBuilder: badgeBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var badgeBuilder: (@Sendable () -> Badge)? { __safeDI_storage.badgeBuilder }
+		    /// Overrides how `Panel` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Instantiator<Badge>) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            badgeBuilder: (@Sendable () -> Badge)?,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Instantiator<Badge>) -> Panel)?
+		        ) {
+		            self.badgeBuilder = badgeBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let badgeBuilder: (@Sendable () -> Badge)?
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Instantiator<Badge>) -> Panel)?
+		    }
+		}
+
+		extension Panel {
+		    static func __safeDI_init(panelBuilder: SendableInstantiator<Panel>, badgeBuilder: Instantiator<Badge>, safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Instantiator<Badge>) -> Panel)?) -> Panel {
+		        if let safeDIBuilder { safeDIBuilder(panelBuilder, badgeBuilder) } else { Panel(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_makesCalledMocksOverridesFromEnteredConfiguration_whenSendableLazyWrapperUnderCycleCallsPublicMockThatTakesOverrides() async throws {
 		// `Panel`’s `@Sendable` builder enters the places, and its configuration holds `Badge`’s overrides as a `@Sendable`
 		// closure, which the lazy wrapper’s function is handed with the places: the call of `Badge`’s public mock makes the

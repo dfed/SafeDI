@@ -325,10 +325,11 @@ extension NodeRecords {
 	/// call along an edge the configurations leave out hands. A call built in a `@Sendable` function of its own is handed
 	/// the field's `@Sendable` closure that makes the overrides, `nil` along such an edge: the places it is handed with are
 	/// `Sendable`, and the called mock's overrides are not. `nil` for any other node.
-	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (type: TypeDescription, none: ValuePath)? {
+	static func publicMockCallEnteredOverrides(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> (type: TypeDescription, none: ValuePath)? {
 		let scope = world.scope(of: declaration)
 		guard world.construction(of: declaration) == .publicMockCall, let call = scope.publicMockCall, let property = world.property(of: declaration), let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
-		let isSendable = isBuiltInSendableFunction(declaration, in: world)
+		// A configuration of the `Sendable` form holds the override as a `@Sendable` closure, which is what it hands on.
+		let isSendable = isBuiltInSendableFunction(declaration, in: world) || callReadsOverridesOfSendableForm(declaration, in: world) == true
 		let type = publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: isSendable)
 		return (type, call.takesOverrides && !isSendable ? .emptyInitialization(type) : .spliced([.text("nil")]))
 	}
