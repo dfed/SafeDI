@@ -506,7 +506,7 @@ extension TypeKeyLayout {
 				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
-			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "))
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "), triedFirst: function.returnedCall.wrapperValueTriedFirst)
 		}
 	}
 
@@ -534,7 +534,7 @@ extension TypeKeyLayout {
 	/// handed what the wrapper forwards: the function's own name, or `name`, the one the layout names its class by.
 	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord, named name: String? = nil) -> String {
 		guard let function = record.function else { return record.text }
-		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
+		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "), triedFirst: function.returnedCall.wrapperValueTriedFirst)
 	}
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns

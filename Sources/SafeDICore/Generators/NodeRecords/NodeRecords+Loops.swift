@@ -1229,9 +1229,17 @@ extension NodeRecords {
 			let name = names[member] ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			rebinding.wrapperValueTriedFirst = promotedWrapperTriedFirst(binding: rebound, in: world)
 			rebindings.append(rebinding)
 		}
 		return rebindings
+	}
+
+	/// The name of the wrapper a public mock's `mock()` takes for `property`, which a binding of it in a loop of builders
+	/// reads first, as 2.4.5 binds it; `nil` where the world is no public mock's or its root promotes no such wrapper.
+	static func promotedWrapperTriedFirst(binding property: Property, in world: some NodeRecordVariantFacts) -> String? {
+		guard let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(property) else { return nil }
+		return publicMock.promotedParameterNames[property] ?? property.label
 	}
 
 	/// The record of a place that makes `member`'s wrapper, built as `property`, again around the function named
@@ -1351,6 +1359,11 @@ extension NodeRecords {
 		call.cycleArguments = call.cycleArguments.map { argument in
 			guard reboundLabels.contains(argument.label) else { return argument }
 			return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .binding(label: argument.label), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		}
+		// A wrapper a public mock's root promotes is read first from what `mock()` takes, wherever its loop makes it again,
+		// as 2.4.5 binds it (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+		if call.wrapperValueTriedFirst == nil {
+			call.wrapperValueTriedFirst = promotedWrapperTriedFirst(binding: property, in: world)
 		}
 		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })

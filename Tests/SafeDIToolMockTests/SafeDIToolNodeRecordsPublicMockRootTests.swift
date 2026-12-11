@@ -5770,6 +5770,61 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// The public mock root `T0` is on a cycle of builders, `T0` -> `T2` (lazily) -> `T0`, and `T1` receives `t2Builder`,
+	/// which `mock()` takes. The root binds `t2Builder` through the loop's `_received` function, which reads first the
+	/// builder `mock()` takes, there and wherever the loop makes `t2Builder` again, as 2.4.5 binds it, where it ignored it.
+	@Test
+	mutating func mock_readsBuilderMockTakesFirst_whenPublicMockRootOnCycleBindsItThroughReceivedFunction() async throws {
+		let fixture = """
+		@Instantiable(generateMock: .public)
+		public final class T0: Instantiable {
+		    public init(t2Lazy: LazilyInstantiated<T2>, t1: T1) {
+		        self.t2Lazy = t2Lazy
+		        self.t1 = t1
+		    }
+		    @Instantiated let t2Lazy: LazilyInstantiated<T2>
+		    @Instantiated let t1: T1
+		}
+
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+		    @Received let t2Builder: Instantiator<T2>
+		}
+
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(t0Builder: Instantiator<T0>) {
+		        self.t0Builder = t0Builder
+		    }
+		    @Instantiated let t0Builder: Instantiator<T0>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "T1 builds with the builder mock() takes", expression: "{ var made = 0; let t0 = T0.mock(t2Builder: Instantiator<T2> { made += 1; return T0.mock().t2Lazy.instance }); _ = t0.t1.t2Builder.instantiate(); return made }()"),
+				DifferentialValueProbe(name: "T1 beneath the cycle builds with it too", expression: "{ var made = 0; let t0 = T0.mock(t2Builder: Instantiator<T2> { made += 1; return T0.mock().t2Lazy.instance }); _ = t0.t2Lazy.instance.t0Builder.instantiate().t1.t2Builder.instantiate(); return made }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe T1 builds with the builder mock() takes
+		Int 1
+		probe T1 beneath the cycle builds with it too
+		Int 1
+
+		""")
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
