@@ -1239,8 +1239,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_joinsCapturesOncePerClass_whenChainOfClassesReachesLoopMembersReceivedFunction() async throws {
 		// A chain of screens, each opening the next through an `Instantiator`, above the `Flow` of the cell before, whose
 		// `_received` function each screen's function reaches. What the functions a class reaches capture is joined once per
-		// class and call, so the work grows with the chain: 70 at 20 screens and 130 at 40. Walked from each class of the
-		// chain, it read the chain's calls once per class, growing with the square of its length.
+		// class and call, so the work grows with the chain: 49 at 20 screens and 89 at 40 (a callee's set leaves out the
+		// statements each call of it binds). Walked from each class of the chain, it read the chain's calls once per class,
+		// growing with the square of its length.
 		var totals = [Int]()
 		for chainLength in [20, 40] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
@@ -1263,7 +1264,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			totals.append(total)
 			#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(totals == [70, 130])
+		#expect(totals == [49, 89])
 	}
 
 	@Test
