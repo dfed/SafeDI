@@ -160,7 +160,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
 				            let __safeDI_apiSendableBuilder_d = __safeDI_apiSendableBuilder.d(SafeDISendableMockScope_Api.d_Values())
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf, safeDIOverrides: __safeDI_d__d_leaf_safeDIBuilder)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
@@ -391,7 +391,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
 				            let __safeDI_apiSendableBuilder_d = __safeDI_apiSendableBuilder.d(SafeDISendableMockScope_Api.d_Values())
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf, safeDIOverrides: __safeDI_d__d_leaf_safeDIBuilder)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
@@ -586,7 +586,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
 				            let __safeDI_apiSendableBuilder_d = __safeDI_apiSendableBuilder.d(SafeDISendableMockScope_Api.d_Values())
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf, safeDIOverrides: __safeDI_d__d_leaf_safeDIBuilder)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
@@ -861,7 +861,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
 				            let __safeDI_apiSendableBuilder_d = __safeDI_apiSendableBuilder.d(SafeDISendableMockScope_Api.d_Values())
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf, safeDIOverrides: __safeDI_d__d_leaf_safeDIBuilder)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
@@ -1151,7 +1151,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
 				            let __safeDI_apiSendableBuilder_d = __safeDI_apiSendableBuilder.d(SafeDISendableMockScope_Api.d_Values())
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf, safeDIOverrides: __safeDI_d__d_leaf_safeDIBuilder)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
@@ -1422,9 +1422,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> D {
 				        let __safeDI_apiBuilder_d = __safeDI_apiBuilder.d(SafeDIMockScope_Api.d_Values())
 				        func __safeDI_d(safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
-				            let d = if let d { d } else { Instantiator<D> {
+				            let d = Instantiator<D> {
 				                __safeDI_d(safeDIOverrides: safeDIOverrides)
-				            } }
+				            }
 				            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
 				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf, safeDIOverrides: safeDIOverrides.leaf)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
@@ -2584,9 +2584,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 				        let other = if let other { other } else { Other.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())) }
 				        func __safeDI_d(safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
-				            let d = if let d { d } else { Instantiator<D> {
+				            let d = Instantiator<D> {
 				                __safeDI_d(safeDIOverrides: safeDIOverrides)
-				            } }
+				            }
 				            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other, d) } else { Leaf(other: other, d: d) }
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
@@ -2881,7 +2881,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let __safeDI_d__d_leaf_safeDIBuilder = safeDIOverrides.d.leaf
 				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d.safeDIBuilder
 				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = if let d { d } else { SendableInstantiator<D>(__safeDI_d) }
+				            let d = SendableInstantiator<D>(__safeDI_d)
 				            let leaf = if let safeDIBuilder = __safeDI_d__d_leaf_safeDIBuilder { safeDIBuilder(other, d) } else { Leaf(other: other, d: d) }
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_d__safeDIBuilder)
 				        }
@@ -3196,9 +3196,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        }
 				        let other = if let other { other } else { Instantiator<Other>(__safeDI_other) }
 				        func __safeDI_d(safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
-				            let d = if let d { d } else { Instantiator<D> {
+				            let d = Instantiator<D> {
 				                __safeDI_d(safeDIOverrides: safeDIOverrides)
-				            } }
+				            }
 				            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other, d) } else { Leaf(other: other, d: d) }
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
