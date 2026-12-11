@@ -811,7 +811,7 @@ struct NodeRecords: Sendable {
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
-		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots)
+		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 		try Self.checkPublicMockSharedChildrenOfSendableFunctions(in: world, slots: enteredSlots)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
 		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
@@ -934,7 +934,7 @@ struct NodeRecords: Sendable {
 			let memberCallPlaces: [GeneratedCode]
 			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 				memberCallPlaces = readingRoutes
-			} else if let path, let seamHoles {
+			} else if let path, let seamHoles, !Self.isOneSendableFunctionOfEveryPath(declaration, in: world) {
 				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
 			} else if let seamHoles {
 				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
@@ -1164,6 +1164,8 @@ struct NodeRecords: Sendable {
 		// receive.
 		let followedLabels = holdsCycle ? onlyIfAvailableAnswers.followedLabels : []
 		var nearestDeclarations = [CallIntoCycle: [String: NearestDeclaration]]()
+		// What each call that closes a cycle on a variant sees of the followed labels, by the variant closed on.
+		var nearestDeclarationsSeenByClosersOf = [VariantID: [[String: NearestDeclaration]]]()
 		// Each place's parent and depth along the walk, by which a call's frames are found again once every function's
 		// parameters are known.
 		var walkParent = [VariantID](repeating: -1, count: followedLabels.isEmpty ? 0 : world.variantCount)
@@ -1326,6 +1328,7 @@ struct NodeRecords: Sendable {
 					}
 					if !followedLabels.isEmpty {
 						nearestDeclarations[.closer(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
+						nearestDeclarationsSeenByClosersOf[callee, default: []].append(top.nearestFollowedDeclarations)
 						let declarations = world.edges(from: world.declaration(of: top.variant))
 						if let property = followedProperty(of: declarations[declarations.startIndex + top.edgeIndices[top.next]]) {
 							stack[stack.count - 1].nearestFollowedDeclarations[property.label] = NearestDeclaration(depth: stack.count - 1, property: property)
@@ -1559,10 +1562,15 @@ struct NodeRecords: Sendable {
 		// hides nothing, so the body reads `nil` for it as its calls would pass. Neither the function's own label nor one its own scope declares
 		// or forwards is one: inside the function its own declaration is the nearest.
 		func labelsTodaysFunctionTakesOnlyIfAvailable(of variant: VariantID) -> Set<String> {
-			let declaration = world.declaration(of: variant)
 			// A call of another module's seam takes none: its record's function declares no parameter (`seamCallRecord`), and
 			// what the fills beneath it receive is answered by the seam's own values, which its builders hand them.
-			guard kinds[Int(declaration)] != .seamCall else { return [] }
+			guard kinds[Int(world.declaration(of: variant))] != .seamCall else { return [] }
+			return labelsDeclaredBetweenReceivedOnlyIfAvailable(by: variant)
+		}
+		// The labels received only if available from above `variant`'s tree that a place between its function and a call that
+		// closes on it declares in a form that tree receives, but its own label and those its own scope declares.
+		func labelsDeclaredBetweenReceivedOnlyIfAvailable(by variant: VariantID) -> Set<String> {
+			let declaration = world.declaration(of: variant)
 			let received = followedLabelsReceived[Int(variant)]
 			var labels = labelsDeclaredBetween[Int(variant)].filter { label in
 				received[label].map { !$0.isDisjoint(with: followedFormsDeclaredBetween[Int(variant)]) } ?? false
@@ -1963,6 +1971,25 @@ struct NodeRecords: Sendable {
 				}
 				guard someCallPassesNil || everyCallerTakesLabel || cycleParameters(of: variant).contains(where: { names.contains($0.property.label) }) else {
 					throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+				}
+			}
+		}
+		// A call of another module's seam that a call beneath it closes on is made again in that call's place, which reads each
+		// label the seam passes on that a place between declares by its name there, as the tree does, rather than the
+		// seam's first call's answer (`inPlaceCallRecords`).
+		if !world.isMockWorld, !followedLabels.isEmpty {
+			for variant in 0..<Int32(world.variantCount) where kinds[Int(world.declaration(of: variant))] == .seamCall && !labelsDeclaredBetween[Int(variant)].isEmpty {
+				let passedOn = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.compactMap { dependency in
+					dependency.source == .received(onlyIfAvailable: true) ? dependency.property.label : nil
+				}
+				// A label whose nearest declaration a call closing on the variant sees still being built is passed `nil` there, as the
+				// first call's answer is.
+				let closersSee = nearestDeclarationsSeenByClosersOf[variant] ?? []
+				let labels = labelsDeclaredBetweenReceivedOnlyIfAvailable(by: variant).intersection(passedOn).filter { label in
+					closersSee.allSatisfy { $0[label]?.property != nil }
+				}
+				if !labels.isEmpty {
+					recordMaker.labelsReadByNameWhereCallsCloseOn[variant] = labels
 				}
 			}
 		}
@@ -2809,7 +2836,18 @@ struct NodeRecords: Sendable {
 			// made in takes the label as a parameter, which is what that body sees (`labelsReadAsCallersParameter`).
 			let isReadByCallersParameter = recordMaker.labelsReadAsCallersParameter.values.contains { $0.contains(argument.label) }
 				&& !(callingVariant >= 0 && cycleParameters(of: callingVariant).contains { $0.property.label == argument.label })
-			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter,
+			// A body that takes the label as a parameter providing the form the call passes sees that parameter, its nearest
+			// declaration, whatever the mock root names apart above it, as the walk's function reads its own parameter.
+			let callingVariantIsRoot = callingVariant < 0 || callingVariant == world.rootVariant
+			if !callingVariantIsRoot, cycleParameters(of: callingVariant).contains(where: { $0.property.label == argument.label && ScopeGenerator.provides($0.property, aFormReadBy: argument.property) }) {
+				return argument
+			}
+			// The root's body sees a lazy wrapper `mock()` makes of a value it takes under the wrapper's name apart: a call there
+			// that passes the wrapper passes that name, as the walk's root passes it, where its label names the value.
+			let passesWrapperRootNamesApart = callingVariantIsRoot
+				&& argument.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil
+				&& mockNamesReadApart.namesApartSeenInBodies[world.rootVariant]?[argument.label]?[argument.property.typeDescription] != nil
+			guard mockNamesReadApart.labelsReadSeenApart[variant]?.contains(argument.label) == true || isReadByCallersParameter || passesWrapperRootNamesApart,
 			      let names = mockNamesReadApart.namesApartSeenInBodies[callingVariant >= 0 ? callingVariant : world.rootVariant]?[argument.label],
 			      let name = [argument.property.typeDescription, argument.property.typeDescription.unwrapped].lazy.compactMap({ names[$0] }).first
 			else { return argument }
@@ -3101,7 +3139,7 @@ struct NodeRecords: Sendable {
 							children.append(.indented(place, by: indentation))
 						}
 					}
-					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
+					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil || Self.isOneSendableFunctionOfEveryPath(world.declaration(of: callee), in: world), let seamHoles {
 						for place in Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 							children.append(.indented(place, by: indentation))
 						}
@@ -3955,6 +3993,9 @@ extension NodeRecords {
 		/// them under different names apart (`cycleParameters(of:)`), by variant: its construction reads the parameter, never
 		/// the name apart its first call sees.
 		var labelsTakenUnderTheirOwnName = [VariantID: Set<String>]()
+		/// The labels a call of another module's seam, made again where a call beneath it closes on it, reads by its name there
+		/// rather than its first call's answer, by variant.
+		var labelsReadByNameWhereCallsCloseOn = [VariantID: Set<String>]()
 
 		/// `record` with each read of a label `variant` is built with in the mock root's body (`labelsReadInRootBody`) marked
 		/// with the name the root's body sees the read's form, or its unwrapped form, apart by.
@@ -4078,7 +4119,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, loopRebindings: Array(children.dropLast(builtChildren.count)))
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
@@ -4132,7 +4173,7 @@ extension NodeRecords {
 				var calls = [String: AliasPlaceRecord]()
 				for closedOn in filledCallsClosedOnBy(fillVariant) where closedOn.declaration != declaration && world.scope(of: closedOn.declaration).publicMockCall == nil {
 					guard let wholeWorld = world.wholeWorld, case let .success(records) = filledCalls.records(of: closedOn.declaration, variant: closedOn.variant, in: wholeWorld) else { return .failure(.fill) }
-					let reentered = Result { () throws(NodeRecordRefusal) in try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: [])) }
+					let reentered = Result { () throws(NodeRecordRefusal) in try NodeRecords.inPlaceCallRecords(of: closedOn.declaration, variant: closedOn.variant, in: world, records: records, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: closedOn.instanceProperties, typesDeclaredEscaping: NodeRecords.typesDeclaredEscaping(by: closedOn.declaration, in: world, besideChildrens: []), labelsReadByName: labelsReadByNameWhereCallsCloseOn[closedOn.variant] ?? []) }
 					guard case let .success(made) = reentered else { return reentered.map { _ in [:] } }
 					calls[made.construction.functionName] = made.reentered
 				}
