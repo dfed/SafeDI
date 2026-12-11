@@ -1758,8 +1758,21 @@ struct NodeRecords: Sendable {
 		// type still being built (`T1` built beneath `T2`, closed on from the lazy `T1` of the `T5` that `Root`'s builder makes
 		// with `Root`'s `v2`). A member's function takes every parameter its facts fold (`twoWaysParametersBeforeCallers(of:)`),
 		// so the facts answer it and no member's function is asked. Folded once per variant, over the variants between it and
-		// its closers.
+		// its closers. A label every call of `variant`'s own place answers `nil` is passed `nil` there
+		// (`labelsPassedNil(byCallOf:from:in:amongLabelsTakenForTwins:)`), never the declaration a look-up of its label finds.
 		var twinsLabelsTakenBetweenByVariant = [VariantID: Set<String>]()
+		// The labels of the parameters each variant's facts fold, folded once per variant however many variants a cycle
+		// closes on from beneath it or a twin of it.
+		var factsParameterLabelsByVariant = [VariantID: Set<String>]()
+		func factsParameterLabels(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> Set<String> {
+			if let labels = factsParameterLabelsByVariant[variant] {
+				return labels
+			}
+			let labels = Set(world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).map(\.property.label))
+			GenerationWork.record(labels.count + 1, by: .foldingTwinsLabelsTakenBetween)
+			factsParameterLabelsByVariant[variant] = labels
+			return labels
+		}
 		func twinsLabelsTakenBetween(of variant: VariantID) -> Set<String> {
 			guard isBuiltTwoWays, let cycleFacts = world.cycleFacts, !twinsClosedOn[Int(variant)].isEmpty else { return [] }
 			if let labels = twinsLabelsTakenBetweenByVariant[variant] {
@@ -1767,14 +1780,13 @@ struct NodeRecords: Sendable {
 			}
 			var labelsTakenBetween = Set<String>()
 			for between in variantsBetween[Int(variant)] where between != variant && cycleVariantIndex[Int(between)] != nil {
-				labelsTakenBetween.formUnion(world.parameters(of: between, arrivals: arrivals(), in: cycleFacts).map(\.property.label))
+				labelsTakenBetween.formUnion(factsParameterLabels(of: between, in: cycleFacts))
 			}
 			var labels = Set<String>()
 			for twin in twinsClosedOn[Int(variant)] {
-				for parameter in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts) where labelsTakenBetween.contains(parameter.property.label) {
-					labels.insert(parameter.property.label)
-				}
+				labels.formUnion(factsParameterLabels(of: twin, in: cycleFacts).intersection(labelsTakenBetween))
 			}
+			GenerationWork.record(variantsBetween[Int(variant)].count + twinsClosedOn[Int(variant)].count, by: .foldingTwinsLabelsTakenBetween)
 			twinsLabelsTakenBetweenByVariant[variant] = labels
 			return labels
 		}
@@ -3136,6 +3148,13 @@ struct NodeRecords: Sendable {
 					} else {
 						[]
 					}
+					// In production, a label the callee's function takes for the twins a call closes on it from, which every call
+					// of its own place answers `nil`, is passed `nil` where this call answers it `nil`. A mock's world answers
+					// each call apart (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and its look-up finds no declaration a
+					// scope being built hides.
+					if passesNilPerCall {
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee)))
+					}
 					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
 						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall)
 						labelsPassedNil.formUnion(labelsAnsweredNil)
@@ -4090,7 +4109,9 @@ extension NodeRecords {
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
 					// A place whose function takes a label as a cycle parameter reads it from that parameter, which each call passes
-					// as it sees it, as a production place does (`receivesOnlyIfAvailableRecord`).
+					// as it sees it, as a production place does (`receivesOnlyIfAvailableRecord`). The label names the form: a
+					// declaration of the label of another type than a receive of it beneath is rejected as hiding it
+					// (`DependencyTreeGeneratorError.hiddenReceivedProperties`).
 					try .built(readingRootNames(of: variant, in: NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant).filter { property in !cycleParameters.contains { $0.label == property.label } }, lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.property.label) != true }, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)].filter { labelsReadAsCallersParameter[variant]?.contains($0.key.label) != true && labelsTakenUnderTheirOwnName[variant]?.contains($0.key.label) != true }, instanceArgumentNames: mockNamesReadApart.instanceArgumentNames[variant] ?? [:], typesDeclaredEscaping: escaping, children: children)))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
@@ -4250,6 +4271,25 @@ extension NodeRecords {
 				answer == .nilValue
 			}
 			if passesNil {
+				labelsPassedNil.insert(label)
+			}
+		}
+		return labelsPassedNil
+	}
+
+	/// Of `labels`, which `callee`'s function takes only for the twins a call closes on it from
+	/// (`twinsLabelsTakenBetween(of:)`), so that every call of its own place answers each `nil`, those `variant`'s call
+	/// passes `nil`: each the call answers `nil` outright. Where it hands on its caller's own answer, the caller's body
+	/// holds what it reads, which the call passes.
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>) -> Set<String> {
+		guard !labels.isEmpty else { return [] }
+		let calls = world.calls(of: variant)
+		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
+		let edgeIndex = callIndex - calls.startIndex
+		var labelsPassedNil = Set<String>()
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
+			let label = world.text(ofLabel: world.read(read).label)
+			if labels.contains(label), world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue {
 				labelsPassedNil.insert(label)
 			}
 		}
