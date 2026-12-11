@@ -764,14 +764,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 				unavailablePropertiesByVariant[variant].subtract(foundNothing.intersection(foundByDeclaration[world.declaration(of: VariantID(variant))] ?? []))
 			}
 			// A rename reads the parameter alike: the variant that binds `nil` binds what its calls pass, as the variant that
-			// finds the declaration does, through an optional, since a call passes `nil`.
-			var renameBindingFoundByDeclaration = [DeclarationID: RenameBinding]()
+			// finds the declaration does, through an optional, since a call passes `nil`. Where the variants that find it bind
+			// it in different forms (a value and a lazy wrapper's instance), they are no one function, and the variant keeps
+			// `nil`.
+			var renameBindingFoundByDeclaration = [DeclarationID: RenameBinding?]()
 			for found in renamesFound {
 				guard case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[found.rename] else { continue }
-				renameBindingFoundByDeclaration[world.declaration(of: VariantID(found.rename))] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
+				let binding = RenameBinding.bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
+				let declaration = world.declaration(of: VariantID(found.rename))
+				if let earlier = renameBindingFoundByDeclaration[declaration] {
+					renameBindingFoundByDeclaration[declaration] = earlier == binding ? binding : RenameBinding?.none
+				} else {
+					renameBindingFoundByDeclaration[declaration] = binding
+				}
 			}
 			for foundNothing in renamesFoundNoDeclaration {
-				guard let binding = renameBindingFoundByDeclaration[world.declaration(of: VariantID(foundNothing.rename))] else { continue }
+				guard let binding = renameBindingFoundByDeclaration[world.declaration(of: VariantID(foundNothing.rename))] ?? nil else { continue }
 				renameBindingByVariant[foundNothing.rename] = binding
 				unavailablePropertiesByVariant[Int(foundNothing.caller)].remove(foundNothing.fulfillingProperty)
 			}
