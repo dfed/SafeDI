@@ -370,6 +370,11 @@ public struct GenerationWork: Sendable {
 		/// reach stops at each seam the component calls, so a chain of seams each calling the next counts each seam's own
 		/// tree, where a reach through every seam counted the chain beneath each.
 		case reachingTypesOfSeamComponent
+		/// Finding whether a seam component's trees reach, through every seam beneath them, the type that fills a place a seam
+		/// they call hands up (`DependencyTreeGenerator.SeamReachesBeneath.reaches(_:fromComponent:)`): each component and
+		/// other module's seam the walk visits. Each is answered once per type asked, so the work grows with the components
+		/// beneath a call times the types filling the places called seams hand up, and is counted so that a change can show it.
+		case findingFillsBeneathCalledSeams
 		/// Collecting what a laid-out mock root's file imports (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`):
 		/// each declaration of its world's top graph and each row its file spells, never a row beneath a home it calls.
 		case collectingImportsOfLaidOutRoots

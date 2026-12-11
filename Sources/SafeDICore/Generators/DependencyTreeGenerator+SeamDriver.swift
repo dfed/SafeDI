@@ -929,10 +929,11 @@ extension DependencyTreeGenerator {
 		// call, which says what a component's trees reach through every seam beneath it without walking each again.
 		var reachesBeneath = SeamReachesBeneath(instantiables: instantiables, componentIndexBySeamType: componentIndexBySeamType)
 		for (index, component) in seamComponents.components.enumerated() {
-			let reach = reachesBeneath.addReach(ofComponent: index, component: component, ownSeamTypes: ownSeamTypes, knownSeamRoots: knownSeamRoots)
+			let reach = reachesBeneath.addReach(ofNextComponent: component, ownSeamTypes: ownSeamTypes, knownSeamRoots: knownSeamRoots)
 			// A component is in the level after the latest level of a component of this module its trees reach through every
 			// seam beneath them: a seam of this module the reach stops at is in a later level than every one beneath it, and
-			// beneath another module's seam every type is reached once.
+			// beneath another module's seam every seam is reached once, which can be one of the component's own where a type
+			// filling a place of that seam's leads back into the component.
 			var level = 0
 			for typeDescription in reach.types {
 				guard let concreteType = instantiables[typeDescription]?.concreteInstantiable,
@@ -942,10 +943,8 @@ extension DependencyTreeGenerator {
 				level = max(level, levelOfComponent[reachedComponent] + 1)
 			}
 			for seamType in reach.calledSeamTypes where componentIndexBySeamType[seamType] == nil {
-				for typeDescription in reachesBeneath.typesBeneath(otherModulesSeam: seamType).types {
-					guard let concreteType = instantiables[typeDescription]?.concreteInstantiable,
-					      let reachedComponent = componentIndexBySeamType[concreteType]
-					else { continue }
+				for reachedSeamType in reachesBeneath.typesBeneath(otherModulesSeam: seamType).seamTypes {
+					guard let reachedComponent = componentIndexBySeamType[reachedSeamType], reachedComponent != index else { continue }
 					level = max(level, levelOfComponent[reachedComponent] + 1)
 				}
 			}
@@ -970,10 +969,9 @@ extension DependencyTreeGenerator {
 			typesAnyComponentReaches.formUnion(beneath.types)
 		}
 		// The seams with enums of their own that each settled component's trees reach, the seams beneath the seams they
-		// call included, and the same of another module's seam a component calls, once asked: a component reads the enums of
-		// every seam beneath it (`SeamComponentInput.ownScopeEnums`), and its reach stops at the seams it calls.
+		// call included: a component reads the enums of every seam beneath it (`SeamComponentInput.ownScopeEnums`), and its
+		// reach stops at the seams it calls.
 		var seamsWithEnumsBeneathComponent = [Int: Set<TypeDescription>]()
-		var seamsWithEnumsBeneathOtherModulesSeam = [TypeDescription: Set<TypeDescription>]()
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -1017,8 +1015,8 @@ extension DependencyTreeGenerator {
 				// (`createSeamScopeMapping`).
 				var seamTypesToFill = Array(calledSeamTypes)
 				while let seamType = seamTypesToFill.popLast() {
-					guard case let seamRoot?? = knownSeamRoots[seamType] else { continue }
-					for hole in seamRoot.signature.placesHandedToCallers.holes {
+					// Every seam called has a root.
+					for hole in (knownSeamRoots[seamType] ?? nil)?.signature.placesHandedToCallers.holes ?? [] {
 						guard let fulfillingType = Self.fulfillingInstantiable(of: hole, in: instantiables)?.concreteInstantiable,
 						      !types.contains(hole.instantiatedType),
 						      reachesBeneath.reaches(fulfillingType, fromComponent: plan.index)
@@ -1042,15 +1040,12 @@ extension DependencyTreeGenerator {
 				for seamType in calledSeamTypes {
 					if let reachedComponent = componentIndexBySeamType[seamType] {
 						seamsWithEnums.formUnion(seamsWithEnumsBeneathComponent[reachedComponent] ?? [])
-					} else if let beneath = seamsWithEnumsBeneathOtherModulesSeam[seamType] {
-						seamsWithEnums.formUnion(beneath)
 					} else {
-						var beneath = Set<TypeDescription>()
-						for concreteType in reachesBeneath.typesBeneath(otherModulesSeam: seamType).concreteTypes where ownScopeEnumsBySeamType[concreteType]?.isEmpty == false {
-							beneath.insert(concreteType)
+						// Beneath another module's seam, the seams are listed once, and their enums read as they stand now: a seam of
+						// this module there can be settled after the seam was first asked of.
+						for reachedSeamType in reachesBeneath.typesBeneath(otherModulesSeam: seamType).seamTypes where ownScopeEnumsBySeamType[reachedSeamType]?.isEmpty == false {
+							seamsWithEnums.insert(reachedSeamType)
 						}
-						seamsWithEnumsBeneathOtherModulesSeam[seamType] = beneath
-						seamsWithEnums.formUnion(beneath)
 					}
 				}
 				var reachedScopeEnums = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
@@ -1162,12 +1157,25 @@ extension DependencyTreeGenerator {
 		struct Reach {
 			let types: Set<TypeDescription>
 			let concreteTypes: Set<TypeDescription>
-			let calledSeamTypes: Set<TypeDescription>
+			/// The seams reached, by concrete type.
+			let seamTypes: Set<TypeDescription>
+			/// The seams the trees call, in type order, which orders the walk of `reaches(_:fromComponent:)`.
+			let calledSeamTypes: [TypeDescription]
 
 			init(types: Set<TypeDescription>, calledSeamTypes: Set<TypeDescription>, instantiables: [TypeDescription: Instantiable]) {
 				self.types = types
-				concreteTypes = Set(types.compactMap { instantiables[$0]?.concreteInstantiable })
-				self.calledSeamTypes = calledSeamTypes
+				var concreteTypes = Set<TypeDescription>()
+				var seamTypes = Set<TypeDescription>()
+				for typeDescription in types {
+					guard let instantiable = instantiables[typeDescription] else { continue }
+					concreteTypes.insert(instantiable.concreteInstantiable)
+					if instantiable.generatesDependencyTree {
+						seamTypes.insert(instantiable.concreteInstantiable)
+					}
+				}
+				self.concreteTypes = concreteTypes
+				self.seamTypes = seamTypes
+				self.calledSeamTypes = calledSeamTypes.sorted()
 			}
 		}
 
@@ -1176,9 +1184,9 @@ extension DependencyTreeGenerator {
 			case otherModulesSeam(TypeDescription)
 		}
 
-		/// Reaches the trees of the component at `index`, the next in reverse topological order, up to each of this module's
-		/// seams outside it and each other module's seam with a root.
-		mutating func addReach(ofComponent _: Int, component: Set<TypeDescription>, ownSeamTypes: Set<TypeDescription>, knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Reach {
+		/// Reaches the trees of the next component in reverse topological order, whose index is the count of those reached
+		/// before it, up to each of this module's seams outside it and each other module's seam with a root.
+		mutating func addReach(ofNextComponent component: Set<TypeDescription>, ownSeamTypes: Set<TypeDescription>, knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Reach {
 			var types = Set<TypeDescription>()
 			var calledSeamTypes = Set<TypeDescription>()
 			DependencyTreeGenerator.reach(from: component, in: instantiables, into: &types, calling: &calledSeamTypes) { seamType in
@@ -1207,9 +1215,12 @@ extension DependencyTreeGenerator {
 			defer { reachesByConcreteType[concreteType] = known }
 			var path = [(node: Node, calls: [Node])]()
 			var next: Node? = .component(start)
+			var visitedCount = 0
+			defer { GenerationWork.record(visitedCount, by: .findingFillsBeneathCalledSeams) }
 			while true {
 				if let node = next {
 					next = nil
+					visitedCount += 1
 					let answer: Bool?
 					if let knownAnswer = known[node] {
 						answer = knownAnswer
@@ -1221,7 +1232,7 @@ extension DependencyTreeGenerator {
 								answer = true
 							} else {
 								answer = nil
-								path.append((node, reach.calledSeamTypes.map { componentIndexBySeamType[$0].map(Node.component) ?? .otherModulesSeam($0) }))
+								path.append((node, reach.calledSeamTypes.reversed().map { componentIndexBySeamType[$0].map(Node.component) ?? .otherModulesSeam($0) }))
 							}
 						case let .otherModulesSeam(seamType):
 							answer = typesBeneath(otherModulesSeam: seamType).concreteTypes.contains(concreteType)
