@@ -1209,11 +1209,12 @@ extension NodeRecords {
 			if member != declaration, let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
 				let name = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 				// A function another level shares reads it only in the root's calls (`MockLoopLevels.readsPassedValuesByCall`), and
-				// only for its own receive: a member that makes the mate again only for what it builds, such as the root's type
-				// built again inside the loop, hands that its own, as the walk builds a new root there.
+				// not where the member builds the root's type again, which takes the mate from it as a new root does: the walk
+				// builds that root its own.
+				let rootType = world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable.asSource
 				if !mockLoopLevels.readsPassedValuesByCall.contains(declaration) {
 					closer.wrapperValueTriedFirst = name
-				} else if world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.property.label == declaredProperty.label && $0.source == .received(onlyIfAvailable: false) }) {
+				} else if !world.edges(from: declaration).contains(where: { world.scope(of: $0).instantiable.concreteInstantiable.asSource == rootType }) {
 					closer.wrapperValueTriedFirst = ScopeGenerator.tryingFirst(name, whereSet: ReservedName.mockReadsPassedValuesParameterName)
 				}
 			}
