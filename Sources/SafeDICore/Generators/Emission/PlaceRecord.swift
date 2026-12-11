@@ -466,11 +466,15 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
+	/// The statements after the leading statement where the place sees no declaration of each label of a key, which a fill
+	/// of the call captures and its tree receives only if available: there the fill's tree reads `nil`, as the tree's does.
+	let statementsAfterLeadingStatementByLabelsUnseen: [Set<String>: [GeneratedCode]]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], statementsAfterLeadingStatementByLabelsUnseen: [Set<String>: [GeneratedCode]] = [:]) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
+		self.statementsAfterLeadingStatementByLabelsUnseen = statementsAfterLeadingStatementByLabelsUnseen
 	}
 }
 

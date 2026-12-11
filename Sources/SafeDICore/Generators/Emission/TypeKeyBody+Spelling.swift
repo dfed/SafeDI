@@ -628,7 +628,20 @@ extension TypeKeyLayout {
 		// The root functions the statements after the call's guard hold, its fills' and dispatchers', are left out where the
 		// root declares them at its top, and written here where it keeps them where their call is (`RootFunctionHoisting`), as
 		// the tree writes them.
-		for code in call.statementsAfterLeadingStatement {
+		// A fill of the call that captures a label the place sees no declaration of reads `nil` for it.
+		var statementsAfterLeadingStatement = call.statementsAfterLeadingStatement
+		if !call.statementsAfterLeadingStatementByLabelsUnseen.isEmpty {
+			var unseen = Set<String>()
+			for labels in call.statementsAfterLeadingStatementByLabelsUnseen.keys {
+				for label in labels where typeLookUp(label, inClass: owner, before: index) == .none {
+					unseen.insert(label)
+				}
+			}
+			if let statementsWhereUnseen = call.statementsAfterLeadingStatementByLabelsUnseen[unseen] {
+				statementsAfterLeadingStatement = statementsWhereUnseen
+			}
+		}
+		for code in statementsAfterLeadingStatement {
 			let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.names(in: [code]))
 			statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 		}
