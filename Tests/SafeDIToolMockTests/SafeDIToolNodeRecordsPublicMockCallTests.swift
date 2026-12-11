@@ -914,7 +914,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLeafInsideFillNoOverrideClosure_whenPublicMockBuildsUnconfiguredLeafLazilyToo() async throws {
