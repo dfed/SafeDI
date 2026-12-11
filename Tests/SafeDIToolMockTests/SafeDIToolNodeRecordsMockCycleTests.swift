@@ -3940,8 +3940,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
+	/// `Book` is built on a cycle under a plain builder (`Shelf`’s `bookBuilder`), under a `@Sendable` builder of the same
+	/// label (`Page`’s `bookBuilder`), and as `AnyBook` (`anyBookBuilder`). The walk calls the function of the node around a
+	/// call only for the same property, so `Page`’s `@Sendable` builder enters a slot of its own (slot 2) beneath the places
+	/// entered above it, and reads the nearest configuration of `Book`, the one `Shelf` entered.
 	@Test
-	mutating func mock_closesSendableBuilderOnPlainBuildersPlace_whenCycleBuildsOneTypeAsTwoTypesUnderBothBuilders() async throws {
+	mutating func mock_entersSendableBuilderInSlotOfItsOwn_whenCycleBuildsOneTypeAsTwoTypesUnderBothBuilders() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -4109,7 +4113,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                        place = next
 		                    }
 		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
 		                let leftOut = ownFieldLeftOut || self.isLeftOut
@@ -4123,22 +4127,22 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        @Sendable nonisolated func __safeDI_bookBuilder(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> Book {
 		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
-		            let bookBuilder = SendableInstantiator<Book> { __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
-		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Shelf.SafeDIMockConfiguration() : __safeDI_entered.configuration.shelf))
+		            let bookBuilder = SendableInstantiator<Book> { __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(4, __safeDI_entered.isLeftOut ? Shelf.SafeDIMockConfiguration() : __safeDI_entered.configuration.shelf))
 		            return if __safeDI_entered.isLeftOut { Page(bookBuilder: bookBuilder, shelf: shelf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
 		        }
 		        @Sendable nonisolated func __safeDI_bookBuilder_(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> Book {
 		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> AnyBook {
 		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.pageBuilder)) }
-		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> { __safeDI_anyBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
 		            return if __safeDI_entered.isLeftOut { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyBook(safeDIBuilder(pageBuilder, anyBookBuilder)) } else { AnyBook(Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder)) }
 		        }
 		        @Sendable nonisolated func __safeDI_shelf(__safeDI_entered: __safeDI_Entered<Shelf.SafeDIMockConfiguration>) -> Shelf {
@@ -4178,6 +4182,477 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let safeDIBuilder: (@Sendable (Instantiator<Book>) -> Shelf)?
 		        }
 		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Book` is built on a cycle as itself, by `Library`’s `bookBuilder`, and again by `Page`’s `otherBookBuilder`, a builder
+	/// of another label, and `Chapter` as itself and as `any Readable`. The walk closes only `Page`’s `bookBuilder` on the
+	/// `Book` around it, and builds `otherBookBuilder`’s `Book` where it is, with the overrides of that `Book`: so the `Page`
+	/// beneath it reads the overrides of the `Page` around it, `bookBuilder.chapterBuilder.page` beneath the `Sendable`
+	/// builder. Each property of the cycle has its own slot of the entered places, so `otherBookBuilder` enters a place of
+	/// its own beneath the places entered above it (slot 3) and returns to none of them.
+	@Test
+	mutating func mock_buildsBuilderOfAnotherLabelBeneathPlacesEnteredAboveIt_whenCycleBuildsOneTypeAsItselfAndAsProtocol() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public protocol Readable: Sendable {}
+
+					@Instantiable(generateMock: true)
+					public final class Library: Instantiable, @unchecked Sendable {
+						public init(bookBuilder: Instantiator<Book>) {
+							self.bookBuilder = bookBuilder
+						}
+
+						@Instantiated let bookBuilder: Instantiator<Book>
+					}
+
+					@Instantiable
+					public final class Book: Instantiable, @unchecked Sendable {
+						public init(chapterBuilder: SendableInstantiator<Chapter>, chapter: any Readable) {
+							self.chapterBuilder = chapterBuilder
+							self.chapter = chapter
+						}
+
+						@Instantiated let chapterBuilder: SendableInstantiator<Chapter>
+						@Instantiated let chapter: any Readable
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [Readable.self])
+					public final class Chapter: Instantiable, Readable, @unchecked Sendable {
+						public init(page: Page) {
+							self.page = page
+						}
+
+						@Instantiated let page: Page
+					}
+
+					@Instantiable
+					public final class Page: Instantiable, @unchecked Sendable {
+						public init(otherBookBuilder: Instantiator<Book>, bookBuilder: Instantiator<Book>) {
+							self.otherBookBuilder = otherBookBuilder
+							self.bookBuilder = bookBuilder
+						}
+
+						@Instantiated let otherBookBuilder: Instantiator<Book>
+						@Instantiated let bookBuilder: Instantiator<Book>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Library+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Library {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            bookBuilder: Book.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                bookBuilder: bookBuilder
+		            )
+		        }
+
+		        var bookBuilder: Book.SafeDIMockConfiguration { __safeDI_storage.bookBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                bookBuilder: Book.SafeDIMockConfiguration
+		            ) {
+		                self.bookBuilder = bookBuilder
+		            }
+
+		            let bookBuilder: Book.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Library {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                let leftOut = ownFieldLeftOut || self.isLeftOut
+		                if leftOut, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_bookBuilder(__safeDI_entered: __safeDI_Entered<Book.SafeDIMockConfiguration>) -> Book {
+		            let chapterBuilder = SendableInstantiator<Chapter> { __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Chapter.SafeDIMockConfiguration() : __safeDI_entered.configuration.chapterBuilder)) }
+		            let chapter: any Readable = __safeDI_chapter(__safeDI_entered: __safeDI_entered.enteringFieldFirst(4, __safeDI_entered.isLeftOut ? Chapter.SafeDIMockConfiguration() : __safeDI_entered.configuration.chapter))
+		            return if __safeDI_entered.isLeftOut { Book(chapterBuilder: chapterBuilder, chapter: chapter) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
+		        }
+		        @Sendable nonisolated func __safeDI_chapterBuilder(__safeDI_entered: __safeDI_Entered<Chapter.SafeDIMockConfiguration>) -> Chapter {
+		            let page: Page = __safeDI_page(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.page))
+		            return if __safeDI_entered.isLeftOut { Chapter(page: page) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
+		        }
+		        @Sendable nonisolated func __safeDI_page(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		            let otherBookBuilder = Instantiator<Book> {
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            let bookBuilder = Instantiator<Book> {
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            return if __safeDI_entered.isLeftOut { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_chapter(__safeDI_entered: __safeDI_Entered<Chapter.SafeDIMockConfiguration>) -> any Readable {
+		            let page: Page = __safeDI_page(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Page.SafeDIMockConfiguration() : __safeDI_entered.configuration.page))
+		            return if __safeDI_entered.isLeftOut { Chapter(page: page) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
+		        }
+		        let bookBuilder = Instantiator<Book> {
+		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.bookBuilder))
+		        }
+		        return Library(bookBuilder: bookBuilder)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Acorn` is built on a cycle as itself, by `Drop`’s `acornBuilder`, and as `any Growing`, by `Crown`’s
+	/// `growingBuilder`. The configurations leave out the edge from `Drop` to `Crown`, so the `Crown` that `otherCrownBuilder`
+	/// builds where it is reads the configuration of the nearest `Crown` around it, and the `Drop` beneath it closes on the
+	/// `Drop` around it. Where that `Drop` was entered left out, beneath `growingBuilder`, the walk built it with no override,
+	/// so the call returns that place’s configuration, not the field of the nearest `Crown` it was handed.
+	@Test
+	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeClosesOnIt() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public protocol Growing: Sendable {}
+
+					@Instantiable(generateMock: .public)
+					public final class Garden: Instantiable, @unchecked Sendable {
+						public init(crown: Crown) {
+							self.crown = crown
+						}
+
+						@Instantiated let crown: Crown
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [Growing.self])
+					public final class Acorn: Instantiable, Growing, @unchecked Sendable {
+						public init(branch: Branch) {
+							self.branch = branch
+						}
+
+						@Instantiated let branch: Branch
+					}
+
+					@Instantiable
+					public final class Branch: Instantiable, @unchecked Sendable {
+						public init(drop: Drop, crown: Crown) {
+							self.drop = drop
+							self.crown = crown
+						}
+
+						@Instantiated let drop: Drop
+						@Instantiated let crown: Crown
+					}
+
+					@Instantiable
+					public final class Crown: Instantiable, @unchecked Sendable {
+						public init(drop: Drop, growingBuilder: ErasedInstantiator<(), any Growing>) {
+							self.drop = drop
+							self.growingBuilder = growingBuilder
+						}
+
+						@Instantiated let drop: Drop
+						@Instantiated(fulfilledByType: "Acorn") let growingBuilder: ErasedInstantiator<(), any Growing>
+					}
+
+					@Instantiable
+					public final class Drop: Instantiable, @unchecked Sendable {
+						public init(acornBuilder: SendableInstantiator<Acorn>, otherCrownBuilder: Instantiator<Crown>, size: Int = 1) {
+							self.acornBuilder = acornBuilder
+							self.otherCrownBuilder = otherCrownBuilder
+							self.size = size
+						}
+
+						@Instantiated let acornBuilder: SendableInstantiator<Acorn>
+						@Instantiated let otherCrownBuilder: Instantiator<Crown>
+						let size: Int
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Garden+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Garden {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            crown: __safeDI_Crown_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                crown: crown
+		            )
+		        }
+
+		        public var crown: __safeDI_Crown_MockConfiguration { __safeDI_storage.crown }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                crown: __safeDI_Crown_MockConfiguration
+		            ) {
+		                self.crown = crown
+		            }
+
+		            let crown: __safeDI_Crown_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Garden {
+		        Garden.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Garden {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                let leftOut = ownFieldLeftOut || self.isLeftOut
+		                if leftOut, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_crown(__safeDI_entered: __safeDI_Entered<__safeDI_Crown_MockConfiguration>) -> Crown {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? __safeDI_Drop_MockConfiguration() : __safeDI_entered.configuration.drop))
+		            let growingBuilder = ErasedInstantiator<(), any Growing> { __safeDI_growingBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(5, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true)) }
+		            return Crown.__safeDI_init(drop: drop, growingBuilder: growingBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_drop(__safeDI_entered: __safeDI_Entered<__safeDI_Drop_MockConfiguration>) -> Drop {
+		            let acornBuilder = SendableInstantiator<Acorn> { __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true)) }
+		            let otherCrownBuilder = Instantiator<Crown> { __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true)) }
+		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
+		            let branch: Branch = __safeDI_branch(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_Branch_MockConfiguration(), ownFieldLeftOut: true))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_growingBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> any Growing {
+		            let branch: Branch = __safeDI_branch_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_Branch_MockConfiguration(), ownFieldLeftOut: true))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_branch_(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        }
+		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.crown))
+		        return Garden(crown: crown)
+		    }
+		}
+
+		extension Garden {
+		    public enum __safeDI_Garden_mock_51799E6AA5E7B634 {}
 		}
 		#endif
 		""")
