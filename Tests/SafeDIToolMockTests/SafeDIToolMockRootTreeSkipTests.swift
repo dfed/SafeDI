@@ -6589,9 +6589,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Each layer adds the same work, 88, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
-		// and 3,926 at 3 to 6 layers.
-		#expect(work == [322, 410, 498, 586, 1_114, 2_170])
+		// Each layer adds the same work, 86, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
+		// and 3,926 at 3 to 6 layers; keyed by the members of the cycle above each place of a cycle's function, 322, 410, 498,
+		// 586, 1,114 and 2,170.
+		#expect(work == [316, 402, 488, 574, 1_090, 2_122])
 	}
 
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {

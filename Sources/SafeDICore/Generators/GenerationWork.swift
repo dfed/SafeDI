@@ -454,11 +454,12 @@ public struct GenerationWork: Sendable {
 		/// A mock root none of whose children reaches one walks nothing, so layers of builders that link back up cost their
 		/// records and edges, not their paths.
 		case findingMockRootCycleErrorSites
-		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
-		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
-		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
-		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
-		/// every member above and by the labels declared above, places and states were one per path.
+		/// Solving the parameters of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`): each
+		/// declaration and edge the dominator tree, the edges' kinds, the walk from the root and the loops visit, each time
+		/// the worklist works out what a declaration receives, each function each pass reads, and each declaration a closing
+		/// call's pass reads. Each fact is one per declaration, so layers of builders that each build both builders of the
+		/// next layer inside one cycle count their declarations and edges; keyed by the members of a cycle above each place,
+		/// the places were one per route through the layers.
 		case walkingCycleFunctionBodies
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
