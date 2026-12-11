@@ -90,6 +90,70 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsMateInsideSeamCall_whenRootWrapsMateOfSeamInLoopOfBuildersThroughReceivedFunction() async throws {
+		// `Root` declares `t5Builder` and `t0Builder`, which receive each other only if available, and `T0` is a seam. `T6`
+		// builds itself, under `T3` and `T0` and in `Root`, so the root's loop is built two ways: it wraps `t5Builder`
+		// through a `_received` function, which makes `t0Builder` again through the seam call's own function, and the call
+		// makes `t5Builder` again through that `_received` function before its guard, where the call was refused before.
+		let feature = [
+			seamFixtureType(named: "T0", isSeam: true, declarations: ["@Instantiated let t6Builder: SendableInstantiator<T6>", "@Received(onlyIfAvailable: true) let t5Builder: SendableInstantiator<T5>?"], conformances: ", Sendable"),
+			seamFixtureType(named: "T3", declarations: ["@Instantiated let t6Builder: SendableInstantiator<T6>"], conformances: ", Sendable"),
+			seamFixtureType(named: "T5", declarations: ["@Received(onlyIfAvailable: true) let t0Builder: SendableInstantiator<T0>?"], conformances: ", Sendable"),
+			seamFixtureType(named: "T6", declarations: ["@Instantiated let t6Builder: SendableInstantiator<T6>"], conformances: ", Sendable"),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let t5Builder: SendableInstantiator<T5>", "@Instantiated let t0Builder: SendableInstantiator<T0>", "@Instantiated let t3Builder: SendableInstantiator<T3>", "@Instantiated let t6: T6"], conformances: ", Sendable")
+		let modules = Self.modules(feature: feature, app: [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        @Sendable nonisolated func __safeDI_t5Builder(t0Builder: SendableInstantiator<T0>?) -> T5 {
+			            T5(t0Builder: t0Builder)
+			        }
+			        @Sendable nonisolated func __safeDI_t5Builder_received() -> T5 {
+			            let t0Builder = SendableInstantiator<T0>(__safeDI_t0Builder)
+			            return __safeDI_t5Builder(t0Builder: t0Builder)
+			        }
+			        let t5Builder = SendableInstantiator<T5>(__safeDI_t5Builder_received)
+			        @Sendable nonisolated func __safeDI_t0Builder() -> T0 {
+			            let t5Builder = SendableInstantiator<T5>(__safeDI_t5Builder_received)
+			            _ = T0.__safeDI_T0_D46214DB6E9BD584.self\(Self.callComment(module: "Feature"))
+			            return T0(__safeDI_t5Builder: t5Builder)
+			        }
+			        let t0Builder = SendableInstantiator<T0>(__safeDI_t0Builder)
+			        @Sendable nonisolated func __safeDI_t6Builder() -> T6 {
+			            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+			            return T6(t6Builder: t6Builder)
+			        }
+			        @Sendable nonisolated func __safeDI_t3Builder() -> T3 {
+			            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+			            return T3(t6Builder: t6Builder)
+			        }
+			        let t3Builder = SendableInstantiator<T3>(__safeDI_t3Builder)
+			        func __safeDI_t6() -> T6 {
+			            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
+			            return T6(t6Builder: t6Builder)
+			        }
+			        let t6: T6 = __safeDI_t6()
+			        self.init(t5Builder: t5Builder, t0Builder: t0Builder, t3Builder: t3Builder, t6: t6)
+			    }
+			}
+			""",
+		])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature), app: [root]), probes: [
+			DifferentialValueProbe("Root()"),
+			DifferentialValueProbe("Root().t0Builder.instantiate().t5Builder?.instantiate()"),
+			DifferentialValueProbe("Root().t5Builder.instantiate().t0Builder?.instantiate().t5Builder?.instantiate()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesSeamTheRebinding_whenSeamReceivesErasedInstantiatorOnlyIfAvailableInsideCallersLoop() async throws {
 		// As above, with `screenBBuilder` an erased instantiator and `ScreenB` a seam whose call makes `screenABuilder`
 		// again: `Root` declares `screenBBuilder` after `screenABuilder`, and `Detail` receives it only if available, so a
