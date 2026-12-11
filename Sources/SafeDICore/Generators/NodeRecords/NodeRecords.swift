@@ -762,15 +762,9 @@ struct NodeRecords: Sendable {
 			let rootHomesMemberOfRootsType = madeMockLoopLevels.homeLevelByMember.contains { member, home in
 				home == world.rootDeclaration && world.scope(of: member).instantiable.concreteInstantiable == rootType
 			}
-			// A struct the mock root hands its members is read through its optional only by a member that takes the places its
-			// world's cycles enter (`mockLoopRebindingArguments`), so the root is an optional home of such a struct only where
-			// every member it is the home of takes them.
-			let rootStructIsReadByMembersTakingNoPlaces = madeMockLoopLevels.plainStructByLevel[world.rootDeclaration] != nil && madeMockLoopLevels.homeLevelByMember.contains { member, home in
-				home == world.rootDeclaration && !Self.takesMockEnteredPlaces(member, in: enteredSlots)
-			}
 			for (member, home) in madeMockLoopLevels.homeLevelByMember {
 				let mayBeEnteredLeftOut = home == world.rootDeclaration
-					? !rootHomesMemberOfRootsType && !rootStructIsReadByMembersTakingNoPlaces && madeMockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
+					? !rootHomesMemberOfRootsType && madeMockLoopLevels.loopLevelsByMember[member, default: []].contains { $0 != home && enteredSlots.mayBeEnteredLeftOutByDeclaration[Int($0)] }
 					: enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(home)]
 				if mayBeEnteredLeftOut {
 					optionalHomes.insert(home)

@@ -1020,7 +1020,7 @@ extension NodeRecords {
 					staysOutsideSendableFunctions: entered.staysOutsideSendableFunctions,
 				))
 			} else {
-				arguments.append(mockEnteredPlacesArgument(to: member, handing: leavesOut ? .emptyInitialization(configurationType) : field, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
+				arguments.append(mockEnteredPlacesArgument(to: member, handing: leavesOut ? (isConfigured(member, in: world) ? .emptyInitialization(configurationType) : .spliced([.text("nil")])) : field, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
 			}
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
 		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
@@ -1029,10 +1029,21 @@ extension NodeRecords {
 			// A member read here takes no places entered, and its struct field is `nil` where left out
 			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
 			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none.
+			let fieldLabel = levelFieldLabel(of: member, property: property, in: world, levels: levels)
+			// The level's struct is optional where its home may be entered left out, beside a member that takes the places
+			// entered: `nil` there, the member is made again with no override, as 2.4.5 makes it beneath the level left out.
+			let value: ValuePath = if case .optional = level.type {
+				.spliced([
+					.text("\(level.parameterName)?.\(fieldLabel.spelledAsMemberDeclarationName) ?? "),
+					.value(isConfigured(member, in: world) ? .emptyInitialization(type) : .spliced([.text("nil")])),
+				])
+			} else {
+				.member(fieldLabel, of: .passedArgument(level.parameterName))
+			}
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
-				value: .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: .passedArgument(level.parameterName)),
+				value: value,
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}

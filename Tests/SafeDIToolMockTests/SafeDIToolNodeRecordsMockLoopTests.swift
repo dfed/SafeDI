@@ -902,9 +902,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// The mock root `Root` homes the loop of `A` and `B` that `L` and `X` enter, and builds `A`, `B` and `L` itself. `A` and
-	/// `B` take none of the places the world's cycles enter, so they read the struct the root hands them as it is, never
-	/// through its optional: the root is no optional home of that struct, where it was one before and its members read an
-	/// optional they cannot read, which does not compile.
+	/// `B` take none of the places the world's cycles enter, so each reads its field of the root's optional struct through
+	/// the optional, its override where the struct is made and none where it is `nil`, where it read the field of the
+	/// optional itself before, which does not compile.
 	@Test
 	mutating func mock_readsLoopStructOfMockRootAsIs_whenRootHomesLoopMembersTakingNoEnteredPlaces() async throws {
 		let fixture = """
@@ -1099,6 +1099,101 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		probe A built by L takes its override's Stamp
 		Bool true
 		probe A built by L's B takes the same override's Stamp
+		Bool true
+
+		""")
+	}
+
+	/// As the mock root's loop above, one level down: `H`, which the mock root builds, homes the loop of `A` and `B`, which
+	/// take none of the places the world's cycles enter, and `X` enters `H` left out. Each reads its field of `H`'s optional
+	/// struct through the optional, where it read the field of the optional itself, which does not compile.
+	@Test
+	mutating func mock_readsLoopStructOfOptionalHomeThroughItsOptional_whenHomeBelowMockRootHomesMembersTakingNoEnteredPlaces() async throws {
+		let fixture = """
+		public final class Stamp {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(hBuilder: Instantiator<H>, stamp: Stamp = Stamp()) {
+		        self.hBuilder = hBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let hBuilder: Instantiator<H>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class H: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, lBuilder: Instantiator<L>, xBuilder: Instantiator<X>, stamp: Stamp = Stamp()) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.lBuilder = lBuilder
+		        self.xBuilder = xBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let lBuilder: Instantiator<L>
+		    @Instantiated let xBuilder: Instantiator<X>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(bBuilder: Instantiator<B>) {
+		        self.bBuilder = bBuilder
+		    }
+		    @Received let bBuilder: Instantiator<B>
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(aBuilder: Instantiator<A>) {
+		        self.aBuilder = aBuilder
+		    }
+		    @Received let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class L: Instantiable {
+		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
+		        self.aBuilder = aBuilder
+		        self.bBuilder = bBuilder
+		        self.stamp = stamp
+		    }
+		    @Instantiated let aBuilder: Instantiator<A>
+		    @Instantiated let bBuilder: Instantiator<B>
+		    let stamp: Stamp
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(hBuilder: Instantiator<H>) {
+		        self.hBuilder = hBuilder
+		    }
+		    @Instantiated let hBuilder: Instantiator<H>
+		}
+		"""
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "L takes its override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(hBuilder: .init(lBuilder: .init(stamp: stamp)))).hBuilder.instantiate().lBuilder.instantiate().stamp === stamp }()"),
+				DifferentialValueProbe(name: "the H an X beneath H builds takes H's override's Stamp", expression: "{ let stamp = Stamp(); return Root.mock(safeDIOverrides: .init(hBuilder: .init(stamp: stamp))).hBuilder.instantiate().xBuilder.instantiate().hBuilder.instantiate().stamp === stamp }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe L takes its override's Stamp
+		Bool true
+		probe the H an X beneath H builds takes H's override's Stamp
 		Bool true
 
 		""")
