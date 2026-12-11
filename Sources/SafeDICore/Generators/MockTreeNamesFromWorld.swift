@@ -213,7 +213,14 @@ enum MockTreeNamesFromWorld {
 					pending.append((callEdges[edgeIndex].child, isInsideSendableFunction || world.fillBuildsInSendableFunction(atEdge: edgeIndex)))
 				}
 				continue
-			case .fill, .initializer, .handWrittenMock, .constructionFunction:
+			case .fill:
+				// A fill that calls another module's public mock and fills a builder of it is a call that fills builders too:
+				// the mock root takes a builder of each family it fills, as 2.4.5's does (corpus graph 62-1, where `Q`'s fill
+				// calls `ServiceImpl`'s public mock, whose hole the caller's module fills). Its tree is read on beneath it.
+				if world.scope(of: declaration).publicMockCall != nil, fillsBuilders(world.scope(of: declaration)), let call = world.scope(of: declaration).publicMockCall {
+					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
+				}
+			case .initializer, .handWrittenMock, .constructionFunction:
 				break
 			}
 			if let property = world.property(of: declaration) {
@@ -648,13 +655,17 @@ enum MockTreeNamesFromWorld {
 	/// builders it passes up). Every such call is one, whatever it passes up, so no name a later binding takes can shadow a
 	/// name its fills declare.
 	private static func isCallThatFillsBuilders(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		world.construction(of: declaration) == .publicMockCall
-			&& world.scope(of: declaration).holeArguments.contains { argument in
-				switch argument {
-				case .fill: true
-				case .passUp: false
-				}
+		world.construction(of: declaration) == .publicMockCall && fillsBuilders(world.scope(of: declaration))
+	}
+
+	/// Whether the call `scope` makes of another module's public mock fills a builder of it.
+	private static func fillsBuilders(_ scope: ConstructionScope) -> Bool {
+		scope.holeArguments.contains { argument in
+			switch argument {
+			case .fill: true
+			case .passUp: false
 			}
+		}
 	}
 
 	/// Whether `declaration` is a call of another module's public mock that passes a builder up: a place it does not fill, or
