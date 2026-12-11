@@ -122,7 +122,11 @@ extension NodeRecords {
 		let configurationRead: ValuePath = mockEnteredSlot(of: declaration, in: slots) == nil
 			? configuration
 			: .member(ReservedName.mockEnteredConfigurationMemberName, of: enteredArgument.value)
-		let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: configurationRead, hasConfiguration: slots.hasConfigurationByDeclaration[Int(declaration)], staysOutsideSendableFunctions: false, in: world).map(\.argument)
+		// A node that may be entered left out builds itself there with no field of its configuration
+		// (`mockConstructionRecord`'s left-out alternative), so the call hands `nil` where its places are: a field read
+		// there would make the configuration, evaluating its defaults, at each build, where the walk makes none.
+		let handsNilWhereLeftOut = world.mockRootNames.publicMock == nil && mayBeEnteredLeftOut
+		let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: configurationRead, hasConfiguration: slots.hasConfigurationByDeclaration[Int(declaration)], handingNilWhereLeftOut: handsNilWhereLeftOut ? enteredArgument.value : nil, staysOutsideSendableFunctions: false, in: world).map(\.argument)
 		// Last, the closures that make the member calls on the structs of the route to a hole the node was entered by: a
 		// function that takes the places hands on those it was handed, and a parent outside them hands those of its own
 		// route (`MockRouteParameter`).

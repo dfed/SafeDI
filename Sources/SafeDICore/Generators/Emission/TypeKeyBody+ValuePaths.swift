@@ -420,11 +420,14 @@ extension TypeKeyLayout {
 				callee
 			case let .wrapped(wrapperType):
 				"\(wrapperType.spelledForConstruction)(\(callee))"
-			case let .constructionWhenSet(positions):
+			case let .constructionWhenSet(positions),
+			     let .boundForTheRest(otherwiseKeepingArgumentsAt: positions):
 				Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
 			}
 			let value = alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result
-			if conditions.isEmpty {
+			if case .boundForTheRest = alternative.use {
+				construction = "if \(conditions.joined(separator: ", ")) { \(construction) } else { \(value) }"
+			} else if conditions.isEmpty {
 				construction = value
 			} else {
 				let otherwise = construction.hasPrefix("if ") ? construction : "{ \(construction) }"

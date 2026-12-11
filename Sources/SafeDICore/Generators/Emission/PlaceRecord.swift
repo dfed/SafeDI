@@ -625,6 +625,10 @@ struct ConstructionAlternative: Sendable {
 		/// No closure: the closure is a flag, and where it is set the place is the construction itself, called with only
 		/// the arguments at these positions, which leaves the others to their defaults.
 		case constructionWhenSet(keepingArgumentsAt: [Int])
+		/// The closure is an optional value bound as `bindingName` for the rest of the construction, its other alternatives
+		/// and its call, which read it unwrapped; where it is `nil`, the place is the construction itself, called with only the
+		/// arguments at these positions: `if let <bindingName> { <the rest> } else { <the construction> }`.
+		case boundForTheRest(otherwiseKeepingArgumentsAt: [Int])
 	}
 }
 

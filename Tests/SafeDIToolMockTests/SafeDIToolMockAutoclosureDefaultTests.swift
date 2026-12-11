@@ -659,6 +659,78 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_evaluatesNoDefaultOfConfigurationOfSendableAutoclosureField_whenConfiguredTypeIsBuiltAlongEdgeConfigurationsLeaveOut() async throws {
+		// `Screen` is configured beneath `Panel`, and built again through `Session`'s builder, an edge the configurations
+		// leave out, where it takes its initializer's defaults. The call there hands its function no field of a
+		// configuration: reading one would make a configuration, evaluating its defaults again, at each build.
+		let fixture = """
+		nonisolated(unsafe) public var titlesMade = 0
+		public func defaultTitle(_ name: String) -> String {
+		    titlesMade += 1
+		    return name
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Window: Instantiable {
+		    public init(session: Session, panel: Panel) {
+		        self.session = session
+		        self.panel = panel
+		    }
+		    @Instantiated let session: Session
+		    @Instantiated let panel: Panel
+		}
+
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(session: Session, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3, title: String = defaultTitle("Screen")) {
+		        self.session = session
+		        self.pollInterval = pollInterval()
+		        self.title = title
+		    }
+		    @Instantiated let session: Session
+		    let pollInterval: Int
+		    let title: String
+		}
+
+		@Instantiable
+		public final class Session: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>, title: String = defaultTitle("Session")) {
+		        self.screenBuilder = screenBuilder
+		        self.title = title
+		    }
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    let title: String
+		}
+		"""
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "Defaults evaluated by a build through Session's builder", expression: "{ let window = Window.mock(); let before = titlesMade; _ = window.session.screenBuilder.instantiate(); return titlesMade - before }()"),
+				DifferentialValueProbe(name: "Defaults evaluated by a build through the configured Session's builder", expression: "{ let window = Window.mock(); let before = titlesMade; _ = window.panel.screen.session.screenBuilder.instantiate(); return titlesMade - before }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Defaults evaluated by a build through Session's builder
+		Int 2
+		probe Defaults evaluated by a build through the configured Session's builder
+		Int 2
+
+		""")
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsFunctionOfTypeNoSendableAutoclosureField_whenTypeIsReachedOnlyBeneathEdgeConfigurationsLeaveOut() async throws {
 		// `Screen` is built only through `Session`'s builder, an edge the configurations leave out, so it has no configuration

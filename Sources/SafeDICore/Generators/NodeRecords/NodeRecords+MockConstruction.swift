@@ -267,10 +267,27 @@ extension NodeRecords {
 					// (`mockSendableRefusals(of:in:filledCalls:)`). Its fields are then read where its override is.
 					let takesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 					let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName })
-					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, hasConfiguration: hasConfiguration, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
+					let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: takesEnteredPlaces ? Self.mockEnteredConfiguration : handedOverrides?.value ?? slot.value, hasConfiguration: hasConfiguration, handingNilWhereLeftOut: nil, staysOutsideSendableFunctions: !takesEnteredPlaces && handedOverrides?.staysOutsideSendableFunctions == true, in: world)
 					record.passedArguments += takesEnteredPlaces ? [] : fieldArguments.map(\.argument)
 					for (position, argument) in fieldArguments {
 						record.argumentValues[position] = .spliced([.value(.passedArgument(argument.parameterName)), .text("()")])
+					}
+					// A node that may be entered left out is handed `nil` for each field there (`handsNilWhereLeftOut` in
+					// `mockArgumentsHanded(to:labeled:by:in:slots:)`): its left-out construction is the one where they are
+					// absent, and the rest reads them bound.
+					if takesEnteredPlaces, !fieldArguments.isEmpty, enteredSlots?.mayBeEnteredLeftOutByDeclaration[Int(declaration)] == true, case let .constructionWhenSet(positions) = record.alternatives.first?.use {
+						let leftOut = record.alternatives.removeFirst()
+						for (_, argument) in fieldArguments.reversed() {
+							var bound = ConstructionAlternative(
+								closure: .passedArgument(argument.parameterName),
+								bindingName: argument.parameterName,
+								requiresAbsent: [],
+								use: .boundForTheRest(otherwiseKeepingArgumentsAt: positions),
+								resultWrapper: nil,
+							)
+							bound.argumentsMadeOfOtherArguments = leftOut.argumentsMadeOfOtherArguments
+							record.alternatives.insert(bound, at: 0)
+						}
 					}
 				}
 				return readingInlinePlaceBuilder(record, of: declaration, variant: variant, in: world)

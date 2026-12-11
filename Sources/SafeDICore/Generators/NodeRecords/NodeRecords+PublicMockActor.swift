@@ -167,7 +167,10 @@ extension NodeRecords {
 	/// edge the configurations leave out (`hasConfiguration` false): its construction reads no field of a configuration
 	/// handed to it (`mockConstructionRecord`'s `fieldArgumentsPassed`), so a call that read one would make a configuration,
 	/// evaluating its defaults, at each build, where the walk makes none.
-	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, hasConfiguration: Bool, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
+	///   - leftOutEntered: The places a call hands a node that may be entered left out, whose construction then reads no
+	///     field: the call hands `nil` where they are left out, so that it reads no field of a configuration it would make
+	///     for that, and each parameter is optional (`ConstructionAlternative.Use.boundForTheRest(otherwiseKeepingArgumentsAt:)`).
+	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, hasConfiguration: Bool, handingNilWhereLeftOut leftOutEntered: ValuePath?, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
 		guard hasConfiguration, takesSendableAutoclosureFieldsAsArguments(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		// A configuration chosen by whether the place is entered left out is spelled whole before its member is read.
@@ -179,10 +182,12 @@ extension NodeRecords {
 		return mockConfigurationFieldArguments(of: declaration, in: world).compactMap { position, argument in
 			guard MockLowering.isSendableAutoclosure(argument.typeDescription) else { return nil }
 			let declared = argument.typeDescription.strippingEscaping
+			let taken = MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true)
+			let field = ValuePath.member(argument.label, of: configuration)
 			return (position, PassedArgument(
 				parameterName: freshName("\(ScopeGenerator.functionName(toBuildPropertyNamed: label))__\(argument.label)".spelledAsJoinedIdentifier, apartFrom: takenNames),
-				type: MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true),
-				value: .member(argument.label, of: configuration),
+				type: leftOutEntered == nil ? taken : .optional(taken),
+				value: leftOutEntered.map { .choice(byMember: ReservedName.mockEnteredIsLeftOutMemberName, of: $0, whenSet: .spliced([.text("nil")]), otherwise: field) } ?? field,
 				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
 			))
 		}
