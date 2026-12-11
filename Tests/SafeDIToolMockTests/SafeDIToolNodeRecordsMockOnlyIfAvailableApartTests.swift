@@ -1083,6 +1083,544 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Bench`’s one function serves its place beneath `Aisle`, as `panel`, still being built when the `Lamp` beneath it is
+	/// built, and its place as `bench`, beneath the mock root’s `panel`: the `Frame` it builds, whose `Lamp` reads `panel`
+	/// only if available and closes a cycle back on `Frame`, passes the `panel` its own call hands it, `nil` beneath
+	/// `Aisle` and the mock root’s at `bench`, as 2.4.5 passes them, where the first route’s `nil` used to be written for both.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesCallersAnswerIntoCycle_whenFunctionServesPlaceWhereLabelIsBeingBuiltAndPlaceBeneathMockRootsValue() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
+		@Instantiable(generateMock: true)
+		public final class Board: Instantiable {
+		    public init(aisle: Aisle, frameBuilder: Instantiator<Frame>, bench: Bench) {
+		        self.aisle = aisle
+		        self.frameBuilder = frameBuilder
+		        self.bench = bench
+		    }
+
+		    @Instantiated let aisle: Aisle
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Instantiated let bench: Bench
+		}
+
+		@Instantiable
+		public final class Aisle: Instantiable {
+		    public init(panel: Bench) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Bench
+		}
+
+		@Instantiable
+		public final class Bench: Instantiable {
+		    public init(frame: Frame) {
+		        self.frame = frame
+		    }
+
+		    @Instantiated let frame: Frame
+		}
+
+		@Instantiable
+		public final class Frame: Instantiable {
+		    public init(lamp: Lamp) {
+		        self.lamp = lamp
+		    }
+
+		    @Instantiated let lamp: Lamp
+		}
+
+		@Instantiable
+		public final class Lamp: Instantiable {
+		    public init(frameBuilder: Instantiator<Frame>, panel: Bench?, flag: Bool = false) {
+		        self.frameBuilder = frameBuilder
+		        self.panel = panel
+		    }
+
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Received(onlyIfAvailable: true) let panel: Bench?
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Board {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            aisle: Aisle.SafeDIMockConfiguration = .init(),
+		            frameBuilder: Frame.SafeDIMockConfiguration = .init(),
+		            bench: Bench.SafeDIMockConfiguration = .init(),
+		            panel: Bench? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                aisle: aisle,
+		                frameBuilder: frameBuilder,
+		                bench: bench
+		            )
+		            self.panel = panel
+		        }
+
+		        var aisle: Aisle.SafeDIMockConfiguration { __safeDI_storage.aisle }
+		        var frameBuilder: Frame.SafeDIMockConfiguration { __safeDI_storage.frameBuilder }
+		        var bench: Bench.SafeDIMockConfiguration { __safeDI_storage.bench }
+		        let panel: Bench?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                aisle: Aisle.SafeDIMockConfiguration,
+		                frameBuilder: Frame.SafeDIMockConfiguration,
+		                bench: Bench.SafeDIMockConfiguration
+		            ) {
+		                self.aisle = aisle
+		                self.frameBuilder = frameBuilder
+		                self.bench = bench
+		            }
+
+		            let aisle: Aisle.SafeDIMockConfiguration
+		            let frameBuilder: Frame.SafeDIMockConfiguration
+		            let bench: Bench.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Board {
+		        let panel: Bench? = safeDIOverrides.panel
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_panel(panel: Bench?, safeDIOverrides: Bench.SafeDIMockConfiguration) -> Bench {
+		            let frame: Frame = __safeDI_frame(panel: panel, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.frame))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frame) } else { Bench(frame: frame) }
+		        }
+		        func __safeDI_frame(panel: Bench?, __safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
+		            let lamp: Lamp = __safeDI_lamp(panel: panel, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.lamp))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(lamp) } else { Frame(lamp: lamp) }
+		        }
+		        func __safeDI_lamp(panel: Bench?, __safeDI_entered: __safeDI_Entered<Lamp.SafeDIMockConfiguration>) -> Lamp {
+		            let frameBuilder = Instantiator<Frame> { __safeDI_frameBuilder(panel: panel, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, Frame.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if __safeDI_entered.isLeftOut { Lamp(frameBuilder: frameBuilder, panel: panel) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, panel, __safeDI_entered.configuration.flag) } else { Lamp(frameBuilder: frameBuilder, panel: panel, flag: __safeDI_entered.configuration.flag) }
+		        }
+		        func __safeDI_frameBuilder(panel: Bench?, __safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
+		            let lamp: Lamp = __safeDI_lamp(panel: panel, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Lamp.SafeDIMockConfiguration() : __safeDI_entered.configuration.lamp))
+		            return if __safeDI_entered.isLeftOut { Frame(lamp: lamp) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(lamp) } else { Frame(lamp: lamp) }
+		        }
+		        func __safeDI_aisle(safeDIOverrides: Aisle.SafeDIMockConfiguration) -> Aisle {
+		            let panel: Bench = __safeDI_panel(panel: nil, safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Aisle(panel: panel) }
+		        }
+		        let aisle: Aisle = __safeDI_aisle(safeDIOverrides: safeDIOverrides.aisle)
+		        let frameBuilder = Instantiator<Frame> { __safeDI_frameBuilder(panel: panel, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.frameBuilder, nearestOfType: true)) }
+		        let bench: Bench = __safeDI_panel(panel: panel, safeDIOverrides: safeDIOverrides.bench)
+		        return Board(aisle: aisle, frameBuilder: frameBuilder, bench: bench)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Badge` is built as `badge` beneath `Frame`, where the `Label` beneath it reads `badge` only if available while it is
+	/// being built, and through the mock root’s `badgeBuilder`, beneath the mock root’s `badge`. The two places share one
+	/// function, which takes `badge` from its calls: `Frame`’s passes `nil`, the builder’s the mock root’s, as 2.4.5 passes
+	/// them, where both used to pass `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesLabelFromItsCalls_whenTwoPlacesOfOneFunctionAnswerReceiveOnlyIfAvailableApart() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
+		@Instantiable(generateMock: true)
+		public final class Board: Instantiable {
+		    public init(frame: Frame, badgeBuilder: Instantiator<Badge>) {
+		        self.frame = frame
+		        self.badgeBuilder = badgeBuilder
+		    }
+
+		    @Instantiated let frame: Frame
+		    @Instantiated let badgeBuilder: Instantiator<Badge>
+		}
+
+		@Instantiable
+		public final class Frame: Instantiable {
+		    public init(badge: Badge) {
+		        self.badge = badge
+		    }
+
+		    @Instantiated let badge: Badge
+		}
+
+		@Instantiable
+		public final class Badge: Instantiable {
+		    public init(label: Label) {
+		        self.label = label
+		    }
+
+		    @Instantiated let label: Label
+		}
+
+		@Instantiable
+		public final class Label: Instantiable {
+		    public init(frameBuilder: Instantiator<Frame>, badge: Badge?) {
+		        self.frameBuilder = frameBuilder
+		        self.badge = badge
+		    }
+
+		    @Instantiated let frameBuilder: Instantiator<Frame>
+		    @Received(onlyIfAvailable: true) let badge: Badge?
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Board {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            frame: Frame.SafeDIMockConfiguration = .init(),
+		            badgeBuilder: Badge.SafeDIMockConfiguration = .init(),
+		            badge: Badge? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                frame: frame,
+		                badgeBuilder: badgeBuilder
+		            )
+		            self.badge = badge
+		        }
+
+		        var frame: Frame.SafeDIMockConfiguration { __safeDI_storage.frame }
+		        var badgeBuilder: Badge.SafeDIMockConfiguration { __safeDI_storage.badgeBuilder }
+		        let badge: Badge?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                frame: Frame.SafeDIMockConfiguration,
+		                badgeBuilder: Badge.SafeDIMockConfiguration
+		            ) {
+		                self.frame = frame
+		                self.badgeBuilder = badgeBuilder
+		            }
+
+		            let frame: Frame.SafeDIMockConfiguration
+		            let badgeBuilder: Badge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Board {
+		        let badge: Badge? = safeDIOverrides.badge
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_frame(__safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
+		            let badge: Badge = __safeDI_badge(badge: nil, __safeDI_entered: __safeDI_entered.entering(0, Badge.SafeDIMockConfiguration(), nearestOfType: true))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge) } else { Frame(badge: badge) }
+		        }
+		        func __safeDI_badge(badge: Badge?, __safeDI_entered: __safeDI_Entered<Badge.SafeDIMockConfiguration>) -> Badge {
+		            let label: Label = __safeDI_label(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.label))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(label) } else { Badge(label: label) }
+		        }
+		        func __safeDI_label(badge: Badge?, __safeDI_entered: __safeDI_Entered<Label.SafeDIMockConfiguration>) -> Label {
+		            let frameBuilder = Instantiator<Frame> { __safeDI_frame(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.frameBuilder, nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, badge) } else { Label(frameBuilder: frameBuilder, badge: badge) }
+		        }
+		        let frame: Frame = __safeDI_frame(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.frame))
+		        let badgeBuilder = Instantiator<Badge> { __safeDI_badge(badge: badge, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.badgeBuilder)) }
+		        return Board(frame: frame, badgeBuilder: badgeBuilder)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Shelf` builds an `Aisle`, and so does the `Crate` beside it, which declares the `token` the `Label` beneath each
+	/// `Aisle` reads only if available. `Aisle` and `Bin` have one function each, which both places call: the `Label`
+	/// beneath `Shelf`’s own `Aisle` reads the override of `token` that `mock()` wraps apart, and the one beneath the
+	/// `Crate`’s reads the `Crate`’s `token`. The functions take the label, which the mock root’s call passes its wrapper,
+	/// where the `Label` beneath `Shelf`’s `Aisle` used to be passed `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesMockRootsWrapperThroughSharedFunctions_whenSiblingDeclaresLabelAboveOtherPlaceOfThem() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
+		@Instantiable
+		public final class Value: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Shelf: Instantiable {
+		    public init(aisle: Aisle, crate: Crate) {
+		        self.aisle = aisle
+		        self.crate = crate
+		    }
+
+		    @Instantiated let aisle: Aisle
+		    @Instantiated let crate: Crate
+		}
+
+		@Instantiable
+		public final class Crate: Instantiable {
+		    public init(aisleBuilder: Instantiator<Aisle>, token: LazilyInstantiated<Value>) {
+		        self.aisleBuilder = aisleBuilder
+		        self.token = token
+		    }
+
+		    @Instantiated let aisleBuilder: Instantiator<Aisle>
+		    @Instantiated let token: LazilyInstantiated<Value>
+		}
+
+		@Instantiable
+		public final class Aisle: Instantiable {
+		    public init(binBuilder: Instantiator<Bin>) {
+		        self.binBuilder = binBuilder
+		    }
+
+		    @Instantiated let binBuilder: Instantiator<Bin>
+		}
+
+		@Instantiable
+		public final class Bin: Instantiable {
+		    public init(labelBuilder: Instantiator<Label>) {
+		        self.labelBuilder = labelBuilder
+		    }
+
+		    @Instantiated let labelBuilder: Instantiator<Label>
+		}
+
+		@Instantiable
+		public final class Label: Instantiable {
+		    public init(token: LazilyInstantiated<Value>?) {
+		        self.token = token
+		    }
+
+		    @Received(onlyIfAvailable: true) let token: LazilyInstantiated<Value>?
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Shelf {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            aisle: Aisle.SafeDIMockConfiguration = .init(),
+		            crate: Crate.SafeDIMockConfiguration = .init(),
+		            token: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                aisle: aisle,
+		                crate: crate
+		            )
+		            self.token = token
+		        }
+
+		        var aisle: Aisle.SafeDIMockConfiguration { __safeDI_storage.aisle }
+		        var crate: Crate.SafeDIMockConfiguration { __safeDI_storage.crate }
+		        let token: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                aisle: Aisle.SafeDIMockConfiguration,
+		                crate: Crate.SafeDIMockConfiguration
+		            ) {
+		                self.aisle = aisle
+		                self.crate = crate
+		            }
+
+		            let aisle: Aisle.SafeDIMockConfiguration
+		            let crate: Crate.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Shelf {
+		        let token: Value? = safeDIOverrides.token
+		        let token_lazilyInstantiated = token.map { instance in LazilyInstantiated<Value> { instance } }
+		        func __safeDI_aisle(token: LazilyInstantiated<Value>?, safeDIOverrides: Aisle.SafeDIMockConfiguration) -> Aisle {
+		            let binBuilder = Instantiator<Bin> {
+		                __safeDI_binBuilder(token: token, safeDIOverrides: safeDIOverrides.binBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(binBuilder) } else { Aisle(binBuilder: binBuilder) }
+		        }
+		        func __safeDI_binBuilder(token: LazilyInstantiated<Value>?, safeDIOverrides: Bin.SafeDIMockConfiguration) -> Bin {
+		            let labelBuilder = Instantiator<Label> {
+		                __safeDI_labelBuilder(token: token, safeDIOverrides: safeDIOverrides.labelBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(labelBuilder) } else { Bin(labelBuilder: labelBuilder) }
+		        }
+		        func __safeDI_labelBuilder(token: LazilyInstantiated<Value>?, safeDIOverrides: ((LazilyInstantiated<Value>?) -> Label)?) -> Label {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Label(token: token) }
+		        }
+		        let aisle: Aisle = __safeDI_aisle(token: token_lazilyInstantiated, safeDIOverrides: safeDIOverrides.aisle)
+		        func __safeDI_token(safeDIOverrides: (() -> Value)?) -> Value {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Value() }
+		        }
+		        func __safeDI_crate(safeDIOverrides: Crate.SafeDIMockConfiguration) -> Crate {
+		            let token = LazilyInstantiated<Value> {
+		                __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		            }
+		            let aisleBuilder = Instantiator<Aisle> {
+		                __safeDI_aisle(token: token, safeDIOverrides: safeDIOverrides.aisleBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aisleBuilder, token) } else { Crate(aisleBuilder: aisleBuilder, token: token) }
+		        }
+		        let crate: Crate = __safeDI_crate(safeDIOverrides: safeDIOverrides.crate)
+		        return Shelf(aisle: aisle, crate: crate)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Screen` builds a `Badge` and a `Flow` builder, and the `Flow` forwards the `token` the `Badge` reads only if
+	/// available and builds `Screen` again, so `Badge`’s one function serves the mock root’s `Badge`, which reads the override
+	/// of `token` that `mock()` wraps apart, and the `Badge` of each `Screen` the `Flow` builds, which reads the `Flow`’s
+	/// `token`. The mock root’s call passes its wrapper, where it used to call a function of its own that passed `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesMockRootsWrapperToFunctionBesideCycle_whenCycleForwardsLabelToItsOtherPlace() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["All.swift": """
+		public final class Value {}
+
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Screen: Instantiable {
+		    public init(flowBuilder: Instantiator<Flow>, badge: Badge) {
+		        self.flowBuilder = flowBuilder
+		        self.badge = badge
+		    }
+
+		    @Instantiated let flowBuilder: Instantiator<Flow>
+		    @Instantiated let badge: Badge
+		}
+
+		@Instantiable
+		public final class Flow: Instantiable {
+		    public init(token: LazilyInstantiated<Value>, screenBuilder: Instantiator<Screen>) {
+		        self.token = token
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Forwarded let token: LazilyInstantiated<Value>
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		}
+
+		@Instantiable
+		public final class Badge: Instantiable {
+		    public init(token: LazilyInstantiated<Value>?, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received(onlyIfAvailable: true) let token: LazilyInstantiated<Value>?
+		    @Instantiated let leaf: Leaf
+		}
+		"""], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["All+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            flowBuilder: Flow.SafeDIMockConfiguration = .init(),
+		            badge: Badge.SafeDIMockConfiguration = .init(),
+		            token: Value? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                flowBuilder: flowBuilder,
+		                badge: badge
+		            )
+		            self.token = token
+		        }
+
+		        var flowBuilder: Flow.SafeDIMockConfiguration { __safeDI_storage.flowBuilder }
+		        var badge: Badge.SafeDIMockConfiguration { __safeDI_storage.badge }
+		        let token: Value?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                flowBuilder: Flow.SafeDIMockConfiguration,
+		                badge: Badge.SafeDIMockConfiguration
+		            ) {
+		                self.flowBuilder = flowBuilder
+		                self.badge = badge
+		            }
+
+		            let flowBuilder: Flow.SafeDIMockConfiguration
+		            let badge: Badge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let token: Value? = safeDIOverrides.token
+		        let token_lazilyInstantiated = token.map { instance in LazilyInstantiated<Value> { instance } }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_flowBuilder(token: LazilyInstantiated<Value>, __safeDI_entered: __safeDI_Entered<Flow.SafeDIMockConfiguration>) -> Flow {
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(token: token, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screenBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(token, screenBuilder) } else { Flow(token: token, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(token: LazilyInstantiated<Value>, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(token: $0, __safeDI_entered: __safeDI_entered.entering(0, Flow.SafeDIMockConfiguration())) }
+		            let badge: Badge = __safeDI_badge(token: token, safeDIOverrides: __safeDI_entered.configuration.badge)
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(flowBuilder, badge) } else { Screen(flowBuilder: flowBuilder, badge: badge) }
+		        }
+		        func __safeDI_badge(token: LazilyInstantiated<Value>?, safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Badge(token: token, leaf: leaf) }
+		        }
+		        let flowBuilder = Instantiator<Flow> { __safeDI_flowBuilder(token: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.flowBuilder)) }
+		        let badge: Badge = __safeDI_badge(token: token_lazilyInstantiated, safeDIOverrides: safeDIOverrides.badge)
+		        return Screen(flowBuilder: flowBuilder, badge: badge)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            badge: Badge.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Flow>, Badge) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                badge: badge,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var badge: Badge.SafeDIMockConfiguration { __safeDI_storage.badge }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Flow>, Badge) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                badge: Badge.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Flow>, Badge) -> Screen)?
+		            ) {
+		                self.badge = badge
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let badge: Badge.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Flow>, Badge) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

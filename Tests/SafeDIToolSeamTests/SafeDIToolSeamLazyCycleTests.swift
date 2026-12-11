@@ -2397,19 +2397,697 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test(arguments: ["true", ".public"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesOnlyIfAvailableAnsweredApart_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async {
+	mutating func mock_passesEachCallsAnswer_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async throws {
 		// The two tests above in `Core`'s package, with `Screen` also building `Service`'s tree outside the cycle. `TokenCache`
-		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart, so its read is
-		// answered per call only where every caller's function takes `filter`; `Screen`'s, which builds `otherService`, takes
-		// none, so the records refuse the mock, which 2.4.5 generates.
+		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart. `Screen`'s
+		// function, which builds `otherService`, takes no `filter`; the calls of the functions `Service`'s trees share answer it
+		// per call, which 2.4.5 generates with the same values (the value kit compares them).
 		let appFiles = [
 			Self.screen(generateMock: generateMock, declarations: ["@Instantiated let otherService: Service"]),
 			Self.aCallingPublicMock,
 			Self.midInstantiatingFilter,
 			Self.appFilter,
 		]
-		let messages = await Self.errorMessages(generating: Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles), filesToDelete: &filesToDelete)
-		#expect(messages == ["SafeDI cannot yet generate code for `Screen`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+		let modules = Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let expected = generateMock == ".public" ? """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Hubs)
+		import Hubs
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            otherService: __safeDI_App_Service_MockConfiguration = .init(),
+		            aBuilder: __safeDI_App_A_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                otherService: otherService,
+		                aBuilder: aBuilder
+		            )
+		        }
+
+		        public var otherService: __safeDI_App_Service_MockConfiguration { __safeDI_storage.otherService }
+		        public var aBuilder: __safeDI_App_A_MockConfiguration { __safeDI_storage.aBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                otherService: __safeDI_App_Service_MockConfiguration,
+		                aBuilder: __safeDI_App_A_MockConfiguration
+		            ) {
+		                self.otherService = otherService
+		                self.aBuilder = aBuilder
+		            }
+
+		            let otherService: __safeDI_App_Service_MockConfiguration
+		            let aBuilder: __safeDI_App_A_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    static func mock(
+		        filter: (any Hub.Space.FilterProtocol)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    static func __safeDI_mock(
+		        filter: (any Hub.Space.FilterProtocol)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        final class __safeDI_Made<Configuration> {
+		            init(_ make: @escaping () -> Configuration) {
+		                self.make = make
+		            }
+		            lazy var configuration: Configuration = make()
+		            let make: () -> Configuration
+		        }
+		        struct __safeDI_Configured<Configuration> {
+		            let made: __safeDI_Made<Configuration>
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		                self.init(made: __safeDI_Made(configuration), top: top)
+		            }
+		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		                self.made = made
+		                self.top = top
+		            }
+		            let made: __safeDI_Made<Configuration>
+		            var configuration: Configuration { made.configuration }
+		            let top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.made
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(made: found.made, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		                }
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_otherService(filter: (any Hub.Space.FilterProtocol)?, safeDIOverrides: __safeDI_App_Service_MockConfiguration) -> Service {
+		            let tokenCache = if let safeDIBuilder = safeDIOverrides.tokenCache { safeDIBuilder(filter) } else { TokenCache(filter: filter) }
+		            return Service.__safeDI_init(tokenCache: tokenCache, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let otherService: Service = __safeDI_otherService(filter: filter, safeDIOverrides: safeDIOverrides.otherService)
+		        func __safeDI_aBuilder(filter: (any Hub.Space.FilterProtocol)?, __safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
+		            let service: Service = __safeDI_otherService(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            return A.__safeDI_init(service: service, midBuilder: midBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Mid_MockConfiguration>) -> Mid {
+		            let filter: any Hub.Space.FilterProtocol = __safeDI_filter(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.filter))
+		            return Mid.__safeDI_init(filter: filter, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<__safeDI_App_AppFilter_MockConfiguration>) -> any Hub.Space.FilterProtocol {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(filter: nil, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
+		            }
+		            return AppFilter.__safeDI_init(aBuilder: aBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		        }
+		        return Screen(otherService: otherService, aBuilder: aBuilder)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_4D061AF06C28784E {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Service` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Service_MockConfiguration {
+		    public init() {
+		        __safeDI_storage = __safeDI_Storage(
+		            tokenCache: nil,
+		            safeDIBuilder: nil
+		        )
+		    }
+
+		    package init(
+		        _ safeDIBuilder: ((TokenCache) -> Service)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tokenCache: nil,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    init(
+		        tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)? = nil,
+		        _ safeDIBuilder: ((TokenCache) -> Service)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tokenCache: tokenCache,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    var tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)? { __safeDI_storage.tokenCache }
+		    /// Overrides how `Service` is constructed. Parameters match the type’s initializer or custom mock method.
+		    package var safeDIBuilder: ((TokenCache) -> Service)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)?,
+		            safeDIBuilder: ((TokenCache) -> Service)?
+		        ) {
+		            self.tokenCache = tokenCache
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)?
+		        let safeDIBuilder: ((TokenCache) -> Service)?
+		    }
+		}
+
+		extension Service {
+		    static func __safeDI_init(tokenCache: TokenCache, safeDIBuilder: ((TokenCache) -> Service)?) -> Service {
+		        if let safeDIBuilder { safeDIBuilder(tokenCache) } else { Service(tokenCache: tokenCache) }
+		    }
+		}
+
+		/// Configuration for how `AppFilter` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_AppFilter_MockConfiguration {
+		    public init(
+		        _ safeDIBuilder: ((Instantiator<A>) -> AppFilter)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `AppFilter` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<A>) -> AppFilter)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            safeDIBuilder: ((Instantiator<A>) -> AppFilter)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: ((Instantiator<A>) -> AppFilter)?
+		    }
+		}
+
+		extension AppFilter {
+		    static func __safeDI_init(aBuilder: Instantiator<A>, safeDIBuilder: ((Instantiator<A>) -> AppFilter)?) -> AppFilter {
+		        if let safeDIBuilder { safeDIBuilder(aBuilder) } else { AppFilter(aBuilder: aBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Mid` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Mid_MockConfiguration {
+		    public init(
+		        filter: __safeDI_App_AppFilter_MockConfiguration = .init()
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            filter: filter,
+		            safeDIBuilder: nil
+		        )
+		    }
+
+		    init(
+		        filter: __safeDI_App_AppFilter_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            filter: filter,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var filter: __safeDI_App_AppFilter_MockConfiguration { __safeDI_storage.filter }
+		    /// Overrides how `Mid` is constructed. Parameters match the type’s initializer or custom mock method.
+		    var safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            filter: __safeDI_App_AppFilter_MockConfiguration,
+		            safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)?
+		        ) {
+		            self.filter = filter
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let filter: __safeDI_App_AppFilter_MockConfiguration
+		        let safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)?
+		    }
+		}
+
+		extension Mid {
+		    static func __safeDI_init(filter: any Hub.Space.FilterProtocol, safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)?) -> Mid {
+		        if let safeDIBuilder { safeDIBuilder(filter) } else { Mid(filter: filter) }
+		    }
+		}
+
+		/// Configuration for how `A` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_A_MockConfiguration {
+		    public init(
+		        service: __safeDI_App_Service_MockConfiguration = .init(),
+		        midBuilder: __safeDI_App_Mid_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Service, Instantiator<Mid>) -> A)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            service: service,
+		            midBuilder: midBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var service: __safeDI_App_Service_MockConfiguration { __safeDI_storage.service }
+		    public var midBuilder: __safeDI_App_Mid_MockConfiguration { __safeDI_storage.midBuilder }
+		    /// Overrides how `A` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Service, Instantiator<Mid>) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            service: __safeDI_App_Service_MockConfiguration,
+		            midBuilder: __safeDI_App_Mid_MockConfiguration,
+		            safeDIBuilder: ((Service, Instantiator<Mid>) -> A)?
+		        ) {
+		            self.service = service
+		            self.midBuilder = midBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let service: __safeDI_App_Service_MockConfiguration
+		        let midBuilder: __safeDI_App_Mid_MockConfiguration
+		        let safeDIBuilder: ((Service, Instantiator<Mid>) -> A)?
+		    }
+		}
+
+		extension A {
+		    static func __safeDI_init(service: Service, midBuilder: Instantiator<Mid>, safeDIBuilder: ((Service, Instantiator<Mid>) -> A)?) -> A {
+		        if let safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
+		    }
+		}
+		#endif
+		""" : """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Hubs)
+		import Hubs
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            otherService: Service.SafeDIMockConfiguration = .init(),
+		            aBuilder: A.SafeDIMockConfiguration = .init(),
+		            filter: (any Hub.Space.FilterProtocol)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                otherService: otherService,
+		                aBuilder: aBuilder
+		            )
+		            self.filter = filter
+		        }
+
+		        var otherService: Service.SafeDIMockConfiguration { __safeDI_storage.otherService }
+		        var aBuilder: A.SafeDIMockConfiguration { __safeDI_storage.aBuilder }
+		        let filter: (any Hub.Space.FilterProtocol)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                otherService: Service.SafeDIMockConfiguration,
+		                aBuilder: A.SafeDIMockConfiguration
+		            ) {
+		                self.otherService = otherService
+		                self.aBuilder = aBuilder
+		            }
+
+		            let otherService: Service.SafeDIMockConfiguration
+		            let aBuilder: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let filter: (any Hub.Space.FilterProtocol)? = safeDIOverrides.filter
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_otherService(filter: (any Hub.Space.FilterProtocol)?, safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+		            let tokenCache = if let safeDIBuilder = safeDIOverrides.tokenCache { safeDIBuilder(filter) } else { TokenCache(filter: filter) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tokenCache) } else { Service(tokenCache: tokenCache) }
+		        }
+		        let otherService: Service = __safeDI_otherService(filter: filter, safeDIOverrides: safeDIOverrides.otherService)
+		        func __safeDI_aBuilder(filter: (any Hub.Space.FilterProtocol)?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let service: Service = __safeDI_otherService(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
+		        }
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+		            let filter: any Hub.Space.FilterProtocol = __safeDI_filter(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.filter))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter) } else { Mid(filter: filter) }
+		        }
+		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<AppFilter.SafeDIMockConfiguration>) -> any Hub.Space.FilterProtocol {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(filter: nil, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { AppFilter(aBuilder: aBuilder) }
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		        }
+		        return Screen(otherService: otherService, aBuilder: aBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Service {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)? = nil,
+		            _ safeDIBuilder: ((TokenCache) -> Service)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                tokenCache: tokenCache,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)? { __safeDI_storage.tokenCache }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((TokenCache) -> Service)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)?,
+		                safeDIBuilder: ((TokenCache) -> Service)?
+		            ) {
+		                self.tokenCache = tokenCache
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let tokenCache: (((any Hub.Space.FilterProtocol)?) -> TokenCache)?
+		            let safeDIBuilder: ((TokenCache) -> Service)?
+		        }
+		    }
+		}
+
+		extension AppFilter {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            _ safeDIBuilder: ((Instantiator<A>) -> AppFilter)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<A>) -> AppFilter)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                safeDIBuilder: ((Instantiator<A>) -> AppFilter)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: ((Instantiator<A>) -> AppFilter)?
+		        }
+		    }
+		}
+
+		extension Mid {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            filter: AppFilter.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                filter: filter,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var filter: AppFilter.SafeDIMockConfiguration { __safeDI_storage.filter }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                filter: AppFilter.SafeDIMockConfiguration,
+		                safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)?
+		            ) {
+		                self.filter = filter
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let filter: AppFilter.SafeDIMockConfiguration
+		            let safeDIBuilder: ((any Hub.Space.FilterProtocol) -> Mid)?
+		        }
+		    }
+		}
+
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: Service.SafeDIMockConfiguration = .init(),
+		            midBuilder: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Service, Instantiator<Mid>) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                midBuilder: midBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: Service.SafeDIMockConfiguration { __safeDI_storage.service }
+		        var midBuilder: Mid.SafeDIMockConfiguration { __safeDI_storage.midBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service, Instantiator<Mid>) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIMockConfiguration,
+		                midBuilder: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Service, Instantiator<Mid>) -> A)?
+		            ) {
+		                self.service = service
+		                self.midBuilder = midBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: Service.SafeDIMockConfiguration
+		            let midBuilder: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Service, Instantiator<Mid>) -> A)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		}
+		#endif
+		"""
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + expected + "\n"])
 	}
 
 	@Test
