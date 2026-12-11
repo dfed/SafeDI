@@ -159,6 +159,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let readersBeneathDeclaration = Self.readersAtOrBeneathEachDeclaration(readersByDeclaration, in: world)
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		// By variant, the receives only if available it reads from a declaration its calls see, and those it finds no
+		// declaration of, which a mock's world with a cycle reads together across the variants of one type (below).
+		var receivesFoundByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		var receivesFoundNoDeclarationByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		// The renames whose binding is a lazy wrapper, which a function its calls answer apart takes as an optional parameter.
 		var renamesBoundToLazyWrapper = Set<Int>()
@@ -601,6 +605,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if pinning.isPinnedAtEveryCall, !isReadBeneathUnpinnedDeclaration {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
+						receivesFoundByVariant[Int(variant)].insert(dependency.property)
 						if let optionalWrappersInstance = binding.optionalWrappersInstance, optionalWrappersInstance == dependency.property.asUnwrappedProperty.asOptionalProperty {
 							optionalWrappersInstancesReadByVariant[Int(variant)].insert(optionalWrappersInstance)
 						}
@@ -612,6 +617,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					} else {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
+						receivesFoundNoDeclarationByVariant[Int(variant)].insert(dependency.property)
 						// No declaration of the label on the variant's path that answers it (`unavailablePropertiesAnsweredByNothing(of:)`):
 						// none at all, or only declarations built after the call. The world's sibling order, as the tree's, builds what a
 						// call's fills read before the call wherever it can, so one still built after it is one the tree builds after it
@@ -773,6 +779,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for rename in renamesFindingNoneAtACall.intersection(renamesBoundToLazyWrapper).sorted() {
 			guard case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, false, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename], !readsRootWrappersInstance, !readsOptionalWrapper else { continue }
 			renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: false, readsWrapperFromOptionalParameter: true, readsOptionalWrapper: false, readsOptionalCycleParameter: readsOptionalCycleParameter)
+		}
+		// In a mock's world with a cycle, the type key lays two variants of one type out as one function where they differ only
+		// in what their calls see of a label read only if available (rule 1 keys a read alike whether it is `nil` or a value),
+		// as a type built both plain and behind a `@Sendable` builder whose cycle closes on that builder is: the plain variant's
+		// call sees the label only hidden by the scope being built around it, the `@Sendable` one's sees the declaration. The
+		// function takes the label as an optional parameter, which each call passes as it sees it (`nil` beneath the hiding
+		// scope), so the variant that finds no declaration reads that parameter too, as one variant both of whose calls are
+		// merged does (`context(merging:with:…)`), rather than write `nil` where the other variant's call passes a value.
+		if holdsCycle {
+			var foundByDeclaration = [DeclarationID: Set<Property>]()
+			for (variant, found) in receivesFoundByVariant.enumerated() where !found.isEmpty {
+				foundByDeclaration[world.declaration(of: VariantID(variant)), default: []].formUnion(found)
+			}
+			for (variant, foundNothing) in receivesFoundNoDeclarationByVariant.enumerated() where !foundNothing.isEmpty {
+				unavailablePropertiesByVariant[variant].subtract(foundNothing.intersection(foundByDeclaration[world.declaration(of: VariantID(variant))] ?? []))
+			}
 		}
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
