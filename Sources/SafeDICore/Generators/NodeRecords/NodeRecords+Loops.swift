@@ -1121,7 +1121,18 @@ extension NodeRecords {
 				handed
 			}
 			let configurationType = mockConfigurationType(of: world.scope(of: member).instantiable, in: world)
-			let field: ValuePath = .member(levelFieldLabel(of: member, property: property, in: world, levels: levels), of: levelRead)
+			let fieldLabel = levelFieldLabel(of: member, property: property, in: world, levels: levels)
+			// A member only the root builds has no field in the struct a loop of `@Sendable` members is handed: its rebinding
+			// reads the local the root binds its override to, as the root's own place of it does.
+			let field: ValuePath = if let home = levels.homeLevelByMember[member],
+			                          let sendableStruct = levels.sendableStructByLevel[home],
+			                          !sendableStruct.fields.contains(where: { $0.label == fieldLabel }),
+			                          mockLoopMemberIsBuiltOnlyByRoot(member, component: Set(levels.componentByMember[member] ?? []), in: world)
+			{
+				.read(mockOverridesLocal(of: member, labeled: property.label, typed: configurationType, isConfigured: true, in: world))
+			} else {
+				.member(fieldLabel, of: levelRead)
+			}
 			// The level's overrides are optional where its home may be entered left out, but never the struct a loop of
 			// `@Sendable` members is handed, which a level binds of its own locals.
 			let levelIsOptional = if case .optional = level.type {
@@ -1154,43 +1165,46 @@ extension NodeRecords {
 			} else {
 				arguments.append(mockEnteredPlacesArgument(to: member, handing: leavesOut ? .emptyInitialization(configurationType) : field, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
 			}
-		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
-		          // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
-		          !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots),
-		          // A member that reads the locals of an extraction its parent's body binds takes no overrides either.
-		          !levels.declarationsReadingExtractionLocals.contains(member)
-		{
-			// A member read here takes no places entered, and its struct field is `nil` where left out
-			// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them (the branch above): no test
-			// or fuzzer corpus graph draws a loop of plain members whose field is optional for a member taking none.
-			let label = levelFieldLabel(of: member, property: property, in: world, levels: levels)
-			// The level's overrides are optional where its home may be entered left out (`MockLoopLevels.optionalHomes`). A
-			// member only the root builds, whose every rebinding the walk closes on the root's function, then reads `mock()`'s
-			// own field. Only such a member reads an optional level here in any test or fuzzer corpus graph: a member others
-			// build, read of an optional level, is a deliberate gap until a graph draws it.
-			let overrides: ValuePath = if case .optional = level.type, mockLoopMemberIsBuiltOnlyByRoot(member, component: Set(levels.componentByMember[member] ?? []), in: world) {
-				.spliced([
-					.value(levelRead),
-					.text("?.\(label.spelledAsMemberDeclarationName) ?? \(levels.rootOverridesName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"),
-				])
-			} else {
-				.member(label, of: levelRead)
-			}
-			arguments.append(PassedArgument(
-				parameterName: ReservedName.mockOverridesParameterName,
-				type: type,
-				value: overrides,
-				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
-			))
-			// A member whose function takes the fields its construction passes to a `@Sendable` `@autoclosure` is handed them
-			// read of the overrides it is handed, as every place of it hands them
-			// (`sendableAutoclosureFieldArguments(of:readOf:hasConfiguration:staysOutsideSendableFunctions:in:)`).
-			arguments += sendableAutoclosureFieldArguments(of: member, readOf: overrides, hasConfiguration: true, staysOutsideSendableFunctions: staysOutsideSendableFunctions, in: world).map(\.argument)
+		} else {
+			arguments += mockLoopOverridesArguments(of: member, readOf: level, levelValue: levelRead, in: world, levels: levels, slots: slots)
 		}
 		if levels.takingLevel.contains(member), !levels.membersTakingNoLevel.contains(member) {
 			arguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: levelRead, staysOutsideSendableFunctions: staysOutsideSendableFunctions))
 		}
 		return arguments
+	}
+
+	/// The overrides a call of `member`, a member of a loop of builders that takes no places entered, hands its function,
+	/// read of `levelValue`, the value of `level` where the call is: the level's field of the member, and the fields of it
+	/// its construction passes to a `@Sendable` `@autoclosure`. None where the member's function takes no overrides.
+	private static func mockLoopOverridesArguments(of member: DeclarationID, readOf level: PassedArgument, levelValue: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
+		guard let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world),
+		      // A member that reads its field of the local a `@Sendable` function above it captures takes no overrides.
+		      !readsOverridesCapturedBySendableFunction(member, in: world, slots: slots),
+		      // A member that reads the locals of an extraction its parent's body binds takes no overrides either.
+		      !levels.declarationsReadingExtractionLocals.contains(member)
+		else { return [] }
+		// A member read here takes no places entered, and its struct field is `nil` where left out
+		// (`SendableLoopStruct.Field.isNilWhereLeftOut`) only beside a member that takes them: no test or fuzzer corpus graph
+		// draws a loop of plain members whose field is optional for a member taking none.
+		let label = levelFieldLabel(of: member, property: property, in: world, levels: levels)
+		// The level's overrides are optional where its home may be entered left out (`MockLoopLevels.optionalHomes`). A
+		// member only the root builds, whose every rebinding the walk closes on the root's function, then reads `mock()`'s
+		// own field. Only such a member reads an optional level here in any test or fuzzer corpus graph: a member others
+		// build, read of an optional level, is a deliberate gap until a graph draws it.
+		let overrides: ValuePath = if case .optional = level.type, mockLoopMemberIsBuiltOnlyByRoot(member, component: Set(levels.componentByMember[member] ?? []), in: world) {
+			.spliced([
+				.value(levelValue),
+				.text("?.\(label.spelledAsMemberDeclarationName) ?? \(levels.rootOverridesName).\((world.rootLevelNames.nameApart(of: property) ?? property.label).spelledAsMemberDeclarationName)"),
+			])
+		} else {
+			.member(label, of: levelValue)
+		}
+		// A member whose function takes the fields its construction passes to a `@Sendable` `@autoclosure` is handed them
+		// read of the overrides it is handed, as every place of it hands them
+		// (`sendableAutoclosureFieldArguments(of:readOf:hasConfiguration:staysOutsideSendableFunctions:in:)`).
+		return [PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: overrides, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)]
+			+ sendableAutoclosureFieldArguments(of: member, readOf: overrides, hasConfiguration: slots?.hasConfigurationByDeclaration[Int(member)] ?? true, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions, in: world).map(\.argument)
 	}
 
 	/// The field of `member`'s home level's overrides that holds its override: its label, but the name apart where its
@@ -1272,7 +1286,9 @@ extension NodeRecords {
 			// (`mockConstructionRecord`).
 			let nameApart = world.isMockWorld && world.edges(from: world.rootDeclaration).contains(member) && !bindsUnderLabelBesideNameApart(member, in: world) ? world.rootLevelNames.nameApart(of: declaredProperty) : nil
 			let property = nameApart.map { Property(label: $0, typeDescription: unwrappedProperty.typeDescription) } ?? unwrappedProperty
-			let closedOnFunctionName = (rebindsOwnFunction ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
+			// A member that makes itself again calls its own function, whose name may be one set apart from another function
+			// built under its label.
+			let closedOnFunctionName = (member == declaration ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var closer = rebindingCalls[member] ?? rebindingRecord(
 				of: member,
 				property: property,
@@ -1666,8 +1682,12 @@ extension NodeRecords {
 	/// member's function before its cycle parameters: what the body hands it (`mockCallArguments(to:labeled:from:bodyValues:in:)`),
 	/// then its level's overrides (`mockCloserLevelArgument(closingOn:from:in:levels:slots:)`).
 	static func mockArgumentsOfCallClosingOn(_ member: DeclarationID, labeled label: String, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> [PassedArgument] {
-		mockCallArguments(to: member, labeled: label, from: .body(of: caller, slots: slots), bodyValues: [], in: world).passed
-			+ (mockCloserLevelArgument(closingOn: member, from: caller, in: world, levels: levels, slots: slots).map { [$0] } ?? [])
+		let handed = mockCallArguments(to: member, labeled: label, from: .body(of: caller, slots: slots), bodyValues: [], in: world).passed
+		guard let level = mockCloserLevelArgument(closingOn: member, from: caller, in: world, levels: levels, slots: slots) else { return handed }
+		// A member that takes no places entered is handed its overrides by no body: the call reads them of the level it
+		// hands, as a rebinding of the member does (`mockLoopRebindingArguments`).
+		let overrides = takesMockEnteredPlaces(member, in: slots) ? [] : mockLoopOverridesArguments(of: member, readOf: level, levelValue: level.value, in: world, levels: levels, slots: slots)
+		return handed + overrides + [level]
 	}
 
 	/// Whether `entry` places a mate whose function makes `declaration` again by its `_received` function's name
