@@ -1634,9 +1634,15 @@ struct FillCallerSources {
 		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).first.map { ScopeGenerator.fillCaseKey(of: scope.hole(ofArgumentAt: Int(world.fill($0).holeIndex))) }
 	}
 
-	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
+	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it: the form
+	/// itself, or, for a `LazilyInstantiated` or `SendableLazilyInstantiated` parameter, its instance in the parameter's
+	/// optionality, which the call wraps as `argument(reading:declaredAs:)` does.
 	private func isDeclaredAroundMockBody(providing parameter: Property) -> Bool {
-		rootDeclarations.first { $0.label == parameter.label }.map { CycleParameter.forms(providedBy: $0).contains(parameter) } ?? false
+		rootDeclarations.first { $0.label == parameter.label }.map { declared in
+			let forms = CycleParameter.forms(providedBy: declared)
+			let wrappedInstance = parameter.asLazilyInstantiatedInstanceProperty.map { parameter.typeDescription.isOptional ? $0.asOptionalProperty : $0 }
+			return forms.contains(parameter) || wrappedInstance.map(forms.contains) ?? false
+		} ?? false
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
