@@ -2339,6 +2339,33 @@ struct NodeRecords: Sendable {
 		// mock world's loop members are rebound from the mock's loop levels instead
 		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		var receivedFunctionNames = [VariantID: [DeclarationID: String]]()
+		// The labels a type declares on some chain of calls from the mock or production root's body down to each variant,
+		// the variant's own type among them and the root's not, made at the first ask by passing each type's labels down
+		// every call until nothing changes.
+		var labelsDeclaredOnChainsAbove: [Set<String>]?
+		// The root body's `_received` function names of the declarations whose label no type declares on any chain down to
+		// `body`: there the root's function makes again the same mates the body's chains would.
+		func rootReceivedFunctionNames(madeAgainIn body: VariantID) -> [DeclarationID: String] {
+			let labelsAbove = labelsDeclaredOnChainsAbove ?? {
+				var labels = [Set<String>](repeating: [], count: world.variantCount)
+				var pending = [VariantID]()
+				for variant in 0..<VariantID(world.variantCount) where variant != world.rootVariant {
+					labels[Int(variant)] = world.scope(of: world.declaration(of: variant)).declaredLabels
+					pending.append(variant)
+				}
+				while let caller = pending.popLast() {
+					for callee in world.calls(of: caller) where !labels[Int(caller)].isSubset(of: labels[Int(callee)]) {
+						labels[Int(callee)].formUnion(labels[Int(caller)])
+						pending.append(callee)
+					}
+				}
+				return labels
+			}()
+			labelsDeclaredOnChainsAbove = labelsAbove
+			return (receivedFunctionNames[world.rootVariant] ?? [:]).filter { declaration, _ in
+				world.property(of: declaration).map { !labelsAbove[Int(body)].contains($0.label) } ?? false
+			}
+		}
 		var parentByVariant = [VariantID: VariantID]()
 		// Each call that closes a cycle on a member's function taking cycle parameters, outside a world built two ways, which
 		// its body wraps through a `_received` function: the body, the member's declaration and the variant it closes on.
@@ -2630,8 +2657,10 @@ struct NodeRecords: Sendable {
 				// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 				// is made again through the root's: its own function can take its own wrapper as a parameter, which a
 				// rebinding of it would have nothing to pass for, where today's tree calls the root's function, which makes
-				// the root's builders again at its top (graph fuzzer seed 30000495).
-				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: receivedFunctionNames[world.rootVariant, default: [:]].merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+				// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
+				// type declares on a chain down to the body: a chain beneath another declaration of it makes that
+				// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(madeAgainIn:)`).
+				var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: rootReceivedFunctionNames(madeAgainIn: parent).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 				// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it. A
 				// member that makes itself again calls its own `_received` function, which also takes what it hands that rebinding
 				// named apart (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:bindsNothing:in:)`):
