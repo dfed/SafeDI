@@ -2309,6 +2309,183 @@ jobs:
           identity: ${{ needs.spm-tests.outputs.compile-check-identity }}
           operating-system: macOS
 
+  # The mock and seam tests in a debug build, with the newest Xcode 27 the
+  # runner image holds. Every other test job builds in release, and every
+  # other macOS job selects an Xcode 26, so neither of two things a
+  # contributor's Mac does was checked anywhere: `swift test --traits
+  # sourceBuild`, the command the guidelines give, builds in debug, where a
+  # function's stack frame is several times its size in release, and a test
+  # process there overflowed its stack in these two targets while every
+  # release job passed; and a contributor's Xcode is often newer than the
+  # one CI selects. The two targets are the ones whose tests generate the
+  # deepest graphs, and they hold most of the suite's compile checks, so
+  # this is also the one job that compiles generated code with Xcode 27's
+  # compiler.
+  #
+  # Not on a pull request: it takes a macOS runner of its own for a debug
+  # build of the package from nothing and then the two targets' tests, and
+  # the few macOS runners are what a pull request's run queues on. It runs
+  # on every push to main that changes more than Markdown, on the weekly
+  # schedule, and on a dispatch of this workflow for a branch (`gh workflow
+  # run ci.yml --ref BRANCH`), which is how a change that touches the
+  # generator's recursion is checked before it lands. It is no required
+  # check and no job needs it, so a failure here reds main's run and holds
+  # no pull request; it is a job that fails like any other, never one
+  # allowed to fail, so that the failure is seen.
+  #
+  # It replaces no step of another macOS job. None of them repeats another:
+  # "Build Framework (platform=macOS)" builds the package's products with
+  # xcodebuild, "Build Tests on Xcode 26" its tests with SwiftPM in
+  # release, and "Build SafeDITool for the Xcode 26 Tests" the one form of
+  # SafeDICore that build leaves out; DocC's debug build is of the SafeDI
+  # target alone; the example builds are each a build system or a
+  # configuration no other step builds; and CodeQL's build is the traced
+  # one its analysis reads.
+  #
+  # It restores no build and saves none. Nothing waits for it, so a
+  # restored build would save minutes nobody is waiting through, and a
+  # debug build of the tests is one more entry of several hundred megabytes
+  # in a cache quota the release builds already fill. It keeps only its own
+  # list of passed compile checks, a text file, under the identity of its
+  # own arguments and compiler, which no other job computes: its first run
+  # compiles every check of the two targets, and a later run only those
+  # whose generated code or compiler changed.
+  #
+  # Not measured yet: set the durations here from its first runs.
+  xcode-27-debug-tests:
+    name: Test Mocks and Seams in Debug on Xcode 27
+    # Waits for the Linux jobs every macOS job but the Xcode 26 tests waits
+    # for, so that the run's longest job queues for a macOS runner first.
+    needs: *after-the-long-macos-job-queues
+    # A push to main and a dispatch only: never a pull request, and not the
+    # weekly run, whose result nobody is waiting for.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.source != 'false' }}
+    # Runs on macOS because it builds and tests with Xcode 27's Swift, and
+    # the stack a test process gets is the operating system's.
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      # What the guidelines' local command passes, and nothing else: the
+      # default configuration is debug, and the build system is the
+      # compiler's default. The compile check identity hashes these words.
+      SWIFT_TEST_ARGUMENTS: --traits sourceBuild
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # The newest Xcode 27 on the image, by version order, since an image
+      # holds several and their names change with each release. An image
+      # with none fails here and names what it holds, so that the job never
+      # passes for having tested with another Xcode.
+      - name: Select the Newest Xcode 27
+        run: |
+          shopt -s nullglob
+          installed=(/Applications/Xcode_27*.app)
+          if [ ${#installed[@]} -eq 0 ]; then
+            echo "::error::This runner image holds no Xcode 27. It holds: $(find /Applications -maxdepth 1 -name 'Xcode*.app' | sort | tr '\n' ' ')"
+            exit 1
+          fi
+          xcode=$(printf '%s\n' "${installed[@]}" | sort -V | tail -n 1)
+          echo "Selecting $xcode of: ${installed[*]}"
+          sudo xcode-select --switch "$xcode/Contents/Developer"
+          xcrun swift --version
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      # SwiftPM leaves `TemporaryDirectory.*` folders in its temporary
+      # directory, so the build and the tests get one outside the system's
+      # and outside the checkout, as the guidelines ask of a local run, and
+      # the job's last step empties it.
+      - name: Build Framework and Tests in Debug
+        run: |
+          echo "memory: $(( $(sysctl -n hw.memsize) / 1048576 )) MB, $(sysctl -n hw.ncpu) cores"
+          mkdir -p "$HOME/Library/Caches/SafeDITests/swiftpm"
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          TMPDIR="$HOME/Library/Caches/SafeDITests/swiftpm" xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
+      # The job's own list of passed compile checks, as the Xcode 26 parts
+      # keep theirs ("Compute Compile Check Identity" there says what the
+      # identity covers). It reads no shared list and uploads none: no other
+      # job has this identity.
+      - name: Compute Compile Check Identity
+        id: compile-check-identity
+        run: |
+          # Assign first, so a failing script fails this step.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          identity=$(.github/scripts/compile-check-identity.sh $SWIFT_TEST_ARGUMENTS)
+          test "${#identity}" -eq 64
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Restore Passed Compile Checks
+        uses: actions/cache/restore@v6
+        with:
+          path: .compile-check-cache
+          key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-
+      # The selections of the Xcode 26 tests' `seams` and `mocks` parts,
+      # together: `swift test` runs a test that matches either filter.
+      - name: Test Mocks and Seams in Debug
+        id: tests
+        env:
+          SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
+          SELECTION: --filter ^SafeDIToolSeamTests\. --filter ^SafeDIToolMockTests\.
+        run: |
+          # shellcheck disable=SC2086 # The arguments and the selection are words to split.
+          # A selection is a regular expression, whose `?` and `*` are not
+          # for the shell to match against file names.
+          set -f
+          TMPDIR="$HOME/Library/Caches/SafeDITests/swiftpm" xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS $SELECTION
+      # As after the Xcode 26 parts' tests: what a stopped test step left
+      # running would write the directory the save below reads.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
+      # A test process that overflows its stack is ended by a signal and
+      # leaves no stack in the log, only the tests that had started. macOS
+      # writes the crashed process's stacks to a report a few seconds later,
+      # which names the recursion; this keeps it with the run. The wait is
+      # for that report: half a minute at most, and only after a failed test
+      # step.
+      - name: Collect Crash Reports
+        id: crash-reports
+        if: ${{ always() && steps.tests.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for _ in 1 2 3 4 5 6; do
+            if find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | grep -q .; then
+              break
+            fi
+            sleep 5
+          done
+          mkdir crash-reports
+          find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -exec cp {} crash-reports/ \; 2>/dev/null || true
+          ls -l crash-reports
+          echo "count=$(find crash-reports -type f | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: Upload Crash Reports
+        if: ${{ always() && steps.crash-reports.outputs.count != '' && steps.crash-reports.outputs.count != '0' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-27-debug-crash-reports
+          path: crash-reports/
+          retention-days: 7
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
+      # After failed tests too: the file then holds the checks that passed
+      # before the failure, which the next run does not compile again.
+      - name: Save Passed Compile Checks
+        if: ${{ always() && hashFiles('.compile-check-cache/passed.txt') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .compile-check-cache
+          key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Empty SwiftPM's Temporary Directory
+        if: ${{ always() }}
+        run: rm -rf "$HOME/Library/Caches/SafeDITests/swiftpm"
+
   # Builds the test bundle that "Build and Test on Linux"'s parts, the graph
   # fuzzer's shards and "Repeat Tests on Linux" all run, in a job of its own so
   # that the three start together when the build ends. While the build and the
