@@ -2011,16 +2011,16 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let again = SendableInstantiator<A> { __safeDI_again(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, A.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf)
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf, __safeDI_isLeftOut: false)
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(again, leaf) } else { A(again: again, leaf: leaf) }
 		        }
 		        @Sendable nonisolated func __safeDI_again(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let again = SendableInstantiator<A> { __safeDI_again(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, A.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf)
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf, __safeDI_isLeftOut: __safeDI_entered.isLeftOut)
 		            return if __safeDI_entered.isLeftOut { A(again: again, leaf: leaf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(again, leaf) } else { A(again: again, leaf: leaf) }
 		        }
-		        @Sendable nonisolated func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
+		        @Sendable nonisolated func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
+		            return if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
 		        }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let __safeDI_aBuilder__overrides = safeDIOverrides.aBuilder
@@ -2030,15 +2030,15 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
 		        func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
 		            let dBuilder = Instantiator<D> { __safeDI_dBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? D.SafeDIMockConfiguration() : __safeDI_entered.configuration.dBuilder)) }
-		            let leaf: Leaf = __safeDI_leaf_(safeDIOverrides: __safeDI_entered.configuration.leaf)
+		            let leaf: Leaf = __safeDI_leaf_(safeDIOverrides: __safeDI_entered.configuration.leaf, __safeDI_isLeftOut: __safeDI_entered.isLeftOut)
 		            return if __safeDI_entered.isLeftOut { C(dBuilder: dBuilder, leaf: leaf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(dBuilder, leaf) } else { C(dBuilder: dBuilder, leaf: leaf) }
 		        }
 		        func __safeDI_dBuilder(__safeDI_entered: __safeDI_Entered<D.SafeDIMockConfiguration>) -> D {
 		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, C.SafeDIMockConfiguration())) }
 		            return if __safeDI_entered.isLeftOut { D(cBuilder: cBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }
 		        }
-		        func __safeDI_leaf_(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
+		        func __safeDI_leaf_(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
+		            return if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Leaf(value: safeDIOverrides.value()) }
 		        }
 		        let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder)) }
 		        return Root(store: store, cBuilder: cBuilder)

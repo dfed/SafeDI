@@ -3891,11 +3891,11 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        }
 		        func __safeDI_link(__safeDI_entered: __safeDI_Entered<__safeDI_Link_MockConfiguration>) -> Link {
 		            let layerBuilder = Instantiator<Layer> { __safeDI_layerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, __safeDI_Layer_MockConfiguration(), nearestOfType: true)) }
-		            return Link.__safeDI_init(layerBuilder: layerBuilder, name: __safeDI_entered.configuration.name(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Link.__safeDI_init(layerBuilder: layerBuilder, name: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.name(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_layerBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Layer_MockConfiguration>) -> Layer {
 		            let link: Link = __safeDI_link(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? __safeDI_Link_MockConfiguration() : __safeDI_entered.configuration.link))
-		            return Layer.__safeDI_init(link: link, name: __safeDI_entered.configuration.name(), safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		            return Layer.__safeDI_init(link: link, name: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.name(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_store(safeDIOverrides: __safeDI_Store_MockConfiguration) -> Store {
 		            let layer: Layer = __safeDI_layer(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.layer))

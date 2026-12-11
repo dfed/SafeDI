@@ -5253,18 +5253,19 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration())) }
 		            let __safeDI_leafBuilder__overrides = __safeDI_entered.configuration.leafBuilder
+		            let __safeDI_leafBuilder__isLeftOut = __safeDI_entered.isLeftOut
 		            let leafBuilder = SendableInstantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides)
+		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
 		            }
 		            return if __safeDI_entered.isLeftOut { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Leaf(count: safeDIOverrides.count()) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
+		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Leaf(count: safeDIOverrides.count()) }
 		        }
 		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder)) }
 		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		        let leafBuilder = SendableInstantiator<Leaf> {
-		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides)
+		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: false)
 		        }
 		        return Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder)
 		    }
