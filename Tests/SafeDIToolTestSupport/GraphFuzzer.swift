@@ -754,8 +754,19 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 	/// `text` with each path to a fixture file reduced to the file's name, so that the oracle compares no part of a
 	/// path but the name a renaming may change and restore.
 	static func reducingFixturePathsToFileNames(in text: String) -> String {
-		text.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+		// The expression's leading run starts again at every character, so on a generated file of thousands of lines that
+		// holds no path it took most of the time the oracle spent judging a batch. A match holds no whitespace, so it lies
+		// within one line: only the lines that hold a path are searched, and the others are kept as they are.
+		guard text.contains(fixtureDirectoryPathPrefix) else { return text }
+		return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+			line.contains(fixtureDirectoryPathPrefix)
+				? line.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+				: String(line)
+		}.joined(separator: "\n")
 	}
+
+	/// What every path to a fixture file holds before the file's name.
+	private static let fixtureDirectoryPathPrefix = "<fixture-directory>/"
 
 	/// `text` with the `S` that begins each type name's `typeNamePrefix` replaced by `A` or `Z`, chosen by the
 	/// letters and index that follow the prefix: the type's kind and index, without a suffix such as `Protocol`.
@@ -17911,7 +17922,9 @@ enum GraphFuzzerOracle {
 		let valueComparisons = try await GraphFuzzerPhaseAccount.measuring(.valueComparisons) {
 			try await self.valueComparisons(of: toolRuns.filter { $0.runsDifferFailure == nil && codeCompilationFailures[$0.fixture.seed] == nil }, isolatingValueGraphsOf: isolatedSeeds)
 		}
-		return toolRuns.map { runs in
+		// Each graph is judged on its own from what the batch compiled and compared, so the graphs are judged at once, in
+		// their order: a serial loop here ran on one core for minutes after every other core had finished.
+		return try await valuesInOrder(of: toolRuns, concurrent: ProcessInfo.processInfo.activeProcessorCount) { runs in
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
