@@ -1119,9 +1119,10 @@ struct NodeRecords: Sendable {
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		// The loop mates a member's function above the place makes again at its top, beneath the root's body, by label, where
-		// the walk first reaches a place on a cycle, of mates whose types are on no cycle: each is a declaration of that
-		// function's body, which the root's body does not hold, so a function of the per-type plan, declared in the root's
-		// body, takes it from its calls. A mate on a cycle is a member the cycle's own functions make again.
+		// the walk first reaches a place on a cycle: each is a declaration of that function's body, which the root's body does
+		// not hold, so a function of the per-type plan, declared in the root's body, takes it from its calls. A mate on a cycle
+		// counts too: a function that closes a loop of the root's builders makes it again at its top, as 2.4.5 does (`T1`
+		// making `t2Builder` again above the `T5` it builds by value, whose loop through `T3` and `T4` reads it).
 		var matesMadeAgainAbove = [[String: Property]](repeating: [:], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The labels a mock's cycle place receives only if available that a later call of its one function sees declared
@@ -1375,7 +1376,7 @@ struct NodeRecords: Sendable {
 					}
 					var matesAbove = top.matesMadeAgainAbove
 					if top.variant != world.rootVariant {
-						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where member != world.declaration(of: top.variant) && !world.isOnCycle(member) {
+						for (member, property) in zip(world.madeAgain(of: top.variant), world.madeAgainProperties(of: top.variant)) where member != world.declaration(of: top.variant) {
 							matesAbove[property.label] = property
 						}
 					}

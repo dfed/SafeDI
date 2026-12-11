@@ -2761,6 +2761,75 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesBuilderTheFunctionAboveRebindsToEachFunctionOfLoop_whenTypeBuiltTwoWaysInThatFunctionReceivesIt() async throws {
+		// `T2` and `T1` receive each other's builders, so `T1`'s function rebinds `t2Builder` at its top. `T1` builds `T5`
+		// as a value and as a builder, and `T5` -> `T3` -> `T4` -> `T5` is a loop of builders whose `T5` receives
+		// `t2Builder`: each function of that loop takes the `t2Builder` that `T1`'s function made again, which each call
+		// passes, as the walk's functions nested in `T1`'s capture it.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let t2Builder: Instantiator<T2>", "@Instantiated let t1Builder: Instantiator<T1>"),
+			Self.type("T1", "@Instantiated let t5: T5", "@Instantiated let t5Builder: Instantiator<T5>"),
+			Self.type("T2", "@Instantiated let t2Builder: Instantiator<T2>", "@Received let t1Builder: Instantiator<T1>"),
+			Self.type("T3", "@Instantiated let t4Builder: Instantiator<T4>"),
+			Self.type("T4", "@Instantiated let t5Builder: Instantiator<T5>"),
+			Self.type("T5", "@Instantiated let t3Builder: Instantiator<T3>", "@Received let t2Builder: Instantiator<T2>"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t2Builder_received() -> T2 {
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+			            return __safeDI_t2Builder(t1Builder: t1Builder)
+			        }
+			        func __safeDI_t2Builder(t1Builder: Instantiator<T1>) -> T2 {
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received_)
+			            return T2(t2Builder: t2Builder, t1Builder: t1Builder)
+			        }
+			        func __safeDI_t2Builder_received_() -> T2 {
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+			            return __safeDI_t2Builder(t1Builder: t1Builder)
+			        }
+			        func __safeDI_t1Builder() -> T1 {
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received)
+			            let t5: T5 = __safeDI_t5(t2Builder: t2Builder)
+			            let t5Builder = Instantiator<T5> {
+			                __safeDI_t5(t2Builder: t2Builder)
+			            }
+			            return T1(t5: t5, t5Builder: t5Builder)
+			        }
+			        func __safeDI_t1Builder_received() -> T1 {
+			            __safeDI_t1Builder()
+			        }
+			        func __safeDI_t5(t2Builder: Instantiator<T2>) -> T5 {
+			            let t3Builder = Instantiator<T3> {
+			                __safeDI_t3Builder(t2Builder: t2Builder)
+			            }
+			            return T5(t3Builder: t3Builder, t2Builder: t2Builder)
+			        }
+			        func __safeDI_t3Builder(t2Builder: Instantiator<T2>) -> T3 {
+			            let t4Builder = Instantiator<T4> {
+			                __safeDI_t4Builder(t2Builder: t2Builder)
+			            }
+			            return T3(t4Builder: t4Builder)
+			        }
+			        func __safeDI_t4Builder(t2Builder: Instantiator<T2>) -> T4 {
+			            let t5Builder = Instantiator<T5> {
+			                __safeDI_t5(t2Builder: t2Builder)
+			            }
+			            return T4(t5Builder: t5Builder)
+			        }
+			        let t2Builder = Instantiator<T2>(__safeDI_t2Builder_received)
+			        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
+			        self.init(t2Builder: t2Builder, t1Builder: t1Builder)
+			    }
+			}
+			""",
+		])
+	}
+
 	// MARK: Tests – Receives through a cycle-closing scope
 
 	@Test
