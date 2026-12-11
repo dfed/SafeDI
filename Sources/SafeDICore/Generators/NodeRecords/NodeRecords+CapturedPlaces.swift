@@ -33,7 +33,7 @@ extension NodeRecords {
 	/// between declares it (`labelsDeclaredBetween`), which the member's tree reads, and which no declaration reachable
 	/// from the members, other than through a re-entered fill, receives. Empty where the world re-enters no fill or no
 	/// member captures a label.
-	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [Property]] {
+	static func labelsCapturedFromReenteredFills(cycleVariants: [VariantID], labelsDeclaredBetween _: [Set<String>], in world: some NodeRecordSources) -> [VariantID: [Property]] {
 		guard !cycleVariants.isEmpty, let whole = world.wholeWorld, whole.holdsReenteredFill else { return [:] }
 		// The labels a declaration the members reach without re-entering a fill receives, which 2.4.5 passes each call's
 		// nearest declaration of, as the per-type plan does.
@@ -73,11 +73,45 @@ extension NodeRecords {
 				}
 			}
 		}
+		var labelsByDeclaration = [DeclarationID: Set<String>]()
+		for variant in cycleVariants {
+			let declaration = world.declaration(of: variant)
+			let labelsRead = Set(world.reads(of: declaration).map { world.text(ofLabel: world.read($0).label) })
+			labelsByDeclaration[declaration, default: []].formUnion(labelsRead.intersection(labelsFillsRead).subtracting(receivedOutsideFills))
+		}
+		// A member whose body hands a member it builds a captured label before declaring it, or without declaring it,
+		// hands what it was itself handed, as 2.4.5's function nested in it captures the declaration above it: it captures
+		// the label too.
+		var isChanged = true
+		while isChanged {
+			isChanged = false
+			for declaration in labelsByDeclaration.keys.sorted() {
+				let dependencies = world.scope(of: declaration).instantiable.dependencies
+				let dependencyLabels = dependencies.map(\.property.label)
+				var declaredLabels = Set<String>()
+				for dependency in dependencies {
+					switch dependency.source {
+					case .instantiated, .forwarded, .aliased:
+						declaredLabels.insert(dependency.property.label)
+					case .received:
+						break
+					}
+				}
+				for child in world.edges(from: declaration) {
+					guard let handed = labelsByDeclaration[child], let builtLabel = world.property(of: child)?.label else { continue }
+					let builtPosition = dependencyLabels.firstIndex(of: builtLabel) ?? dependencyLabels.count
+					for label in handed.sorted() where !(labelsByDeclaration[declaration]?.contains(label) ?? false) {
+						let declaredPosition = declaredLabels.contains(label) ? dependencyLabels.firstIndex(of: label) : nil
+						guard declaredPosition.map({ $0 > builtPosition }) ?? true else { continue }
+						labelsByDeclaration[declaration, default: []].insert(label)
+						isChanged = true
+					}
+				}
+			}
+		}
 		var captured = [VariantID: [Property]]()
 		for variant in cycleVariants {
-			let labelsRead = Set(world.reads(of: world.declaration(of: variant)).map { world.text(ofLabel: world.read($0).label) })
-			let labels = labelsDeclaredBetween[Int(variant)].intersection(labelsRead).intersection(labelsFillsRead).subtracting(receivedOutsideFills)
-			let properties = labels.sorted().compactMap { fillReadProperties[$0] }
+			let properties = (labelsByDeclaration[world.declaration(of: variant)] ?? []).sorted().compactMap { fillReadProperties[$0] }
 			if !properties.isEmpty {
 				captured[variant] = properties
 			}
