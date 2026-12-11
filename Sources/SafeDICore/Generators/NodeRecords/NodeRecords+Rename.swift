@@ -203,8 +203,34 @@ extension NodeRecords {
 			by: declarationReference,
 		)
 		// The autoclosure is the initializer's parameter, which no declaration answers.
-		return autoclosureCall == nil
-			? AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
-			: AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
+		guard autoclosureCall == nil else {
+			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
+		}
+		var record = AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
+		if readsWrappersInstance {
+			// A function that takes the label as a value, or the wrapper optionally, where its calls hold the label in two
+			// forms, reads the label as it takes it (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
+			func spelled(reading fulfillingValue: String, fulfillingValueMayBeOptional: Bool) -> String {
+				ScopeGenerator.referencingDeclaration(
+					of: ScopeGenerator.aliasDeclaration(
+						of: property,
+						fulfilledBy: fulfillingValue,
+						ofType: fulfillingProperty.typeDescription,
+						erasedToConcreteExistential: erasedToConcreteExistential,
+						fulfillingValueMayBeOptional: fulfillingValueMayBeOptional,
+					),
+					by: declarationReference,
+				)
+			}
+			record.textReadingValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: fulfillingBindingIsOptional)
+			let textReadingOptionalValue = spelled(reading: fulfillingProperty.label, fulfillingValueMayBeOptional: true)
+			if textReadingOptionalValue != record.textReadingValue {
+				record.textReadingOptionalValue = textReadingOptionalValue
+			}
+			if !readsWrapperFromOptionalParameter, !readsOptionalWrapper {
+				record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
+			}
+		}
+		return record
 	}
 }

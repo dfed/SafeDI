@@ -67,6 +67,9 @@ extension TypeKeyLayout {
 	func normalized(_ value: PathValue) -> PathValue {
 		if case let .cycleParameter(body, label) = value, let passed = normalizedCycleParameters[body]?[label] {
 			passed
+		} else if case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index], record.bindsNil {
+			// A binding to `nil` that reads nothing is read as `nil`, as the path key reads a label no declaration answers.
+			PathValue.none
 		} else {
 			value
 		}
