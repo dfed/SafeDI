@@ -15255,6 +15255,52 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesPublicMockCallFills_whenFillsTreeBuildsCallAgainInSendableBuilderBelowIt() async {
+		// `Outer` fills `Inner`’s `service` with itself, so the fill’s tree builds `Mid` again, whose `SendableInstantiator`
+		// builds `Inner`’s call again: the fill’s tree is not one the records make, so the call keeps the refusal of its fills.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Service: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public struct Inner: Instantiable, Sendable {
+			    package init(service: any Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated public let service: any Service
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: .public, fulfillingAdditionalTypes: [Service.self])
+			public struct Outer: Instantiable, Service {
+			    package init(mid: Mid) {
+			        self.mid = mid
+			    }
+
+			    @Instantiated public let mid: Mid
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Mid: Instantiable, Sendable {
+			    package init(innerBuilder: SendableInstantiator<Inner>) {
+			        self.innerBuilder = innerBuilder
+			    }
+
+			    @Instantiated public let innerBuilder: SendableInstantiator<Inner>
+			}
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot yet generate code for `Outer`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.",
+			"SafeDI cannot yet generate code for `Mid`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsChildTheRootsOverrides_whenChildsTreeHoldsPublicMockCallWhoseFillsACycleReentersReadRootsValue() async throws {
 		// `Router`'s place holds `Panel`'s fill functions, which the root's body declares; its call reads `Router`'s
 		// configuration of the root's overrides, as every other place of a child of the root does.

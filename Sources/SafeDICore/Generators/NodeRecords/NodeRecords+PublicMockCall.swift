@@ -80,8 +80,10 @@ extension NodeRecords {
 		}
 		// A call that fills a builder declares its fills and level functions in a builder function of its own, which the
 		// records make for a call of the shape `filledCallRefusal(of:in:filledCalls:)` admits.
-		// A call whose fills it does not make keeps stage 1's `fill` refusal, which nothing then discharges.
 		let fillRefusal = fills ? filledCallRefusal(of: declaration, in: world, filledCalls: &filledCalls) : nil
+		if let fillRefusal {
+			refusals.append(fillRefusal)
+		}
 		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
 		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
 		// (`callReadingOverrides(of:declaration:placedBy:in:)`). In a public mock, a parent's `@Sendable` function reads
