@@ -242,8 +242,11 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
 		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
-		// function's body once, not once per pass of the solve.
-		#expect(workByLayerCount == [27, 35, 43, 51])
+		// function's body once, not once per pass of the solve. The count is of every declaration and every edge each pass
+		// over the world reads (the dominator tree's, the edges' kinds, the walk from the root, the loops, the components
+		// built in line, the worklist), 36 for each two layers' four declarations and eight edges; counting only the places
+		// and states its walks met, and none of the edges they read, the walk of each place's body counted 8.
+		#expect(workByLayerCount == [106, 142, 178, 214])
 	}
 
 	// MARK: Accepted
