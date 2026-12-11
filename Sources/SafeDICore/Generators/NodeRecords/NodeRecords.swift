@@ -811,7 +811,7 @@ struct NodeRecords: Sendable {
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world, slots: enteredSlots)
-		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots)
+		try Self.checkPublicMockHolesBeneathEnteredPlaces(in: world, slots: enteredSlots, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
 		try Self.checkPublicMockSharedChildrenOfSendableFunctions(in: world, slots: enteredSlots)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
 		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
@@ -934,7 +934,7 @@ struct NodeRecords: Sendable {
 			let memberCallPlaces: [GeneratedCode]
 			if let seamHoles, let enteredSlots, let readingRoutes = Self.memberCallPlacesReadingRoutes(of: declaration, handedAs: enteredSlots.routeParametersByDeclaration[declaration] ?? [], in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 				memberCallPlaces = readingRoutes
-			} else if let path, let seamHoles {
+			} else if let path, let seamHoles, !Self.isOneSendableFunctionOfEveryPath(declaration, in: world) {
 				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
 			} else if let seamHoles {
 				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
@@ -3043,7 +3043,7 @@ struct NodeRecords: Sendable {
 							children.append(.indented(place, by: indentation))
 						}
 					}
-					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil, let seamHoles {
+					if memberLevelsWrittenByEachParent.contains(callee), placesOnPath[callee] == nil || Self.isOneSendableFunctionOfEveryPath(world.declaration(of: callee), in: world), let seamHoles {
 						for place in Self.memberLevelPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties) {
 							children.append(.indented(place, by: indentation))
 						}
