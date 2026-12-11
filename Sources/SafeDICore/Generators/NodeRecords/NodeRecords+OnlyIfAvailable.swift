@@ -194,12 +194,31 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
+		// A public mock's parameter for a child it promotes is no declaration of the child's label on the root's level: the
+		// child's node binds the label, reading that parameter first, where the root builds it, so a node on the root's level
+		// built before the child that receives the label only if available is passed `nil`, as production builds the two
+		// side by side (graph fuzzer seed 9109793). Beneath a node on the root's level, the parameter is the value passed in
+		// for what production builds above the mocked type, which a receive only if available there reads, as production
+		// reads it (`promotedParameterBindings`, below).
+		let promotedParameters: Set<Property> = world.mockRootNames.publicMock.map { publicMock in
+			Set(publicMock.promotedProperties.map { property in
+				Property(label: publicMock.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription.unwrapped))
+			})
+		} ?? []
+		var promotedParameterBindings = [String: [Binding]]()
 		for parameter in rootParameters where labels.contains(parameter.label) {
 			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
 			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
 			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
-			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
+			let binding = Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance)
+			if promotedParameters.contains(parameter) {
+				promotedParameterBindings[parameter.label, default: []].append(binding)
+			} else {
+				rootContext[parameter.label, default: []].append(binding)
+			}
 		}
+		// The nodes on the root's level, inside each of which the promoted children's parameters are declarations too.
+		let rootLevelVariants: Set<VariantID> = promotedParameterBindings.isEmpty ? [] : Set(world.calls(of: world.rootVariant))
 		contextByVariant[Int(world.rootVariant)] = rootContext
 		// By variant, whether a sibling built before some call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
@@ -260,6 +279,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// under a name of its own, so no child of the root hides another declaration of its label there.
 			let bindsLevelBesideParameters = variant == world.rootVariant && world.isMockWorld
 			var contextInside = context
+			// Beneath a node on a public mock root's level, the parameter `mock()` takes for each child it promotes is a
+			// declaration of the child's label beside what the root binds of it: a receive only if available beneath another
+			// promoted child reads the value passed in, as production reads the value built above the mocked type
+			// (`mock_handsPlaceTheValuePassedIn_whenPublicMockReceivesValueThatTypeBeneathReceivesOnlyIfAvailable`). Beneath the
+			// promoted child itself, its label is still being built, as it is in production.
+			if rootLevelVariants.contains(variant) {
+				for (label, bindings) in promotedParameterBindings where world.property(of: declaration)?.label != label {
+					contextInside[label] = (contextInside[label] ?? []) + bindings
+				}
+			}
 			// A mock root's forwarded properties are parameters of `mock()`, which `rootParameters` hold beside every other
 			// value `mock()` binds under the label or apart from it.
 			for dependency in scope.instantiable.dependencies where dependency.source == .forwarded && labels.contains(dependency.property.label) && !bindsLevelBesideParameters {
@@ -498,15 +527,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There each such label is taken from the calls as a parameter: by the function, or the
-						// caller's function it is called in, or, where the calls of the callee answer each read of the label `nil`
-						// or a value (`answersPerCall(_:_:in:)`), by every function that reads it so, which each call passes its
-						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
-						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// caller's function it is called in, or by every function that reads it, which each call passes its own
+						// answer (`labelsAnsweredPerCall`), whether the calls answer a read `nil` at some calls and a value at others
+						// or one way at all of them (graph fuzzer seed 8034638, where 2.4.5 writes each call's answer). A callee whose
+						// tree reads no such label from above, which a place of its tree declares before any read, is passed none, so
+						// where its function is written does not matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
 							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
-								guard Self.answersPerCall(label, callee, in: world) else {
-									throw .onlyIfAvailableAnsweredApart
-								}
 								labelsAnsweredPerCall.insert(label)
 							}
 						}
@@ -1203,25 +1230,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
 		var optionalWrappersInstance: Property?
 
-		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
-		/// of what a call sees, and a merge keeps it if either call's declaration has it.
-		var comparedForMerging: Binding {
-			var binding = self
-			binding.isHiddenByScopeBeingBuilt = false
-			return binding
-		}
-
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
 			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
 			return readsInstance
-		}
-
-		/// The declaration of the unwrapped form of the property, built as this one is.
-		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 
