@@ -69,11 +69,14 @@ struct FillInnerScopes: Sendable {
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
 	/// A call inside a fill of an enclosing call that reaches one of its levels is answered before
 	/// (`PublicMockEnclosingCalls.of(call:in:mockRootHoles:)`).
-	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
+	/// - Parameter callPath: The path the call is placed at, where it is placed once for each path the tree reaches it
+	///   along (`NodeRecords.placesOfHolesOnSeveralPaths`): each path's call reads the structs its own route binds. `nil`
+	///   reads the shortest path's.
+	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?, callPath: [Property]?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
-		return Self.levels(of: world.scope(of: call), callPath: Self.shortestPath(to: call, in: world), seamHoles: mockRootHoles)
+		return Self.levels(of: world.scope(of: call), callPath: callPath ?? Self.shortestPath(to: call, in: world), seamHoles: mockRootHoles)
 	}
 
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
