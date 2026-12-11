@@ -100,7 +100,7 @@ extension ValuePath {
 		case let .read(read):
 			[read]
 		case let .memberRead(_, base):
-			base.value.reads
+			base.reads
 		case let .call(_, value, arguments, _):
 			value.reads + arguments
 		case let .implicitMemberCall(_, arguments):
@@ -121,7 +121,7 @@ extension ValuePath {
 		     .implicitMemberCall:
 			[]
 		case let .memberRead(_, base):
-			base.value.declaredFunctionNames
+			base.declaredFunctionNames
 		case let .call(_, value, _, _):
 			value.declaredFunctionNames
 		case let .spliced(segments):
@@ -149,7 +149,7 @@ extension ValuePath {
 		case let .passedArgument(name):
 			[name]
 		case let .memberRead(_, base):
-			base.value.passedArgumentNames
+			base.passedArgumentNames
 		case let .call(_, value, _, _):
 			value.passedArgumentNames
 		case let .spliced(segments):
@@ -321,8 +321,8 @@ extension TypeKeyLayout {
 			return spelledValue(of: read, inClass: owner, before: index)
 		case let .emptyInitialization(type):
 			return "\(type.asSource)()"
-		case let .memberRead(name, base):
-			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
+		case let .memberRead(names, base):
+			return spelledValuePath(base, inClass: owner, before: index).map { "\($0).\(names.joined(separator: "."))" }
 		case let .call(name, value, arguments, argumentsWrapper):
 			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
 			var spelledArguments = [String]()
@@ -521,9 +521,9 @@ struct StructuralKeyParts {
 		var node: Node
 		reading: while true {
 			switch current {
-			case let .memberRead(name, base):
-				members.append(name)
-				current = base.value
+			case let .memberRead(names, base):
+				members = names
+				current = base
 			case let .rootDeclaration(name):
 				node = .rootDeclaration(name)
 				break reading
@@ -566,10 +566,10 @@ struct StructuralKeyParts {
 		return id(of: node, beneath: members)
 	}
 
-	/// The id of `node` read through `members`, the read nearest the node last.
+	/// The id of `node` read through `members`, the read nearest the node first.
 	private mutating func id(of node: Node, beneath members: [String]) -> Int {
 		var id = id(of: node)
-		for member in members.reversed() {
+		for member in members {
 			id = self.id(of: .member(name: member, base: id))
 		}
 		return id

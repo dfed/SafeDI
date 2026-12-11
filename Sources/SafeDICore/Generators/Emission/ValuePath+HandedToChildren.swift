@@ -21,7 +21,7 @@
 extension ValuePath {
 	/// The path with `.handedToChildrenByPlacingBody` resolved to `handed`, the overrides the body that places the
 	/// path's record hands its children. A record reads its configuration as a member of the term, a chain of member reads
-	/// above it, which is walked without recursing, since it can be as deep as the configurations it reads through. A path
+	/// above it, held flat (`ValuePath.memberRead`), since it can be as deep as the configurations it reads through. A path
 	/// that holds the term anywhere else keeps it. A body that hands a node no configuration is known before the node's record is made
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`), and the record then reads none.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ValuePath {
@@ -34,15 +34,15 @@ extension ValuePath {
 	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> ValuePath {
 		var members = [String]()
 		var current = self
-		while case let .memberRead(name, base) = current {
-			members.append(name)
-			current = base.value
+		if case let .memberRead(names, base) = current {
+			members = names
+			current = base
 		}
 		let resolved: ValuePath
 		switch current {
 		case .rootDeclaration(ReservedName.handedToChildrenByPlacingBody):
-			if let first = members.last, let read = readingMember(first) {
-				members.removeLast()
+			if let first = members.first, let read = readingMember(first) {
+				members.removeFirst()
 				resolved = read
 			} else {
 				resolved = handed
@@ -66,7 +66,7 @@ extension ValuePath {
 				}
 			})
 		// No record holds the term beneath any other splice or path.
-		// The loop above leaves no member read.
+		// A member read's value is never itself a member read.
 		case .memberRead,
 		     .rootDeclaration,
 		     .read,
@@ -76,11 +76,7 @@ extension ValuePath {
 		     .spliced:
 			return self
 		}
-		var wrapped = resolved
-		for member in members.reversed() {
-			wrapped = .member(member, of: wrapped)
-		}
-		return wrapped
+		return .members(members, of: resolved)
 	}
 }
 

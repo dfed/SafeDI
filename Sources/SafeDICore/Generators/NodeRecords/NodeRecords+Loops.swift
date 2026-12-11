@@ -1502,7 +1502,7 @@ extension NodeRecords {
 			     .implicitMemberCall:
 				false
 			case let .memberRead(_, base):
-				readsRootDeclaration(base.value)
+				readsRootDeclaration(base)
 			case let .call(_, value, _, _):
 				readsRootDeclaration(value)
 			case let .spliced(segments):
