@@ -1748,6 +1748,7 @@ struct NodeRecords: Sendable {
 				cycleFacts: cycleFacts,
 				parameters: takesPlaceParameters ? facts.map(generatorForm(of:)) : [],
 				checked: (takesPlaceParameters ? [] : facts.map { ($0, false) }) + twinsClosedOn[Int(variant)].flatMap { twin in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts).map { ($0, true) } },
+				variantsBetween: Array(variantsBetween[Int(variant)]).filter { $0 != variant },
 			)
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
@@ -1790,25 +1791,21 @@ struct NodeRecords: Sendable {
 			while candidates.next < candidates.checked.count {
 				let (parameter, isTwins) = candidates.checked[candidates.next]
 				let label = parameter.property.label
-				var waitsFor: VariantID?
-				let isTaken = labelsDeclaredBetween[Int(variant)].contains(label)
-					|| labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
-					|| variantsBetween[Int(variant)].contains { between in
-						guard between != variant else { return false }
-						guard let parameters = cycleParametersByVariant[Int(between)] else {
-							waitsFor = between
-							return true
-						}
-						return parameters.contains { $0.property.label == label }
+				var isTaken = labelsDeclaredBetween[Int(variant)].contains(label) || labelsOnlyLaterCallsDeclare[Int(variant)].contains(label)
+				while !isTaken, candidates.nextBetween < candidates.variantsBetween.count {
+					let between = candidates.variantsBetween[candidates.nextBetween]
+					guard let parameters = cycleParametersByVariant[Int(between)] else {
+						cycleParameterCandidatesByVariant[variant] = candidates
+						return between
 					}
-				if let waitsFor {
-					cycleParameterCandidatesByVariant[variant] = candidates
-					return waitsFor
+					isTaken = parameters.contains { $0.property.label == label }
+					candidates.nextBetween += 1
 				}
 				if isTaken, !isTwins || !candidates.parameters.contains(where: { $0.property.label == label }) {
 					candidates.parameters.append(generatorForm(of: parameter))
 				}
 				candidates.next += 1
+				candidates.nextBetween = 0
 			}
 			cycleParameterCandidatesByVariant[variant] = nil
 			var parameters = candidates.parameters
@@ -4251,6 +4248,11 @@ extension NodeRecords {
 		let cycleFacts: TypeFactsCycleFacts
 		var parameters: [TypeFactsParameter]
 		let checked: [(parameter: TypeFactsParameter, isTwins: Bool)]
+		/// The variants between this one and a closer, in the order the scan for each checked parameter meets them.
+		let variantsBetween: [VariantID]
 		var next = 0
+		/// Where the scan of `variantsBetween` for the parameter at `next` resumes after a wait, so each variant between is
+		/// met once per parameter, as a scan that asked each one as it met it would.
+		var nextBetween = 0
 	}
 }
