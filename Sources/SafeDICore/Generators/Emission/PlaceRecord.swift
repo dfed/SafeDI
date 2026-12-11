@@ -75,7 +75,9 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	let property: Property
+	/// The property the place binds: a mock root's own place of a child it names apart binds the name apart where another
+	/// parent's place of the same record binds the label (`NodeRecords.rootPlaceKeepsNameApart(_:in:)`).
+	var property: Property
 	let isErased: Bool
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
@@ -466,11 +468,15 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
+	/// The dispatchers the construction calls by name, where the call is one a fill's tree builds again
+	/// (`NodeRecords.inPlaceCallRecords`): a fill's shared body that holds it calls them too.
+	let calledDispatcherNames: [String]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], calledDispatcherNames: [String] = []) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
+		self.calledDispatcherNames = calledDispatcherNames
 	}
 }
 
@@ -630,6 +636,11 @@ struct ConstructionAlternative: Sendable {
 	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
 	/// a function over a function the place declares, which the construction is passed a struct of.
 	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
+	/// Whether the closure is tried before the place's body builds anything, where the alternative is the construction's
+	/// first: a builder a public mock's caller hands a place built inline replaces the place whole, so a function that
+	/// builds the place returns the builder's value before it builds the place's children, as the mock's caller tries the
+	/// builder where it makes the place's instantiator (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`).
+	var isTriedBeforeChildren = false
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.
