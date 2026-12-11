@@ -2198,6 +2198,24 @@ struct NodeRecords: Sendable {
 			callingVariantsByVariant = gathered
 			return gathered[Int(variant)]
 		}
+		// The declarations other than the root's that declare each label, gathered once, from every variant, where a production
+		// world first asks (`labelDeclaredOutsideRoot(_:apartFrom:)`).
+		var declarationsOutsideRootByLabel: [String: Set<DeclarationID>]?
+		// Whether a declaration other than the root's and `declaration` declares `label` anywhere in the world: one that may lie
+		// on a chain of calls down to a place, whose tree then reads it there rather than the root's.
+		func labelDeclaredOutsideRoot(_ label: String, apartFrom declaration: DeclarationID?) -> Bool {
+			if declarationsOutsideRootByLabel == nil {
+				var gathered = [String: Set<DeclarationID>]()
+				let rootDeclaration = world.declaration(of: world.rootVariant)
+				for variant in 0..<VariantID(world.variantCount) where world.declaration(of: variant) != rootDeclaration {
+					for declared in Self.labelsDeclared(by: world.declaration(of: variant), in: world) {
+						gathered[declared, default: []].insert(world.declaration(of: variant))
+					}
+				}
+				declarationsOutsideRootByLabel = gathered
+			}
+			return declarationsOutsideRootByLabel?[label]?.contains { $0 != declaration } ?? false
+		}
 		// The labels the variants of the per-type plan read, gathered once where `twoWaysParameters(of:)` first asks.
 		var labelsReadByCycleVariantsMemo: Set<String>?
 		func labelsReadByCycleVariants() -> Set<String> {
@@ -2327,6 +2345,12 @@ struct NodeRecords: Sendable {
 		// Adds to `frame` each parameter of its caller `caller`, `callerParameters`, of a label its tree reads from above that
 		// the caller does not declare.
 		func adding(_ callerParameters: [TypeFactsParameter], ofCaller caller: VariantID, to frame: inout TwoWaysParametersFrame) {
+			// A production variant whose label no type but the root declares is the root's place,
+			// whose function the tree declares in the root's body: it reads the root's declarations, whatever its callers take
+			// (an `otherPanelBuilder` only the root declares, called from a `Screen` beneath a `Row` that takes the `Row`'s `badge`).
+			if !world.isMockWorld, let property = world.property(of: world.declaration(of: frame.variant)), !labelDeclaredOutsideRoot(property.label, apartFrom: nil) {
+				return
+			}
 			let callerDeclares = Self.labelsDeclared(by: world.declaration(of: caller), in: world)
 			for parameter in callerParameters where frame.labelsReadFromAbove.contains(parameter.property.label) && !callerDeclares.contains(parameter.property.label) && !frame.parameters.contains(where: { $0.property.label == parameter.property.label }) {
 				frame.parameters.append(parameter)
@@ -2786,6 +2810,25 @@ struct NodeRecords: Sendable {
 				}
 				let madeAgain = takesLevel && !callsFunctionTakingMates ? [] : call.madeAgain.filter { mate in
 					mate.member == declaration || builtByBody.contains(mate.member) || !takenByBody.contains(mate.rebound.label) || !readsLabelBuiltByBody(mate.member)
+				}
+				// A mate a production body makes again whose label a type other than the root and the body declares, and whose
+				// function reads from above a label such a type declares too, taking no parameter for it, is refused: such a type
+				// may lie on a chain of calls down to the body, where the tree hands the body the mate above it, which reads that
+				// type's declaration, where the one function the mate is made again through reads the root's on every chain (graph
+				// fuzzer seed 100421 with a `Screen` that builds its own `badge`: a `Child` made again beneath a `Row` read the
+				// root's `badge`).
+				if !world.isMockWorld {
+					for mate in madeAgain where mate.member != declaration && !builtByBody.contains(mate.member) && labelDeclaredOutsideRoot(mate.rebound.label, apartFrom: parentDeclaration) {
+						// What the mate's function reads from above and takes no parameter for, which it reads where it is declared.
+						let taken = Set((cycleVariantsByConcreteType[world.scope(of: mate.member).instantiable.concreteInstantiable]?.first.map { twoWaysParameters(of: $0) } ?? []).map(\.property.label))
+						// A mate's own label and its mates' are the loop's, which the function makes again or is handed.
+						let declaredByMate = Set(Self.labelsDeclared(by: mate.member, in: world)).union(madeAgain.map(\.rebound.label))
+						for read in world.reads(of: mate.member).lazy.map({ world.read($0) }) where read.channel.readsValueOfLabel {
+							let label = world.text(ofLabel: read.label)
+							guard !taken.contains(label), !declaredByMate.contains(label), labelDeclaredOutsideRoot(label, apartFrom: parentDeclaration) else { continue }
+							throw NodeRecordRefusal.cycleMemberBuiltTwoWays
+						}
+					}
 				}
 				// A mate the body wraps through no `_received` function of its own, which the root's body wraps through one,
 				// is made again through the root's: its own function can take its own wrapper as a parameter, which a
