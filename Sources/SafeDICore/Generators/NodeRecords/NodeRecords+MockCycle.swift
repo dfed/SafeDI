@@ -217,7 +217,7 @@ extension NodeRecords {
 				? .choice(
 					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
 					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-					whenSet: .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
+					whenSet: publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)),
 					otherwise: field,
 				)
 				: field)
