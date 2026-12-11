@@ -528,7 +528,7 @@ extension MockLowering {
 		before += passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature).map(\.declaration)
 		before += rootAutoclosureBindings(of: instantiable, signature: signature).map(\.declaration)
 		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
-		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+		before += unavailableDependencyOverrides.map { Property(label: signature.unavailableDependencyOverrideNames[$0.receivedProperty] ?? $0.name, typeDescription: $0.typeDescription) }
 		return (before, signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) })
 	}
 
@@ -686,7 +686,7 @@ extension ScopeGenerator {
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
-			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += signature.lazilyInstantiatedBindingLines(indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines

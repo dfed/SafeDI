@@ -1412,12 +1412,22 @@ extension NodeRecords {
 		// level's body below the root, it is out of reach of that body, so it takes each value of the body its returned
 		// call and rebindings read as a parameter of its own, under the value's label, which its binding hands it: what
 		// 2.4.5's function nested in that body captures.
+		var rebindings = function.rebindings
 		if !isWrittenByRootBody, !bindingArguments.isEmpty {
 			let reboundLabels = Set(function.rebindings.map(\.property.label))
 			var takenLabels = Set(function.parameters.map(\.label)).union(bindingArguments.map(\.parameterName))
+			var takenValues = [PassedArgument]()
 			for read in function.rebindings.flatMap(\.cycleArguments) + function.returnedCall.cycleArguments {
 				guard case let .binding(label) = read.source, !reboundLabels.contains(label), takenLabels.insert(label).inserted else { continue }
-				bindingArguments.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+				takenValues.append(PassedArgument(parameterName: label, type: read.property.typeDescription, value: .read(read), staysOutsideSendableFunctions: read.staysOutsideSendableFunctions))
+			}
+			bindingArguments += takenValues
+			// A rebinding of the member itself calls the function again, which takes those values too: it hands each the
+			// function's own, as every lap closes on the same call.
+			for index in rebindings.indices where rebindings[index].closedOnFunctionName == function.name {
+				rebindings[index].passedArguments += takenValues.map { value in
+					PassedArgument(parameterName: value.parameterName, type: value.type, value: .passedArgument(value.parameterName), staysOutsideSendableFunctions: value.staysOutsideSendableFunctions)
+				}
 			}
 		}
 		record.function = CallingFunction(
@@ -1426,7 +1436,7 @@ extension NodeRecords {
 			parameters: function.parameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
-			rebindings: function.rebindings,
+			rebindings: rebindings,
 			returnedCall: function.returnedCall,
 			bindingIsErased: function.bindingIsErased,
 			bindingArguments: bindingArguments,
