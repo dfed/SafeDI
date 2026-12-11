@@ -462,7 +462,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feature", "TestSupport"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -524,7 +524,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(fixtures["Panel.swift"]):2:33-2:40: fixit: .internal
 			"""
 		}) {
-			_ = try await observingSkipReports() { filesToDelete in
+			_ = try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolTest(
 					swiftFileContent: [],
 					swiftFileContentByFilePath: [
@@ -563,7 +563,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Board.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Board`: its signature depends on `Feed`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Feed` in a file of this module, or of a module it depends on.
 			"""
 		}) {
-			_ = try await observingSkipReports() { filesToDelete in
+			_ = try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(
 					modules: [
 						ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
@@ -658,7 +658,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -793,7 +793,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -845,7 +845,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await observingSkipReports() { filesToDelete in
+				try await observingSkipReports { filesToDelete in
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 				}
 			}
@@ -903,7 +903,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -7516,7 +7516,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -7567,7 +7567,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -7604,7 +7604,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -7659,7 +7659,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""], dependencies: ["Feed"]),
 		]
 		func generate() async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
@@ -8349,7 +8349,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		]
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-			try await observingSkipReports() { filesToDelete in
+			try await observingSkipReports { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
 			}
 		}
