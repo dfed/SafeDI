@@ -3395,8 +3395,8 @@ struct NodeRecords: Sendable {
 				guard let captured = capturedParameters(of: variant) else {
 					return CycleVariantRecord(record: built, isInSendableFamily: isInSendableFamily, parameters: parameters)
 				}
-				// The places a `@Sendable` function is handed would hold `Sendable` values only: such a world keeps its walk.
-				guard !isInSendableFamily else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				// The places stay outside `@Sendable` functions (`capturedPlacesArgument`), so a world that hands them to one is
+				// not laid out (`TypeKeyLayout.checkSendableMarks()`).
 				var withPlaces = built
 				withPlaces.passedArguments = [Self.capturedPlacesArgument(slot: cycleVariantIndex[Int(variant)] ?? 0, captured: captured, handed: [], takesPlaces: true)]
 				return CycleVariantRecord(record: withPlaces, isInSendableFamily: isInSendableFamily, parameters: parameters)
