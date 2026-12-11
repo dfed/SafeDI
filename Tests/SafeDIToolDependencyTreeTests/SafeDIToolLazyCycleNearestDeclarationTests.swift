@@ -5481,7 +5481,10 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            return Inner(outerBuilder: outerBuilder, lazyBuilder: lazyBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_lazyBuilder(__safeDI_entered: __safeDI_Entered<Redeclarer.SafeDIMockConfiguration>) -> Redeclarer {
-		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
+		            let __safeDI_label__safeDIBuilder = __safeDI_entered.configuration.label
+		            let label = SendableLazilyInstantiated<Label> {
+		                __safeDI_label(safeDIOverrides: __safeDI_label__safeDIBuilder)
+		            }
 		            let innerBuilder = SendableInstantiator<Inner> { __safeDI_innerBuilder_(label: label, __safeDI_entered: __safeDI_entered.entering(1, Inner.SafeDIMockConfiguration())) }
 		            return Redeclarer(label: label, innerBuilder: innerBuilder)
 		        }
@@ -5498,8 +5501,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_label() -> Label {
-		            Label()
+		        @Sendable nonisolated func __safeDI_label(safeDIOverrides: (@Sendable () -> Label)?) -> Label {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Label() }
 		        }
 		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>, safeDIOverrides: (@Sendable (Label) -> Reader)?) -> Reader {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(label.instance) } else { Reader(label: label.instance) }
