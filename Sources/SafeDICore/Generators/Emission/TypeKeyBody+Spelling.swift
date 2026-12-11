@@ -580,7 +580,7 @@ extension TypeKeyLayout {
 	/// of its result. Each argument is read as the declaration visible there, which the function captures, but a value the
 	/// call is forwarded, which the function takes as a parameter.
 	func spelledInPlace(_ call: InPlaceCall, inClass owner: Int, at index: Int) -> String? {
-		var record = call.record
+		let record = call.record
 		// A call that makes a member of a loop of builders again rebinds it first, and its construction reads the rebinding.
 		// A root function the statements hold that the root declares at its top, such as a fill's shared body two calls call,
 		// is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
@@ -625,12 +625,6 @@ extension TypeKeyLayout {
 		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
 		if record.returnsPropertyType {
 			value = value.erased(to: returnType, where: record.isErased)
-		}
-		// A builder that replaces the place whole is tried before the body builds the place's children
-		// (`ConstructionAlternative.isTriedBeforeChildren`).
-		if !statements.isEmpty, let returnBeforeChildren = spelledReturnBeforeChildren(of: record, argumentValues: argumentValues, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner) {
-			statements.insert(.text("\(ScopeGenerator.standardIndent)\(returnBeforeChildren)"), at: 0)
-			record.alternatives.removeFirst()
 		}
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the

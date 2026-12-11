@@ -255,8 +255,8 @@ extension NodeRecords {
 		if case let .unknown(text) = type, text.hasSuffix("?") {
 			return .spliced([.text("nil")])
 		}
-		if handedAsPlacesEntered, case let .simple(_, generics) = type, generics.count == 1 {
-			return .spliced([.text("\(type.asSource)(\(ReservedName.mockEnteredConfigurationMemberName): \(generics[0].asSource)())")])
+		if handedAsPlacesEntered, case let .simple(_, generics) = type, generics.count == 1, let configuration = generics.first {
+			return .spliced([.text("\(type.asSource)(\(ReservedName.mockEnteredConfigurationMemberName): \(configuration.asSource)())")])
 		}
 		return .emptyInitialization(type)
 	}
