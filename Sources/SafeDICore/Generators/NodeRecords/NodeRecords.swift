@@ -2847,7 +2847,7 @@ struct NodeRecords: Sendable {
 			// of the label at the root would not find in the form the parameter reads (read review D-5: `T4`, first called
 			// beneath `T2`'s own lazy `v1`, and by the root, which binds `v1_lazilyInstantiated`). The walk records no
 			// declarations for the root's body, which `nearestDeclarations` below needs.
-			if world.isMockWorld, variant == world.rootVariant, walkParent[Int(callee)] != world.rootVariant, !cycleParameters(of: callee).isEmpty {
+			if world.isMockWorld, variant == world.rootVariant, walkParent.indices.contains(Int(callee)), walkParent[Int(callee)] != world.rootVariant, !cycleParameters(of: callee).isEmpty {
 				let firstArguments = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)])
 				let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant)
 				return ([], zip(firstArguments, arguments).compactMap { first, argument in
