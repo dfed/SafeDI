@@ -4235,6 +4235,10 @@ extension NodeRecords {
 		// A call of another module's public mock spelled in place (`InPlaceCall`) tries the value first in its record.
 		if case var .alias(alias) = record, let call = alias.call {
 			var callRecord = call.record
+			// A constant's call holds the alternative that reads the value first, as a built constant does.
+			if callRecord.wrapperValueTriedFirst != nil, callRecord.property.propertyType.isConstant {
+				callRecord.alternatives.removeFirst()
+			}
 			callRecord.wrapperValueTriedFirst = nil
 			alias.call = InPlaceCall(record: callRecord, statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
 			return .alias(alias)
