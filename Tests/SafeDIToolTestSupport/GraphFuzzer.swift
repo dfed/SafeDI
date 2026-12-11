@@ -2638,6 +2638,11 @@ enum GraphFuzzerGenerator {
 	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
 	@TaskLocal static var drawsRootDeclaringWhatCycleMockBinds = false
 
+	/// Whether a split seam corpus graph may gain `KeptHome`'s tree (`addingDispatcherKeptBesideFills`). Off in the corpora,
+	/// whose graphs drew no `KeptHome` until a seam call writes a dispatcher it keeps in place once for all its fills; on in
+	/// the draw's own rolls, which generate, compile and judge `KeptRoot`'s code.
+	@TaskLocal static var drawsDispatcherKeptBesideFills = false
+
 	/// Whether a graph may gain `SelfScreen`'s tree (`addingTypeBuildingItselfBesideSendableChildWithDefault`). Off in the
 	/// corpora, whose graphs drew no `SelfScreen` until its mock lays the `@Sendable` child's configuration out beside the
 	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
@@ -3079,6 +3084,7 @@ enum GraphFuzzerGenerator {
 			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedFillHoleRandomSeedMask)
 			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRingRandomSeedMask)
 			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCallChainRandomSeedMask)
+			keptDispatcherRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keptDispatcherRandomSeedMask)
 			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleHoleRandomSeedMask)
 			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredPlaceFieldRandomSeedMask)
 			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredRelayTagRandomSeedMask)
@@ -3267,6 +3273,8 @@ enum GraphFuzzerGenerator {
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingNestedCallChainShapes(to: finalDeclarations)
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingDispatcherKeptBesideFills(to: finalDeclarations)
 				presentModules = Set(finalDeclarations.compactMap(\.module))
 			}
 			// Left out after every draw, so that the graph without its second place is drawn, and split, as the graph with it.
@@ -3700,6 +3708,8 @@ enum GraphFuzzerGenerator {
 		private var seamRingRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingNestedCallChainShapes`' choices.
 		private var nestedCallChainRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingDispatcherKeptBesideFills`' choices: whether a split graph gains `KeptHome`'s tree, and its rolls.
+		private var keptDispatcherRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingNestedCycleHoleShapes`' choices: whether a split graph gains `NestHoleHome`'s tree, a place on
 		/// a type a second lazy cycle builds again, and its rolls.
 		private var nestedCycleHoleRandom: GraphFuzzerRandomNumberGenerator
@@ -11716,6 +11726,87 @@ enum GraphFuzzerGenerator {
 
 		/// "nestCall" in ASCII.
 		private static let nestedCallChainRandomSeedMask: UInt64 = 0x6E65737443616C6C
+
+		// MARK: A dispatcher kept beside a call's fills
+
+		/// Adds, to one split `Sendable` or mixed seam corpus graph in five, `KeptHome`'s tree: `KeptHome`, a seam, builds two
+		/// to four `KeptOwner`s, each through a `SendableInstantiator` or by value, each of which builds `KeptService`, a hole
+		/// `KeptLiveService` fills in the caller's module; and `KeptHandedHolder`, whose `KeptHanded` (an open class
+		/// `KeptLiveHanded` fills there) it also builds through a `SendableErasedInstantiator`. `KeptLiveService` builds
+		/// `KeptHome` again and `KeptRelay`, a seam that builds `KeptHome`, and now and then receives `KeptLogger`.
+		/// `KeptRoot` calls `KeptHome` itself and through `KeptBoth`, a seam that builds it through an instantiator and now
+		/// and then by value too, so the two calls spell `KeptHome`'s `KeptHanded` dispatcher apart and the root keeps each
+		/// call's dispatchers in that call (`RootFunctionHoisting`). Each fill of `KeptService` in one call builds
+		/// `KeptRelay`, whose dispatcher the call holds after the fill: written once per fill, one scope declared it more
+		/// than once, which does not compile. `keptDispatcherRandom` draws only for this pass, after every other.
+		private mutating func addingDispatcherKeptBesideFills(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), GraphFuzzerGenerator.drawsDispatcherKeptBesideFills, helperTypesAreSendable, keptDispatcherRandom.percentChance(20) else { return declarations }
+			let ownerCount = 2 + Int(keptDispatcherRandom.next() % 3)
+			let ownersByBuilder = (0..<ownerCount).map { _ in keptDispatcherRandom.percentChance(70) }
+			let relayByBuilder = keptDispatcherRandom.percentChance(50)
+			let receivesLogger = keptDispatcherRandom.percentChance(50)
+			let bothBuildsHomeByValue = keptDispatcherRandom.percentChance(50)
+			guard !modulesOmittingPackageName.contains(.seamModule), !modulesOmittingPackageName.contains(.samePackageCaller) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let prefix = prefix
+			func name(_ suffix: String) -> String {
+				"\(prefix)Kept\(suffix)"
+			}
+			func instantiable(_ suffix: String, module: GraphFuzzerModule = .seamModule, properties: [PropertyDeclaration] = []) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			func builder(of suffix: String) -> String {
+				"SendableInstantiator<\(name(suffix))>"
+			}
+			let service = name("Service")
+			let handed = name("Handed")
+			var added = [TypeDeclaration]()
+			for index in 0..<ownerCount {
+				added.append(instantiable("Owner\(index)", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptService", type: "any \(service)")]))
+			}
+			added.append(instantiable("HandedHolder", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHandedBuilder", type: "SendableInstantiator<\(handed)>")]))
+			var home = instantiable("Home", properties: ownersByBuilder.enumerated().map { index, byBuilder in
+				byBuilder
+					? PropertyDeclaration(attribute: "@Instantiated", label: "keptOwner\(index)Builder", type: builder(of: "Owner\(index)"))
+					: PropertyDeclaration(attribute: "@Instantiated", label: "keptOwner\(index)", type: name("Owner\(index)"))
+			} + [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHandedHolderBuilder", type: builder(of: "HandedHolder")),
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(handed)\")", label: "keptHandedLater", type: "SendableErasedInstantiator<Void, \(handed)>"),
+			])
+			home.instantiableArguments = ["generateDependencyTree: true"]
+			home.additionalDeclarations = ["public protocol \(service): Sendable {}", "open class \(handed): Instantiable, @unchecked Sendable {\n\tpublic init() {}\n}"]
+			added.append(home)
+			var relay = instantiable("Relay", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home"))])
+			relay.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(relay)
+			var both = instantiable("Both", properties: [PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home"))] + (bothBuildsHomeByValue ? [PropertyDeclaration(attribute: "@Instantiated", label: "keptHome", type: name("Home"))] : []))
+			both.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(both)
+			added.append(instantiable("Logger"))
+			var liveService = instantiable("LiveService", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHomeBuilder", type: builder(of: "Home")),
+				relayByBuilder ? PropertyDeclaration(attribute: "@Instantiated", label: "keptRelayBuilder", type: builder(of: "Relay")) : PropertyDeclaration(attribute: "@Instantiated", label: "keptRelay", type: name("Relay")),
+			] + (receivesLogger ? [PropertyDeclaration(attribute: "@Received", label: "keptLogger", type: name("Logger"))] : []))
+			liveService.instantiableArguments = ["fulfillingAdditionalTypes: [\(service).self]"]
+			liveService.additionalConformances.append(service)
+			liveService.additionalDeclarations = ["@Instantiable(fulfillingAdditionalTypes: [\(handed).self], conformsElsewhere: true)\npublic final class \(name("LiveHanded")): \(handed), @unchecked Sendable {\n\tpublic override init() {\n\t\tsuper.init()\n\t}\n}"]
+			liveService.fillsHole = true
+			added.append(liveService)
+			var root = instantiable("Root", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptBoth", type: name("Both")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptLogger", type: name("Logger")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "keptHome", type: name("Home")),
+			])
+			root.instantiableArguments = ["isRoot: true"]
+			added.append(root)
+			return declarations + added
+		}
+
+		/// "keptDisp" in ASCII.
+		private static let keptDispatcherRandomSeedMask: UInt64 = 0x6B65707444697370
 
 		// MARK: Carriers
 
