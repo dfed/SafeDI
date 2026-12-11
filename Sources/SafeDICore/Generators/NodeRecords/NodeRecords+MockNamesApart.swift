@@ -436,10 +436,22 @@ extension NodeRecords {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
 						} else if dependency.source == .received(onlyIfAvailable: false), !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
 						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          !world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped == dependency.property.typeDescription.unwrapped }),
 						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label
 						{
 							// Where the label is a value of another type `mock()` binds, a default-valued parameter it keeps the
 							// label of, the receive reads the instance of the wrapper `mock()` names apart, as the walk passes it.
+							// Where `mock()` also binds the label to the receive's own type, such as the value of the `@Sendable`
+							// autoclosure it takes for a dependency it cannot build, the receive reads that value by its label, as
+							// the walk does in each `@Sendable` function that binds it again (graph fuzzer seed 1659).
+							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
+						} else if dependency.source == .received(onlyIfAvailable: true), world.scope(of: declaration).publicMockCall == nil, !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
+						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceOptionallyReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label,
+						          world.rootLevelNames.outerDeclarations.contains(Property(label: wrapper.label, typeDescription: wrapper.typeDescription))
+						{
+							// So does a receive only if available of the instance, where the wrapper `mock()` binds under that name is
+							// not optional, such as the wrapper a public mock takes in place of the instance (graph fuzzer seed 9107753).
 							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
 						} else if dependency.source == .received(onlyIfAvailable: true), world.scope(of: declaration).publicMockCall != nil, !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
 						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
@@ -502,10 +514,13 @@ extension NodeRecords {
 					// declaration, so calls that answer it apart are variants apart already.
 					for label in Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames) {
 						let wrappersSeenApart = Self.typesNamedApart(ofLabel: label, differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames)
+						// A label `mock()` binds to the read's own type as well, such as the value of the `@Sendable` autoclosure it
+						// takes for a dependency it cannot build, is read by its label in every body (graph fuzzer seed 1659).
 						let readsWrapperSeenApart = Self.typesRead(ofLabel: label, beneath: callee, includingIt: true, in: world).contains { typeRead in
 							wrappersSeenApart.contains { $0.unwrapped == typeRead.unwrapped }
 								|| rootChildrenHoldingLabelApart.contains(label)
 								|| world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped != typeRead.unwrapped }
+								&& !world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped == typeRead.unwrapped }
 						}
 						if readsWrapperSeenApart {
 							labelsSeenApartByVariant[Int(callee)].insert(label)
@@ -617,14 +632,27 @@ extension NodeRecords {
 	/// declaration answers it (`OnlyIfAvailableAnswers`): `outerDeclarations`, what its body is declared inside, then the
 	/// wrappers it binds and the parameters and overrides it names apart. Empty for any other root.
 	static func mockRootBindings(outerDeclarations: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
-		outerDeclarations + mockWrapperDeclarations(in: world) + mockNamesApartDeclarations(in: world)
+		outerDeclarations + mockWrapperDeclarations(boundAmong: outerDeclarations, in: world) + mockNamesApartDeclarations(in: world)
 	}
 
 	/// The wrappers a mock root binds around the instances it takes, each under the label of the receives that read it, in
 	/// label and then type order: a receive only if available of that label finds the wrapper available from the root, as
-	/// the walk finds it, beside any value the root binds under the label.
-	static func mockWrapperDeclarations(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
-		world.mockRootNames.wrapperBindingNames.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } }.sorted()
+	/// the walk finds it, beside any value the root binds under the label. Each is declared with the type of its binding
+	/// among `outerDeclarations` where one has its name: a receive of the optional wrapper is passed a binding that is not
+	/// optional, such as the wrapper a public mock takes as a parameter, whose instance a receive only if available of the
+	/// instance then reads (graph fuzzer seed 9107753).
+	static func mockWrapperDeclarations(boundAmong outerDeclarations: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
+		let wrapperBindingNames = world.mockRootNames.wrapperBindingNames
+		guard !wrapperBindingNames.isEmpty else { return [] }
+		var boundTypeByName = [String: TypeDescription]()
+		for declaration in outerDeclarations {
+			boundTypeByName[declaration.label] = declaration.typeDescription
+		}
+		return Set(wrapperBindingNames.flatMap { label, names in
+			names.map { type, name in
+				Property(label: label, typeDescription: boundTypeByName[name].flatMap { $0 == type.unwrapped ? $0 : nil } ?? type)
+			}
+		}).sorted()
 	}
 
 	/// The parameters and overrides a mock root names apart, each under the label of the receives that read it, in label
