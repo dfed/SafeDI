@@ -348,6 +348,29 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		#expect(workByLayerCount == [106, 142, 178, 214])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSeamRouteChildrenInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
+		// The layers of `generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths`.
+		// Each two layers add four declarations and eight edges, so work read per declaration grows by the same amount with
+		// each two layers. Every layer leads on to `B`'s call that closes the cycle on `A`, so the walk of the seam's own
+		// sites enters each route through the layers, and each layer's cycle identity recurs beneath every layer below it,
+		// so the route keys the seam's builders are shaped from are one per route too: the work doubled with each layer.
+		let workByLayerCount = try await workByLayerCount(of: .findingSeamRouteChildren)
+		#expect(Set(zip(workByLayerCount, workByLayerCount.dropFirst()).map { $1 - $0 }).count == 1, "\(workByLayerCount)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsPlacesOfEveryHoleTypeInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
+		// The layers of `generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths`.
+		// The graph of the places of every hole type joins the builds of each declaration, but its walk visits each build
+		// along every route to it, and each layer's builders are built on every route through the layers above: the work
+		// doubled with each layer.
+		let workByLayerCount = try await workByLayerCount(of: .readingPlacesOfEveryHoleType)
+		#expect(Set(zip(workByLayerCount, workByLayerCount.dropFirst()).map { $1 - $0 }).count == 1, "\(workByLayerCount)")
+	}
+
 	// MARK: Accepted
 
 	@Test
@@ -685,6 +708,30 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: rotated(feature, by: rotation)),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: rotated(app, by: rotation).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
+	}
+
+	/// The work `step` counts in the runs over `modules(readerReceive:liveApiReceive:layerCount:)` with 4, 6, 8 and 10 layers.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func workByLayerCount(of step: GenerationWork.Step) async throws -> [Int] {
+		var workByLayerCount = [Int]()
+		for layerCount in [4, 6, 8, 10] {
+			let modules = Self.modules(
+				readerReceive: "@Received public let tag: LazilyInstantiated<Tag>",
+				liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
+				layerCount: layerCount,
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == step {
+				work += counted.elementCount
+			}
+			workByLayerCount.append(work)
+		}
+		return workByLayerCount
 	}
 
 	/// `elements`, starting at the one at `offset`.
