@@ -1535,6 +1535,7 @@ extension NodeRecords {
 							? PassedArgument(parameterName: name, type: argument.type, value: handedByLevel, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 							: handedOn,
 						handedByLevel: handedByLevel,
+						handsOnReadsPassedValues: levels.readsPassedValuesByCall.contains(member),
 					)
 				}
 			}
@@ -1551,6 +1552,22 @@ extension NodeRecords {
 		/// What the level hands where it builds the declaration: its overrides, or the struct of the loop's fields its body
 		/// makes.
 		let handedByLevel: ValuePath
+		/// Whether the member the chain closes on is told whether its call is the root's
+		/// (`MockLoopLevels.readsPassedValuesByCall`): the declaration's function takes that too, to hand on.
+		let handsOnReadsPassedValues: Bool
+	}
+
+	/// What a mock's call in the body of `caller` hands a function told whether its call is the root's
+	/// (`MockLoopLevels.readsPassedValuesByCall`, `MockLoopLevelCarrier.handsOnReadsPassedValues`): `true` from the root's
+	/// body, what `caller` was itself told where its function takes that, and `false` from any other body.
+	static func readsPassedValuesValue(handedBy caller: DeclarationID, isRootBody: Bool, levels: MockLoopLevels, carriers: [DeclarationID: MockLoopLevelCarrier]) -> ValuePath {
+		if isRootBody {
+			.spliced([.text("true")])
+		} else if levels.readsPassedValuesByCall.contains(caller) || carriers[caller]?.handsOnReadsPassedValues == true {
+			.passedArgument(ReservedName.mockReadsPassedValuesParameterName)
+		} else {
+			.spliced([.text("false")])
+		}
 	}
 
 	/// `record`, the record of a declaration that carries a level's overrides placed in the body of `level`, handing the

@@ -2912,6 +2912,12 @@ struct NodeRecords: Sendable {
 						call.passedArguments.append(level)
 						record = .closer(call)
 					}
+					// It hands a member told whether its call is the root's, or a declaration that carries that on, what its own body
+					// was told (`readsPassedValuesValue(handedBy:isRootBody:levels:carriers:)`).
+					if case var .closer(call) = record, mockLoopLevels.readsPassedValuesByCall.contains(builtDeclaration) || recordMaker.carriedLoopLevelByDeclaration[builtDeclaration]?.handsOnReadsPassedValues == true {
+						call.passedArguments.append(Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration)))
+						record = .closer(call)
+					}
 					// A mock's call of a member of a loop of builders that takes its level's overrides, whose label neither the body's
 					// own type nor another call in it takes, binds what nothing reads: the mates make the member again from their level,
 					// and take it as no parameter (`cycleParameters(of:)`). Its `_received` function is still declared, which calls
@@ -2979,6 +2985,13 @@ struct NodeRecords: Sendable {
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
 					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, variant: callee, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) ?? Self.mockCarriedLevelArgument(recordMaker.carriedLoopLevelByDeclaration[closedOnDeclaration]?.argument, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						record.passedArguments.append(level)
+						closer = .closer(record)
+					}
+					// A call that closes a cycle on a function another level shares hands it whether it reads the values
+					// `mock()` takes: from the root's body, which is the root's own call; as its own body was told; or not at all from
+					// a body that is never the root's (`MockLoopLevels.readsPassedValuesByCall`).
+					if case var .closer(record) = closer, mockLoopLevels.readsPassedValuesByCall.contains(closedOnDeclaration) {
+						record.passedArguments.append(Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration)))
 						closer = .closer(record)
 					}
 					// A call wrapped through a `_received` function of the body's, which a mate placed in the body makes again by
@@ -3097,6 +3110,11 @@ struct NodeRecords: Sendable {
 					// (`MockLoopLevels.readsPassedValuesByCall`).
 					if mockLoopLevels.readsPassedValuesByCall.contains(world.declaration(of: callee)) {
 						let argument = Self.readsPassedValuesArgument(.spliced([.text(variant == world.rootVariant ? "true" : "false")]))
+						placeOnPath = Self.handing(argument, in: placeOnPath)
+						record = record.map { Self.handing(argument, in: $0) }
+					} else if recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)]?.handsOnReadsPassedValues == true {
+						// A declaration that carries the level to a call closing a cycle on such a member is told too, to hand it on.
+						let argument = Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration))
 						placeOnPath = Self.handing(argument, in: placeOnPath)
 						record = record.map { Self.handing(argument, in: $0) }
 					}
