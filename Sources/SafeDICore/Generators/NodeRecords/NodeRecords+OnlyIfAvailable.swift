@@ -244,18 +244,42 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant and pinned label, the entries each of its callers hands it, and the callers whose node declares the
 		// label again, other than by a forward, so that their calls hand an entry no pin holds: what decides which calls
-		// of the variant's one function are beneath a pin (`callersBeneathPins(of:handedByCaller:declaringCallers:)`).
+		// of the variant's one function are beneath a pin (`callersBeneathPins(of:label:in:)`).
 		var pinsHandedByCallerByVariant = [[String: [VariantID: Set<Set<Pin>>]]](repeating: [:], count: world.variantCount)
 		var callersDeclaringPinnedLabelByVariant = [[String: Set<VariantID>]](repeating: [:], count: world.variantCount)
 		// By variant, the labels its one function takes from its calls that each caller beneath a pin of them passes `nil`,
 		// by caller (`labelsPassedNilByCall(of:from:)`).
 		var labelsPassedNilByCallerByVariant = [[String: Set<VariantID>]](repeating: [:], count: world.variantCount)
-		// The callers of `variant` beneath a pin of `dependency`'s reading of `label`, where each other caller declares the
-		// label again or takes it from its own calls so (`callersBeneathPins(of:handedByCaller:declaringCallers:)`).
+		// The callers of `variant` whose every call is beneath a pin that makes `dependency`'s reading of `label` a required
+		// receive, where each other caller declares the label again or takes it from its own calls; `nil` where no caller
+		// does, or a call is beneath neither, which the mock root's names apart answer
+		// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A caller some of whose calls no such pin holds is
+		// built beneath such a declaration only if it takes the label from its own calls in turn, which this records for it,
+		// as 2.4.5 writes a function for each call between the declaration and the reader.
 		func callersBeneathPins(of dependency: Dependency, label: String, in variant: VariantID) -> Set<VariantID>? {
-			let handedByCaller = pinsHandedByCallerByVariant[Int(variant)][label] ?? [:]
-			let callersTakingLabelFromCalls = handedByCaller.keys.filter { labelsPassedNilByCallerByVariant[Int($0)][label] != nil }
-			return Self.callersBeneathPins(of: dependency, handedByCaller: handedByCaller, declaringCallers: (callersDeclaringPinnedLabelByVariant[Int(variant)][label] ?? []).union(callersTakingLabelFromCalls))
+			var callersBeneathPinsByCallerTakingLabel = [VariantID: Set<VariantID>]()
+			var variantsVisited: Set<VariantID> = [variant]
+			func callersBeneathPins(in variant: VariantID) -> Set<VariantID>? {
+				let handedByCaller = pinsHandedByCallerByVariant[Int(variant)][label] ?? [:]
+				let declaringCallers = (callersDeclaringPinnedLabelByVariant[Int(variant)][label] ?? []).union(handedByCaller.keys.filter { labelsPassedNilByCallerByVariant[Int($0)][label] != nil })
+				var isCalledBeneathDeclaration = !declaringCallers.isEmpty
+				var callers = Set<VariantID>()
+				for (caller, pinsOfCalls) in handedByCaller.sorted(by: { $0.key < $1.key }) where !declaringCallers.contains(caller) {
+					if pinsOfCalls.contains(where: { pins in !pins.contains { DependencyTreeGenerator.requiredReceive(reading: $0.propertiesRead, pinsReceiveOf: dependency) } }) {
+						guard variantsVisited.insert(caller).inserted, let callersOfCaller = callersBeneathPins(in: caller) else { return nil }
+						callersBeneathPinsByCallerTakingLabel[caller] = callersOfCaller
+						isCalledBeneathDeclaration = true
+					} else {
+						callers.insert(caller)
+					}
+				}
+				return isCalledBeneathDeclaration ? callers : nil
+			}
+			guard let callers = callersBeneathPins(in: variant) else { return nil }
+			for (caller, callersOfCaller) in callersBeneathPinsByCallerTakingLabel {
+				labelsPassedNilByCallerByVariant[Int(caller)][label] = callersOfCaller
+			}
+			return callers
 		}
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
@@ -631,8 +655,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let isReadBeneathUnpinnedDeclaration = labelsDeclaredAboveSomeCallByVariant[Int(variant)].contains(dependency.property.label) && world.rootLevelNames.nameApart(of: dependency.property.asUnwrappedProperty) != nil
 					// Where every call no pin holds is made beneath a declaration of the label again, each call beneath a pin passes
 					// the variant's one function `nil`, and each other call the declaration it sees.
-					let callersBeneathPins = pinning.isPinnedAtEveryCall || pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: dependency.property.label, in: variant)
-					labelsPassedNilByCallerByVariant[Int(variant)][dependency.property.label] = callersBeneathPins
+					let callersPassingNil = pinning.isPinnedAtEveryCall || pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: dependency.property.label, in: variant)
+					labelsPassedNilByCallerByVariant[Int(variant)][dependency.property.label] = callersPassingNil
 					if pinning.isPinnedAtEveryCall, !isReadBeneathUnpinnedDeclaration {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
@@ -643,7 +667,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if try binding.readsRootWrappersInstance(dependency.property) {
 							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
 						}
-						if !pinning.pins.isEmpty, callersBeneathPins == nil {
+						if !pinning.pins.isEmpty, callersPassingNil == nil {
 							pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
 						}
 					} else {
@@ -688,10 +712,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// type makes after it binds the label has no function of its own to bind `nil` in, so it is refused.
 						// Where every call of the rename's scope no pin holds is made beneath a declaration of the label again, each
 						// call beneath a pin passes the scope's one function `nil`, and each other call the declaration it sees.
-						let callersBeneathPins = pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: fulfillingProperty.label, in: variant)
-						labelsPassedNilByCallerByVariant[Int(variant)][fulfillingProperty.label] = callersBeneathPins
-						guard pinning.pins.isEmpty || callersBeneathPins != nil || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
-						pinsOfRenameByVariant[Int(callee)] = callersBeneathPins == nil ? pinning.pins : []
+						let callersPassingNil = pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: fulfillingProperty.label, in: variant)
+						labelsPassedNilByCallerByVariant[Int(variant)][fulfillingProperty.label] = callersPassingNil
+						guard pinning.pins.isEmpty || callersPassingNil != nil || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
+						pinsOfRenameByVariant[Int(callee)] = callersPassingNil == nil ? pinning.pins : []
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
@@ -1244,21 +1268,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw .onlyIfAvailableAnsweredApart }
 		return (pins, isPinnedAtEveryCall)
-	}
-
-	/// The callers of a variant whose every call is beneath a pin of `dependency`, where each other caller declares the
-	/// label again or takes it from its own calls (`declaringCallers`), so that the calls beneath a pin are those these
-	/// callers make; `nil` where `declaringCallers` is empty, or a call is beneath neither a pin nor such a declaration, or
-	/// a caller makes calls of both kinds, which the mock root's names apart answer
-	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
-	private static func callersBeneathPins(of dependency: Dependency, handedByCaller: [VariantID: Set<Set<Pin>>], declaringCallers: Set<VariantID>) -> Set<VariantID>? {
-		guard !declaringCallers.isEmpty else { return nil }
-		var callers = Set<VariantID>()
-		for (caller, pinsOfCalls) in handedByCaller where !declaringCallers.contains(caller) {
-			guard pinsOfCalls.allSatisfy({ pins in pins.contains { DependencyTreeGenerator.requiredReceive(reading: $0.propertiesRead, pinsReceiveOf: dependency) } }) else { return nil }
-			callers.insert(caller)
-		}
-		return callers
 	}
 
 	/// The labels the call `caller` makes of `variant` passes `nil`: those of receives only if available, and of renames
