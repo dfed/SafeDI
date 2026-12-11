@@ -2691,7 +2691,9 @@ struct NodeRecords: Sendable {
 					// handed the level its place in the body is handed.
 					for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
 						if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
-							rebindings[index].passedArguments = [levelArgument]
+							// The mate's function takes its own overrides too where it takes them of its level's (`mockLoopRebindingArguments`),
+							// read of the level its place in the body is handed.
+							rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelArgument.value, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 						}
 					}
 					for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration {
