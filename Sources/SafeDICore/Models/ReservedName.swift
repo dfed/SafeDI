@@ -164,6 +164,11 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_loopConfiguration".spelledAsJoinedIdentifier
 	}
 
+	/// The name of the local a generated `mock()` binds its own overrides to before its body, where a level of a loop of
+	/// builders reads a field of them inside a function whose own overrides parameter shadows `mockOverridesParameterName`
+	/// (`NodeRecords.MockLoopLevels.rootOverridesAliasName`).
+	static let mockRootOverridesAliasName = "\(builderFunctionNamePrefix)mockOverrides"
+
 	/// The name of the `Sendable` struct a generated `mock()` declares for the overrides a level, a node of the type
 	/// `typeIdentifier` names, hands the `@Sendable` members of its loops of builders, whose functions cannot take the
 	/// level's configuration (`NodeRecords.SendableLoopStruct`).
