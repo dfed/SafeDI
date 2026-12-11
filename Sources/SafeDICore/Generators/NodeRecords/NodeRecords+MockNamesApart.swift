@@ -129,6 +129,42 @@ extension NodeRecords {
 			}
 		}
 
+		/// Passes `variant`, whose receive only if available `property` reads the mock root's binding under the label itself
+		/// (no name apart, as of an override of what the tree receives only if available that no other form of the label
+		/// shares), the label as a parameter, which each pinning variant binds to `nil` for everything it builds, as a name
+		/// apart is (`bindNamesToNil(beneathPinsFoundBy:in:)`). A pinning variant's own receive of the label, which it binds
+		/// again under the label from the name the mock root binds it apart, is passed that name instead, so its body holds
+		/// the label only as the `nil` its calls hand on.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the variant calls another module's public mock, whose record passes
+		///   no name, or a pinning variant declares the label or reads it otherwise than from a name apart.
+		private mutating func passLabelBoundUnderItself(_ property: Property, to variant: Int, boundToNilBy pinningVariants: Set<VariantID>, into namesBoundToNil: inout [Int: Set<Property>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
+			guard world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil else { throw .onlyIfAvailableAnsweredApart }
+			try bindLabelToNil(Property(label: property.label, typeDescription: .optional(property.typeDescription.unwrapped)), in: pinningVariants, into: &namesBoundToNil, in: world)
+			wrapperArgumentNames[variant][property] = property.label
+		}
+
+		/// Binds `property`, an optional of the label the mock root binds under itself, to `nil` first in the builder function
+		/// of each of `pinningVariants`. A pinning variant's own receive of the label, which it binds again under the label from
+		/// the name the mock root binds it apart, is passed that name instead, so its body holds the label only as the `nil` its
+		/// calls hand on.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where a pinning variant declares the label or reads it otherwise than from a
+		///   name apart.
+		private mutating func bindLabelToNil(_ property: Property, in pinningVariants: Set<VariantID>, into namesBoundToNil: inout [Int: Set<Property>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
+			let label = property.label
+			for pinningVariant in pinningVariants.sorted() where pinningVariant != world.rootVariant {
+				let scope = world.scope(of: world.declaration(of: pinningVariant))
+				guard !scope.declaredLabels.contains(label) else { throw .onlyIfAvailableAnsweredApart }
+				if let index = receivesBoundAgain[Int(pinningVariant)].firstIndex(where: { $0.property.label == label && $0.nameApart != nil }), let nameApart = receivesBoundAgain[Int(pinningVariant)][index].nameApart {
+					wrapperArgumentNames[Int(pinningVariant)][receivesBoundAgain[Int(pinningVariant)][index].property] = nameApart.label
+					receivesBoundAgain[Int(pinningVariant)].remove(at: index)
+				}
+				guard !receivesBoundAgain[Int(pinningVariant)].contains(where: { $0.property.label == label }),
+				      scope.instantiable.dependencies.allSatisfy({ $0.property.label != label || wrapperArgumentNames[Int(pinningVariant)][$0.property] != nil })
+				else { throw .onlyIfAvailableAnsweredApart }
+				namesBoundToNil[Int(pinningVariant), default: []].insert(property)
+			}
+		}
+
 		/// Binds, first in the builder function of each variant whose required receive pins a name apart for only some
 		/// calls of a variant beneath it, as `answers` find them, that name to `nil`, and passes the variant beneath the
 		/// name itself in place of a binding of it under the receive's label: its one function, which serves every call,
@@ -144,7 +180,11 @@ extension NodeRecords {
 		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
-				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
+				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)).sorted(by: { $0.key < $1.key }) {
+					guard receivesBoundAgain[variant].contains(where: { $0.property == property }) || wrapperArgumentNames[variant][property] != nil else {
+						try passLabelBoundUnderItself(property, to: variant, boundToNilBy: pinningVariants, into: &namesBoundToNil, in: world)
+						continue
+					}
 					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
 					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
@@ -176,9 +216,14 @@ extension NodeRecords {
 				guard !pinningVariants.isEmpty else { continue }
 				// A rename pinned at only some calls reads the mock root's name apart of its fulfilling label, which each
 				// pinning variant binds to `nil` (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
-				guard let name = namesReadByRenames[VariantID(variant)],
-				      let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world)
-				else { throw .onlyIfAvailableAnsweredApart }
+				guard let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world) else { throw .onlyIfAvailableAnsweredApart }
+				guard let name = namesReadByRenames[VariantID(variant)] else {
+					// A rename of the label the mock root binds under itself reads that label, which each pinning variant binds
+					// to `nil` in its place.
+					try bindLabelToNil(Property(label: fulfillingProperty.label, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)), in: pinningVariants, into: &namesBoundToNil, in: world)
+					namesReadByRenames[VariantID(variant)] = fulfillingProperty.label
+					continue
+				}
 				for pinningVariant in pinningVariants {
 					namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: name, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)))
 				}
