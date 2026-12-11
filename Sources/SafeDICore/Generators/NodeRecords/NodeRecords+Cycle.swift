@@ -58,6 +58,16 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether `fill`, a fill of the seam call `call`, and `closedOnFill`, a fill of the seam call `closedOnCall` above it,
+	/// fill the same place of the same seam: only there does the call's dispatcher re-enter the closed-on fill's function
+	/// by name. A fill of another seam's place, or of another place of the seam, is built afresh beneath the call, as
+	/// 2.4.5 builds each call's fill from its own function.
+	static func fillsSamePlace(_ closedOnFill: DeclarationID, ofCall closedOnCall: DeclarationID, as fill: DeclarationID, ofCall call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.scope(of: closedOnCall).seamCall != nil
+			&& world.scope(of: closedOnCall).instantiable.concreteInstantiable == world.scope(of: call).instantiable.concreteInstantiable
+			&& world.property(of: closedOnFill)?.label == world.property(of: fill)?.label
+	}
+
 	/// The labels `declaration`'s body declares: what it instantiates, what it is forwarded and the names it gives aliases.
 	static func labelsDeclared(by declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> [String] {
 		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in

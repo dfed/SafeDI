@@ -163,6 +163,11 @@ extension NodeRecords {
 		// root keeps it in place (`RootFunctionHoisting`) the body would otherwise declare it once per fill.
 		var keyByRootFunctionHeldAfterFills = [String: RootFunctionKey]()
 		for fill in records.fills {
+			// A fill whose node the call does not place (one a loop of builders calls by index, or closes on above the call)
+			// has no tree to lay out: the call would name a function nothing declares, so its world keeps the tree.
+			if let variant = fill.variant, placeByVariantByDeclaration[fill.facts.declaration]?[variant] == nil {
+				throw .fill
+			}
 			if let variant = fill.variant,
 			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
 			   declaredFillKeys.insert(fill.facts.key).inserted

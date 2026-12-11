@@ -461,6 +461,60 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		)
 	}
 
+	// MARK: A seam call built only inside another seam's fill whose own fill is that fill's type
+
+	// `F0` fills both `Inner`'s and `S`'s `p0`, and builds `S`: `S`'s fill is built afresh beneath `S`'s call, as inline
+	// builds it, rather than closing on the `F0` of `Inner`'s fill, whose function `S`'s dispatcher does not name.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillOfSeamCallInsideAnotherSeamsFill_whenOneTypeFillsBothSeamsHoles() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol P0 {}",
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let p0: any P0"]),
+				seamFixtureType(named: "S", isSeam: true, declarations: ["@Instantiated public let p0: any P0"]),
+			],
+			fulfillers: [Self.fulfilling("F0", "P0", ["@Instantiated public let sBuilder: Instantiator<S>"])],
+			root: Self.rootOfInner,
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet s = (root.inner.p0 as! F0).sBuilder.instantiate()\n\treturn (root, s, (s.p0 as! F0).sBuilder.instantiate())\n}()",
+		)
+	}
+
+	// `Live` fills `Home`'s `api` and, through a loop of builders (`Join` and `Join2`), builds `Other`, whose own fill is
+	// `Live` again: the loop calls the fill's node by index, so `Other`'s call has no place to lay its fill out from. The
+	// call refuses its world there (`kind fill`), where a dispatcher of the call would name a fill function nothing declares.
+
+	@Test
+	mutating func generate_refusesSeamWorld_whenSeamCallInsideAnotherSeamsFillIsBuiltAgainByItsOwnFillThroughLoopOfBuilders() async {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let modules = Self.modules(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+			],
+			app: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let joinBuilder: Instantiator<Join>", "@Instantiated public let yBuilder: Instantiator<Y>"]),
+				seamFixtureType(named: "Y", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "Join2", declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			],
+		)
+		var messages = [String]()
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		} catch {
+			messages = "\(error)".split(separator: "\n").map { line in
+				line.components(separatedBy: ": error: ").last ?? String(line)
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: seam-world root tree (kind fill). Please file an issue with this graph."])
+	}
+
 	private static let signedInFeature = [
 		"public protocol Router {}",
 		seamFixtureType(named: "AScreen", declarations: ["@Received public let signedIn: SignedIn"]),
