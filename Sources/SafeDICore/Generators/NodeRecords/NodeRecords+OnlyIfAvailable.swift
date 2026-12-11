@@ -194,20 +194,31 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
-		// A public mock's parameter for a child it promotes is no declaration of the child's label: the child's node binds
-		// the label, reading that parameter first, where the root builds it, so a receive only if available of the label
-		// built before the child is passed `nil`, as production builds it (graph fuzzer seed 9109793).
+		// A public mock's parameter for a child it promotes is no declaration of the child's label on the root's level: the
+		// child's node binds the label, reading that parameter first, where the root builds it, so a node on the root's level
+		// built before the child that receives the label only if available is passed `nil`, as production builds the two
+		// side by side (graph fuzzer seed 9109793). Beneath a node on the root's level, the parameter is the value passed in
+		// for what production builds above the mocked type, which a receive only if available there reads, as production
+		// reads it (`promotedParameterBindings`, below).
 		let promotedParameters: Set<Property> = world.mockRootNames.publicMock.map { publicMock in
 			Set(publicMock.promotedProperties.map { property in
 				Property(label: publicMock.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription.unwrapped))
 			})
 		} ?? []
-		for parameter in rootParameters where labels.contains(parameter.label) && !promotedParameters.contains(parameter) {
+		var promotedParameterBindings = [String: [Binding]]()
+		for parameter in rootParameters where labels.contains(parameter.label) {
 			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
 			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
 			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
-			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
+			let binding = Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance)
+			if promotedParameters.contains(parameter) {
+				promotedParameterBindings[parameter.label, default: []].append(binding)
+			} else {
+				rootContext[parameter.label, default: []].append(binding)
+			}
 		}
+		// The nodes on the root's level, inside each of which the promoted children's parameters are declarations too.
+		let rootLevelVariants: Set<VariantID> = promotedParameterBindings.isEmpty ? [] : Set(world.calls(of: world.rootVariant))
 		contextByVariant[Int(world.rootVariant)] = rootContext
 		// By variant, whether a sibling built before some call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
@@ -268,6 +279,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// under a name of its own, so no child of the root hides another declaration of its label there.
 			let bindsLevelBesideParameters = variant == world.rootVariant && world.isMockWorld
 			var contextInside = context
+			// Beneath a node on a public mock root's level, the parameter `mock()` takes for each child it promotes is a
+			// declaration of the child's label beside what the root binds of it: a receive only if available beneath another
+			// promoted child reads the value passed in, as production reads the value built above the mocked type
+			// (`mock_handsPlaceTheValuePassedIn_whenPublicMockReceivesValueThatTypeBeneathReceivesOnlyIfAvailable`). Beneath the
+			// promoted child itself, its label is still being built, as it is in production.
+			if rootLevelVariants.contains(variant) {
+				for (label, bindings) in promotedParameterBindings where world.property(of: declaration)?.label != label {
+					contextInside[label] = (contextInside[label] ?? []) + bindings
+				}
+			}
 			// A mock root's forwarded properties are parameters of `mock()`, which `rootParameters` hold beside every other
 			// value `mock()` binds under the label or apart from it.
 			for dependency in scope.instantiable.dependencies where dependency.source == .forwarded && labels.contains(dependency.property.label) && !bindsLevelBesideParameters {
