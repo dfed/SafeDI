@@ -1041,8 +1041,13 @@ extension TypeKeyLayout {
 	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [String: TypeDescription](), sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
+		// The construction a function only the mock root's body calls returns reads as that body does: its reads of a label
+		// the root's body sees under the name the mock binds apart (`PlaceRead.rootBodyLabel`) read that name, which the
+		// function captures. A construction made before the function's own reads what the function's body sees.
+		let readsAsRootBody = owner == 0 || index == statements(ofClass: owner).count && members.allSatisfy { bodies[$0].parent == 0 }
 		for (position, read) in reads.enumerated() {
-			let read = owner == 0 ? read.readInRootBody : read
+			let readsRootName = readsAsRootBody && read.rootBodyLabel != nil
+			let read = readsAsRootBody ? read.readInRootBody : read
 			let value: String
 			if forwardedProperties.contains(read.property) {
 				// The read is of the forwarded property itself, which the parameter declares. A read of another form of its
@@ -1051,7 +1056,7 @@ extension TypeKeyLayout {
 			} else if let path = replacements[position] {
 				guard let spelled = spelledValuePath(path, inClass: owner, before: index) else { return nil }
 				value = spelled
-			} else if members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
+			} else if !readsRootName, members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
 				value = "nil"
 			} else if let reboundType = reboundTypes[read.label] {
 				// The read is of a member of a loop of builders the call's function made again, its nearest declaration.
