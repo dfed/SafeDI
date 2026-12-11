@@ -3,7 +3,7 @@
 Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
 prints a Markdown summary. Each CORPUS=SHARD-COUNT names a corpus the run
-compares (base, seam or public-mock) and how many shards it is split into.
+compares (base, base-large, seam or public-mock) and how many shards it is split into.
 Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
     release-acceptance release=<older release> corpus=<corpus> seeds=<first>..<<end>
@@ -25,7 +25,7 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
 A report without `corpus=` is the base corpus's. Every report must be of one
 older release and complete; each named corpus must have exactly its shard
-count of reports, which together cover its seeds 0..<CORPUS_SEED_COUNTS[corpus]
+count of reports, which together cover CORPUS_SEED_COUNTS[corpus] seeds from the first one
 exactly once, and no report may be of a corpus not named; no shard may report
 a failure, a stale seed or a problem; and each corpus's graphs compared by
 value (classes B and F, both releases accepting and compiling cleanly) must
@@ -37,7 +37,7 @@ import sys
 
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount.
-CORPUS_SEED_COUNTS = {"base": 5000, "seam": 2000, "public-mock": 1000}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000}
 # The graphs both releases accept and compile cleanly, which the values
 # compare, per corpus: about a tenth below what a run compared, so a runner
 # that stops comparing a whole shard's worth fails, while the count may move a
@@ -56,7 +56,11 @@ CORPUS_SEED_COUNTS = {"base": 5000, "seam": 2000, "public-mock": 1000}
 # graphs that draw it, 161 that both releases compare with the roll off are
 # class A with it on, and no other graph changes class; run 45517807548
 # compared 685.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "seam": 560, "public-mock": 650}
+# Base large: run 48603295974 compared 2292 graphs of six or seven types
+# against 2.4.6; fewer than the base corpus, because a larger graph more often
+# holds a shape one of the two releases rejects. That run drew base-large from
+# the base corpus's streams; the next run, from streams of its own, checks it.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650}
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
@@ -154,13 +158,17 @@ for name, expected_shard_count in expected_shard_counts.items():
     corpus = corpora.get(name, Corpus())
     if len(corpus.ranges) != expected_shard_count:
         problems.append(f"expected {expected_shard_count} shard reports of the {name} corpus, found {len(corpus.ranges)}")
-    next_seed = 0
+    # A release cut starts each corpus's seeds past every seed a run judged
+    # before (SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED), so the shards cover the
+    # corpus's count of seeds from the first shard's first seed.
+    start_seed = min(first for first, _, _ in corpus.ranges) if corpus.ranges else 0
+    next_seed = start_seed
     for first, end, path in sorted(corpus.ranges):
         if first != next_seed:
             problems.append(f"the shards do not cover the {name} corpus once: {path} starts at {first}, expected {next_seed}")
         next_seed = max(next_seed, end)
-    if corpus.ranges and next_seed != CORPUS_SEED_COUNTS[name]:
-        problems.append(f"the {name} corpus's shards end at seed {next_seed}, not {CORPUS_SEED_COUNTS[name]}")
+    if corpus.ranges and next_seed != start_seed + CORPUS_SEED_COUNTS[name]:
+        problems.append(f"the {name} corpus's shards end at seed {next_seed}, not {start_seed + CORPUS_SEED_COUNTS[name]}")
     if corpus.compared_count < COMPARED_GRAPH_FLOORS[name]:
         problems.append(f"{corpus.compared_count} graphs of the {name} corpus compared by value, below the floor of {COMPARED_GRAPH_FLOORS[name]}")
 problems += findings
