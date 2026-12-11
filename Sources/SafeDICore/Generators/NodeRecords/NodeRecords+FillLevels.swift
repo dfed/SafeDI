@@ -41,32 +41,37 @@ struct FillInnerScopes: Sendable {
 		callingSeam
 	}
 
-	/// Whether the call's fills read the same structs of the calling tree's levels under the same names here as in `other`:
-	/// the same fills and enums, and for each enum whose case returns the called seam's struct, the same bindings of the
-	/// structs it carries (`SeamHoles.carriedStruct(at:innerKey:innerScopeName:)`), which the fills' records name.
-	func readsSameStructs(as other: FillInnerScopes) -> Bool {
-		guard fills == other.fills, enums == other.enums else { return false }
-		for scopeEnum in enums {
-			for carriedInnerScope in scopeEnum.carriedInnerScopes ?? [] where carriedStruct(of: scopeEnum.key, named: carriedInnerScope.label) != other.carriedStruct(of: scopeEnum.key, named: carriedInnerScope.label) {
-				return false
-			}
-		}
-		return true
+	/// The structs of the calling tree's levels the call's fills read, and the names they read them under: the fills and
+	/// enums, and for each enum whose case returns the called seam's struct, the bindings of the structs it carries
+	/// (`SeamHoles.carriedStruct(at:innerKey:innerScopeName:)`), which the fills' records name. Two paths of the call that
+	/// read equal structs have equal records.
+	var structsRead: StructsRead {
+		StructsRead(
+			fills: fills,
+			enums: enums,
+			carriedStructs: enums.flatMap { scopeEnum in
+				(scopeEnum.carriedInnerScopes ?? []).map { carriedInnerScope in
+					callingSeam.flatMap { $0.seamHoles.carriedStruct(at: $0.callPath, innerKey: scopeEnum.key, innerScopeName: carriedInnerScope.label) }
+				}
+			},
+		)
 	}
 
-	/// The name the calling tree binds the struct the call's case for `key` returns under, for the inner scope `name`.
-	private func carriedStruct(of key: SeamSignature.ScopeEnum.Key, named name: String) -> String? {
-		callingSeam.flatMap { $0.seamHoles.carriedStruct(at: $0.callPath, innerKey: key, innerScopeName: name) }
+	/// What `structsRead` projects.
+	struct StructsRead: Hashable, Sendable {
+		let fills: [Fill]
+		let enums: [Enum]
+		let carriedStructs: [String?]
 	}
 
-	struct Fill: Equatable, Sendable {
+	struct Fill: Hashable, Sendable {
 		let caseKey: String
 		/// The key of the fill of the case's first place (`ScopeGenerator.fillKey(of:)`), which the dispatchers' cases name.
 		let fillKey: String
 		let innerScopeParameters: [Field]
 	}
 
-	struct Enum: Equatable, Sendable {
+	struct Enum: Hashable, Sendable {
 		let key: SeamSignature.ScopeEnum.Key
 		let innerScopeName: String?
 		/// `nil` where the call's case returns no struct of the called seam.
@@ -74,7 +79,7 @@ struct FillInnerScopes: Sendable {
 	}
 
 	/// A parameter, compared by its label and type.
-	struct Field: Equatable, Sendable {
+	struct Field: Hashable, Sendable {
 		let label: String
 		let type: TypeDescription
 	}
