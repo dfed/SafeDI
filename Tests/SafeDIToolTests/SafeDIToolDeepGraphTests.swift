@@ -185,9 +185,7 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 	// CI runs, generates five hundred on half a megabyte. A debug build's frames are several times wider: lowering one
 	// mock root there fills half a megabyte with some thirty frames and no recursion, and that walk's recursion took
 	// about ten kilobytes a level, overflowing one megabyte before a hundred levels. So a debug build generates a
-	// hundred levels on one megabyte, which the graphs' other work fits in and a recursion per level does not. A mock's
-	// override path beneath a `@Sendable` builder is known to recurse at about three and a half kilobytes a level in a
-	// debug build: a hundred levels overflow half a megabyte there, and fit in one.
+	// hundred levels on one megabyte, which the graphs' other work fits in and a recursion per level does not.
 	#if DEBUG
 		private static let depth = 100
 		private static let stackKilobytes = 1_024
@@ -364,10 +362,9 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	/// A root, with a mock, that holds a `SendableInstantiator` of the first of `depth` `Sendable` features, each building
 	/// the next by value. Each feature is built in a `@Sendable` function, which reads its override as its field of its
-	/// parent's, so the path to a feature's override is as deep as the feature, and the walk that makes the path
-	/// (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`), and the comparison and spelling of `ValuePath`, recurse once
-	/// for each level of it. Not in `Scripts/deep-graph-check.py`: the release tool overflows half a megabyte on its
-	/// thousand levels.
+	/// parent's, so the path to a feature's override is as deep as the feature, which the walk that makes the path
+	/// (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`), and the comparison, hashing and spelling of `ValuePath`,
+	/// must each take in a loop.
 	private static func chainBeneathSendableBuilder(depth: Int) -> [String] {
 		var types = [type("Root", attribute: "@Instantiable(generateMock: true)", [("@Instantiated", "feature0Builder", "SendableInstantiator<Feature0>")])]
 		for feature in 0..<depth {
