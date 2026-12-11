@@ -600,24 +600,174 @@ enum MockTreeNamesFromWorld {
 		return .names(ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))))
 	}
 
-	/// Whether the world of the internal mock root of `instantiable` answers its tree's reach, read before any name is: the
-	/// reach of its built edges from the root (`reach(of:world:visits:)`) meets no twin or `Sendable` wrapper on a cycle,
-	/// so that the names, read later, refuse the root only for an uncovered dependency a declaration on
-	/// a cycle may hide (`Refusal.hiddenOnCycle`) or a received property with no spelling (`Refusal.spelling`), neither of
-	/// which a root whose tree instantiates nothing it does not build, and that receives nothing, can meet. The mock
-	/// worlds' pre-pass reads it to leave a candidate's naming until its world is laid out (`MockWorldsTopGraphNaming`),
-	/// counting the reach in `GenerationWork.Step.readingMockTreeNamesReach`. No candidate is known to meet either: the
-	/// table shares nothing reaching a twin; the check keeps a root that would from being left unnamed.
-	/// `world` is the graph the root's tree is reached in from `start`: the mock worlds' rows graph, from the declaration of
-	/// the root's type that builds its children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	static func reachesBeforeNames(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID) -> Bool {
-		var reachVisits = 0
-		var fillVisits = 0
-		defer {
-			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
+	/// Whether the world of each internal mock root answers its tree's reach, read before any name is
+	/// (`reachesBeforeNames(of:from:)`), for every declaration of one graph, the mock worlds' rows graph, folded once for
+	/// the module rather than walked again from each root: a root's reach is the declarations its start
+	/// reaches along the built edges, which do not depend on the start (`children(of:declaredBy:in:)` reads the start's
+	/// dependencies only for their order), so the components of the walk from any start are the graph's own, and what a
+	/// reach holds is what its start's component holds and every component beneath it holds. One walk of Tarjan's
+	/// components, started at each start asked for that no earlier walk reached, visits each declaration once in the
+	/// module, and folds each component, once its components beneath are folded:
+	/// - whether it holds a `Sendable` wrapper on a cycle and also a cycle that passes none (`Reach.holdsSendableWrapperOnCycle`),
+	///   and whether it or a component beneath it does;
+	/// - how many of its declarations have a twin, and whether a component beneath it holds one.
+	/// A reach that holds a twin is walked from its start as before, since which twins the tree closes on depends on the
+	/// paths from the start (`closingTwins(in:world:)`): the table shares nothing reaching a twin, so no candidate is known
+	/// to.
+	struct RowsReach {
+		init(world: TypeFactsGraph) {
+			self.world = world
+			let declarationCount = world.declarationCount
+			componentByDeclaration = [Int32](repeating: -1, count: declarationCount)
+			discoveryByDeclaration = [Int32](repeating: -1, count: declarationCount)
 		}
-		let reach = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits)
-		return !reach.holdsSendableWrapperOnCycle && !reach.holdsTwin
+
+		/// Whether the world of the internal mock root of `instantiable` answers its tree's reach, read before any name is: the
+		/// reach of its built edges from the root (`reach(of:world:from:visits:fillVisits:fillTreeNamesByCall:callParts:)`)
+		/// meets no twin or `Sendable` wrapper on a cycle, so that the names, read later, refuse the root only for an
+		/// uncovered dependency a declaration on a cycle may hide (`Refusal.hiddenOnCycle`) or a received property with no
+		/// spelling (`Refusal.spelling`), neither of which a root whose tree instantiates nothing it does not build, and
+		/// that receives nothing, can meet. The mock worlds' pre-pass reads it to leave a candidate's naming until its world
+		/// is laid out (`MockWorldsTopGraphNaming`), counting one read for each root in
+		/// `GenerationWork.Step.readingMockTreeNamesReach`, and a reach walked from its start there too. No candidate is
+		/// known to meet either: the table shares nothing reaching a twin; the check keeps a root that would from being
+		/// left unnamed. `start` is the declaration of the root's type in the rows graph that builds its children
+		/// (`MockWorldsCandidacies.rowsDeclaration(of:)`).
+		mutating func reachesBeforeNames(of instantiable: Instantiable, from start: DeclarationID) -> Bool {
+			GenerationWork.record(1, by: .readingMockTreeNamesReach)
+			if componentByDeclaration[Int(start)] < 0 {
+				fold(from: start)
+			}
+			let component = Int(componentByDeclaration[Int(start)])
+			let twinsOtherThanStart = componentTwinCounts[component] - (world.twins[Int(start)] >= 0 ? 1 : 0)
+			guard twinsOtherThanStart == 0, !componentReachesTwinBeneath[component] else {
+				var reachVisits = 0
+				var fillVisits = 0
+				defer {
+					GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
+				}
+				let reach = MockTreeNamesFromWorld.reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits)
+				return !reach.holdsSendableWrapperOnCycle && !reach.holdsTwin
+			}
+			return !componentIsMixed[component] && !componentReachesMixedBeneath[component]
+		}
+
+		private let world: TypeFactsGraph
+		/// Each declaration's component, numbered in the order the walk finishes them, -1 for one no walk reached yet.
+		private var componentByDeclaration: [Int32]
+		private var discoveryByDeclaration: [Int32]
+		private var discoveryCount: Int32 = 0
+		/// By component: how many of its declarations have a twin, whether a component beneath it holds one, whether it holds
+		/// a `Sendable` wrapper on a cycle and a cycle that passes none, and whether a component beneath it does.
+		private var componentTwinCounts = [Int]()
+		private var componentReachesTwinBeneath = [Bool]()
+		private var componentIsMixed = [Bool]()
+		private var componentReachesMixedBeneath = [Bool]()
+
+		/// Walks Tarjan's components from `start`, skipping every declaration an earlier walk reached, whose component is
+		/// folded already, and folds each component it finishes.
+		private mutating func fold(from start: DeclarationID) {
+			var visits = 0
+			defer {
+				GenerationWork.record(visits, by: .foldingRowsGraphReachBeforeNames)
+			}
+			var lowest = [Int32: Int32]()
+			var componentStack = [DeclarationID]()
+			var isOnComponentStack = Set<DeclarationID>()
+			var childrenByDeclaration = [DeclarationID: [(declaration: DeclarationID, isSendable: Bool)]]()
+			var frames = [(declaration: DeclarationID, nextEdge: Int)]()
+			func open(_ declaration: DeclarationID) {
+				visits += 1
+				discoveryByDeclaration[Int(declaration)] = discoveryCount
+				lowest[declaration] = discoveryCount
+				discoveryCount += 1
+				componentStack.append(declaration)
+				isOnComponentStack.insert(declaration)
+				childrenByDeclaration[declaration] = MockTreeNamesFromWorld.children(of: declaration, declaredBy: [], in: world).built.map { child in
+					(child.declaration, child.property.propertyType.isSendable)
+				}
+				frames.append((declaration, 0))
+			}
+			open(start)
+			while let frame = frames.last {
+				let children = childrenByDeclaration[frame.declaration] ?? []
+				if frame.nextEdge < children.count {
+					frames[frames.count - 1].nextEdge += 1
+					let child = children[frame.nextEdge].declaration
+					if discoveryByDeclaration[Int(child)] < 0 {
+						open(child)
+					} else if isOnComponentStack.contains(child) {
+						lowest[frame.declaration] = min(lowest[frame.declaration]!, discoveryByDeclaration[Int(child)])
+					}
+					continue
+				}
+				frames.removeLast()
+				if let parent = frames.last {
+					lowest[parent.declaration] = min(lowest[parent.declaration]!, lowest[frame.declaration]!)
+				}
+				guard lowest[frame.declaration] == discoveryByDeclaration[Int(frame.declaration)] else { continue }
+				// The declarations of the component the walk finishes, each of whose edges leaves to a folded component or
+				// stays inside it.
+				let component = Int32(componentTwinCounts.count)
+				var members = [DeclarationID]()
+				while let member = componentStack.popLast() {
+					isOnComponentStack.remove(member)
+					componentByDeclaration[Int(member)] = component
+					members.append(member)
+					if member == frame.declaration { break }
+				}
+				var twinCount = 0
+				var reachesTwinBeneath = false
+				var reachesMixedBeneath = false
+				var holdsSendableEdgeInside = false
+				for member in members {
+					visits += 1
+					if world.twins[Int(member)] >= 0 {
+						twinCount += 1
+					}
+					for child in childrenByDeclaration[member] ?? [] {
+						let childComponent = Int(componentByDeclaration[Int(child.declaration)])
+						if childComponent == Int(component) {
+							holdsSendableEdgeInside = holdsSendableEdgeInside || child.isSendable
+						} else {
+							reachesTwinBeneath = reachesTwinBeneath || componentTwinCounts[childComponent] > 0 || componentReachesTwinBeneath[childComponent]
+							reachesMixedBeneath = reachesMixedBeneath || componentIsMixed[childComponent] || componentReachesMixedBeneath[childComponent]
+						}
+					}
+				}
+				// A component with a `Sendable` wrapper on a cycle is mixed where its edges that build no `Sendable` wrapper
+				// still leave a cycle: removing each member with no such edge into it, as long as one is left, removes all
+				// of them otherwise (`reach(of:world:from:visits:fillVisits:fillTreeNamesByCall:callParts:)`).
+				var isMixed = false
+				if holdsSendableEdgeInside {
+					var remainingEdgesInto = [DeclarationID: Int]()
+					for member in members {
+						for child in childrenByDeclaration[member] ?? [] where !child.isSendable && componentByDeclaration[Int(child.declaration)] == component {
+							remainingEdgesInto[child.declaration, default: 0] += 1
+						}
+					}
+					var removable = members.filter { remainingEdgesInto[$0, default: 0] == 0 }
+					var removedCount = 0
+					while let member = removable.popLast() {
+						removedCount += 1
+						for child in childrenByDeclaration[member] ?? [] where !child.isSendable && componentByDeclaration[Int(child.declaration)] == component {
+							remainingEdgesInto[child.declaration]! -= 1
+							if remainingEdgesInto[child.declaration] == 0 {
+								removable.append(child.declaration)
+							}
+						}
+					}
+					isMixed = removedCount != members.count
+				}
+				componentTwinCounts.append(twinCount)
+				componentReachesTwinBeneath.append(reachesTwinBeneath)
+				componentIsMixed.append(isMixed)
+				componentReachesMixedBeneath.append(reachesMixedBeneath)
+				for member in members {
+					childrenByDeclaration[member] = nil
+				}
+			}
+		}
 	}
 
 	/// The declarations the root of a mock's tree reaches along its built edges, each with its children, and the built edges'

@@ -391,6 +391,10 @@ public struct GenerationWork: Sendable {
 		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:)`):
 		/// each declaration of the rows graph the fold visits.
 		case foldingRowsGraphForCandidacy
+		/// Folding the reach of the mock worlds' rows graph's built edges, component by component, once per module for the
+		/// candidates named before names (`MockTreeNamesFromWorld.RowsReach`): each declaration the walk reaches, and each
+		/// again as its component is folded.
+		case foldingRowsGraphReachBeforeNames
 		/// Laying out a root whose candidacy to take no rows the rows graph cannot decide for want of a fact a world's top graph
 		/// holds (`MockWorldsCandidacy.Reason.isWantOfFact`), where the mock worlds' pre-pass names the roots left unbuilt
 		/// (`MockWorldsTopGraphNaming.named(_:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`): each root so laid out.

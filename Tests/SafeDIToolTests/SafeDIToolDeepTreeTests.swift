@@ -393,6 +393,34 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_foldsMockWorldsRowsReachOnce_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+		// Whether each mock root's reach in the mock worlds' rows graph holds a twin or a mixed `Sendable` cycle is read from
+		// one fold of the rows graph's components for the module: each declaration is reached once and folded once, and
+		// each root reads its answer once. Walking each root's reach again visited every feature beneath it, so the steps
+		// grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [25, 50, 100] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.mockOfMockChain(depth: depth),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .readingMockTreeNamesReach || work.step == .foldingRowsGraphReachBeforeNames {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		// One read for each feature's root, and each feature's declaration reached once and folded once as its own component.
+		#expect(steps == [25: 3 * 25, 50: 3 * 50, 100: 3 * 100])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -554,6 +582,24 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			""")
 		}
 		return swiftFileContent
+	}
+
+	/// `depth` features, each with a generated mock, each of which but the last instantiates the next: each mock's tree is
+	/// the features beneath its own.
+	private static func mockOfMockChain(depth: Int) -> [String] {
+		(0..<depth).map { index in
+			let next = index + 1 < depth ? "feature\(index + 1): Feature\(index + 1)" : ""
+			let nextDeclaration = index + 1 < depth ? "\n    @Instantiated let feature\(index + 1): Feature\(index + 1)" : ""
+			return """
+			@Instantiable(generateMock: true)
+			public struct Feature\(index): Instantiable {
+			    public init(\(next)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			\(nextDeclaration)
+			}
+			"""
+		}
 	}
 
 	/// The source of `Root`, whose mock is generated and which instantiates a `SendableInstantiator` of `Helper`, so that
