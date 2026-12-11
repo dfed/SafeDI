@@ -2633,6 +2633,11 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `SelfLoopRoot`'s tree (`addingPromotedLoopMemberBuildingItselfAgain`). Off in the corpora,
+	/// whose graphs drew no `SelfLoopRoot` until its mock hands a promoted loop member's `_received` function what its
+	/// rebinding of itself takes; on in the draw's own rolls, which lay `SelfLoopRoot`'s mock out and compare its values.
+	@TaskLocal static var drawsPromotedLoopMemberBuildingItselfAgain = false
+
 	/// Whether a graph may gain `FoldRoot`'s tree (`addingRootDeclaringWhatCycleMockBinds`). Off in the corpora, whose
 	/// graphs drew no `FoldRoot` until a fold that walks a cycle entered at two identities keeps to 2.4.5's
 	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
@@ -3104,6 +3109,7 @@ enum GraphFuzzerGenerator {
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleRandomSeedMask)
 			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleFormRandomSeedMask)
 			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.denseCycleEntryRandomSeedMask)
+			selfLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.selfLoopRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twinRandomSeedMask)
@@ -3212,6 +3218,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingPromotedLoopMemberBuildingItselfAgain(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
@@ -3762,6 +3770,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
 		/// shape of that tree.
 		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingPromotedLoopMemberBuildingItselfAgain`'s choices: whether a graph gains `SelfLoopRoot`'s tree, and
+		/// every shape of that tree.
+		private var selfLoopRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -9198,6 +9209,56 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
+
+		// MARK: A promoted loop member that builds itself again
+
+		/// Adds, to one base corpus graph of non-`Sendable` types in twenty-five, `SelfLoopRoot`'s tree. `SelfLoopRoot`,
+		/// declared with `generateMock: true`, builds `SelfLoopMember` and `SelfLoopMate` through erased builders whose values
+		/// wrap them (`AnySelfLoopMember`, `AnySelfLoopMate`); `SelfLoopMember` receives `selfLoopMateBuilder` and
+		/// `SelfLoopMate` receives `selfLoopMemberBuilder`, which nothing above declares, so the mock promotes both to its root,
+		/// where they make a loop of builders. `SelfLoopMember` opens `SelfLoopOpener`, which opens `SelfLoopRoot` again and
+		/// now and then forwards it, so `SelfLoopMember`'s function makes `selfLoopMemberBuilder` again beside its mate. Each
+		/// type's properties are in an order of their own. `selfLoopRandom` draws only for this pass, after every other, and
+		/// only in the base corpus.
+		private mutating func addingPromotedLoopMemberBuildingItselfAgain(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .nonSendable, selfLoopRandom.percentChance(4), GraphFuzzerGenerator.drawsPromotedLoopMemberBuildingItselfAgain else { return declarations }
+			var declarations = declarations
+			let prefix = prefix
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, selfLoopRandom.integer(in: 0...index))
+				}
+				var declaration = TypeDeclaration(name: "\(prefix)\(name)", instantiableArguments: arguments, properties: properties, declaresHelperTypes: false)
+				declaration.additionalDeclarations = additionalDeclarations
+				declarations.append(declaration)
+			}
+			func wrapper(of name: String) -> String {
+				"public final class \(prefix)Any\(name) {\n\tpublic init(_ value: \(prefix)\(name)) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(prefix)\(name)\n}"
+			}
+			let forwardsRoot = selfLoopRandom.percentChance(50)
+			var openerProperties = [PropertyDeclaration(attribute: "@Instantiated", label: "selfLoopRootBuilder", type: "Instantiator<\(prefix)SelfLoopRoot>")]
+			if forwardsRoot {
+				openerProperties.append(PropertyDeclaration(attribute: "@Forwarded", label: "selfLoopRoot", type: "\(prefix)SelfLoopRoot"))
+			}
+			append("SelfLoopOpener", openerProperties)
+			append("SelfLoopMember", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "selfLoopOpenerBuilder", type: "Instantiator<\(prefix)SelfLoopOpener>"),
+				PropertyDeclaration(attribute: "@Received", label: "selfLoopMateBuilder", type: "Instantiator<\(prefix)SelfLoopMate>"),
+			], additionalDeclarations: [wrapper(of: "SelfLoopMember")])
+			append("SelfLoopMate", [
+				PropertyDeclaration(attribute: "@Received", label: "selfLoopMemberBuilder", type: "Instantiator<\(prefix)SelfLoopMember>"),
+			], additionalDeclarations: [wrapper(of: "SelfLoopMate")])
+			append("SelfLoopRoot", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(prefix)SelfLoopMember\", erasedToConcreteExistential: true)", label: "anySelfLoopMemberBuilder", type: "ErasedInstantiator<(), \(prefix)AnySelfLoopMember>"),
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(prefix)SelfLoopMate\", erasedToConcreteExistential: true)", label: "anySelfLoopMateBuilder", type: "ErasedInstantiator<(), \(prefix)AnySelfLoopMate>"),
+			])
+			return declarations
+		}
+
+		/// "selfLoop" in ASCII.
+		private static let selfLoopRandomSeedMask: UInt64 = 0x73656C664C6F6F70
 
 		// MARK: Screens laid out from the per-type plan
 
