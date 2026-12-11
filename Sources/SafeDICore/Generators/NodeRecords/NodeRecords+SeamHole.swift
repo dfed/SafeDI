@@ -328,7 +328,8 @@ extension NodeRecords {
 			var routeByFunction: [DeclarationID: [DeclarationID]] = [node: []]
 			var entries = [(parent: DeclarationID, route: [DeclarationID])]()
 			var pending = [node]
-			var entersOnce = true
+			// Whether the node is entered only through these functions, each parent outside them entering one of them once.
+			var entersOnlyTheNode = true
 			while let visited = pending.popLast() {
 				let route = routeByFunction[visited, default: []]
 				for parent in world.parents(of: visited).map(\.parent) {
@@ -340,16 +341,16 @@ extension NodeRecords {
 					} else if !readsConfigurationOfEnteredPlaces(parent, slots: slots) {
 						// A parent that enters two of the functions would hand each the struct of its route to the node.
 						guard !entries.contains(where: { $0.parent == parent }) else {
-							entersOnce = false
+							entersOnlyTheNode = false
 							continue
 						}
 						entries.append((parent, route + [parent]))
 					} else {
-						entersOnce = false
+						entersOnlyTheNode = false
 					}
 				}
 			}
-			guard entersOnce, entries.count > 1 else { continue }
+			guard entersOnlyTheNode, entries.count > 1 else { continue }
 			var calls = [(binding: SeamHoles.ValuesBinding, valueByEntry: [DeclarationID: ValuePath])]()
 			var readsStructsOfItsRoute = true
 			for (entry, route) in entries {
