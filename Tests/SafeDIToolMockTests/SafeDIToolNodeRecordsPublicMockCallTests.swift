@@ -19212,12 +19212,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_secondBuilder__overrides)) }
 		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
 		            return First.__safeDI_init(model: model, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
 		        }
 		        let firstBuilder = SendableInstantiator<First>(__safeDI_firstBuilder)
@@ -19542,12 +19538,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let __safeDI_firstBuilder__firstBuilder_middle_model = safeDIOverrides.firstBuilder.middle.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_middle() -> Middle {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_middle_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_middle_model))
 		            return Middle.__safeDI_init(model: model, safeDIBuilder: __safeDI_firstBuilder__firstBuilder_middle_safeDIBuilder)
-		        }
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
 		            let middle: Middle = __safeDI_middle()
@@ -19933,16 +19925,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let __safeDI_firstBuilder__firstBuilder_page = safeDIOverrides.firstBuilder.page
 		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_page_(model: Model, safeDIOverrides: __safeDI_App_Page_MockConfiguration) -> Page {
 		            let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(model) } else { Panel(model: model) }
 		            return Page.__safeDI_init(panel: panel, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
-		            let model: Model = __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
+		            let model: Model = __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model))
 		            let page: Page = __safeDI_page_(model: model, safeDIOverrides: __safeDI_firstBuilder__firstBuilder_page)
 		            return First.__safeDI_init(page: page, model: model, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
 		        }

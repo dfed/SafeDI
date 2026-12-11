@@ -2285,12 +2285,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        let __safeDI_firstBuilder__firstBuilder_model = safeDIOverrides.firstBuilder.model
 		        let __safeDI_firstBuilder__firstBuilder_screen_safeDIBuilder = safeDIOverrides.firstBuilder.screen
 		        let __safeDI_firstBuilder__safeDIBuilder = safeDIOverrides.firstBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_model_(__safeDI_entered: __safeDI_Entered<__safeDI_Model_MockConfiguration>) -> Model {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.secondBuilder)) }
-		            return Model.__safeDI_init(secondBuilder: secondBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
-		            let model = SendableLazilyInstantiated<Model> { __safeDI_model_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model)) }
+		            let model = SendableLazilyInstantiated<Model> { __safeDI_model(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_firstBuilder__firstBuilder_model)) }
 		            let screen = if let safeDIBuilder = __safeDI_firstBuilder__firstBuilder_screen_safeDIBuilder { safeDIBuilder(model.instance) } else { Screen(model: model.instance) }
 		            return First.__safeDI_init(model: model, screen: screen, safeDIBuilder: __safeDI_firstBuilder__safeDIBuilder)
 		        }
