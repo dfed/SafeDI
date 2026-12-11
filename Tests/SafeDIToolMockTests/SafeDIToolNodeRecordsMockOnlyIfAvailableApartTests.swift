@@ -3646,7 +3646,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	/// `keeperBuilder` serves both paths and cannot pass both, so the records refuse the world rather than pass the
 	/// journal beneath `Titled`.
 	@Test
-	mutating func mock_refusesWorld_whenCallClosingCycleOnPinnedCycleMemberHandsItsOwnDeclaration() async throws {
+	mutating func mock_refusesWorld_whenCallClosingCycleOnPinnedCycleMemberHandsItsOwnDeclaration() async {
 		let fixture = """
 		@Instantiable
 		public final class Journal: Instantiable {
