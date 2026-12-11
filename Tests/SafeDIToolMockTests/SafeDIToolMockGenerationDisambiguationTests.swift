@@ -9823,6 +9823,113 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Parent+SafeDIMock.swift"] ?? "")")
 	}
 
+	/// `Parent.mock()` names its `builder` of `Second` apart from the `builder` of `First` it receives itself, and `Second`
+	/// passes a `@Sendable` `@autoclosure` of its configuration, which the root reads into locals before the function that
+	/// builds it: those locals read the root's overrides under the name apart, the field `SafeDIOverrides` declares.
+	@Test
+	mutating func mock_readsSendableAutoclosureFieldUnderNameApart_whenRootNamesChildApart() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Parent: Instantiable {
+				    public init(child: Child, builder: Instantiator<First>) {
+				        self.child = child
+				        self.builder = builder
+				    }
+				    @Received let child: Child
+				    @Received let builder: Instantiator<First>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init(builder: Instantiator<Second>) { self.builder = builder }
+				    @Received let builder: Instantiator<Second>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class First: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Second: Instantiable {
+				    public init(count: @autoclosure @escaping @Sendable () -> Int = 0) {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Parent+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Parent {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            builder_Second: Second.SafeDIMockConfiguration = .init(),
+		            child: ((Instantiator<Second>) -> Child)? = nil,
+		            builder_First: (() -> First)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                builder_Second: builder_Second,
+		                child: child,
+		                builder_First: builder_First
+		            )
+		        }
+
+		        var builder_Second: Second.SafeDIMockConfiguration { __safeDI_storage.builder_Second }
+		        var child: ((Instantiator<Second>) -> Child)? { __safeDI_storage.child }
+		        var builder_First: (() -> First)? { __safeDI_storage.builder_First }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                builder_Second: Second.SafeDIMockConfiguration,
+		                child: ((Instantiator<Second>) -> Child)?,
+		                builder_First: (() -> First)?
+		            ) {
+		                self.builder_Second = builder_Second
+		                self.child = child
+		                self.builder_First = builder_First
+		            }
+
+		            let builder_Second: Second.SafeDIMockConfiguration
+		            let child: ((Instantiator<Second>) -> Child)?
+		            let builder_First: (() -> First)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Parent {
+		        let __safeDI_builder_Second__builder_Second_count = safeDIOverrides.builder_Second.count
+		        let __safeDI_builder_Second__safeDIBuilder = safeDIOverrides.builder_Second.safeDIBuilder
+		        func __safeDI_builder_Second() -> Second {
+		            if let safeDIBuilder = __safeDI_builder_Second__safeDIBuilder { safeDIBuilder(__safeDI_builder_Second__builder_Second_count()) } else { Second(count: __safeDI_builder_Second__builder_Second_count()) }
+		        }
+		        let builder_Second = Instantiator<Second>(__safeDI_builder_Second)
+		        func __safeDI_child() -> Child {
+		            let builder: Instantiator<Second> = builder_Second
+		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(builder) } else { Child(builder: builder) }
+		        }
+		        let child: Child = __safeDI_child()
+		        func __safeDI_builder_First() -> First {
+		            if let safeDIBuilder = safeDIOverrides.builder_First { safeDIBuilder() } else { First() }
+		        }
+		        let builder_First = Instantiator<First>(__safeDI_builder_First)
+		        return Parent(child: child, builder: builder_First)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Parent+SafeDIMock.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
