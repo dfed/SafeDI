@@ -378,6 +378,17 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                write their shared functions again. Each screen's tree receives 24 services, so its
                                mocks' overrides are as wide as an app's. Its larger graph is twice its smaller one, so
                                its limits are that doubling's.
+  SPC-sendable-chain-under-shared-public-mock-child
+                               `shape_sendable_chain_under_shared_public_mock_child`: module `Feature`, `Link` and a
+                               chain of configured types, 32 and 64 of them, each building the next through a
+                               `SendableInstantiator`; module `App`, a public mock `T1` that builds `T0` inside a
+                               `SendableInstantiator` and again in a `LazilyInstantiated`, and `T0`, also a public mock,
+                               that builds `Link`. `Link` is shared across the `@Sendable` boundary, and in `T0`'s mock
+                               the chain is an extraction beneath a plain function. Its code is counted in arguments
+                               (`"code counts": "arguments"`, a comma each): a function that took every deeper level's
+                               locals wrote arguments that grow with the square of the chain, while the locals' names
+                               grow with the chain's length in 2.4.5 too, so bytes cannot hold the row to linear. Its
+                               larger graph is twice its smaller one, so its limits are that doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -810,6 +821,25 @@ def shape_c(depth, mock=True):
         following = [("@Instantiated", f"feature{feature + 1}", f"Instantiator<Feature{feature + 1}>")] if feature + 1 < depth else []
         source += declaration("@Instantiable", f"Feature{feature}", [service] + following)
     return [("App", [], source)]
+
+
+def shape_sendable_chain_under_shared_public_mock_child(length):
+    """Module `Feature`: `Link`, building `C0`, and `length` configured types `C0`... each building the next through a
+    `SendableInstantiator`, each taking a default-valued `tag`. Module `App`: public mocks `T0`, which builds `Link`, and
+    `T1`, which builds `T0` inside a `SendableInstantiator` and again in a `LazilyInstantiated`."""
+    def configured(attribute, name, properties):
+        parameters = ", ".join([f"{label}: {type_}" for _, label, type_ in properties] + [f'tag: String = "{name}"'])
+        lines = [attribute, f"public final class {name}: Instantiable, @unchecked Sendable {{", f"\tpublic init({parameters}) {{"]
+        lines += [f"\t\tself.{label} = {label}" for _, label, _ in properties] + ["\t\tself.tag = tag", "\t}", ""]
+        lines += [f"\t{macro} let {label}: {type_}" for macro, label, type_ in properties] + ["\tpublic let tag: String", "}", ""]
+        return "\n".join(lines) + "\n"
+    feature = "import SafeDI\n\n" + configured("@Instantiable", "Link", [("@Instantiated", "c0Builder", "SendableInstantiator<C0>")])
+    for index in range(length):
+        following = [("@Instantiated", f"c{index + 1}Builder", f"SendableInstantiator<C{index + 1}>")] if index + 1 < length else []
+        feature += configured("@Instantiable", f"C{index}", following)
+    app = "import Feature\nimport SafeDI\n\n" + configured("@Instantiable(generateMock: .public)", "T0", [("@Instantiated", "link", "Link")])
+    app += declaration("@Instantiable(generateMock: .public)", "T1", [("@Instantiated", "t0SendBuilder", "SendableInstantiator<T0>"), ("@Instantiated", "t0Lazy", "LazilyInstantiated<T0>")], conformances="Instantiable, @unchecked Sendable")
+    return [("Feature", [], feature), ("App", ["Feature"], app)]
 
 
 def shape_seams_over_shared_tree(seams, types=200):
@@ -1977,6 +2007,9 @@ GROWTH_ROWS = {
     # walk that answers reads only if available never ended here before its merge of a member's call contexts only grew;
     # a run that does not end fails the row at the time limit.
     "OIA-only-if-available-cycles-in-seam": (lambda cycles: shape_only_if_available_cycles_in_seam(cycles), (20, 40), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # SPC: 2.4.5 and 2.4.6 write 637 and 1,245 arguments at 32 and 64 (1.95); a tool that handed each `@Sendable` function
+    # of the chain the locals of every level beneath it wrote 3,181 and 11,453 (3.60), and 50 MB of code at 128.
+    "SPC-sendable-chain-under-shared-public-mock-child": (lambda length: shape_sendable_chain_under_shared_public_mock_child(length), (32, 64), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3, "code counts": "arguments"}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -2113,6 +2146,26 @@ def generated_code(modules, output, under_plugin=None):
                     digest.update(line.encode())
         code.append((length, digest.hexdigest()))
     return code
+
+
+def generated_arguments(modules, output, under_plugin=None):
+    """How many arguments and parameters each module's generated code writes, a comma each, read as `generated_code`
+    reads the code: the measure of a row whose code is counted in arguments (`"code counts": "arguments"`)."""
+    counts = []
+    for name, _, _ in modules:
+        if under_plugin is None:
+            files = [f"{output}/{name}.generated.swift"]
+        elif name == under_plugin:
+            files = [f"{output}/{name}/SafeDIOutput/{file}" for file in sorted(os.listdir(f"{output}/{name}/SafeDIOutput")) if file.endswith(".swift")]
+        else:
+            continue
+        count = 0
+        for file in files:
+            with open(file) as handle:
+                for line in handle:
+                    count += line.count(",")
+        counts.append(count)
+    return counts
 
 
 # MARK: Comparing
@@ -2270,7 +2323,10 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
                     write(f"{sources}/{module}/Types.swift", source)
                 generate(head_tool, modules[depth], sources, f"{directory}/growth-{name}/{depth}/warm-up", time_limit=time_limit, under_plugin=under_plugin[depth])
                 sizes[depth] = sum(module_info_sizes(modules[depth], f"{directory}/growth-{name}/{depth}/warm-up", under_plugin[depth]))
-                code[depth] = sum(length for length, _ in generated_code(modules[depth], f"{directory}/growth-{name}/{depth}/warm-up", under_plugin[depth]))
+                if row_limits.get("code counts") == "arguments":
+                    code[depth] = sum(generated_arguments(modules[depth], f"{directory}/growth-{name}/{depth}/warm-up", under_plugin[depth]))
+                else:
+                    code[depth] = sum(length for length, _ in generated_code(modules[depth], f"{directory}/growth-{name}/{depth}/warm-up", under_plugin[depth]))
             for run in range(runs):
                 for depth in depths:
                     samples[depth].append(generate(head_tool, modules[depth], f"{directory}/growth-{name}/{depth}/sources", f"{directory}/growth-{name}/{depth}/{run}", time_limit=time_limit, under_plugin=under_plugin[depth]))
@@ -2289,6 +2345,8 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
             ("time", "took {ratio:.2f} times as long as at {fewer} layers", {depth: median[depth][0] for depth in depths}, lambda value: f"{value:.3f} s", NOISE_FLOOR_SECONDS),
             ("memory", "needed {ratio:.2f} times the peak memory it needed at {fewer} layers", {depth: statistics.median(peaks[depth]) for depth in depths}, megabytes, MEMORY_NOISE_FLOOR_BYTES),
             ("size", "wrote `.safedi` files {ratio:.2f} times the size of those at {fewer} layers", sizes, lambda value: f"{value} bytes", SIZE_NOISE_FLOOR_BYTES),
+            ("code", "generated {ratio:.2f} times the arguments it generated at {fewer} layers", code, lambda value: f"{value} arguments", 0)
+            if row_limits.get("code counts") == "arguments" else
             ("code", "generated {ratio:.2f} times the code it generated at {fewer} layers", code, lambda value: f"{value} bytes", SIZE_NOISE_FLOOR_BYTES),
         ]
         cells = []
@@ -2736,7 +2794,7 @@ def self_test(directory):
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
         measure_names = {"time", "memory", "size", "code", "instructions"}
-        if not set(row_limits) <= measure_names | {"per code", "listed"} or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
+        if not set(row_limits) <= measure_names | {"per code", "listed", "code counts"} or row_limits.get("code counts", "arguments") != "arguments" or not set(row_limits.get("per code", ())) <= measure_names or not set(row_limits.get("listed", {})) <= measure_names:
             failures.append(f"growth row {row} limits {sorted(row_limits)}, which are not all measures")
         for module, dependencies, _ in build(fewer):
             if not all(dependency in [earlier for earlier, _, _ in build(fewer)] for dependency in dependencies):
