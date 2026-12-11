@@ -310,6 +310,10 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
+	/// Whether the place binds its label to `nil` and reads nothing, so a read that resolves to it reads `nil`, which the
+	/// path key's look-up gives as no declaration (`TypeKeyLayout.normalized(_:)`): a mock's binding to `nil` of a
+	/// receive a required receive pins (`NodeRecords.MockReceiveBoundAgain`).
+	var bindsNil = false
 	/// The text of a rename only if available, bound to `nil`, for a place where no declaration answers its fulfilling
 	/// label, as 2.4.6 writes it there: the variant's one record binds the label for every call of its function, and a
 	/// call that sees no declaration of it, as one made before the label is bound or outside the loop whose member

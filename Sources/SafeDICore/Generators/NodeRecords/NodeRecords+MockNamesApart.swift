@@ -45,7 +45,7 @@ extension NodeRecords {
 					text: "let \(property.label): \(type.asSource) = \(nameApart.label)",
 				)
 			} else {
-				AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "let \(property.label): \(type.asSource) = nil", reads: [])
+				AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "let \(property.label): \(type.asSource) = nil", reads: [], bindsNil: true)
 			}
 			let text = record.text
 			return .indented(
