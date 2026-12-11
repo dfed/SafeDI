@@ -655,7 +655,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 								renameContext[fulfillingProperty.label] = childBindings
 							}
 							isBoundFromAbove = childBindings.isEmpty
-							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
+							let declaration = Self.declaration(reading: fulfillingProperty, in: renameContext)
+							// The mock root's own rename of a label whose override `mock()` names apart, since a value of
+							// another type holds the label, reads that override, which no context holds under the label, as
+							// 2.4.5 reads it (read review A-20: `Root`'s `xv1`, renaming `v1: T6` only if available beside the
+							// `v1: X` the root builds, reads the override `v1_T6`).
+							binding = if declaration == nil, world.isMockWorld, variant == world.rootVariant {
+								fulfillingProperty.formsReadByOnlyIfAvailableReceive.lazy.compactMap { form in world.rootLevelNames.nameApart(of: form).map { Binding(property: Property(label: $0, typeDescription: form.typeDescription), state: .available) } }.first
+							} else {
+								declaration
+							}
 						}
 					}
 					if let binding {
@@ -672,7 +681,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if binding.property.asLazilyInstantiatedInstanceProperty != nil {
 							renamesBoundToLazyWrapper.insert(Int(callee))
 						}
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
+						// In a mock's world, a rename of the instance of a lazy wrapper that the cycle member's function building it
+						// takes as an optional cycle parameter, `nil` at the call that sees none, reads the instance through that
+						// optional, as 2.4.5 binds `nil` there (read review A-v2-3: `T2`'s `y2`, renaming the lazy `v2` its
+						// function takes from the mock root's call, which passes `nil`, and from `T4`'s, which passes the root's).
+						let readsWrapperThroughOptionalCycleParameter = world.isMockWorld && isBoundFromAbove
+							&& binding.property.asLazilyInstantiatedInstanceProperty != nil && !binding.property.typeDescription.isOptional
+							&& world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsWrapperFromOptionalParameter: readsWrapperThroughOptionalCycleParameter, readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's

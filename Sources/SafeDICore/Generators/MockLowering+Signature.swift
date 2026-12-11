@@ -170,7 +170,7 @@ extension MockLowering {
 			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
 				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
 				guard builders[family] == nil else { continue }
-				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false)
+				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false, parameterType: builder.parameterType)
 			}
 			return builders
 		}
@@ -182,7 +182,7 @@ extension MockLowering {
 		/// The builder of each family among `seamMockBuilders` that a call fills places of.
 		static func filledCallBuildersByFamily(of seamMockBuilders: [ScopeGenerator.MockRootParameters.SeamMockBuilder]) -> [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			Dictionary(
-				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional, parameterType: $0.parameterType)) },
 				uniquingKeysWith: { first, _ in first },
 			)
 		}

@@ -707,6 +707,163 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
+	/// `Root` renames `v1: T6`, received only if available, to `xv1`, beside the `v1: X` its promoted `v2` receives, so
+	/// `mock()` takes the override of `v1: T6` under the name apart `v1_T6`. The rename reads that override, as 2.4.5 does,
+	/// where the layout before bound it to `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsRenameToOverrideNamedApart_whenAnotherTypeHoldsRenamedLabelOnMockRootsLevel() async throws {
+		let files = ["Fixture.swift": Self.renameOfOverrideNamedApartBesideValueOfLabel]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            v1: (() -> X)? = nil,
+		            v2: ((X) -> T6)? = nil,
+		            v1_T6: T6? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                v1: v1,
+		                v2: v2
+		            )
+		            self.v1_T6 = v1_T6
+		        }
+
+		        var v1: (() -> X)? { __safeDI_storage.v1 }
+		        var v2: ((X) -> T6)? { __safeDI_storage.v2 }
+		        let v1_T6: T6?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                v1: (() -> X)?,
+		                v2: ((X) -> T6)?
+		            ) {
+		                self.v1 = v1
+		                self.v2 = v2
+		            }
+
+		            let v1: (() -> X)?
+		            let v2: ((X) -> T6)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let v1_T6: T6? = safeDIOverrides.v1_T6
+		        let xv1: T6? = v1_T6 // Declared as Root.xv1
+		        let v1 = if let safeDIBuilder = safeDIOverrides.v1 { safeDIBuilder() } else { X() }
+		        let v2 = if let safeDIBuilder = safeDIOverrides.v2 { safeDIBuilder(v1) } else { T6(v1: v1) }
+		        return Root(v2: v2, xv1: xv1)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("{ let t6 = T6(v1: X()); return Root.mock(safeDIOverrides: .init(v1_T6: t6)).xv1 === t6 }()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe { let t6 = T6(v1: X()); return Root.mock(safeDIOverrides: .init(v1_T6: t6)).xv1 === t6 }()
+		Bool true
+
+		""")
+	}
+
+	/// `T2`, on a cycle with `T4`, renames the instance of the lazy `v2` the mock root `T0` builds to `y2`, received only
+	/// if available. `T2`'s function takes `v2` as an optional cycle parameter, `nil` at the mock root's call through its
+	/// own `v2`, and the root's wrapper at the call beneath `T4`. The rename reads the instance through that optional, as
+	/// 2.4.5 binds `nil` at the first call and the root's instance at the other, where the layout before read the optional's
+	/// instance directly, which does not compile.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsInstanceThroughOptionalCycleParameter_whenRenameOfLazyWrapperIsOnCycle() async throws {
+		let files = ["Fixture.swift": Self.renameOfLazyWrapperReadThroughOptionalCycleParameter]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension T0 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            v2: T2.SafeDIMockConfiguration = .init(),
+		            v4: T4.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                v2: v2,
+		                v4: v4
+		            )
+		        }
+
+		        var v2: T2.SafeDIMockConfiguration { __safeDI_storage.v2 }
+		        var v4: T4.SafeDIMockConfiguration { __safeDI_storage.v4 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                v2: T2.SafeDIMockConfiguration,
+		                v4: T4.SafeDIMockConfiguration
+		            ) {
+		                self.v2 = v2
+		                self.v4 = v4
+		            }
+
+		            let v2: T2.SafeDIMockConfiguration
+		            let v4: T4.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> T0 {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_v2(v2: LazilyInstantiated<T2>?, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let y2: T2? = v2?.instance ?? nil // Declared as T2.y2
+		            let v4Builder = Instantiator<T4> { __safeDI_v4Builder(v2: v2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.v4Builder, nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(y2, v4Builder) } else { T2(y2: y2, v4Builder: v4Builder) }
+		        }
+		        func __safeDI_v4Builder(v2: LazilyInstantiated<T2>?, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let v2Builder = Instantiator<T2> {
+		                __safeDI_v2(v2: v2, __safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(v2Builder) } else { T4(v2Builder: v2Builder) }
+		        }
+		        let v2 = LazilyInstantiated<T2> {
+		            __safeDI_v2(v2: nil, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v2))
+		        }
+		        let v4: T4 = __safeDI_v4Builder(v2: v2, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v4))
+		        return T0(v2: v2, v4: v4)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("T0.mock().v2.instance.y2 == nil"),
+				DifferentialValueProbe("{ let t0 = T0.mock(); return t0.v4.v2Builder.instantiate().y2 === t0.v2.instance }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe T0.mock().v2.instance.y2 == nil
+		Bool true
+		probe { let t0 = T0.mock(); return t0.v4.v2Builder.instantiate().y2 === t0.v2.instance }()
+		Bool true
+
+		""")
+	}
 	@Test(arguments: [
 		Self.promotedDependencyBesidePin,
 		Self.pinnedPlaceWithFunctionBesidePromotedDependency,
@@ -3263,6 +3420,66 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
+	private static let renameOfOverrideNamedApartBesideValueOfLabel = """
+	@Instantiable
+	public final class X: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class T6: Instantiable {
+		public init(v1: X) {
+			self.v1 = v1
+		}
+
+		@Received let v1: X
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+		public init(v2: T6, xv1: T6?) {
+			self.v2 = v2
+			self.xv1 = xv1
+		}
+
+		@Received let v2: T6
+		@Received(fulfilledByDependencyNamed: "v1", ofType: T6.self, onlyIfAvailable: true) let xv1: T6?
+	}
+	"""
+
+	private static let renameOfLazyWrapperReadThroughOptionalCycleParameter = """
+	@Instantiable(generateMock: true)
+	public final class T0: Instantiable {
+		public init(v2: LazilyInstantiated<T2>, v4: T4) {
+			self.v2 = v2
+			self.v4 = v4
+		}
+
+		@Instantiated let v2: LazilyInstantiated<T2>
+		@Instantiated let v4: T4
+	}
+
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(y2: T2?, v4Builder: Instantiator<T4>) {
+			self.y2 = y2
+			self.v4Builder = v4Builder
+		}
+
+		@Received(fulfilledByDependencyNamed: "v2", ofType: T2.self, onlyIfAvailable: true) let y2: T2?
+		@Instantiated let v4Builder: Instantiator<T4>
+	}
+
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(v2Builder: Instantiator<T2>) {
+			self.v2Builder = v2Builder
+		}
+
+		@Instantiated let v2Builder: Instantiator<T2>
+	}
+	"""
+
 	private static let overrideReadByBuilderOnCycleBuiltTwoWays = """
 	@Instantiable(generateMock: true)
 	public final class Feed: Instantiable {

@@ -247,6 +247,20 @@ extension NodeRecords {
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
+	/// A configuration of `type` made afresh, holding the defaults production's call takes: a configuration stored as an
+	/// optional closure, which the records spell as text (`mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`), is `nil`, the places entered of
+	/// a configuration are made afresh around its configuration initialized empty, since neither has an initializer that
+	/// takes nothing, and any other configuration is initialized empty.
+	static func configurationMadeAfresh(_ type: TypeDescription, handedAsPlacesEntered: Bool) -> ValuePath {
+		if case let .unknown(text) = type, text.hasSuffix("?") {
+			return .spliced([.text("nil")])
+		}
+		if handedAsPlacesEntered, case let .simple(_, generics) = type, generics.count == 1 {
+			return .spliced([.text("\(type.asSource)(\(ReservedName.mockEnteredConfigurationMemberName): \(generics[0].asSource)())")])
+		}
+		return .emptyInitialization(type)
+	}
+
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
 	/// stands for a node in every body that builds it, its record resolved for its first parent's body
 	/// (`.handedToChildrenByPlacingBody`), and a function that takes the places entered is handed by each parent a
@@ -270,7 +284,7 @@ extension NodeRecords {
 		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
 			built.alternatives = []
 			built.passedArguments = built.passedArguments.map { argument in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .emptyInitialization(argument.type), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: configurationMadeAfresh(argument.type, handedAsPlacesEntered: argument.parameterName == ReservedName.mockEnteredPlacesParameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}

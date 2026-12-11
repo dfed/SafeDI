@@ -40,7 +40,7 @@ extension NodeRecords {
 			closure: .spliced([.text(builder.name)]),
 			bindingName: builder.isOptional ? builder.name : nil,
 			requiresAbsent: override.map { [$0.closure] } ?? [],
-			use: builderUse(of: record),
+			use: builderUse(of: record, takesForwardedValue: builder.takesForwardedValue),
 			resultWrapper: nil,
 		), at: 0)
 		return record
@@ -50,14 +50,15 @@ extension NodeRecords {
 	/// wrapper forwards, which the builder takes alone, as its `ForwardedProperties`: the construction's argument of the
 	/// one forwarded label, or a tuple of the arguments of every forwarded label, in the sorted order of the tuple the
 	/// `@Instantiable` macro spells as `ForwardedProperties` (`asForwardedPropertiesTypeDescription`), beside any value the
-	/// construction receives.
-	private static func builderUse(of record: BuiltPlaceRecord) -> ConstructionAlternative.Use {
+	/// construction receives. An instantiator's `Builder` (`takesForwardedValue`) of a place that forwards nothing takes
+	/// `Void`, which a call with no argument does not pass, so it is called with `()`.
+	private static func builderUse(of record: BuiltPlaceRecord, takesForwardedValue: Bool) -> ConstructionAlternative.Use {
 		let positions = record.forwardedProperties.sorted().compactMap { forwarded in
 			record.arguments.indices.first { record.arguments[$0].label == forwarded.label }
 		}
 		switch positions.count {
 		case 0:
-			return .calledWithNoArguments
+			return takesForwardedValue ? .calledWithTupleOfArguments(at: []) : .calledWithNoArguments
 		case 1:
 			return .calledWithArguments(at: positions)
 		default:
