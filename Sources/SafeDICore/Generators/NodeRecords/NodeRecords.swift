@@ -2914,9 +2914,15 @@ struct NodeRecords: Sendable {
 					}
 					// It hands a member told whether its call is the root's, or a declaration that carries that on, what its own body
 					// was told (`readsPassedValuesValue(handedBy:isRootBody:levels:carriers:)`).
-					if case var .closer(call) = record, mockLoopLevels.readsPassedValuesByCall.contains(builtDeclaration) || recordMaker.carriedLoopLevelByDeclaration[builtDeclaration]?.handsOnReadsPassedValues == true {
-						call.passedArguments.append(Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration)))
-						record = .closer(call)
+					let handsToldLevel = Self.lacksReadsPassedValues(record, levelNames: Self.readsPassedValuesLevelNames(mockLoopLevels))
+					if mockLoopLevels.readsPassedValuesByCall.contains(builtDeclaration) || recordMaker.carriedLoopLevelByDeclaration[builtDeclaration]?.handsOnReadsPassedValues == true || handsToldLevel {
+						let argument = Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, handsLevelOn: handsToldLevel, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration))
+						if case var .closer(call) = record {
+							call.passedArguments.append(argument)
+							record = .closer(call)
+						} else {
+							record = Self.handing(argument, in: record)
+						}
 					}
 					// A mock's call of a member of a loop of builders that takes its level's overrides, whose label neither the body's
 					// own type nor another call in it takes, binds what nothing reads: the mates make the member again from their level,
@@ -2990,8 +2996,9 @@ struct NodeRecords: Sendable {
 					// A call that closes a cycle on a function another level shares hands it whether it reads the values
 					// `mock()` takes: from the root's body, which is the root's own call; as its own body was told; or not at all from
 					// a body that is never the root's (`MockLoopLevels.readsPassedValuesByCall`).
-					if case var .closer(record) = closer, mockLoopLevels.readsPassedValuesByCall.contains(closedOnDeclaration) {
-						record.passedArguments.append(Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration)))
+					let closerHandsToldLevel = Self.lacksReadsPassedValues(closer, levelNames: Self.readsPassedValuesLevelNames(mockLoopLevels))
+					if case var .closer(record) = closer, mockLoopLevels.readsPassedValuesByCall.contains(closedOnDeclaration) || closerHandsToldLevel {
+						record.passedArguments.append(Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, handsLevelOn: closerHandsToldLevel, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration)))
 						closer = .closer(record)
 					}
 					// A call wrapped through a `_received` function of the body's, which a mate placed in the body makes again by
@@ -3128,12 +3135,28 @@ struct NodeRecords: Sendable {
 					record = Self.mockLoopPlaceCarriedLevelValue(record, carrier: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: callee)], placedBy: world.declaration(of: variant), levels: mockLoopLevels)
 					if let placeLevelValue = Self.mockLoopPlaceLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), carriedLevel: recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: variant)]?.argument, in: world, levels: mockLoopLevels) {
 						record = Self.mockLoopRecord(record, handingPlaceLevelValue: placeLevelValue.value, replacingOnlyHandedOverrides: placeLevelValue.replacesOnlyHandedOverrides, of: world.declaration(of: callee), levels: mockLoopLevels)
+						// A declaration handed the level a body carries is handed what that body was told whether its call is the
+						// root's, as the carriers are (`MockLoopLevelCarrier.handsOnReadsPassedValues`).
+						if recordMaker.carriedLoopLevelByDeclaration[world.declaration(of: variant)]?.handsOnReadsPassedValues == true,
+						   case let .built(built) = record,
+						   !built.passedArguments.contains(where: { $0.parameterName == ReservedName.mockReadsPassedValuesParameterName })
+						{
+							let argument = Self.readsPassedValuesArgument(.passedArgument(ReservedName.mockReadsPassedValuesParameterName))
+							placeOnPath = Self.handing(argument, in: placeOnPath)
+							record = Self.handing(argument, in: .built(built))
+						}
 					}
 					// A `@Sendable` member a level of another type than its home builds is handed the struct made of that level's
 					// overrides, as a call there that closes a cycle on a member is.
 					let sendableLevelValue = Self.mockLoopSendablePlaceLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
 					if let sendableLevelValue {
 						record = Self.mockLoopRecord(record, handingSendableLevelValue: sendableLevelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
+					}
+					// Any other call handing a told loop's level is told too (`readsPassedValuesLevelNames(_:)`).
+					if Self.lacksReadsPassedValues(record, levelNames: Self.readsPassedValuesLevelNames(mockLoopLevels)) {
+						let argument = Self.readsPassedValuesArgument(Self.readsPassedValuesValue(handedBy: world.declaration(of: variant), isRootBody: variant == world.rootVariant, handsLevelOn: true, levels: mockLoopLevels, carriers: recordMaker.carriedLoopLevelByDeclaration))
+						placeOnPath = Self.handing(argument, in: placeOnPath)
+						record = record.map { Self.handing(argument, in: $0) }
 					}
 					// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
 					// level that builds it, as the walk binds it there. A member wrapped through its `_received` function stays

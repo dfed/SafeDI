@@ -1208,10 +1208,14 @@ extension NodeRecords {
 			// builds its own, which 2.4.5 never replaces with `mock()`'s, though the function is shared.
 			if member != declaration, let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
 				let name = publicMock.promotedParameterNames[declaredProperty] ?? property.label
-				// A function another level shares reads it only in the root's calls (`MockLoopLevels.readsPassedValuesByCall`).
-				closer.wrapperValueTriedFirst = mockLoopLevels.readsPassedValuesByCall.contains(declaration)
-					? ScopeGenerator.tryingFirst(name, whereSet: ReservedName.mockReadsPassedValuesParameterName)
-					: name
+				// A function another level shares reads it only in the root's calls (`MockLoopLevels.readsPassedValuesByCall`), and
+				// only for its own receive: a member that makes the mate again only for what it builds, such as the root's type
+				// built again inside the loop, hands that its own, as the walk builds a new root there.
+				if !mockLoopLevels.readsPassedValuesByCall.contains(declaration) {
+					closer.wrapperValueTriedFirst = name
+				} else if world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.property.label == declaredProperty.label && $0.source == .received(onlyIfAvailable: false) }) {
+					closer.wrapperValueTriedFirst = ScopeGenerator.tryingFirst(name, whereSet: ReservedName.mockReadsPassedValuesParameterName)
+				}
 			}
 			if let level {
 				// A call of a `_received` function hands it, after these, what it hands its rebinding of the variant
@@ -1557,13 +1561,36 @@ extension NodeRecords {
 		let handsOnReadsPassedValues: Bool
 	}
 
+	/// The names of the levels' overrides of the loops whose members are told whether their call is the root's
+	/// (`MockLoopLevels.readsPassedValuesByCall`): every function that takes one is told too, so that each of its calls,
+	/// which emission spells alike, hands it.
+	static func readsPassedValuesLevelNames(_ levels: MockLoopLevels) -> Set<String> {
+		Set(levels.readsPassedValuesByCall.compactMap { member in levels.homeLevelByMember[member].flatMap { levels.parameterNameByLevel[$0] } })
+	}
+
+	/// Whether the call `record` makes hands a level's overrides named among `levelNames`, as a passed argument or a cycle
+	/// argument, and not yet whether its call is the root's (`readsPassedValuesLevelNames(_:)`).
+	static func lacksReadsPassedValues(_ record: PlaceRecord?, levelNames: Set<String>) -> Bool {
+		let (passed, cycle): ([PassedArgument], [PlaceRead]) = switch record {
+		case let .built(built)?: (built.passedArguments, built.callCycleArguments)
+		case let .closer(closer)?: (closer.passedArguments, closer.cycleArguments)
+		case .alias?, nil: ([], [])
+		}
+		let handsLevel = passed.contains { levelNames.contains($0.parameterName) } || cycle.contains { levelNames.contains($0.label) }
+		return handsLevel && !passed.contains { $0.parameterName == ReservedName.mockReadsPassedValuesParameterName }
+	}
+
 	/// What a mock's call in the body of `caller` hands a function told whether its call is the root's
 	/// (`MockLoopLevels.readsPassedValuesByCall`, `MockLoopLevelCarrier.handsOnReadsPassedValues`): `true` from the root's
 	/// body, what `caller` was itself told where its function takes that, and `false` from any other body.
-	static func readsPassedValuesValue(handedBy caller: DeclarationID, isRootBody: Bool, levels: MockLoopLevels, carriers: [DeclarationID: MockLoopLevelCarrier]) -> ValuePath {
+	///   - handsLevelOn: Whether the call hands a told loop's level overrides (`lacksReadsPassedValues(_:levelNames:)`), which
+	///     a body other than a level of the loop was itself handed, so that its function was told too.
+	static func readsPassedValuesValue(handedBy caller: DeclarationID, isRootBody: Bool, handsLevelOn: Bool = false, levels: MockLoopLevels, carriers: [DeclarationID: MockLoopLevelCarrier]) -> ValuePath {
 		if isRootBody {
 			.spliced([.text("true")])
 		} else if levels.readsPassedValuesByCall.contains(caller) || carriers[caller]?.handsOnReadsPassedValues == true {
+			.passedArgument(ReservedName.mockReadsPassedValuesParameterName)
+		} else if handsLevelOn, !levels.readsPassedValuesByCall.contains(where: { levels.loopLevelsByMember[$0]?.contains(caller) == true }) {
 			.passedArgument(ReservedName.mockReadsPassedValuesParameterName)
 		} else {
 			.spliced([.text("false")])
