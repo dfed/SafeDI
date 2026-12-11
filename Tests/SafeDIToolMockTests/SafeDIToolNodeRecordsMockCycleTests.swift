@@ -5252,7 +5252,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration())) }
-		            let __safeDI_leafBuilder__overrides = __safeDI_entered.configuration.leafBuilder
+		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
 		            let __safeDI_leafBuilder__isLeftOut = __safeDI_entered.isLeftOut
 		            let leafBuilder = SendableInstantiator<Leaf> {
 		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
