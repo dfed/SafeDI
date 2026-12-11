@@ -115,7 +115,7 @@ extension NodeRecords {
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources,
+		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordCycleFacts,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
 		entered: (_ variant: VariantID, _ structsBoundAbove: [Property]) -> Void,
@@ -178,6 +178,29 @@ extension NodeRecords {
 				),
 			))
 		}
+		// The site a hole's place on `path` is: the path itself where the signature holds it, and otherwise the site the
+		// seam's tree builds there. A variant's body is shared by every place of it, so a body walked first where no place
+		// of a cycle's member is above it builds that member again where a later path holds a place of it above: today's
+		// tree, and the signature's sites (`SeamSiteWalk`), close the cycle on that place there, and re-enter its function.
+		// The path is cut back to the place each member re-entered closes on, which reads the same payloads every lap: the
+		// one function the records build the member with again holds them as the parameters the place above reads them by.
+		let sitePathsOfSignature = Set(seamHoles.sitePathsInWalkOrder)
+		func siteHeld(onPath path: [Property], beneath frames: [SeamHolePathFrame], hole: SeamHolePathFrame) -> [Property] {
+			guard !sitePathsOfSignature.contains(path) else { return path }
+			var kept = [Int]()
+			for index in frames.indices {
+				let declaration = world.declaration(of: frames[index].variant)
+				if world.isOnCycle(declaration), let closedOn = kept.lastIndex(where: { world.cycle(of: world.declaration(of: frames[$0].variant)) == world.cycle(of: declaration) }) {
+					kept.removeSubrange((closedOn + 1)...)
+				} else {
+					kept.append(index)
+				}
+			}
+			let reducedPath = kept.flatMap { index in
+				path[frames[index].sitePathCount..<(index + 1 < frames.count ? frames[index + 1].sitePathCount : hole.sitePathCount)]
+			} + path[hole.sitePathCount...]
+			return sitePathsOfSignature.contains(reducedPath) ? reducedPath : path
+		}
 		var root = SeamHolePathFrame(variant: world.rootVariant, instancePropertiesAbove: heldInstanceProperties.root)
 		for entry in entries[Int(world.rootVariant)] {
 			enter(entry, beneath: root)
@@ -191,9 +214,12 @@ extension NodeRecords {
 				stack.removeLast()
 				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
 				// A hole is keyed by its site, and any other place by the first site beneath it. A hole no site of the
-				// signature holds, as in a root's world that is no seam's, is keyed by its path, after the sites.
+				// signature holds, as in a root's world that is no seam's, is keyed by its path, after the sites, and so is
+				// one the records reach on a path the tree re-enters a function on, whose place is the site it re-enters
+				// (`siteHeld(onPath:beneath:hole:)`), made with what its own path holds.
+				let placeSitePath = isHole ? siteHeld(onPath: sitePath, beneath: stack, hole: top) : sitePath
 				let site = (isHole ? nil : top.firstSite) ?? siteID(of: sitePath)
-				let made = try makePlace(top.variant, childPlaces(of: top), sitePath, top.instancePropertiesAbove)
+				let made = try makePlace(top.variant, childPlaces(of: top), placeSitePath, top.instancePropertiesAbove)
 				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = made.place
 				holePlaceCount += isHole ? 1 : 0
 				// The variant's record is its first path's, as the place its declaration's first parent builds is.
