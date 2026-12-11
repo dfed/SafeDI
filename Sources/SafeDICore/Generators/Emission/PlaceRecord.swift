@@ -542,8 +542,7 @@ struct AliasPlaceRecord: Sendable {
 	/// Every read the text makes, as the path key resolves it; `nil` where the emitter cannot list them, which keeps the
 	/// place and the bodies enclosing it one per path, unless the place is a rename, whose one read is `fulfillingProperty`.
 	var reads: [PlaceRead]? {
-		get { fields.reads }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: newValue, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		fields.reads
 	}
 
 	/// The labels the text binds besides `property`, which code after it may read.
@@ -629,8 +628,7 @@ struct AliasPlaceRecord: Sendable {
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames: [String] {
-		get { fields.calledFunctionNames }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: newValue, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: fields.keptFunctionNames, call: fields.call, function: fields.function) }
+		fields.calledFunctionNames
 	}
 
 	/// The names of the functions the text declares in the body that holds it, which no function the engine declares in
@@ -656,8 +654,7 @@ struct AliasPlaceRecord: Sendable {
 	/// (`LevelsWithoutScope`). The text calls them where it declares them, so nothing outside the text
 	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
 	var keptFunctionNames: [String] {
-		get { fields.keptFunctionNames }
-		set { fields = AliasPlaceRecordFields(property: fields.property, fulfillingProperty: fields.fulfillingProperty, text: fields.text, reads: fields.reads, otherBindings: fields.otherBindings, textBoundToNil: fields.textBoundToNil, textReadingDeclaredWrapper: fields.textReadingDeclaredWrapper, textInsideSendableFunctions: fields.textInsideSendableFunctions, textReadingNonOptionalWrapper: fields.textReadingNonOptionalWrapper, textReadingValue: fields.textReadingValue, textReadingOptionalValue: fields.textReadingOptionalValue, textReadingOptionalWrapper: fields.textReadingOptionalWrapper, calledFunctionNames: fields.calledFunctionNames, declaredFunctionNames: fields.declaredFunctionNames, calledRootFunctionNames: fields.calledRootFunctionNames, keptFunctionNames: newValue, call: fields.call, function: fields.function) }
+		fields.keptFunctionNames
 	}
 
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
