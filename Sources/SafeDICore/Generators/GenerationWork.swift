@@ -560,6 +560,11 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
+		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
+		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
+		/// take. Each variant's facts are folded once, however many variants are closed on from beneath it.
+		case foldingTwinsLabelsTakenBetween
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
 		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
@@ -672,6 +677,10 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
 		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
+		/// Finding the locals of a mock root's children that capture their own overrides local
+		/// (`NodeRecords.capturedOverridesLocalNames(in:taken:)`), which every other node's local is named apart from: each
+		/// child of the root once, as a whole mock world answers its nodes ahead of its walk.
+		case findingCapturedOverridesLocals
 		/// Walking a mock world's variants for the configurations its mock writes
 		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): each place the walk enters,
 		/// once per state it enters the place in. Entered once per path, a world of nested cycles, whose variants share their

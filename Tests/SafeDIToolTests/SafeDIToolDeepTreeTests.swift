@@ -393,6 +393,31 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_findsCapturedOverridesLocalsOncePerWorld_whenTypeWhoseMockIsGeneratedBuildsManySendableBuilders() async throws {
+		// The locals of the mock root's children that capture their own overrides local are found once per world, each child
+		// once, so the steps grow with the number of children, not with its square.
+		var steps = [Int: Int]()
+		for width in [100, 200, 400] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.rootBuildingSendableBuilders(width: width),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The output's size grows with the width; its compiling is checked by the mock suites' small graphs.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .findingCapturedOverridesLocals {
+				steps[width, default: 0] += work.elementCount
+			}
+		}
+		#expect(steps == [100: 100, 200: 200, 400: 400])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -501,6 +526,38 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	/// Four spaces for each of `level` levels of indentation.
 	private static func indentation(_ level: Int) -> String {
 		String(repeating: "    ", count: level)
+	}
+
+	/// The source of `Root`, whose generated mock builds `width` children, each a `SendableInstantiator<Leaf>` built in a
+	/// `@Sendable` function that captures its overrides local, and of `Leaf`, which builds a `Detail`.
+	private static func rootBuildingSendableBuilders(width: Int) -> [String] {
+		let labels = (0..<width).map { "leafBuilder\($0)" }
+		return [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(\(labels.map { "\($0): SendableInstantiator<Leaf>" }.joined(separator: ", "))) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			\(labels.map { "    @Instantiated let \($0): SendableInstantiator<Leaf>" }.joined(separator: "\n"))
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Leaf: Instantiable, Sendable {
+			    public init(detail: Detail) {}
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Detail: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
 	}
 
 	/// The source of `Root`, which instantiates `Service` and `Feature0`, of `Service`, and of `depth` features, each of

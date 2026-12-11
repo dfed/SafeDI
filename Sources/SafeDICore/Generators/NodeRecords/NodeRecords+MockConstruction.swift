@@ -140,7 +140,7 @@ extension NodeRecords {
 		.map { property in
 			nameApart.map { Property(label: $0, typeDescription: property.typeDescription) } ?? property
 		}
-		var record = try builtByInitializerRecord(
+		let record = try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
 			in: world,
@@ -161,6 +161,40 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: childrenAfterReceivesBoundAgain(receivesBoundAgain, children: children),
 		)
+		return mockConstructionRecord(
+			finishing: record,
+			of: declaration,
+			variant: variant,
+			in: world,
+			instantiable: instantiable,
+			handWrittenMock: handWrittenMock,
+			fieldArguments: fieldArguments,
+			fieldArgumentsPassed: fieldArgumentsPassed,
+			hasConfiguration: hasConfiguration,
+			isPublicConstructionWithoutConfiguration: isPublicConstructionWithoutConfiguration,
+			enteredSlots: enteredSlots,
+			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
+		)
+	}
+
+	/// What `mockConstructionRecord(of:variant:in:unavailableProperties:lazilyInstantiatedInstanceProperties:receivesBoundAgain:enteredSlots:hasConfigurationByDeclaration:sendableAutoclosureExtractionStartByDeclaration:wrapperArgumentNames:instanceArgumentNames:typesDeclaredEscaping:children:)`
+	/// makes of the record of its node's construction: in a function of its own, so that none of its locals is on the stack
+	/// while the construction's record is made.
+	private static func mockConstructionRecord(
+		finishing madeRecord: BuiltPlaceRecord,
+		of declaration: DeclarationID,
+		variant: VariantID,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
+		instantiable: Instantiable,
+		handWrittenMock: (function: Initializer, target: ConstructionTarget)?,
+		fieldArguments: [(position: Int, argument: Initializer.Argument)],
+		fieldArgumentsPassed: [(position: Int, argument: Initializer.Argument)],
+		hasConfiguration: Bool,
+		isPublicConstructionWithoutConfiguration: Bool,
+		enteredSlots: MockEnteredSlots?,
+		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
+	) -> BuiltPlaceRecord {
+		var record = madeRecord
 		// A constant built in a function for its configuration's fields writes `return`, as the walk writes it.
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
