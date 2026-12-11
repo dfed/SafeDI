@@ -5358,12 +5358,12 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		// `SRedeclarer` as a `SendableLazilyInstantiated`: no one wrapper serves every call, so every function of the
 		// cycle takes the value, and each closing call passes its wrapper's instance.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: Instantiator<Outer>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: Instantiator<Inner>", "@Instantiated let readerBuilder: Instantiator<Reader>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let lazyBuilder: Instantiator<Redeclarer>", "@Instantiated let sBuilder: Instantiator<SRedeclarer>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Redeclarer", isFinalClass: true, declarations: ["@Instantiated let label: LazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"], conformances: ", Sendable"),
-			seamFixtureType(named: "SRedeclarer", isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let label: Label"], conformances: ", Sendable"),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: Label", "@Instantiated let outerBuilder: Instantiator<Outer>"]),
+			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: Instantiator<Inner>", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let lazyBuilder: Instantiator<Redeclarer>", "@Instantiated let sBuilder: Instantiator<SRedeclarer>"]),
+			seamFixtureType(named: "Redeclarer", isFinalClass: true, declarations: ["@Instantiated let label: LazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			seamFixtureType(named: "SRedeclarer", isFinalClass: true, declarations: ["@Instantiated let label: SendableLazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let label: Label"]),
 			seamFixtureType(named: "Label", isFinalClass: true, declarations: [], conformances: ", Sendable"),
 		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
