@@ -1941,7 +1941,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 			while let node = callersToVisit.popLast() {
-				for caller in callersByNode[node] where !reachesFillingCall[caller] {
+				for caller in callersByNode[node] where !reachesFillingCall[caller] && !graph.isOnCycle(caller) {
 					reachesFillingCall[caller] = true
 					callersToVisit.append(caller)
 				}
@@ -2019,27 +2019,6 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 			self.beneath = beneath
-			// Each slot a `nil` keyed apart for a filled call (`optionalParameterKeyFillingCall`) reaches: the slots of a node
-			// reaching a filled call that `nil` reaches, then down the edges that pass the read through unbound, to a fixed point
-			// over cycles. A value bound at a call of such a slot keys with that `nil`: a cycle's node reached both ways has one
-			// function, which takes the label as a parameter either route passes
-			// (generate_handsFillTheValueItsCaseCarries_whenFillBuildingCalledTypeAgainAlsoEntersCycleWhoseFunctionTakesParameter).
-			var reachedByFillingCallNil = [Bool](repeating: false, count: Int(slotCount))
-			for node in graph.nodes.indices where reachesFillingCall[node] {
-				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
-					let slot = Int(slotByRank[Int(rank)])
-					reachedByFillingCallNil[slot] = reaching[slot] & 8 != 0
-				}
-			}
-			changed = true
-			while changed {
-				changed = false
-				for edge in edgeClasses where !reachedByFillingCallNil[edge.slot] {
-					guard let callerSlot = edge.passedFrom, reachedByFillingCallNil[callerSlot] else { continue }
-					reachedByFillingCallNil[edge.slot] = true
-					changed = true
-				}
-			}
 			// Each slot whose read passes through to a filled call: the filled calls' own slots, then up the edges that pass the
 			// read through unbound, to a fixed point over cycles.
 			var passesToFillingCall = [Bool](repeating: false, count: Int(slotCount))
@@ -2057,6 +2036,46 @@ struct TypeFactsGraph: Sendable {
 					changed = true
 				}
 			}
+			// Each slot whose read passes through to a node on a cycle, whose one function takes the label as a parameter both
+			// laps pass: a `nil` keyed apart there must key as the cycle's values do, which only a value's key can
+			// (`valueKeysWithFillingCallNil`).
+			var passesToCycle = [Bool](repeating: false, count: Int(slotCount))
+			for node in graph.nodes.indices where graph.isOnCycle(node) {
+				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
+					passesToCycle[Int(slotByRank[Int(rank)])] = true
+				}
+			}
+			changed = true
+			while changed {
+				changed = false
+				for edge in edgeClasses where passesToCycle[edge.slot] {
+					guard let callerSlot = edge.passedFrom, !passesToCycle[callerSlot] else { continue }
+					passesToCycle[callerSlot] = true
+					changed = true
+				}
+			}
+			self.passesToCycle = passesToCycle
+			// Each slot a `nil` keyed apart for a filled call (`optionalParameterKeyFillingCall`) reaches: the slots of a node
+			// reaching a filled call that `nil` reaches, then down the edges that pass the read through unbound, to a fixed point
+			// over cycles. A value bound at a call of such a slot keys with that `nil`: a cycle's node reached both ways has one
+			// function, which takes the label as a parameter either route passes
+			// (generate_handsFillTheValueItsCaseCarries_whenFillBuildingCalledTypeAgainAlsoEntersCycleWhoseFunctionTakesParameter).
+			var reachedByFillingCallNil = [Bool](repeating: false, count: Int(slotCount))
+			for node in graph.nodes.indices where reachesFillingCall[node] {
+				for rank in rankOffsets[node]..<rankOffsets[node + 1] where slotByRank[Int(rank)] >= 0 {
+					let slot = Int(slotByRank[Int(rank)])
+					reachedByFillingCallNil[slot] = reaching[slot] & 8 != 0 && passesToFillingCall[slot] && !passesToCycle[slot]
+				}
+			}
+			changed = true
+			while changed {
+				changed = false
+				for edge in edgeClasses where !reachedByFillingCallNil[edge.slot] {
+					guard let callerSlot = edge.passedFrom, reachedByFillingCallNil[callerSlot] else { continue }
+					reachedByFillingCallNil[edge.slot] = true
+					changed = true
+				}
+			}
 			// Of the slots that `nil` reaches, those a value reaches bound at a call that is no fill's, whose read reaches no
 			// filled call: a filled call handed `nil` and one handed a value read apart, as does a fill whose case binds the
 			// value.
@@ -2065,6 +2084,7 @@ struct TypeFactsGraph: Sendable {
 				valueKeysWithFillingCallNil[edge.slot] = true
 			}
 			self.valueKeysWithFillingCallNil = valueKeysWithFillingCallNil
+			self.passesToFillingCall = passesToFillingCall
 		}
 
 		/// Interns `seeds` as variants of `worklist` and walks on from them, to the end: a seed's keys, by value, interned as
@@ -2339,6 +2359,14 @@ struct TypeFactsGraph: Sendable {
 			return optionalParameterKeyFillingCall
 		}
 
+		/// Whether `read`'s slot at `target` passes the read through to a filled call: a `nil` keyed apart there reaches the call.
+		/// A `nil` that passes through to a node on a cycle keys as `nilKey(of:at:)` does: the cycle's one function takes the
+		/// label as a parameter that both laps pass, so a `nil` keyed apart would split the laps' reads of it.
+		private func passesToFillingCall(_ read: Int32, at target: Int32) -> Bool {
+			guard let slot = optionalSlot(of: read, in: Int(target)) else { return true }
+			return passesToFillingCall[slot] && !passesToCycle[slot]
+		}
+
 		/// The key `nil` takes at a call of `target` for `read`.
 		private func nilKey(of read: Int32, at target: Int32) -> Int32 {
 			guard let slot = optionalSlot(of: read, in: Int(target)) else { return optionalParameterKey }
@@ -2372,7 +2400,7 @@ struct TypeFactsGraph: Sendable {
 					keyedWithFillingCallNil(optionalParameterKey(of: kinds[Int(answer)]), of: readID, at: target)
 				} else if answer >= 0, isInReadForm[Int(answer)] {
 					keyedWithFillingCallNil(optionalParameterKey, of: readID, at: target)
-				} else if reachesFillingCall[Int(target)] {
+				} else if reachesFillingCall[Int(target)], passesToFillingCall(readID, at: target) {
 					optionalParameterKeyFillingCall
 				} else {
 					nilKey(of: readID, at: target)
@@ -2606,6 +2634,12 @@ struct TypeFactsGraph: Sendable {
 		/// Whether a value bound at a call of each slot keys as the `nil` keyed apart for a filled call that reaches the slot
 		/// too (`optionalParameterKeyFillingCall`).
 		private var valueKeysWithFillingCallNil = [Bool]()
+
+		/// Whether the read of each slot passes through to a filled call, unbound on the way.
+		private var passesToFillingCall = [Bool]()
+
+		/// Whether the read of each slot passes through to a node on a cycle, unbound on the way.
+		private var passesToCycle = [Bool]()
 		private var answerIDByText = [String: Int32]()
 		/// Each answer's text, by ID.
 		private(set) var texts = [String]()
