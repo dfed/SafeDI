@@ -754,8 +754,19 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 	/// `text` with each path to a fixture file reduced to the file's name, so that the oracle compares no part of a
 	/// path but the name a renaming may change and restore.
 	static func reducingFixturePathsToFileNames(in text: String) -> String {
-		text.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+		// The expression's leading run starts again at every character, so on a generated file of thousands of lines that
+		// holds no path it took most of the time the oracle spent judging a batch. A match holds no whitespace, so it lies
+		// within one line: only the lines that hold a path are searched, and the others are kept as they are.
+		guard text.contains(fixtureDirectoryPathPrefix) else { return text }
+		return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+			line.contains(fixtureDirectoryPathPrefix)
+				? line.replacingOccurrences(of: #"[^\s"'`(]*<fixture-directory>/"#, with: "", options: .regularExpression)
+				: String(line)
+		}.joined(separator: "\n")
 	}
+
+	/// What every path to a fixture file holds before the file's name.
+	private static let fixtureDirectoryPathPrefix = "<fixture-directory>/"
 
 	/// `text` with the `S` that begins each type name's `typeNamePrefix` replaced by `A` or `Z`, chosen by the
 	/// letters and index that follow the prefix: the type's kind and index, without a suffix such as `Protocol`.
@@ -2648,6 +2659,12 @@ enum GraphFuzzerGenerator {
 	/// the draw's own rolls, which generate, compile and judge `KeptRoot`'s code.
 	@TaskLocal static var drawsDispatcherKeptBesideFills = false
 
+	/// Whether a split seam corpus graph may gain `TwiceRoot`'s tree (`addingSeamCallLoopBuiltInTwoBodies`). Off in the
+	/// corpora, whose graphs drew no `TwiceRoot` until a loop mate's `_received` function that makes a seam call's own
+	/// function again is declared in each body that declares that function; on in the draw's own rolls, which generate,
+	/// compile and judge `TwiceRoot`'s code.
+	@TaskLocal static var drawsSeamCallLoopBuiltInTwoBodies = false
+
 	/// Whether a graph may gain `SelfScreen`'s tree (`addingTypeBuildingItselfBesideSendableChildWithDefault`). Off in the
 	/// corpora, whose graphs drew no `SelfScreen` until its mock lays the `@Sendable` child's configuration out beside the
 	/// cycle's own; on in the draw's own rolls, which generate and compile `SelfScreen`'s mock.
@@ -3090,6 +3107,7 @@ enum GraphFuzzerGenerator {
 			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.seamRingRandomSeedMask)
 			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCallChainRandomSeedMask)
 			keptDispatcherRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.keptDispatcherRandomSeedMask)
+			twoBodiesLoopRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.twoBodiesLoopRandomSeedMask)
 			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.nestedCycleHoleRandomSeedMask)
 			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredPlaceFieldRandomSeedMask)
 			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: drawSeed ^ Self.reenteredRelayTagRandomSeedMask)
@@ -3283,6 +3301,8 @@ enum GraphFuzzerGenerator {
 				finalDeclarations = addingNestedCallChainShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				finalDeclarations = addingDispatcherKeptBesideFills(to: finalDeclarations)
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingSeamCallLoopBuiltInTwoBodies(to: finalDeclarations)
 				presentModules = Set(finalDeclarations.compactMap(\.module))
 			}
 			// Left out after every draw, so that the graph without its second place is drawn, and split, as the graph with it.
@@ -3718,6 +3738,9 @@ enum GraphFuzzerGenerator {
 		private var nestedCallChainRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingDispatcherKeptBesideFills`' choices: whether a split graph gains `KeptHome`'s tree, and its rolls.
 		private var keptDispatcherRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSeamCallLoopBuiltInTwoBodies`' choices: whether a split graph gains `TwiceRoot`'s tree, and its
+		/// rolls.
+		private var twoBodiesLoopRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingNestedCycleHoleShapes`' choices: whether a split graph gains `NestHoleHome`'s tree, a place on
 		/// a type a second lazy cycle builds again, and its rolls.
 		private var nestedCycleHoleRandom: GraphFuzzerRandomNumberGenerator
@@ -11869,6 +11892,76 @@ enum GraphFuzzerGenerator {
 		/// "keptDisp" in ASCII.
 		private static let keptDispatcherRandomSeedMask: UInt64 = 0x6B65707444697370
 
+		// MARK: A seam call among a loop's mates built in two bodies
+
+		/// Adds, to one split `Sendable` or mixed seam corpus graph in five, `TwiceRoot`'s tree: `TwiceMid` builds `TwiceMate`
+		/// and `TwiceSeam`, a seam, each through a `SendableInstantiator`, and each receives the other's builder (now and then
+		/// only if available), so the two make a loop of builders whose seam call makes `TwiceSeam` again. `TwiceRoot` builds
+		/// `TwiceMid` in two bodies, by value and through a builder, so each body declares the seam call's own function, and
+		/// `TwiceMate`'s `_received` function, which names it, is declared in each body too: declared beside the root's
+		/// statements, it named the seam call's function out of its scope, which does not compile. `TwiceLeaf` builds itself
+		/// through a builder and `TwiceSeam` now and then builds it, as do `TwiceMid` and `TwiceOther`, which `TwiceMid` now
+		/// and then builds through a builder too. `TwiceMid`'s properties are in an order of its own. Two builders of
+		/// `TwiceMid`, which share one body, are not drawn: there `TwiceMate`'s own function is declared beside the root's
+		/// statements and names the seam call's function out of its scope too, a defect this draw leaves to a fix of its own.
+		/// `twoBodiesLoopRandom` draws only for this pass, after every other.
+		private mutating func addingSeamCallLoopBuiltInTwoBodies(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), GraphFuzzerGenerator.drawsSeamCallLoopBuiltInTwoBodies, helperTypesAreSendable, twoBodiesLoopRandom.percentChance(20) else { return declarations }
+			let seamReceivesOnlyIfAvailable = twoBodiesLoopRandom.percentChance(50)
+			let mateReceivesOnlyIfAvailable = twoBodiesLoopRandom.percentChance(70)
+			let seamBuildsLeaf = twoBodiesLoopRandom.percentChance(50)
+			let midBuildsOther = twoBodiesLoopRandom.percentChance(50)
+			let rootBuildsLeaf = twoBodiesLoopRandom.percentChance(50)
+			guard !modulesOmittingPackageName.contains(.seamModule), !modulesOmittingPackageName.contains(.samePackageCaller) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let prefix = prefix
+			func name(_ suffix: String) -> String {
+				"\(prefix)Twice\(suffix)"
+			}
+			func instantiable(_ suffix: String, module: GraphFuzzerModule = .seamModule, properties: [PropertyDeclaration] = []) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: name(suffix), instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			func builder(of suffix: String) -> String {
+				"SendableInstantiator<\(name(suffix))>"
+			}
+			func received(_ suffix: String, onlyIfAvailable: Bool) -> PropertyDeclaration {
+				onlyIfAvailable
+					? PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "twice\(suffix)Builder", type: builder(of: suffix) + "?")
+					: PropertyDeclaration(attribute: "@Received", label: "twice\(suffix)Builder", type: builder(of: suffix))
+			}
+			let leafBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeafBuilder", type: builder(of: "Leaf"))
+			var added = [instantiable("Leaf", properties: [leafBuilder])]
+			var seam = instantiable("Seam", properties: (seamBuildsLeaf ? [leafBuilder] : []) + [received("Mate", onlyIfAvailable: seamReceivesOnlyIfAvailable)])
+			seam.instantiableArguments = ["generateDependencyTree: true"]
+			added.append(seam)
+			added.append(instantiable("Mate", properties: [received("Seam", onlyIfAvailable: mateReceivesOnlyIfAvailable)]))
+			if midBuildsOther {
+				added.append(instantiable("Other", properties: [leafBuilder]))
+			}
+			var midProperties = [
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMateBuilder", type: builder(of: "Mate")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceSeamBuilder", type: builder(of: "Seam")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeaf", type: name("Leaf")),
+			] + (midBuildsOther ? [PropertyDeclaration(attribute: "@Instantiated", label: "twiceOtherBuilder", type: builder(of: "Other"))] : [])
+			for index in midProperties.indices.reversed() {
+				midProperties.swapAt(index, twoBodiesLoopRandom.integer(in: 0...index))
+			}
+			added.append(instantiable("Mid", properties: midProperties))
+			var root = instantiable("Root", module: .samePackageCaller, properties: [
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMid", type: name("Mid")),
+				PropertyDeclaration(attribute: "@Instantiated", label: "twiceMidBuilder", type: builder(of: "Mid")),
+			] + (rootBuildsLeaf ? [PropertyDeclaration(attribute: "@Instantiated", label: "twiceLeaf", type: name("Leaf"))] : []))
+			root.instantiableArguments = ["isRoot: true"]
+			added.append(root)
+			return declarations + added
+		}
+
+		/// "twoBodys" in ASCII.
+		private static let twoBodiesLoopRandomSeedMask: UInt64 = 0x74776F426F647973
+
 		// MARK: Carriers
 
 		/// With the `generateDependencyTree` feature on, graphs already split across modules gain the six shapes a seam's
@@ -17978,7 +18071,9 @@ enum GraphFuzzerOracle {
 		let valueComparisons = try await GraphFuzzerPhaseAccount.measuring(.valueComparisons) {
 			try await self.valueComparisons(of: toolRuns.filter { $0.runsDifferFailure == nil && codeCompilationFailures[$0.fixture.seed] == nil }, isolatingValueGraphsOf: isolatedSeeds)
 		}
-		return toolRuns.map { runs in
+		// Each graph is judged on its own from what the batch compiled and compared, so the graphs are judged at once, in
+		// their order: a serial loop here ran on one core for minutes after every other core had finished.
+		return try await valuesInOrder(of: toolRuns, concurrent: ProcessInfo.processInfo.activeProcessorCount) { runs in
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])

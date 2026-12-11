@@ -1180,6 +1180,8 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts,
 		Self.lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts,
 		Self.renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel,
+		Self.cycleVariantPinnedBeneathChildReadsLabelRootBindsInItsForm,
+		Self.placePinnedBeneathChildSharesFunctionWithCycleVariant,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -2050,6 +2052,148 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// `Pane`’s builder on a cycle serves the place beneath `pane`, where `Screen`’s lazy `entry` pins the label, and the
+	/// alias’s `paneBuilder`, which reads the mock root’s `entry: Instantiator<Entry>?`, bound under the label itself: the
+	/// one function takes `entry` as a parameter, which `pane`’s body binds to `nil` and the root’s call passes the
+	/// binding, as 2.4.5 passes each call (release acceptance seed 2005).
+	@Test
+	mutating func mock_takesLabelRootBindsAsParameterOfCycleFunction_whenReceivePinnedBeneathChildIsBoundUnderItsLabel() async throws {
+		let shape = Self.cycleVariantPinnedBeneathChildReadsLabelRootBindsInItsForm
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            pane: Pane.SafeDIMockConfiguration = .init(),
+		            paneBuilder: Pane.SafeDIMockConfiguration = .init(),
+		            entry: Instantiator<Entry>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pane: pane,
+		                paneBuilder: paneBuilder
+		            )
+		            self.entry = entry
+		        }
+
+		        var pane: Pane.SafeDIMockConfiguration { __safeDI_storage.pane }
+		        var paneBuilder: Pane.SafeDIMockConfiguration { __safeDI_storage.paneBuilder }
+		        let entry: Instantiator<Entry>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pane: Pane.SafeDIMockConfiguration,
+		                paneBuilder: Pane.SafeDIMockConfiguration
+		            ) {
+		                self.pane = pane
+		                self.paneBuilder = paneBuilder
+		            }
+
+		            let pane: Pane.SafeDIMockConfiguration
+		            let paneBuilder: Pane.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        entry_Entry: Entry,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let entry: Instantiator<Entry>? = safeDIOverrides.entry
+		        let entry_lazilyInstantiated = LazilyInstantiated<Entry> { entry_Entry }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_paneBuilder(entry: Instantiator<Entry>?, __safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let paneBuilder = Instantiator<Pane> { __safeDI_paneBuilder(entry: entry, __safeDI_entered: __safeDI_entered.entering(0, Pane.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(paneBuilder, entry) } else { Pane(paneBuilder: paneBuilder, entry: entry) }
+		        }
+		        func __safeDI_pane(__safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let entry: Instantiator<Entry>? = nil
+		            let paneBuilder = Instantiator<Pane> { __safeDI_paneBuilder(entry: entry, __safeDI_entered: __safeDI_entered.entering(0, Pane.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(paneBuilder, nil) } else { Pane(paneBuilder: paneBuilder, entry: nil) }
+		        }
+		        let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.pane))
+		        let paneBuilder = Instantiator<Pane> { __safeDI_paneBuilder(entry: entry, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.paneBuilder, nearestOfType: true)) }
+		        let paneBuilderAlias: Instantiator<Pane> = paneBuilder // Declared as Screen.paneBuilderAlias
+		        return Screen(pane: pane, paneBuilderAlias: paneBuilderAlias, entry: entry_lazilyInstantiated)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Screen`’s required `entry: LazilyInstantiated<Entry>` pins the `entry` `Pane` receives only if available beneath
+	/// `Mid`, and not where `paneBuilderAlias` builds it: `Mid`’s body binds `entry` to `nil`, and `Pane`’s one function
+	/// takes `entry`, which `Mid`’s call passes that binding and the root’s call the mock root’s, as 2.4.5 passes each
+	/// place (release acceptance seed 2005, with a child between the mock root and the pinned place).
+	@Test
+	mutating func mock_sharesOneFunctionBetweenPinnedPlaceAndCycle_whenChildBindsPinnedLabelToNil() async throws {
+		let shape = Self.placePinnedBeneathChildSharesFunctionWithCycleVariant
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            paneBuilder: Pane.SafeDIMockConfiguration = .init(),
+		            entry: Instantiator<Entry>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                paneBuilder: paneBuilder
+		            )
+		            self.entry = entry
+		        }
+
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        var paneBuilder: Pane.SafeDIMockConfiguration { __safeDI_storage.paneBuilder }
+		        let entry: Instantiator<Entry>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: Mid.SafeDIMockConfiguration,
+		                paneBuilder: Pane.SafeDIMockConfiguration
+		            ) {
+		                self.mid = mid
+		                self.paneBuilder = paneBuilder
+		            }
+
+		            let mid: Mid.SafeDIMockConfiguration
+		            let paneBuilder: Pane.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        entry_Entry: Entry,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let entry: Instantiator<Entry>? = safeDIOverrides.entry
+		        let entry_lazilyInstantiated = LazilyInstantiated<Entry> { entry_Entry }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_pane(entry: Instantiator<Entry>?, __safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let paneBuilder = Instantiator<Pane> { __safeDI_pane(entry: entry, __safeDI_entered: __safeDI_entered.entering(0, Pane.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(paneBuilder, entry) } else { Pane(paneBuilder: paneBuilder, entry: entry) }
+		        }
+		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let entry: Instantiator<Entry>? = nil
+		            let pane: Pane = __safeDI_pane(entry: entry, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.pane))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(pane) } else { Mid(pane: pane) }
+		        }
+		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let paneBuilder = Instantiator<Pane> { __safeDI_pane(entry: entry, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.paneBuilder, nearestOfType: true)) }
+		        let paneBuilderAlias: Instantiator<Pane> = paneBuilder // Declared as Screen.paneBuilderAlias
+		        return Screen(mid: mid, paneBuilderAlias: paneBuilderAlias, entry: entry_lazilyInstantiated)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	// MARK: Private
@@ -3294,6 +3438,117 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			"Token.swift": """
 			@Instantiable
 			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// `Screen` receives `entry` as a lazy wrapper of a type no `@Instantiable` declares, which the mock takes as a value
+	/// and binds apart, and binds the `entry: Instantiator<Entry>?` that `Pane` receives only if available under the label
+	/// itself. `Pane`’s builder, on a cycle, is one function for its place beneath `pane`, where `Screen`’s wrapper pins
+	/// the label and `Pane` is passed `nil`, and for `paneBuilder`, which `Screen`’s alias reads and whose `Pane` is passed
+	/// the mock root’s binding: the function takes the label as a parameter, as 2.4.5 passes each call (release
+	/// acceptance seed 2005).
+	private static let cycleVariantPinnedBeneathChildReadsLabelRootBindsInItsForm: OnlyIfAvailableApartShape = .init(
+		name: "cycleVariantPinnedBeneathChildReadsLabelRootBindsInItsForm",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() }))",
+		laterProbes: [
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).pane.entry",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).pane.paneBuilder.instantiate().entry",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).paneBuilderAlias.instantiate().entry?.instantiate()",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).paneBuilderAlias.instantiate().paneBuilder.instantiate().entry?.instantiate()",
+		],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(pane: Pane, paneBuilderAlias: Instantiator<Pane>, entry: LazilyInstantiated<Entry>) {
+			        self.pane = pane
+			        self.paneBuilderAlias = paneBuilderAlias
+			        self.entry = entry
+			    }
+
+			    @Instantiated let pane: Pane
+			    @Received(fulfilledByDependencyNamed: "paneBuilder", ofType: Instantiator<Pane>.self) let paneBuilderAlias: Instantiator<Pane>
+			    @Received let entry: LazilyInstantiated<Entry>
+			}
+			""",
+			"Pane.swift": """
+			@Instantiable
+			public final class Pane: Instantiable {
+			    public init(paneBuilder: Instantiator<Pane>, entry: Instantiator<Entry>?) {
+			        self.paneBuilder = paneBuilder
+			        self.entry = entry
+			    }
+
+			    @Instantiated let paneBuilder: Instantiator<Pane>
+			    @Received(onlyIfAvailable: true) let entry: Instantiator<Entry>?
+			}
+			""",
+			"Entry.swift": """
+			public final class Entry: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// `Screen` requires `entry: LazilyInstantiated<Entry>`, which pins the `entry: Instantiator<Entry>?` that `Pane`
+	/// receives only if available wherever `Mid`, its child, builds it, while the `Pane`s that `paneBuilderAlias` builds read the
+	/// mock root’s binding of `entry`: `Mid`’s body binds `entry` to `nil`, and `Pane`’s one function, which serves its place
+	/// beneath `Mid` and its cycle’s, takes `entry` as a parameter, as 2.4.5 passes each place (release acceptance seed 2005,
+	/// a child between the mock root and the pinned place).
+	private static let placePinnedBeneathChildSharesFunctionWithCycleVariant: OnlyIfAvailableApartShape = .init(
+		name: "placePinnedBeneathChildSharesFunctionWithCycleVariant",
+		mockRoot: "Screen",
+		mockCall: "Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() }))",
+		laterProbes: [
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).mid.pane.entry",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).mid.pane.paneBuilder.instantiate().entry",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).paneBuilderAlias.instantiate().entry?.instantiate()",
+			"Screen.mock(entry_Entry: Entry(), safeDIOverrides: .init(entry: Instantiator<Entry> { Entry() })).paneBuilderAlias.instantiate().paneBuilder.instantiate().entry?.instantiate()",
+		],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(mid: Mid, paneBuilderAlias: Instantiator<Pane>, entry: LazilyInstantiated<Entry>) {
+			        self.mid = mid
+			        self.paneBuilderAlias = paneBuilderAlias
+			        self.entry = entry
+			    }
+
+			    @Instantiated let mid: Mid
+			    @Received(fulfilledByDependencyNamed: "paneBuilder", ofType: Instantiator<Pane>.self) let paneBuilderAlias: Instantiator<Pane>
+			    @Received let entry: LazilyInstantiated<Entry>
+			}
+			""",
+			"Mid.swift": """
+			@Instantiable
+			public final class Mid: Instantiable {
+			    public init(pane: Pane) {
+			        self.pane = pane
+			    }
+
+			    @Instantiated let pane: Pane
+			}
+			""",
+			"Pane.swift": """
+			@Instantiable
+			public final class Pane: Instantiable {
+			    public init(paneBuilder: Instantiator<Pane>, entry: Instantiator<Entry>?) {
+			        self.paneBuilder = paneBuilder
+			        self.entry = entry
+			    }
+
+			    @Instantiated let paneBuilder: Instantiator<Pane>
+			    @Received(onlyIfAvailable: true) let entry: Instantiator<Entry>?
+			}
+			""",
+			"Entry.swift": """
+			public final class Entry: Instantiable {
 			    public init() {}
 			}
 			""",
