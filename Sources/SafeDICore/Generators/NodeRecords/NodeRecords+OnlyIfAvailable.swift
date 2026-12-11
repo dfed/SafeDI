@@ -220,6 +220,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
 		// By rename variant, the pins its fulfilling property is beneath at only some calls (`variantsPinningRename(of:)`).
 		var pinsOfRenameByVariant = [Set<Pin>](repeating: [], count: world.variantCount)
+		// By variant, the labels a pin holds above some call of it that a node between declares on the way to another call:
+		// that other call reads the node's declaration, which no pin holds.
+		var labelsDeclaredAboveSomeCallByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
@@ -352,6 +355,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
 					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
+					// A call beneath the node's own declaration of a label is pinned by nothing above it, so where another call of
+					// the callee is beneath a pin, the callee's receives are pinned at only some of its calls (area seed A-10, where a
+					// forwarding node builds the type another node builds beneath a required receive of the label as another type).
+					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) {
+						if labelsDeclaredAboveSomeCallByVariant[Int(callee)].insert(label).inserted {
+							calleeIsReadAgain = true
+						}
+					}
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
 							for requiredReceive in requiredReceives where requiredReceive.label == label {
@@ -550,7 +561,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 				} else {
 					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(variant)][dependency.property.label] ?? [])
-					if pinning.isPinnedAtEveryCall {
+					// A call beneath a declaration of the label that no pin holds reads that declaration where the mock root names
+					// the receive's form apart, which the pinning variants bind to `nil` for their calls
+					// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`); without such a name, every call is passed `nil`.
+					let isReadBeneathUnpinnedDeclaration = labelsDeclaredAboveSomeCallByVariant[Int(variant)].contains(dependency.property.label) && world.rootLevelNames.nameApart(of: dependency.property.asUnwrappedProperty) != nil
+					if pinning.isPinnedAtEveryCall, !isReadBeneathUnpinnedDeclaration {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
 						if let optionalWrappersInstance = binding.optionalWrappersInstance, optionalWrappersInstance == dependency.property.asUnwrappedProperty.asOptionalProperty {
