@@ -990,11 +990,16 @@ extension NodeRecords {
 				false
 			}
 			let optionalHome = levelIsOptional && (levels.homeLevelByMember[member].map { levels.optionalHomes.contains($0) } ?? false)
-			if !leavesOut, let home = levels.homeLevelByMember[member], optionalHome || levels.plainStructByLevel[home]?.fields.contains(where: { $0.member == member && $0.isNilWhereLeftOut }) == true {
+			let fieldIsNilWhereLeftOut = levels.homeLevelByMember[member].flatMap { levels.plainStructByLevel[$0] }?.fields.contains(where: { $0.member == member && $0.isNilWhereLeftOut }) == true
+			if !leavesOut, optionalHome || fieldIsNilWhereLeftOut {
 				// The struct's field is `nil` where the level that made it leaves the member out
 				// (`SendableLoopStruct.Field.isNilWhereLeftOut`): the member is then entered left out, as a call along the edge left
-				// out enters it (`mockArgumentsHanded(to:labeled:by:in:slots:)`), its empty configuration made only if read.
-				let entered = mockEnteredPlacesArgument(to: member, handing: .spliced([.text(optionalHome ? "$0.\(levelFieldLabel(of: member, property: property, in: world, levels: levels).spelledAsMemberDeclarationName)" : "$0")]), ownFieldLeftOut: false, from: held, in: world, slots: slots)
+				// out enters it (`mockArgumentsHanded(to:labeled:by:in:slots:)`), its empty configuration made only if read. An
+				// optional home's struct is read through its optional, and its field, where that is `nil` where left out, through
+				// the field's optional too.
+				let fieldName = levelFieldLabel(of: member, property: property, in: world, levels: levels).spelledAsMemberDeclarationName
+				let readsFieldOfOptionalHome = optionalHome && !fieldIsNilWhereLeftOut
+				let entered = mockEnteredPlacesArgument(to: member, handing: .spliced([.text(readsFieldOfOptionalHome ? "$0.\(fieldName)" : "$0")]), ownFieldLeftOut: false, from: held, in: world, slots: slots)
 				let enteredLeftOut = mockEnteredPlacesArgument(
 					to: member,
 					handing: .emptyInitialization(configurationType),
@@ -1006,8 +1011,10 @@ extension NodeRecords {
 				arguments.append(PassedArgument(
 					parameterName: entered.parameterName,
 					type: entered.type,
-					value: optionalHome
+					value: readsFieldOfOptionalHome
 						? .spliced([.text("\(level.parameterName).map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)])
+						: optionalHome
+						? .spliced([.text("\(level.parameterName)?.\(fieldName).map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)])
 						: .spliced([.value(field), .text(".map { "), .value(entered.value), .text(" } ?? "), .value(enteredLeftOut.value)]),
 					staysOutsideSendableFunctions: entered.staysOutsideSendableFunctions,
 				))
