@@ -2875,8 +2875,15 @@ struct NodeRecords: Sendable {
 					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
 					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`), unless the call binds nothing, whose
 					// function reads no such local.
-					if !bindsNothing, let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
-						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
+					// Beside it, the places the `@Sendable` function's group starts from, where the body hands its configuration in
+					// (`mockEnteredNearestOfTypeLocal(handedTo:labeled:by:in:slots:)`).
+					if !bindsNothing, let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label {
+						for binding in [
+							Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots),
+							Self.mockEnteredNearestOfTypeBinding(handedTo: world.declaration(of: callee), labeled: label, by: world.declaration(of: variant), in: world, slots: enteredSlots),
+						].compactMap(\.self) {
+							children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
+						}
 					}
 					// A member of a loop of builders wrapped through a `_received` function hands its wrapper that function, which
 					// makes the mates the variant makes again and then calls the variant's function.

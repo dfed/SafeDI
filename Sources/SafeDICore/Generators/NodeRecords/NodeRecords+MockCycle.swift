@@ -76,9 +76,15 @@ extension NodeRecords {
 		// A parent that hands the declaration its places is in the declaration's group, and is handed the same form; any
 		// other hands `mock()`'s own with none entered (`handsMockEnteredPlaces(from:to:in:)`).
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
-		let held: ValuePath = handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
-			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-			: .rootDeclaration(form.noneEnteredName)
+		// A parent outside every `@Sendable` function that hands its configuration in as the nearest place of its type hands
+		// the places its body binds with it entered (`mockEnteredNearestOfTypeLocal(handedTo:labeled:by:in:slots:)`).
+		let held: ValuePath = if handsMockEnteredPlaces(from: parent, to: declaration, in: slots) {
+			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
+		} else if let local = mockEnteredNearestOfTypeLocal(handedTo: declaration, labeled: label, by: parent, in: world, slots: slots) {
+			.read(local)
+		} else {
+			.rootDeclaration(form.noneEnteredName)
+		}
 		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
@@ -224,6 +230,50 @@ extension NodeRecords {
 		}
 	}
 
+	/// The local the body of `parent`'s place binds the places `declaration`'s `@Sendable` function starts its group from
+	/// to, where `parent`, a function outside every `@Sendable` one, hands its configuration in as the nearest place of
+	/// its type (`MockEnteredSlots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration`): `mock()`'s `Sendable` places
+	/// with that configuration entered as the nearest place of its type, which a lookup inside finds as the walk reads the
+	/// nearest node of the type on the path. `nil` for every other call, which hands `mock()`'s places with none entered.
+	static func mockEnteredNearestOfTypeLocal(handedTo declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
+		guard !slots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration.isEmpty,
+		      slots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration[Int(parent)],
+		      slots.readsNearestHandedIntoSendableFunctionByDeclaration[Int(declaration)],
+		      // A parent that hands the function its own places, as where every group must be `Sendable`, hands no copy.
+		      !handsMockEnteredPlaces(from: parent, to: declaration, in: slots)
+		else { return nil }
+		// Named after the local of the configuration the call hands, which an edge the configurations leave out binds none of.
+		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		let name = "\(mockOverridesLocal(of: declaration, labeled: label, typed: configurationType, isConfigured: true, in: world).label)__entered"
+		let type = TypeDescription.simple(
+			name: mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName,
+			generics: [mockConfigurationType(of: world.scope(of: parent).instantiable, in: world)],
+		)
+		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
+	}
+
+	/// The place that binds the local `mockEnteredNearestOfTypeLocal(handedTo:labeled:by:in:slots:)` names, built in place
+	/// before the call that reads it, beside the local of the configuration the call hands
+	/// (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`). `nil` where the call reads no such local.
+	static func mockEnteredNearestOfTypeBinding(handedTo declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
+		mockEnteredNearestOfTypeLocal(handedTo: declaration, labeled: label, by: parent, in: world, slots: slots).map { local in
+			let noneEntered = ValuePath.rootDeclaration(mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).noneEnteredName)
+			func copy(into entered: ValuePath) -> ValuePath {
+				.callHanding(ReservedName.mockEnteringNearestFunctionName, of: entered, slot: nil, value: mockEnteredConfiguration, flags: [])
+			}
+			// A place entered left out is copied left out, so that no lookup inside finds it, as none finds it outside. The
+			// places carry the mark down from a place above that may be, so every copy reads it where any place may.
+			return mockOverridesBinding(of: local, to: slots.use.leavesOut
+				? .choice(
+					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+					whenSet: copy(into: .member(ReservedName.mockEnteredLeavingOutMemberName, of: noneEntered)),
+					otherwise: copy(into: noneEntered),
+				)
+				: copy(into: noneEntered))
+		}
+	}
+
 	/// Whether the overrides `declaration`'s function is handed stay outside `@Sendable` functions, as overrides do
 	/// unless they are known to be of the `Sendable` form: those of a function built beneath one that takes the places
 	/// are, where a `@Sendable` function is handed the places
@@ -351,10 +401,15 @@ extension NodeRecords {
 			let handed = mockCallArguments(to: declaration, labeled: label, from: .body(of: parent, slots: slots), bodyValues: built.callCycleArguments, in: world).passed
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
-			guard !bindsEnteredConfigurationAhead, let binding = mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
+			// Beside it, the places the `@Sendable` function's group starts from, where the body hands its configuration in.
+			let bindings = [
+				bindsEnteredConfigurationAhead ? nil : mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots),
+				mockEnteredNearestOfTypeBinding(handedTo: declaration, labeled: label, by: parent, in: world, slots: slots),
+			].compactMap(\.self)
+			guard !bindings.isEmpty else {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
+			return .sequence((bindings + [built]).map { .place(PlacePlan(code: .empty, record: .built($0))) })
 		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world), world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots) {
 			// A node a closure overrides, built beneath a place that has no configuration, is built with no override there, as
 			// the walk builds it. A public mock's module-level configuration of a type holds no such override. In any mock the
@@ -477,7 +532,10 @@ extension NodeRecords {
 		guard actorIsSentValue || slots.handsPlacesToSendableFunction else { return nil }
 		return MockConfigurationTypeNamesThatMustBeSendable(
 			// A hole's fill reads no configuration: the fill's call leaves each default-valued parameter to its default.
-			typeNames: Set(declarationsHandedPlaces.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
+			// So is a function outside that hands its configuration into a `@Sendable` function's group
+			// (`MockEnteredSlots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration`).
+			typeNames: Set((declarationsHandedPlaces + slots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration.indices.filter { slots.handsNearestOfItsTypeIntoSendableFunctionByDeclaration[$0] }.map { Int32($0) })
+				.filter { isConfigured($0, in: world) && world.construction(of: $0) != .fill }.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
 			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)

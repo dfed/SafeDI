@@ -287,7 +287,17 @@ struct MockEnteredSlots: Sendable {
 		placesMustBeSendable = takesPlacesInsideSendableFunction || declarations.contains { declaration in
 			takesEnteredPlaces[Int(declaration)] && world.parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }
 		}
-		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [], walkStepCount: &walkStepCount)
+		let readsFieldFirst = readsFieldBeforeNearest
+		let nearestHanded = Self.nearestOfTypeHandedIntoSendableFunctions(
+			in: world,
+			takesEnteredPlaces: takesEnteredPlaces,
+			isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [],
+			entersNearestAlone: { nearestEntered[Int($0)] != nil && !readsFieldFirst },
+			walkStepCount: &walkStepCount,
+		)
+		handsNearestOfItsTypeIntoSendableFunctionByDeclaration = nearestHanded.handsNearestOfItsType
+		readsNearestHandedIntoSendableFunctionByDeclaration = nearestHanded.readsNearestHanded
+		isHandedSendablePlacesBesidePlainByDeclaration = Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: takesPlacesInsideSendableFunction ? isInsideSendableFunction : [], handsNearestOfItsType: nearestHanded.handsNearestOfItsType, walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
 		let isHandedSendablePlaces = isHandedSendablePlacesBesidePlainByDeclaration
 		var pendingBeneath = declarations.filter { takesEnteredPlaces[Int($0)] && (isHandedSendablePlaces.isEmpty || isHandedSendablePlaces[Int($0)]) }
@@ -347,6 +357,14 @@ struct MockEnteredSlots: Sendable {
 	/// `Sendable` twin, and the others plain places, so that a cycle beneath no actor and outside every `@Sendable`
 	/// function keeps the plain configurations it is built of (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:isInsideSendableFunction:walkStepCount:)`).
 	let isHandedSendablePlacesBesidePlainByDeclaration: [Bool]
+	/// By declaration: whether its function, outside every `@Sendable` function, hands its configuration as the nearest
+	/// place of its type to the `@Sendable` functions it builds that look it up
+	/// (`nearestOfTypeHandedIntoSendableFunctions(in:takesEnteredPlaces:isInsideSendableFunction:entersNearestAlone:walkStepCount:)`);
+	/// empty where none does.
+	let handsNearestOfItsTypeIntoSendableFunctionByDeclaration: [Bool]
+	/// By declaration inside a `@Sendable` function: whether a lookup of the nearest place a function outside hands in is
+	/// made at or beneath it; empty where no function hands one.
+	let readsNearestHandedIntoSendableFunctionByDeclaration: [Bool]
 	/// By declaration: whether its function takes no places and is built by one handed the `Sendable` places, or beneath
 	/// one. Its override is a field of a configuration handed with the places, or of one beneath it
 	/// (`NodeRecords.mockOverridesStayOutsideSendableFunctions(of:in:)`).
@@ -389,10 +407,10 @@ struct MockEnteredSlots: Sendable {
 	///
 	/// Cost: one walk over the declarations that take the places, following each edge between two of them once each way,
 	/// and one pass over the groups' declarations (`walkStepCount`).
-	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], walkStepCount: inout Int) -> [Bool] {
+	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], handsNearestOfItsType: [Bool], walkStepCount: inout Int) -> [Bool] {
 		var groupByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
 		var groupMustBeSendable = [Bool]()
-		let splitsAtSendableFunctions = splitsGroupsAtSendableFunctions(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction, walkStepCount: &walkStepCount)
+		let splitsAtSendableFunctions = splitsGroupsAtSendableFunctions(in: world, takesEnteredPlaces: takesEnteredPlaces, isInsideSendableFunction: isInsideSendableFunction, handsNearestOfItsType: handsNearestOfItsType, walkStepCount: &walkStepCount)
 		// The function inside, where an edge crosses into a `@Sendable` function: one on a cycle opens the `@Sendable` cycle,
 		// and a `Sendable` wrapper's own node off every cycle is called by its parent's closure alone.
 		func opensSendableGroup(_ inside: DeclarationID) -> Bool {
@@ -435,12 +453,15 @@ struct MockEnteredSlots: Sendable {
 	/// inside builds a concrete type that a function outside that takes the places, and builds it above, builds too,
 	/// which it would look up as the nearest of its type: the places a call hands hold only the functions above it. A
 	/// type built inside and outside where no function outside that builds it is above one inside, as a cycle entered
-	/// both inside a `@Sendable` function and beside it, parts them. Otherwise the groups stay joined, and every
-	/// configuration handed in them is `Sendable`.
+	/// both inside a `@Sendable` function and beside it, parts them, and so does one whose function outside, above every
+	/// function inside that builds it, hands its configuration into the `@Sendable` functions it builds as the nearest
+	/// place of its type
+	/// (`nearestOfTypeHandedIntoSendableFunctions(in:takesEnteredPlaces:isInsideSendableFunction:entersNearestAlone:walkStepCount:)`).
+	/// Otherwise the groups stay joined, and every configuration handed in them is `Sendable`.
 	///
 	/// Cost: one walk down from the functions outside that build a type built inside too, following each edge once
 	/// (`walkStepCount`).
-	private static func splitsGroupsAtSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], walkStepCount: inout Int) -> Bool {
+	private static func splitsGroupsAtSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], handsNearestOfItsType: [Bool], walkStepCount: inout Int) -> Bool {
 		guard !isInsideSendableFunction.isEmpty else { return false }
 		let declarations = 0..<Int32(world.declarationCount)
 		let concreteTypesInside = Set(declarations.filter { isInsideSendableFunction[Int($0)] }.map { world.scope(of: $0).instantiable.concreteInstantiable })
@@ -451,12 +472,76 @@ struct MockEnteredSlots: Sendable {
 		var pending = Array(sharedOutside)
 		while let declaration = pending.popLast() {
 			walkStepCount += 1
-			for child in world.edges(from: declaration) where !isBeneathSharedOutside[Int(child)] {
+			// A function outside that hands its configuration into the `@Sendable` functions it builds as the nearest place
+			// of its type (`nearestOfTypeHandedIntoSendableFunctions(in:takesEnteredPlaces:isInsideSendableFunction:entersNearestAlone:walkStepCount:)`)
+			// is the nearest place of that type each lookup inside beneath them finds.
+			let handsNearest = !handsNearestOfItsType.isEmpty && handsNearestOfItsType[Int(declaration)]
+			for child in world.edges(from: declaration) where !isBeneathSharedOutside[Int(child)] && !(handsNearest && isInsideSendableFunction[Int(child)]) {
 				isBeneathSharedOutside[Int(child)] = true
 				pending.append(child)
 			}
 		}
 		return !declarations.contains { isInsideSendableFunction[Int($0)] && isBeneathSharedOutside[Int($0)] && sharedConcreteTypes.contains(world.scope(of: $0).instantiable.concreteInstantiable) }
+	}
+
+	/// The functions outside every `@Sendable` function that hand their configuration, as the nearest place of their type,
+	/// to the `@Sendable` functions they build (`handsNearestOfItsType`), and the functions inside from which a lookup of that
+	/// type's nearest place is reached (`readsNearestHanded`); both empty where none does. A function inside looks up the
+	/// nearest place of a type built outside above it too, which the walk reads as the override of the nearest node of
+	/// that type on the path. Where one concrete type is built both inside and by a function outside that takes the
+	/// places, and such a function enters the nearest place of its type alone, the function's body copies its
+	/// configuration, which is of the `Sendable` form as the type is built inside, into a local before each `@Sendable`
+	/// function beneath which that type's nearest place is looked up, and the `@Sendable` function's group starts its
+	/// places from that copy (`NodeRecords.mockEnteredNearestOfTypeLocal(handedTo:labeled:by:in:slots:)`). So that group need
+	/// not join the plain group above it, and the plain configurations stay plain, as the walk copies the configuration
+	/// parts a `@Sendable` function reads into locals before it. A world whose calls
+	/// read their own field first, hands none: its place is read otherwise. A copy from a place entered left out is
+	/// entered left out too, as the place it copies, which no lookup finds.
+	///
+	/// Cost: one walk up from the declarations inside of the type, taking each declaration once, and one pass over the
+	/// edges of the functions outside of it (`walkStepCount`).
+	private static func nearestOfTypeHandedIntoSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, takesEnteredPlaces: [Bool], isInsideSendableFunction: [Bool], entersNearestAlone: (DeclarationID) -> Bool, walkStepCount: inout Int) -> (handsNearestOfItsType: [Bool], readsNearestHanded: [Bool]) {
+		guard !isInsideSendableFunction.isEmpty else { return ([], []) }
+		let declarations = 0..<Int32(world.declarationCount)
+		func concreteType(of declaration: DeclarationID) -> TypeDescription {
+			world.scope(of: declaration).instantiable.concreteInstantiable
+		}
+		let concreteTypesInside = Set(declarations.filter { isInsideSendableFunction[Int($0)] }.map(concreteType(of:)))
+		let sharedConcreteTypes = Set(declarations.filter { takesEnteredPlaces[Int($0)] && !isInsideSendableFunction[Int($0)] && concreteTypesInside.contains(concreteType(of: $0)) }.map(concreteType(of:)))
+		// With two types shared, a lookup inside could ask for the nearest place of a type other than the one a function
+		// that builds the `@Sendable` function hands in, which the groups then keep joined to answer.
+		guard sharedConcreteTypes.count == 1, let sharedType = sharedConcreteTypes.first else { return ([], []) }
+		func isLoopMember(_ declaration: DeclarationID) -> Bool {
+			guard let loops = world.loopsOfBuilders else { return false }
+			return !loops.madeAgainByAnyVariant(from: declaration).isEmpty || world.parents(of: declaration).contains { parent in
+				world.edges(from: parent.parent).contains { loops.madeAgainByAnyVariant(from: $0).contains(declaration) }
+			}
+		}
+		var readsNearestHanded = [Bool](repeating: false, count: world.declarationCount)
+		// Only a function that takes the places looks a place up.
+		var pending = declarations.filter { isInsideSendableFunction[Int($0)] && takesEnteredPlaces[Int($0)] && concreteType(of: $0) == sharedType }
+		while let declaration = pending.popLast() {
+			walkStepCount += 1
+			guard !readsNearestHanded[Int(declaration)] else { continue }
+			readsNearestHanded[Int(declaration)] = true
+			pending.append(contentsOf: world.parents(of: declaration).lazy.map(\.parent).filter { isInsideSendableFunction[Int($0)] })
+		}
+		let handsNearestOfItsType = declarations.map { declaration in
+			takesEnteredPlaces[Int(declaration)]
+				&& !isInsideSendableFunction[Int(declaration)]
+				&& concreteType(of: declaration) == sharedType
+				&& entersNearestAlone(declaration)
+				&& world.edges(from: declaration).contains { isInsideSendableFunction[Int($0)] && readsNearestHanded[Int($0)] }
+				// The body binds the copy before each such `@Sendable` function: one built in a `@Sendable` function of its
+				// own, in an internal mock, and no member of a loop of builders, whose level binds its locals otherwise.
+				&& world.mockRootNames.publicMock == nil
+				&& world.edges(from: declaration).allSatisfy { child in
+					!isInsideSendableFunction[Int(child)] || !readsNearestHanded[Int(child)]
+						|| NodeRecords.isBuiltInSendableFunction(child, in: world) && !isLoopMember(child)
+				}
+		}
+		guard handsNearestOfItsType.contains(true) else { return ([], []) }
+		return (handsNearestOfItsType, readsNearestHanded)
 	}
 
 	/// Whether a cycle of the world builds one concrete type as two types, such as a type and a protocol it fulfills. The
