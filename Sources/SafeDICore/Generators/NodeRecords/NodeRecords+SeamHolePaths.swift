@@ -26,12 +26,16 @@ struct SeamHolePathPlace: Hashable {
 	let site: SeamSiteID
 }
 
-/// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, and the payloads the seam's
-/// tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body writes before the place
-/// it makes of the variant's record, as it writes those of a variant placed once (`payloadPlacesBeforeVariant`): empty
-/// where `place` holds them. The body writing them hands the names apart it passes the constructions of its own node.
+/// A place a walk of `NodeRecords.placesOfHolesOnSeveralPaths` made of a variant on one path, its record on that path, and
+/// the payloads the seam's tree binds just before building it there (`SeamHoles.valuesBindings(at:)`), which a mock's body
+/// writes before the place it makes of the variant's record, as it writes those of a variant placed once
+/// (`payloadPlacesBeforeVariant`): empty where `place` holds them. The body writing them hands the names apart it passes
+/// the constructions of its own node. A mock's body makes its place of the path's record, not of the variant's, which is
+/// its first path's: a node built both by the root and inside a cycle's `@Sendable` function reads, at the cycle's place,
+/// the struct of the cycle's route, of the `@Sendable` family, never the root's.
 struct PlaceOnPath {
 	let place: GeneratedCode
+	let record: PlaceRecord?
 	let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode]
 }
 
