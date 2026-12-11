@@ -2242,6 +2242,17 @@ struct NodeRecords: Sendable {
 					}
 				}
 			}
+			// A mock's variant whose calls answer a read only if available `nil` at some calls and a value at others, where a
+			// scope being built around one call hides the label (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), takes the
+			// label as one optional parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its
+			// own answer, the mock root's override at the root's call, as 2.4.5 writes each call's (read review D-4: `T5`'s
+			// one function, called by the mock root's `t5Builder`, by `T5`'s own, and beneath the `T4` being built).
+			if world.isMockWorld {
+				for label in labelsAnsweredApartPerCall(of: variant).sorted() where !parameters.contains(where: { $0.property.label == label }) {
+					guard let type = typeReceivedOnlyIfAvailable(labeled: label) else { continue }
+					parameters.append(TypeFactsParameter(property: Property(label: label, typeDescription: .optional(type)), readsInstanceOfWrapper: false))
+				}
+			}
 			if !edgeBindingParametersByVariant.isEmpty {
 				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
@@ -2827,6 +2838,20 @@ struct NodeRecords: Sendable {
 				let ownLabel = world.property(of: world.declaration(of: callee))?.label
 				return ([], zip(firstArguments, arguments).compactMap { first, argument in
 					guard argument.argumentLabel != ownLabel, argument.source != first.source, argument.source != .nil, first.source != .nil else { return nil }
+					return argument
+				})
+			}
+			// The mock root's call of a variant whose first call is in another body, in a world with cycle facts, passes the
+			// name the root's body sees for each parameter where it names it apart from the first call's, such as the wrapper
+			// `mock()` binds apart around an override (`MockNamesReadApart.namesApartSeenInBodies`), which the layout's look-up
+			// of the label at the root would not find in the form the parameter reads (read review D-5: `T4`, first called
+			// beneath `T2`'s own lazy `v1`, and by the root, which binds `v1_lazilyInstantiated`). The walk records no
+			// declarations for the root's body, which `nearestDeclarations` below needs.
+			if world.isMockWorld, variant == world.rootVariant, walkParent[Int(callee)] != world.rootVariant, !cycleParameters(of: callee).isEmpty {
+				let firstArguments = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)])
+				let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant)
+				return ([], zip(firstArguments, arguments).compactMap { first, argument in
+					guard argument.label != argument.argumentLabel, argument.source != first.source, argument.source != .nil, first.source != .nil else { return nil }
 					return argument
 				})
 			}

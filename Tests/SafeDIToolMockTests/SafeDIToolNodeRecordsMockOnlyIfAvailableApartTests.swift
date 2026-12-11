@@ -45,6 +45,668 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	// MARK: Tests
 
+	/// `Card` receives `pane` only if available and builds its own `cardBuilder` and a `feedBuilder` whose `Feed` builds
+	/// `Panel`, which builds `Pane`, which builds a `cardBuilder` of its own while `Pane` is still being built. `Card`’s one
+	/// function, laid out from the per-type plan of the cycle, takes `pane` from its calls: the mock root’s call and
+	/// `Card`’s own pass the `pane` they see, the mock’s override and `Card`’s own, and `Pane`’s passes `nil`, as 2.4.5
+	/// builds it, where the layout before passed `nil` at every call.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverrideOfReceiveOnlyIfAvailable_whenMockRootsBuilderBuildsTypeOnCycleBuiltTwoWays() async throws {
+		let files = ["Fixture.swift": Self.overrideReadByBuilderOnCycleBuiltTwoWays]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Card {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init(),
+		            cardBuilder: Card.SafeDIMockConfiguration = .init(),
+		            pane: Pane? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder,
+		                cardBuilder: cardBuilder
+		            )
+		            self.pane = pane
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+		        var cardBuilder: Card.SafeDIMockConfiguration { __safeDI_storage.cardBuilder }
+		        let pane: Pane?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration,
+		                cardBuilder: Card.SafeDIMockConfiguration
+		            ) {
+		                self.feedBuilder = feedBuilder
+		                self.cardBuilder = cardBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		            let cardBuilder: Card.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Card {
+		        let pane: Pane? = safeDIOverrides.pane
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.panel))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panel) } else { Feed(panel: panel) }
+		        }
+		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.pane))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pane) } else { Panel(pane: pane) }
+		        }
+		        func __safeDI_pane(__safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(pane: nil, __safeDI_entered: __safeDI_entered.entering(3, Card.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Pane(cardBuilder: cardBuilder) }
+		        }
+		        func __safeDI_cardBuilder(pane: Pane?, __safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.feedBuilder)) }
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(pane: pane, __safeDI_entered: __safeDI_entered.entering(3, Card.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, cardBuilder, pane) } else { Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: pane) }
+		        }
+		        let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.feedBuilder)) }
+		        let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(pane: pane, __safeDI_entered: __safeDI_entered.entering(3, safeDIOverrides.cardBuilder)) }
+		        return Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: pane)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Card {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            feedBuilder: Feed.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Feed>, Instantiator<Card>, Pane?) -> Card)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feedBuilder: feedBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var feedBuilder: Feed.SafeDIMockConfiguration { __safeDI_storage.feedBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Feed>, Instantiator<Card>, Pane?) -> Card)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feedBuilder: Feed.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Feed>, Instantiator<Card>, Pane?) -> Card)?
+		            ) {
+		                self.feedBuilder = feedBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let feedBuilder: Feed.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Feed>, Instantiator<Card>, Pane?) -> Card)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feed {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel
+		            )
+		        }
+
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		            }
+
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feed {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.pane))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pane) } else { Panel(pane: pane) }
+		        }
+		        func __safeDI_pane(__safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(2, Card.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Pane(cardBuilder: cardBuilder) }
+		        }
+		        func __safeDI_cardBuilder(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.feedBuilder)) }
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(2, Card.SafeDIMockConfiguration())) }
+		            return Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil)
+		        }
+		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.panel))
+		            return Feed(panel: panel)
+		        }
+		        let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panel))
+		        return Feed(panel: panel)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feed {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panel: Panel.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Panel) -> Feed)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Panel) -> Feed)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Panel) -> Feed)?
+		            ) {
+		                self.panel = panel
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: Panel.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Panel) -> Feed)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Pane {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            cardBuilder: Card.SafeDIMockConfiguration = .init(),
+		            pane: Pane? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cardBuilder: cardBuilder
+		            )
+		            self.pane = pane
+		        }
+
+		        var cardBuilder: Card.SafeDIMockConfiguration { __safeDI_storage.cardBuilder }
+		        let pane: Pane?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                cardBuilder: Card.SafeDIMockConfiguration
+		            ) {
+		                self.cardBuilder = cardBuilder
+		            }
+
+		            let cardBuilder: Card.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Pane {
+		        let pane: Pane? = safeDIOverrides.pane
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_cardBuilder(pane: Pane?, __safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.feedBuilder)) }
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(pane: pane, __safeDI_entered: __safeDI_entered.entering(0, Card.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, cardBuilder, pane) } else { Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: pane) }
+		        }
+		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.panel))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panel) } else { Feed(panel: panel) }
+		        }
+		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.pane))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pane) } else { Panel(pane: pane) }
+		        }
+		        func __safeDI_pane(__safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(pane: nil, __safeDI_entered: __safeDI_entered.entering(0, Card.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Pane(cardBuilder: cardBuilder) }
+		        }
+		        let cardBuilder = Instantiator<Card> {
+		            __safeDI_cardBuilder(pane: pane, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cardBuilder))
+		        }
+		        return Pane(cardBuilder: cardBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Pane {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            _ safeDIBuilder: ((Instantiator<Card>) -> Pane)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Card>) -> Pane)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                safeDIBuilder: ((Instantiator<Card>) -> Pane)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: ((Instantiator<Card>) -> Pane)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            pane: Pane.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pane: pane
+		            )
+		        }
+
+		        var pane: Pane.SafeDIMockConfiguration { __safeDI_storage.pane }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pane: Pane.SafeDIMockConfiguration
+		            ) {
+		                self.pane = pane
+		            }
+
+		            let pane: Pane.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_pane(__safeDI_entered: __safeDI_Entered<Pane.SafeDIMockConfiguration>) -> Pane {
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(1, Card.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Pane(cardBuilder: cardBuilder) }
+		        }
+		        func __safeDI_cardBuilder(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.feedBuilder)) }
+		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(1, Card.SafeDIMockConfiguration())) }
+		            return Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil)
+		        }
+		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.panel))
+		            return Feed(panel: panel)
+		        }
+		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pane))
+		            return Panel(pane: pane)
+		        }
+		        let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.pane))
+		        return Panel(pane: pane)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            pane: Pane.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Pane) -> Panel)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                pane: pane,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var pane: Pane.SafeDIMockConfiguration { __safeDI_storage.pane }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Pane) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                pane: Pane.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Pane) -> Panel)?
+		            ) {
+		                self.pane = pane
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let pane: Pane.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Pane) -> Panel)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("{ let pane = Pane.mock(); return Card.mock(safeDIOverrides: .init(pane: pane)).cardBuilder.instantiate().pane === pane }()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe { let pane = Pane.mock(); return Card.mock(safeDIOverrides: .init(pane: pane)).cardBuilder.instantiate().pane === pane }()
+		Bool true
+
+		""")
+	}
+
+	/// `Hub`’s mock takes `token` as an override, which its builder `Reader` receives only if available as a
+	/// `LazilyInstantiated<Token>?`, so `mock()` binds the override’s wrapper apart as `token_lazilyInstantiated`; `Reader`
+	/// is also built beneath `Loop`, a member of a cycle that declares its own lazy `token`, whose call is `Reader`’s first.
+	/// The mock root’s later call passes the wrapper it binds apart, as 2.4.5 does, where the layout before passed `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesWrapperMockRootBindsApart_whenRootsCallOfSharedFunctionIsNotItsFirst() async throws {
+		let files = ["Fixture.swift": Self.rootsLaterCallReadsWrapperBoundApart]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Hub {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            loopBuilder: Loop.SafeDIMockConfiguration = .init(),
+		            readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? = nil,
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                loopBuilder: loopBuilder,
+		                readerBuilder: readerBuilder
+		            )
+		            self.token = token
+		        }
+
+		        var loopBuilder: Loop.SafeDIMockConfiguration { __safeDI_storage.loopBuilder }
+		        var readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? { __safeDI_storage.readerBuilder }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                loopBuilder: Loop.SafeDIMockConfiguration,
+		                readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?
+		            ) {
+		                self.loopBuilder = loopBuilder
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            let loopBuilder: Loop.SafeDIMockConfiguration
+		            let readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Hub {
+		        let token: Token? = safeDIOverrides.token
+		        let token_lazilyInstantiated = token.map { instance in LazilyInstantiated<Token> { instance } }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, Loop.SafeDIMockConfiguration())) }
+		            let token = LazilyInstantiated<Token> {
+		                __safeDI_token(safeDIOverrides: __safeDI_entered.configuration.token)
+		            }
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token, loopBuilder: loopBuilder, safeDIOverrides: __safeDI_entered.configuration.readerBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loopBuilder, readerBuilder, token) } else { Loop(loopBuilder: loopBuilder, readerBuilder: readerBuilder, token: token) }
+		        }
+		        func __safeDI_token(safeDIOverrides: (() -> Token)?) -> Token {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        }
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>?, loopBuilder: Instantiator<Loop>, safeDIOverrides: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token, loopBuilder) } else { Reader(token: token, loopBuilder: loopBuilder) }
+		        }
+		        let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.loopBuilder)) }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token_lazilyInstantiated, loopBuilder: loopBuilder, safeDIOverrides: safeDIOverrides.readerBuilder)
+		        }
+		        return Hub(readerBuilder: readerBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Loop {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            loopBuilder: Loop.SafeDIMockConfiguration = .init(),
+		            token: (() -> Token)? = nil,
+		            readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                loopBuilder: loopBuilder,
+		                token: token,
+		                readerBuilder: readerBuilder
+		            )
+		        }
+
+		        var loopBuilder: Loop.SafeDIMockConfiguration { __safeDI_storage.loopBuilder }
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? { __safeDI_storage.readerBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                loopBuilder: Loop.SafeDIMockConfiguration,
+		                token: (() -> Token)?,
+		                readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?
+		            ) {
+		                self.loopBuilder = loopBuilder
+		                self.token = token
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            let loopBuilder: Loop.SafeDIMockConfiguration
+		            let token: (() -> Token)?
+		            let readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Loop {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, Loop.SafeDIMockConfiguration())) }
+		            let token = LazilyInstantiated<Token> {
+		                __safeDI_token(safeDIOverrides: __safeDI_entered.configuration.token)
+		            }
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token, loopBuilder: loopBuilder, safeDIOverrides: __safeDI_entered.configuration.readerBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loopBuilder, readerBuilder, token) } else { Loop(loopBuilder: loopBuilder, readerBuilder: readerBuilder, token: token) }
+		        }
+		        func __safeDI_token(safeDIOverrides: (() -> Token)?) -> Token {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        }
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>, loopBuilder: Instantiator<Loop>, safeDIOverrides: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token, loopBuilder) } else { Reader(token: token, loopBuilder: loopBuilder) }
+		        }
+		        let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.loopBuilder)) }
+		        let token = LazilyInstantiated<Token> {
+		            __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		        }
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(token: token, loopBuilder: loopBuilder, safeDIOverrides: safeDIOverrides.readerBuilder)
+		        }
+		        return Loop(loopBuilder: loopBuilder, readerBuilder: readerBuilder, token: token)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Loop {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            token: (() -> Token)? = nil,
+		            readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? = nil,
+		            _ safeDIBuilder: ((Instantiator<Loop>, Instantiator<Reader>, LazilyInstantiated<Token>) -> Loop)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                readerBuilder: readerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)? { __safeDI_storage.readerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Loop>, Instantiator<Reader>, LazilyInstantiated<Token>) -> Loop)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?,
+		                safeDIBuilder: ((Instantiator<Loop>, Instantiator<Reader>, LazilyInstantiated<Token>) -> Loop)?
+		            ) {
+		                self.token = token
+		                self.readerBuilder = readerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let token: (() -> Token)?
+		            let readerBuilder: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?
+		            let safeDIBuilder: ((Instantiator<Loop>, Instantiator<Reader>, LazilyInstantiated<Token>) -> Loop)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Reader {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            loopBuilder: Loop.SafeDIMockConfiguration = .init(),
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                loopBuilder: loopBuilder
+		            )
+		            self.token = token
+		        }
+
+		        var loopBuilder: Loop.SafeDIMockConfiguration { __safeDI_storage.loopBuilder }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                loopBuilder: Loop.SafeDIMockConfiguration
+		            ) {
+		                self.loopBuilder = loopBuilder
+		            }
+
+		            let loopBuilder: Loop.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Reader {
+		        let token: Token? = safeDIOverrides.token
+		        let token_lazilyInstantiated = token.map { instance in LazilyInstantiated<Token> { instance } }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, Loop.SafeDIMockConfiguration())) }
+		            let token = LazilyInstantiated<Token> {
+		                __safeDI_token(safeDIOverrides: __safeDI_entered.configuration.token)
+		            }
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(token: token, loopBuilder: loopBuilder, safeDIOverrides: __safeDI_entered.configuration.readerBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loopBuilder, readerBuilder, token) } else { Loop(loopBuilder: loopBuilder, readerBuilder: readerBuilder, token: token) }
+		        }
+		        func __safeDI_token(safeDIOverrides: (() -> Token)?) -> Token {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        }
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>, loopBuilder: Instantiator<Loop>, safeDIOverrides: ((LazilyInstantiated<Token>?, Instantiator<Loop>) -> Reader)?) -> Reader {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token, loopBuilder) } else { Reader(token: token, loopBuilder: loopBuilder) }
+		        }
+		        let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.loopBuilder)) }
+		        return Reader(token: token_lazilyInstantiated, loopBuilder: loopBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Fixture+SafeDIMock.swift"] ?? "")")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Hub.mock(safeDIOverrides: .init(token: Token())).readerBuilder.instantiate().token?.instance")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Hub.mock(safeDIOverrides: .init(token: Token())).readerBuilder.instantiate().token?.instance
+		<1> Token
+
+		""")
+	}
+
 	@Test(arguments: [
 		Self.promotedDependencyBesidePin,
 		Self.pinnedPlaceWithFunctionBesidePromotedDependency,
@@ -2601,6 +3263,73 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
+	private static let overrideReadByBuilderOnCycleBuiltTwoWays = """
+	@Instantiable(generateMock: true)
+	public final class Feed: Instantiable {
+	    public init(panel: Panel) { self.panel = panel }
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Panel: Instantiable {
+	    public init(pane: Pane) { self.pane = pane }
+	    @Instantiated let pane: Pane
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Pane: Instantiable {
+	    public init(cardBuilder: Instantiator<Card>) { self.cardBuilder = cardBuilder }
+	    @Instantiated let cardBuilder: Instantiator<Card>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Card: Instantiable {
+	    public init(feedBuilder: Instantiator<Feed>, cardBuilder: Instantiator<Card>, pane: Pane?) {
+	        self.feedBuilder = feedBuilder
+	        self.cardBuilder = cardBuilder
+	        self.pane = pane
+	    }
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Instantiated let cardBuilder: Instantiator<Card>
+	    @Received(onlyIfAvailable: true) let pane: Pane?
+	}
+	"""
+
+	private static let rootsLaterCallReadsWrapperBoundApart = """
+	@Instantiable
+	public final class Token: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Hub: Instantiable {
+	    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
+	    @Instantiated let readerBuilder: Instantiator<Reader>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Loop: Instantiable {
+	    public init(loopBuilder: Instantiator<Loop>, readerBuilder: Instantiator<Reader>, token: LazilyInstantiated<Token>) {
+	        self.loopBuilder = loopBuilder
+	        self.readerBuilder = readerBuilder
+	        self.token = token
+	    }
+	    @Instantiated let loopBuilder: Instantiator<Loop>
+	    @Instantiated let readerBuilder: Instantiator<Reader>
+	    @Instantiated let token: LazilyInstantiated<Token>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Reader: Instantiable {
+	    public init(token: LazilyInstantiated<Token>?, loopBuilder: Instantiator<Loop>) {
+	        self.token = token
+	        self.loopBuilder = loopBuilder
+	    }
+	    @Received(onlyIfAvailable: true) let token: LazilyInstantiated<Token>?
+	    @Received let loopBuilder: Instantiator<Loop>
+	}
+	"""
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
