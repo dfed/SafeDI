@@ -298,14 +298,16 @@ struct FilledCallRecords: Sendable {
 		let hoistedFillsHoldingReenteringCalls = declaresInPlace ? Set(allFacts.filter { (decisions.rootFunctionFillKeys.contains($0.key) || decisions.inlinedFillKeys.contains($0.key)) && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }.map(\.declaration)) : []
 		// A fill the root would declare once that a dispatcher of the call leads to, and that is not `@Sendable`, is kept in
 		// place by the root with each function that calls it, where a `@Sendable` function calls one (`RootFunctionHoisting`):
-		// for a call inside a fill, that place is after the body of the fill holding the call, outside a `@Sendable` function
-		// between the two, which would then capture it. So where the call is spelled inside such a function, the fill is
-		// declared where the call is spelled, inside that function, with each dispatcher leading to it, as 2.4.5 declares
-		// them. The keys are those the call's dispatchers reach; the call's route is read only where one is such a fill.
+		// for a call inside a fill, that place is after the body of a fill that holds the call, the outermost one the root
+		// declares once, outside a `@Sendable` function between the two, which would then capture it. So where some route
+		// builds the call inside a `@Sendable` function that opens beneath a fill (the fill's own, where it is `@Sendable`, or
+		// one between the fill and the call: `TypeFactsGraph.isBuiltInsideSendableFunctionBeneathFill(_:)`, folded once for
+		// the world), the fill is declared where the call is spelled, with each dispatcher leading to it, as 2.4.5 declares
+		// them. Any route decides, never the first, so the property order of the types between does not.
 		let plainFillKeysOfDispatchers = FillEmissionDecisions.keysReached(from: levels.dispatchers)
 			.intersection(decisions.rootFunctionFillKeys)
 			.subtracting(decisions.sendableKeys)
-		let fillsKeptAtSpellingInsideSendableFunction = !plainFillKeysOfDispatchers.isEmpty && Self.isSpelledInSendableFunctionBeneathEnclosingFill(call, in: world)
+		let fillsKeptAtSpellingInsideSendableFunction = world.isBuiltInsideSendableFunctionBeneathFill(call)
 			? Set(allFacts.filter { plainFillKeysOfDispatchers.contains($0.key) }.map(\.declaration))
 			: []
 		if !hoistedFillsHoldingReenteringCalls.isEmpty || !fillsKeptAtSpellingInsideSendableFunction.isEmpty {
@@ -506,16 +508,6 @@ struct FilledCallRecords: Sendable {
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
 		)
-	}
-
-	/// Whether `call` is spelled inside a `@Sendable` function of a node between the nearest seam call whose fill holds it, along
-	/// its first route, and itself: the call itself, built in a `Sendable` wrapper's function, or a node beneath the fill's node
-	/// built in one. The fill's own function, `@Sendable` or not, holds what the root keeps after the fill's body. Reads the
-	/// route once, so it grows with the route's length.
-	private static func isSpelledInSendableFunctionBeneathEnclosingFill(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		let route = world.firstRoute(to: call)
-		guard let enclosingCall = route.indices.dropLast().last(where: { NodeRecords.callsSeam(route[$0], in: world) && world.construction(of: route[$0 + 1]) == .fill }) else { return false }
-		return route[(enclosingCall + 2)...].contains { NodeRecords.isBuiltInSendableFunction($0, in: world) }
 	}
 
 	/// Whether a `@Sendable` function may lie between the outermost seam call whose fills enclose `call`, along its first
