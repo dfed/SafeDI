@@ -230,11 +230,12 @@ extension NodeRecords {
 			if !readsWrapperFromOptionalParameter, !readsOptionalWrapper {
 				record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
 			}
-		} else {
+		} else if fulfillingProperty.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil {
 			// A rename whose variant's key reads a value, in a function shared by calls of which some hold the label lazily: a
 			// seam's hole fill that every route calls, which takes the label as each route's form combines it
 			// (`parameterType(combining:)`), or reads the mock root's wrapper. Where the look-up finds the label declared as
-			// a lazy wrapper, optional or not, the rename reads its instance, as 2.4.5 reads it on each route.
+			// a lazy wrapper, optional or not, the rename reads its instance, as 2.4.5 reads it on each route. A rename of the
+			// wrapper itself (`ofType: LazilyInstantiated<X>.self`) reads the wrapper on every route.
 			record.textReadingDeclaredWrapper = spelled(reading: "\(fulfillingProperty.label).\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: fulfillingBindingIsOptional)
 			record.textReadingOptionalWrapper = spelled(reading: "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)", fulfillingValueMayBeOptional: true)
 		}
