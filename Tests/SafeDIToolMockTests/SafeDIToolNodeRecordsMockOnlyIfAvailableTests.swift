@@ -6279,15 +6279,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		            let sidebar: Body = __safeDI_body(panel: panel, safeDIOverrides: safeDIOverrides.sidebar)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, sidebar) } else { Section(panel: panel, sidebar: sidebar) }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Feature(section: section) }
 		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let body: Body = __safeDI_body(panel: nil, safeDIOverrides: safeDIOverrides.body)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(body) } else { Panel(body: body) }
-		        }
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        return Screen(feature: feature)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Section {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
 		        func __safeDI_body(panel: Panel?, safeDIOverrides: Body.SafeDIMockConfiguration) -> Body {
 		            let row: Row = __safeDI_row(panel: panel, safeDIOverrides: safeDIOverrides.row)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(row) } else { Body(row: row) }
@@ -6296,12 +6300,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(panel) } else { Reader(panel: panel) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader) } else { Row(reader: reader) }
 		        }
-		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Feature(section: section) }
-		        }
-		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
-		        return Screen(feature: feature)
+		        let panel: Panel = Panel.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.panel)
+		        let sidebar: Body = __safeDI_body(panel: panel, safeDIOverrides: safeDIOverrides.sidebar)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, sidebar) } else { Section(panel: panel, sidebar: sidebar) }
 		    }
 		}
 		#endif
@@ -6391,6 +6392,23 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let body: Body.SafeDIMockConfiguration
 		            let safeDIBuilder: ((Body) -> Panel)?
 		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		        func __safeDI_body(panel: Panel?, safeDIOverrides: Body.SafeDIMockConfiguration) -> Body {
+		            let row: Row = __safeDI_row(panel: panel, safeDIOverrides: safeDIOverrides.row)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(row) } else { Body(row: row) }
+		        }
+		        func __safeDI_row(panel: Panel?, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(panel) } else { Reader(panel: panel) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader) } else { Row(reader: reader) }
+		        }
+		        let body: Body = __safeDI_body(panel: nil, safeDIOverrides: safeDIOverrides.body)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(body) } else { Panel(body: body) }
 		    }
 		}
 		#endif
