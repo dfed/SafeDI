@@ -1692,9 +1692,9 @@ struct NodeRecords: Sendable {
 		// rather than of calls (`settleCycleParameters(from:)`): cycles nested as deep as a graph goes read as deep.
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
-				return parameters
+				parameters
 			} else {
-				return settleCycleParameters(from: variant)
+				settleCycleParameters(from: variant)
 			}
 		}
 		// What `variant`'s parameters read of no other variant's: all of them, where its function takes none from the
