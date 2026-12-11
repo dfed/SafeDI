@@ -67,9 +67,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = nil
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -93,9 +94,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder() -> Holder {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = filter
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -145,14 +147,16 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = nil
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_board() -> Board {
-			                            let filter: (any FilterProtocol)? = filter
+			                            let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                            _ = Board.__safeDI_Board_43D6C10439A6362E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                            func __safeDI_defaultWidget_AnyWidgetBuilder_Board_widget() -> AnyWidget {
+			                                let filter = __safeDI_onlyIfAvailable_filter
 			                                func __safeDI_widget() -> DefaultWidget {
 			                                    func __safeDI_cache() -> Cache {
 			                                        _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -187,14 +191,16 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder() -> Holder {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = filter
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_board() -> Board {
-			                            let filter: (any FilterProtocol)? = filter
+			                            let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                            _ = Board.__safeDI_Board_43D6C10439A6362E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                            func __safeDI_defaultWidget_AnyWidgetBuilder_Board_widget() -> AnyWidget {
+			                                let filter = __safeDI_onlyIfAvailable_filter
 			                                func __safeDI_widget() -> DefaultWidget {
 			                                    func __safeDI_cache() -> Cache {
 			                                        _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -256,9 +262,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = nil
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        let tokenCache = TokenCache(filter: filter)
 			                        return DefaultUserService(tokenCache: tokenCache)
@@ -278,9 +285,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_otherWrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = filter
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        let tokenCache = TokenCache(filter: filter)
 			                        return DefaultUserService(tokenCache: tokenCache)
@@ -328,9 +336,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = nil
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -354,9 +363,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_holder(filter: any FilterProtocol) -> Holder {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = filter
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -413,9 +423,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_wrapper() -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = nil
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = nil
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -439,9 +450,10 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        let filter: any FilterProtocol = AppFilter(wrapper: wrapper)
 			        func __safeDI_otherWrapper(filter: any FilterProtocol) -> Wrapper {
 			            func __safeDI_service() -> Service {
-			                let filter: (any FilterProtocol)? = filter
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
 			                _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
+			                    let filter = __safeDI_onlyIfAvailable_filter
 			                    func __safeDI_userService() -> DefaultUserService {
 			                        func __safeDI_cache() -> Cache {
 			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -469,6 +481,191 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			        }
 			        let mid: Mid = __safeDI_mid()
 			        self.init(wrapper: wrapper, filter: filter, mid: mid)
+			    }
+			}
+			"""#,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesCallersValueToFillThatNeedsIt_whenAnotherFillOfTheCallReceivesTheLabelOnlyIfAvailable() async throws {
+		// `Duo`'s two fills both capture `filter`: `Needy`, beneath one, needs it, and `TokenCache`, beneath the other,
+		// receives it only if available. Only the second fill binds `filter` to the optional the call's function binds, so
+		// `Needy` reads the caller's value.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(core: Self.twoFillsCore, app: Self.twoFillsApp), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": #"""
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Screen {
+			    public convenience init() {
+			        let filter: any FilterProtocol = AppFilter()
+			        func __safeDI_wrapper() -> Wrapper {
+			            func __safeDI_duo() -> Duo {
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
+			                _ = Duo.__safeDI_Duo_B22D5D7444861E50.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Duo_userService() -> AnyUserService {
+			                    func __safeDI_userService() -> DefaultUserService {
+			                        let needy = Needy(filter: filter)
+			                        return DefaultUserService(needy: needy)
+			                    }
+			                    let userService = AnyUserService(__safeDI_userService())
+			                    return userService
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Duo_widget(_ scope_userService: AnyUserService) -> AnyWidget {
+			                    let filter = __safeDI_onlyIfAvailable_filter
+			                    func __safeDI_widget() -> DefaultWidget {
+			                        func __safeDI_cache() -> Cache {
+			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                            return Cache(__safeDI_filter: filter)
+			                        }
+			                        let cache: Cache = __safeDI_cache()
+			                        return DefaultWidget(cache: cache)
+			                    }
+			                    let widget = AnyWidget(__safeDI_widget())
+			                    return widget
+			                }
+			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Duo() -> Duo.__safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService> {
+			                    .init(userService: { __safeDI_defaultUserService_AnyUserServiceBuilder_Duo_userService() })
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Duo() -> Duo.__safeDI_DefaultWidget_AnyWidgetCarrier<AnyWidget> {
+			                    .init(widget: { scope_userService in __safeDI_defaultWidget_AnyWidgetBuilder_Duo_widget(scope_userService) })
+			                }
+			                return Duo(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_defaultUserService_AnyUserServiceBuilder_Duo(), __safeDI_defaultWidget_AnyWidgetBuilder: __safeDI_defaultWidget_AnyWidgetBuilder_Duo())
+			            }
+			            let duo: Duo = __safeDI_duo()
+			            return Wrapper(duo: duo)
+			        }
+			        let wrapper: Wrapper = __safeDI_wrapper()
+			        func __safeDI_holder() -> Holder {
+			            func __safeDI_duo() -> Duo {
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
+			                _ = Duo.__safeDI_Duo_B22D5D7444861E50.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Duo_userService() -> AnyUserService {
+			                    func __safeDI_userService() -> DefaultUserService {
+			                        let needy = Needy(filter: filter)
+			                        return DefaultUserService(needy: needy)
+			                    }
+			                    let userService = AnyUserService(__safeDI_userService())
+			                    return userService
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Duo_widget(_ scope_userService: AnyUserService) -> AnyWidget {
+			                    let filter = __safeDI_onlyIfAvailable_filter
+			                    func __safeDI_widget() -> DefaultWidget {
+			                        func __safeDI_cache() -> Cache {
+			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                            return Cache(__safeDI_filter: filter)
+			                        }
+			                        let cache: Cache = __safeDI_cache()
+			                        return DefaultWidget(cache: cache)
+			                    }
+			                    let widget = AnyWidget(__safeDI_widget())
+			                    return widget
+			                }
+			                func __safeDI_defaultUserService_AnyUserServiceBuilder_Duo() -> Duo.__safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService> {
+			                    .init(userService: { __safeDI_defaultUserService_AnyUserServiceBuilder_Duo_userService() })
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Duo() -> Duo.__safeDI_DefaultWidget_AnyWidgetCarrier<AnyWidget> {
+			                    .init(widget: { scope_userService in __safeDI_defaultWidget_AnyWidgetBuilder_Duo_widget(scope_userService) })
+			                }
+			                return Duo(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_defaultUserService_AnyUserServiceBuilder_Duo(), __safeDI_defaultWidget_AnyWidgetBuilder: __safeDI_defaultWidget_AnyWidgetBuilder_Duo())
+			            }
+			            let duo: Duo = __safeDI_duo()
+			            return Holder(duo: duo)
+			        }
+			        let holder: Holder = __safeDI_holder()
+			        self.init(filter: filter, wrapper: wrapper, holder: holder)
+			    }
+			}
+			"""#,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesCallersValueToSeamsOwnTree_whenFillOfTheCallReceivesTheLabelOnlyIfAvailable() async throws {
+		// The seam's own tree needs `filter`, which its fill's tree receives only if available: only the fill binds `filter`
+		// to the optional the call's function binds, so the seam's initializer is passed the caller's value.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(core: Self.seamNeedsLabelCore, app: Self.seamNeedsLabelApp), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": #"""
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Screen {
+			    public convenience init() {
+			        let filter: any FilterProtocol = AppFilter()
+			        func __safeDI_wrapper() -> Wrapper {
+			            func __safeDI_gadget() -> Gadget {
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
+			                _ = Gadget.__safeDI_Gadget_469F44FD362D7B87.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Gadget_widget(_ scope_filter: LazilyInstantiated<any FilterProtocol>, _ scope_tail: Tail) -> AnyWidget {
+			                    let filter = __safeDI_onlyIfAvailable_filter
+			                    func __safeDI_widget() -> DefaultWidget {
+			                        func __safeDI_cache() -> Cache {
+			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                            return Cache(__safeDI_filter: filter)
+			                        }
+			                        let cache: Cache = __safeDI_cache()
+			                        return DefaultWidget(cache: cache)
+			                    }
+			                    let widget = AnyWidget(__safeDI_widget())
+			                    return widget
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Gadget() -> Gadget.__safeDI_DefaultWidget_AnyWidgetCarrier<AnyWidget> {
+			                    .init(widget: { scope_filter, scope_tail in __safeDI_defaultWidget_AnyWidgetBuilder_Gadget_widget(scope_filter, scope_tail) })
+			                }
+			                return Gadget(__safeDI_filter: filter, __safeDI_defaultWidget_AnyWidgetBuilder: __safeDI_defaultWidget_AnyWidgetBuilder_Gadget())
+			            }
+			            let gadget: Gadget = __safeDI_gadget()
+			            return Wrapper(gadget: gadget)
+			        }
+			        let wrapper: Wrapper = __safeDI_wrapper()
+			        func __safeDI_holder() -> Holder {
+			            func __safeDI_gadget() -> Gadget {
+			                let __safeDI_onlyIfAvailable_filter: (any FilterProtocol)? = filter
+			                _ = Gadget.__safeDI_Gadget_469F44FD362D7B87.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Gadget_widget(_ scope_filter: LazilyInstantiated<any FilterProtocol>, _ scope_tail: Tail) -> AnyWidget {
+			                    let filter = __safeDI_onlyIfAvailable_filter
+			                    func __safeDI_widget() -> DefaultWidget {
+			                        func __safeDI_cache() -> Cache {
+			                            _ = Cache.__safeDI_Cache_1E26CE6DD4E2F441.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                            return Cache(__safeDI_filter: filter)
+			                        }
+			                        let cache: Cache = __safeDI_cache()
+			                        return DefaultWidget(cache: cache)
+			                    }
+			                    let widget = AnyWidget(__safeDI_widget())
+			                    return widget
+			                }
+			                func __safeDI_defaultWidget_AnyWidgetBuilder_Gadget() -> Gadget.__safeDI_DefaultWidget_AnyWidgetCarrier<AnyWidget> {
+			                    .init(widget: { scope_filter, scope_tail in __safeDI_defaultWidget_AnyWidgetBuilder_Gadget_widget(scope_filter, scope_tail) })
+			                }
+			                return Gadget(__safeDI_filter: filter, __safeDI_defaultWidget_AnyWidgetBuilder: __safeDI_defaultWidget_AnyWidgetBuilder_Gadget())
+			            }
+			            let gadget: Gadget = __safeDI_gadget()
+			            return Holder(gadget: gadget)
+			        }
+			        let holder: Holder = __safeDI_holder()
+			        self.init(filter: filter, wrapper: wrapper, holder: holder)
 			    }
 			}
 			"""#,
@@ -1126,4 +1323,250 @@ struct SafeDIToolSeamFillCapturedBeforeDeclarationTests: ~Copyable {
 			Issue.record(Comment(rawValue: generatedFiles.sorted { $0.key < $1.key }.map { "=== \($0.key)\n\($0.value)" }.joined(separator: "\n")), sourceLocation: sourceLocation)
 		}
 	}
+
+	private static let twoFillsCore = #"""
+		import SafeDI
+		public protocol FilterProtocol: Sendable {}
+		@Instantiable
+		public final class TokenCache: Instantiable {
+		    public init(filter: (any FilterProtocol)?) {
+		        self.filter = filter
+		    }
+
+		    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Cache: Instantiable {
+		    public init(tokenCache: TokenCache) {
+		        self.tokenCache = tokenCache
+		    }
+
+		    @Instantiated let tokenCache: TokenCache
+		}
+		public protocol UserService {}
+		public struct AnyUserService: UserService {
+		    public init(_ value: any UserService) { self.value = value }
+		    public let value: any UserService
+		}
+		public protocol Widget {}
+		public struct AnyWidget: Widget {
+		    public init(_ value: any Widget) { self.value = value }
+		    public let value: any Widget
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Service: Instantiable {
+		    public init(userService: AnyUserService) {
+		        self.userService = userService
+		    }
+
+		    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Board: Instantiable {
+		    public init(widget: AnyWidget) {
+		        self.widget = widget
+		    }
+
+		    @Instantiated(fulfilledByType: "DefaultWidget", erasedToConcreteExistential: true) let widget: AnyWidget
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Duo: Instantiable {
+		    public init(userService: AnyUserService, widget: AnyWidget) {
+		        self.userService = userService
+		        self.widget = widget
+		    }
+
+		    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
+		    @Instantiated(fulfilledByType: "DefaultWidget", erasedToConcreteExistential: true) let widget: AnyWidget
+		}
+	"""#
+
+	private static let twoFillsApp = #"""
+		import SafeDI
+		import Core
+
+		@Instantiable(isRoot: true)
+		public final class Screen: Instantiable {
+		    public init(filter: any FilterProtocol, wrapper: Wrapper, holder: Holder) {
+		        self.filter = filter
+		        self.wrapper = wrapper
+		        self.holder = holder
+		    }
+
+		    @Instantiated let filter: any FilterProtocol
+		    @Instantiated let wrapper: Wrapper
+		    @Instantiated let holder: Holder
+		}
+		@Instantiable(fulfillingAdditionalTypes: [FilterProtocol.self])
+		public final class AppFilter: Instantiable, FilterProtocol {
+		    public init() {
+
+		    }
+
+
+		}
+		@Instantiable
+		public final class DefaultUserService: Instantiable, UserService {
+		    public init(needy: Needy) {
+		        self.needy = needy
+		    }
+
+		    @Instantiated let needy: Needy
+		}
+		@Instantiable
+		public final class DefaultWidget: Instantiable, Widget {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		@Instantiable
+		public final class Wrapper: Instantiable {
+		    public init(duo: Duo) {
+		        self.duo = duo
+		    }
+
+		    @Instantiated let duo: Duo
+		}
+		@Instantiable
+		public final class Holder: Instantiable {
+		    public init(duo: Duo) {
+		        self.duo = duo
+		    }
+
+		    @Instantiated let duo: Duo
+		}
+		@Instantiable
+		public final class Needy: Instantiable {
+		    public init(filter: any FilterProtocol) {
+		        self.filter = filter
+		    }
+
+		    @Received let filter: any FilterProtocol
+		}
+	"""#
+
+	private static let seamNeedsLabelCore = #"""
+		import SafeDI
+		public protocol FilterProtocol: Sendable {}
+		@Instantiable
+		public final class TokenCache: Instantiable {
+		    public init(filter: (any FilterProtocol)?) {
+		        self.filter = filter
+		    }
+
+		    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Cache: Instantiable {
+		    public init(tokenCache: TokenCache) {
+		        self.tokenCache = tokenCache
+		    }
+
+		    @Instantiated let tokenCache: TokenCache
+		}
+		public protocol UserService {}
+		public struct AnyUserService: UserService {
+		    public init(_ value: any UserService) { self.value = value }
+		    public let value: any UserService
+		}
+		public protocol Widget {}
+		public struct AnyWidget: Widget {
+		    public init(_ value: any Widget) { self.value = value }
+		    public let value: any Widget
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Service: Instantiable {
+		    public init(userService: AnyUserService) {
+		        self.userService = userService
+		    }
+
+		    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Board: Instantiable {
+		    public init(widget: AnyWidget) {
+		        self.widget = widget
+		    }
+
+		    @Instantiated(fulfilledByType: "DefaultWidget", erasedToConcreteExistential: true) let widget: AnyWidget
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Gadget: Instantiable {
+		    public init(tail: Tail, widget: AnyWidget) {
+		        self.tail = tail
+		        self.widget = widget
+		    }
+
+		    @Instantiated let tail: Tail
+		    @Instantiated(fulfilledByType: "DefaultWidget", erasedToConcreteExistential: true) let widget: AnyWidget
+		}
+		@Instantiable
+		public final class Tail: Instantiable {
+		    public init(filter: any FilterProtocol) {
+		        self.filter = filter
+		    }
+
+		    @Received let filter: any FilterProtocol
+		}
+	"""#
+
+	private static let seamNeedsLabelApp = #"""
+		import SafeDI
+		import Core
+
+		@Instantiable(isRoot: true)
+		public final class Screen: Instantiable {
+		    public init(filter: any FilterProtocol, wrapper: Wrapper, holder: Holder) {
+		        self.filter = filter
+		        self.wrapper = wrapper
+		        self.holder = holder
+		    }
+
+		    @Instantiated let filter: any FilterProtocol
+		    @Instantiated let wrapper: Wrapper
+		    @Instantiated let holder: Holder
+		}
+		@Instantiable(fulfillingAdditionalTypes: [FilterProtocol.self])
+		public final class AppFilter: Instantiable, FilterProtocol {
+		    public init() {
+
+		    }
+
+
+		}
+		@Instantiable
+		public final class DefaultUserService: Instantiable, UserService {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		@Instantiable
+		public final class DefaultWidget: Instantiable, Widget {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		@Instantiable
+		public final class Wrapper: Instantiable {
+		    public init(gadget: Gadget) {
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let gadget: Gadget
+		}
+		@Instantiable
+		public final class Holder: Instantiable {
+		    public init(gadget: Gadget) {
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let gadget: Gadget
+		}
+	"""#
 }

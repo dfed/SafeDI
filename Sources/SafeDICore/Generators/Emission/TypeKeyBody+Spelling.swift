@@ -629,9 +629,9 @@ extension TypeKeyLayout {
 		// root declares them at its top, and written here where it keeps them where their call is (`RootFunctionHoisting`), as
 		// the tree writes them.
 		// A fill of the call that captures a label its tree receives only if available reads the declaration the place sees
-		// of it, or `nil` where the place sees none, which the function binds at its top.
-		statements.insert(contentsOf: call.declarationsCapturedOnlyIfAvailable.map { name, property in
-			let value = typeLookUp(property.label, inClass: owner, before: index) == .none ? "nil" : name
+		// of it, or `nil` where the place sees none, which the function binds at its top under a name of the fill's.
+		statements.insert(contentsOf: call.declarationsCapturedOnlyIfAvailable.map { name, value, property in
+			let value = typeLookUp(property.label, inClass: owner, before: index) == .none ? "nil" : value
 			return GeneratedCode.text("\(ScopeGenerator.standardIndent)let \(name): \(property.typeDescription.asSource) = \(value)\n")
 		}, at: 0)
 		let statementsAfterLeadingStatement = call.statementsAfterLeadingStatement

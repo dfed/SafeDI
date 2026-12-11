@@ -29,8 +29,9 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?, labelsCapturedOnlyIfAvailable: Set<String> = []) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?, labelsCapturedOnlyIfAvailable: Set<String> = [], labelsBoundApartWhereRead: Set<String> = []) {
 			self.labelsCapturedOnlyIfAvailable = labelsCapturedOnlyIfAvailable
+			self.labelsBoundApartWhereRead = labelsBoundApartWhereRead
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
@@ -60,6 +61,9 @@ struct FilledCallRecords: Sendable {
 		/// so the call's place reads each from its caller (`NodeRecords.inPlaceCallRecords`), where one call can pass `nil`
 		/// and another the value.
 		let labelsCapturedOnlyIfAvailable: Set<String>
+		/// The labels of `callerDeclarationNamesApart` the fill's function binds to their name apart only where its body reads
+		/// the label (`NodeRecords.inPlaceCallRecords`), so that no binding goes unread.
+		let labelsBoundApartWhereRead: Set<String>
 	}
 
 	/// The call's node.
@@ -366,6 +370,10 @@ struct FilledCallRecords: Sendable {
 			      let functionName = names.functionName(ofFill: caseKey),
 			      let scopeParameterName = names.scopeParameterName(ofFill: caseKey)
 			else { continue }
+			let labelsCapturedOnlyIfAvailable = Set(facts.readLabels.filter { label in
+				let forms = receivedForms(ofLabel: label, beneath: facts.declaration, in: world)
+				return !forms.isEmpty && forms.allSatisfy(\.isOnlyIfAvailable)
+			})
 			fills.append(Fill(
 				facts: facts,
 				// A seam's call has no override closure.
@@ -375,10 +383,7 @@ struct FilledCallRecords: Sendable {
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
 				callerDeclarationNamesApart: callerSources.rootBindingNamesApart(facts: facts, call: call, variant: variant),
 				variant: fillVariantsByCaseKey[caseKey],
-				labelsCapturedOnlyIfAvailable: Set(facts.readLabels.filter { label in
-					let forms = receivedForms(ofLabel: label, beneath: facts.declaration, in: world)
-					return !forms.isEmpty && forms.allSatisfy(\.isOnlyIfAvailable)
-				}),
+				labelsCapturedOnlyIfAvailable: labelsCapturedOnlyIfAvailable,
 			))
 		}
 		// The fills are declared in the order the call's body builds them, as the tree declared the fills of a call in its

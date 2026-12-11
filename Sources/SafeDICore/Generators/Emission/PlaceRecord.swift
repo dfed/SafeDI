@@ -466,12 +466,13 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
-	/// The declarations a fill of the call captures whose tree receives them only if available, each under the name the
-	/// fill's text reads and as the fill declares it, optional: the function binds each again at its top to the declaration
-	/// its place sees, or to `nil` where its place sees none, as the tree reads it.
-	let declarationsCapturedOnlyIfAvailable: [(name: String, property: Property)]
+	/// The declarations a fill of the call captures whose tree receives them only if available, each with the name the
+	/// function binds it under at its top, the name the caller declares it under, and the declaration as the fill declares
+	/// it, optional: the function binds the name to the caller's declaration its place sees, or to `nil` where its place
+	/// sees none, as the tree reads it, and the fill binds the label to the name.
+	let declarationsCapturedOnlyIfAvailable: [(name: String, value: String, property: Property)]
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], declarationsCapturedOnlyIfAvailable: [(name: String, property: Property)] = []) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], declarationsCapturedOnlyIfAvailable: [(name: String, value: String, property: Property)] = []) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement

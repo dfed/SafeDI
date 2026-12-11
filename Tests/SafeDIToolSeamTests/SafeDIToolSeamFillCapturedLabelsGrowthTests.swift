@@ -55,8 +55,10 @@ struct SafeDIToolSeamFillCapturedLabelsGrowthTests: ~Copyable {
 		#expect(lines.count(where: { $0.hasPrefix("return Cache(") }) == 2)
 		for index in 0..<count {
 			// `wrapper` is built before every label, and `holder` after them all.
-			#expect(lines.count(where: { $0 == "let label\(index): (any Label\(index)Protocol)? = nil" }) == 1)
-			#expect(lines.count(where: { $0 == "let label\(index): (any Label\(index)Protocol)? = label\(index)" }) == 1)
+			#expect(lines.count(where: { $0 == "let __safeDI_onlyIfAvailable_label\(index): (any Label\(index)Protocol)? = nil" }) == 1)
+			#expect(lines.count(where: { $0 == "let __safeDI_onlyIfAvailable_label\(index): (any Label\(index)Protocol)? = label\(index)" }) == 1)
+			// The fill binds the label to that name in each place, and nothing else binds it.
+			#expect(lines.count(where: { $0 == "let label\(index) = __safeDI_onlyIfAvailable_label\(index)" }) == 2)
 		}
 		// The rest of the output does not grow with the labels beyond each label's own lines.
 		#expect(lines.count <= 60 + 8 * count, "\(lines.count) lines for \(count) labels")
