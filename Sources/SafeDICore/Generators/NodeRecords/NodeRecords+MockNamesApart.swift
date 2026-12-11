@@ -436,10 +436,14 @@ extension NodeRecords {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
 						} else if dependency.source == .received(onlyIfAvailable: false), !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
 						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
+						          !world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped == dependency.property.typeDescription.unwrapped }),
 						          let wrapper = wrapperNames[dependency.property.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: $0, insideSendableFunction: requiresSendable) }), wrapper.label != dependency.property.label
 						{
 							// Where the label is a value of another type `mock()` binds, a default-valued parameter it keeps the
 							// label of, the receive reads the instance of the wrapper `mock()` names apart, as the walk passes it.
+							// Where `mock()` also binds the label to the receive's own type, such as the value of the `@Sendable`
+							// autoclosure it takes for a dependency it cannot build, the receive reads that value by its label, as
+							// the walk does in each `@Sendable` function that binds it again (graph fuzzer seed 1659).
 							namesRead.instanceArgumentNames[variant, default: [:]][dependency.property] = wrapper.label
 						} else if dependency.source == .received(onlyIfAvailable: true), world.scope(of: declaration).publicMockCall == nil, !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty),
 						          world.rootLevelNames.outerDeclarations.contains(where: { $0.label == dependency.property.label && $0.typeDescription.unwrapped != dependency.property.typeDescription.unwrapped }),
@@ -510,10 +514,13 @@ extension NodeRecords {
 					// declaration, so calls that answer it apart are variants apart already.
 					for label in Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames) {
 						let wrappersSeenApart = Self.typesNamedApart(ofLabel: label, differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames)
+						// A label `mock()` binds to the read's own type as well, such as the value of the `@Sendable` autoclosure it
+						// takes for a dependency it cannot build, is read by its label in every body (graph fuzzer seed 1659).
 						let readsWrapperSeenApart = Self.typesRead(ofLabel: label, beneath: callee, includingIt: true, in: world).contains { typeRead in
 							wrappersSeenApart.contains { $0.unwrapped == typeRead.unwrapped }
 								|| rootChildrenHoldingLabelApart.contains(label)
 								|| world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped != typeRead.unwrapped }
+								&& !world.rootLevelNames.outerDeclarations.contains { $0.label == label && $0.typeDescription.unwrapped == typeRead.unwrapped }
 						}
 						if readsWrapperSeenApart {
 							labelsSeenApartByVariant[Int(callee)].insert(label)
