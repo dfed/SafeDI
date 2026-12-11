@@ -262,7 +262,7 @@ struct MockEnteredSlots: Sendable {
 				return isQuiet[Int(top)] == true
 			}
 			var leftOutNever = [DeclarationID]()
-			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
+			for declaration in declarations where isInsideSendableFunction[Int(declaration)] && mayBeEnteredLeftOut[Int(declaration)] && !world.isSentToActor(declaration) && !world.parents(of: declaration).contains(where: { NodeRecords.isActorBuiltWithInitializer($0.parent, in: world) }) && world.parents(of: declaration).contains(where: { !isInsideSendableFunction[Int($0.parent)] }) && isQuietSubtree(declaration) {
 				walkStepCount += 1
 				leftOutNever.append(declaration)
 			}
