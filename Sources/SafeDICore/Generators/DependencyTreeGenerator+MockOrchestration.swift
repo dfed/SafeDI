@@ -704,6 +704,7 @@ extension DependencyTreeGenerator {
 				unbuiltMockRoots[index].unbuilt.releasingTopGraph()
 			}
 		}
+		FreedMemory.relieve(at: "b")
 		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext, sharing: MockWorldsSharing?, prelaidRows: PrelaidRows?, cleanLoweringOracle: CleanLoweringOracle?) in
 			try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 				try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
@@ -757,6 +758,7 @@ extension DependencyTreeGenerator {
 		for await spelling in spelledFills {
 			lowerContext.publicMockCallParts.store(spelling)
 		}
+		FreedMemory.relieve(at: "c")
 		var otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext, sharing, prelaidRows, cleanLoweringOracle)
 		var spellingLoweringsLeft = spellingLowerings[...]
 		var otherLoweringsLeft = otherLowerings[...]
@@ -775,6 +777,7 @@ extension DependencyTreeGenerator {
 		otherLowerings = []
 		spellingLoweringsLeft = []
 		otherLoweringsLeft = []
+		FreedMemory.relieve(at: "d")
 		// The module's one set of configuration records, which the pre-pass made with the rows and no entry: once every root
 		// is lowered, each root laid out from its clean world takes the entries its walk names, serially and in mocked type
 		// order, so no entry is made twice in the module, and the module expands them once, over every root, below. It is

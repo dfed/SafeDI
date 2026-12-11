@@ -46,7 +46,7 @@ enum BoundedConcurrency {
 	/// 12-screen mock graph, by about 10 MB. A measured constant, not the processor count, which would let a machine with
 	/// many cores hold more trees than 2.2.0's peak allows. On 4 processors, reading 1, 2 and 4 roots at once took
 	/// 8.4 s, 6.6 s and 5.6 s of wall time, at 275, 304 and 326 MB of peak memory.
-	static let mockRootWidth = 4
+	static let mockRootWidth = FreedMemory.knob("SAFEDI_EXP_MOCKWIDTH").flatMap { Int($0) } ?? 4
 
 	/// What became of one job.
 	enum Outcome<Transformed: Sendable>: Sendable {

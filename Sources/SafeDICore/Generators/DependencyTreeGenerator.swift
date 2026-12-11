@@ -428,11 +428,13 @@ public actor DependencyTreeGenerator {
 		}
 		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
 		_ = consume trees
+		FreedMemory.relieve(at: "a")
 		// The roots' plans are spelled in a child task while the mocks are made. No `TaskLocal.withValue` scope opens in
 		// this frame while it runs: Swift 6.2 (Xcode 26) miscompiles that, and the task allocator aborts with "freed pointer
 		// was not the last allocation" (`generateMocks(of:publicMockContext:listsMockRoots:)`).
 		// safedi-source-rule: allow asyncLet — no task-local scope opens in this frame while the child runs, as the comment above says
-		async let roots = Self.spelled(plans)
+		let spelledFirst: [GeneratedRoot]? = FreedMemory.knob("SAFEDI_EXP_SPELL_FIRST") == nil ? nil : Self.spelled(plans)
+		async let roots = spelledFirst ?? Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
 			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals)
@@ -441,6 +443,7 @@ public actor DependencyTreeGenerator {
 				treeForcers.mockRoots = mockRoots
 			}
 		}
+		FreedMemory.relieve(at: "z")
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
 

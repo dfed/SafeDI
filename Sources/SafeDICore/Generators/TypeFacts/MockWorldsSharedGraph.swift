@@ -500,7 +500,13 @@ struct MockWorldsSharedGraph: Sendable {
 		let worldsToMake = indexes.filter { worldSlots[$0] == nil && topGraphsBeforeRounds[$0] == nil && asked.insert($0).inserted }
 		guard !worldsToMake.isEmpty else { return [] }
 		let inputs = topGraphInputs ?? rebuiltTopGraphInputs()
-		let made = await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
+		let topWidth = FreedMemory.knob("SAFEDI_EXP_TOPWIDTH").flatMap { Int($0) }
+		let made: [MockWorldTopGraph] = if let topWidth {
+			(try? await BoundedConcurrency.map(worldsToMake, width: topWidth) { world, _ in
+				GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
+				return MockWorldTopGraph(world: world, graph: Self.builtTopGraph(ofWorld: world, from: inputs))
+			}) ?? []
+		} else { await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
 			for world in worldsToMake {
 				taskGroup.addTask {
 					GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
@@ -512,7 +518,7 @@ struct MockWorldsSharedGraph: Sendable {
 				made.append(finished)
 			}
 			return made
-		}
+		} }
 		for topGraph in made {
 			topGraphsBeforeRounds[topGraph.world] = topGraph.graph
 		}
