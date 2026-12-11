@@ -53,6 +53,19 @@ struct MockFilledCallBuilder: Sendable {
 	let name: String
 	/// Whether `mock()` takes it optional, the call's fills building the places where it is `nil`.
 	let isOptional: Bool
+	/// Whether it is an instantiator's `Builder`, which takes the value its places forward, `Void` where they forward
+	/// nothing, rather than a function that takes nothing.
+	let takesForwardedValue: Bool
+
+	init(name: String, isOptional: Bool, parameterType: TypeDescription) {
+		self.name = name
+		self.isOptional = isOptional
+		if case .nested(name: Dependency.wrapperBuilderTypeName, parentType: _, generics: _) = parameterType.strippingEscaping.unwrapped.strippingEscaping {
+			takesForwardedValue = true
+		} else {
+			takesForwardedValue = false
+		}
+	}
 
 	/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this builder,
 	/// or of the fills where an optional builder is `nil`.

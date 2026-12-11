@@ -152,6 +152,69 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesMateAgainThroughRootsReceivedFunction_whenMateFunctionTakesItsOwnBuilder() async throws {
+		// `hubBuilder`, `panelBuilder` and `openerBuilder` are a loop of builders the root wraps through `_received`
+		// functions. `panelBuilder`'s function takes its own builder, which `Reader`, beneath the `Hub`, `Panel` cycle,
+		// receives through an alias, so the `_received` function `anyPanelBuilder`'s function wraps `hubBuilder` through
+		// makes `panelBuilder` again through the root's `_received` function, as the tree calls the root's function, which
+		// makes the root's builders again at its top; its own function would be handed no builder of itself.
+		let fixtureFiles = ["Root.swift": Self.mateTakingItsOwnBuilderFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.mateTakingItsOwnBuilderText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.mateTakingItsOwnBuilderTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "readers made through each path read an opener builder",
+					expression: "{ let root = Root(); let hub = root.hubBuilder.instantiate(); let panelHub = root.panelBuilder.instantiate().hubBuilder.instantiate(); let anyPanelHub = hub.anyPanelBuilder.instantiate().value.hubBuilder.instantiate(); return [hub, panelHub, anyPanelHub].map { $0.readerBuilder.instantiate().openerBuilder != nil } + [anyPanelHub.readerBuilder.instantiate().panelBuilderAlias.instantiate().hubBuilder.instantiate().readerBuilder.instantiate().openerBuilder?.instantiate().hubBuilderAlias.instantiate().readerBuilder.instantiate().openerBuilder != nil] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.6's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesMateAgainThroughRootsReceivedFunction_whenCycleMemberBuiltTwoWaysClosesLoopInBodyWrappingNoMate() async throws {
+		// `Page` is built two ways, plainly and through `pageBuilder`, so the world is laid out from the per-type plan, whose
+		// `Page` and `Menu` functions each take the other's builder. `Panel`'s body closes the loop on `Menu` through a
+		// `_received` function that makes `pageBuilder` again first, though `Panel`'s body wraps no `pageBuilder` of its own:
+		// the rebinding calls the root's `_received` function of `pageBuilder`, which makes `menuBuilder` again before it
+		// calls `Page`'s function. `Page`'s own function, called with nothing, would read a `menuBuilder` the body has not
+		// made yet, and the root was refused.
+		let fixtureFiles = ["Root.swift": Self.mateOutsideBodysLoopsFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + Self.mateOutsideBodysLoopsText)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.mateOutsideBodysLoopsTreeText]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(
+					name: "builders made again around the loop",
+					expression: "{ let root = Root(); let menu = root.menuBuilder.instantiate(); let page = menu.pageBuilderAlias.instantiate(); let again = menu.panelBuilder.instantiate().menuBuilder.instantiate(); return [page !== root.page, page.menuBuilderAlias.instantiate() !== menu, again !== menu, again.pageBuilderAlias.instantiate() !== page, root.pageBuilder.instantiate() !== page] }()",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFunctionDeclaredInsideItsCallersBody_whenCycleBeneathCapturesBuilderTheCallerDeclaresAfterIt() async throws {
 		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures
 		// `t4Builder`. `T4`'s function calls `T2`'s, so the two are one call component, yet each call of `T2`'s function
@@ -708,6 +771,193 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 	"""
 
+	/// A root whose `hubBuilder`, `panelBuilder` and `openerBuilder` are a loop of builders, with a `Hub`, `Panel` cycle
+	/// beneath `hubBuilder` whose `Reader` receives `panelBuilder` through an alias and `openerBuilder` only if available.
+	private static let mateTakingItsOwnBuilderFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(hubBuilder: Instantiator<Hub>, panelBuilder: Instantiator<Panel>, openerBuilder: Instantiator<Opener>) {
+	        self.hubBuilder = hubBuilder
+	        self.panelBuilder = panelBuilder
+	        self.openerBuilder = openerBuilder
+	    }
+
+	    @Instantiated let hubBuilder: Instantiator<Hub>
+	    @Instantiated let panelBuilder: Instantiator<Panel>
+	    @Instantiated let openerBuilder: Instantiator<Opener>
+	}
+
+	@Instantiable
+	public final class Hub: Instantiable {
+	    public init(readerBuilder: Instantiator<Reader>, anyPanelBuilder: ErasedInstantiator<(), AnyPanel>) {
+	        self.readerBuilder = readerBuilder
+	        self.anyPanelBuilder = anyPanelBuilder
+	    }
+
+	    @Instantiated let readerBuilder: Instantiator<Reader>
+	    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: ErasedInstantiator<(), AnyPanel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(hubBuilder: Instantiator<Hub>) {
+	        self.hubBuilder = hubBuilder
+	    }
+
+	    @Instantiated let hubBuilder: Instantiator<Hub>
+	}
+
+	public final class AnyPanel {
+	    public init(_ value: Panel) {
+	        self.value = value
+	    }
+
+	    public let value: Panel
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(panelBuilderAlias: Instantiator<Panel>, openerBuilder: Instantiator<Opener>?) {
+	        self.panelBuilderAlias = panelBuilderAlias
+	        self.openerBuilder = openerBuilder
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "panelBuilder", ofType: Instantiator<Panel>.self) let panelBuilderAlias: Instantiator<Panel>
+	    @Received(onlyIfAvailable: true) let openerBuilder: Instantiator<Opener>?
+	}
+
+	@Instantiable
+	public final class Opener: Instantiable {
+	    public init(hubBuilderAlias: Instantiator<Hub>) {
+	        self.hubBuilderAlias = hubBuilderAlias
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "hubBuilder", ofType: Instantiator<Hub>.self) let hubBuilderAlias: Instantiator<Hub>
+	}
+	"""
+
+	/// The records' text of the root.
+	private static let mateTakingItsOwnBuilderText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_hubBuilder_received_() -> Hub {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder_received)
+	            return __safeDI_hubBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	        }
+	        func __safeDI_hubBuilder(openerBuilder: Instantiator<Opener>, panelBuilder: Instantiator<Panel>) -> Hub {
+	            let readerBuilder = Instantiator<Reader> {
+	                __safeDI_readerBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	            }
+	            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+	                AnyPanel(__safeDI_anyPanelBuilder())
+	            }
+	            return Hub(readerBuilder: readerBuilder, anyPanelBuilder: anyPanelBuilder)
+	        }
+	        func __safeDI_anyPanelBuilder() -> Panel {
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder_received)
+	            return Panel(hubBuilder: hubBuilder)
+	        }
+	        func __safeDI_hubBuilder_received() -> Hub {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder_received)
+	            return __safeDI_hubBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	        }
+	        func __safeDI_panelBuilder(openerBuilder: Instantiator<Opener>?, panelBuilder: Instantiator<Panel>) -> Panel {
+	            let hubBuilder = Instantiator<Hub> {
+	                __safeDI_hubBuilder_(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	            }
+	            return Panel(hubBuilder: hubBuilder)
+	        }
+	        func __safeDI_hubBuilder_(openerBuilder: Instantiator<Opener>?, panelBuilder: Instantiator<Panel>) -> Hub {
+	            let readerBuilder = Instantiator<Reader> {
+	                __safeDI_readerBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	            }
+	            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+	                AnyPanel(__safeDI_anyPanelBuilder())
+	            }
+	            return Hub(readerBuilder: readerBuilder, anyPanelBuilder: anyPanelBuilder)
+	        }
+	        func __safeDI_panelBuilder_received() -> Panel {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder_received)
+	            return __safeDI_panelBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder)
+	        }
+	        func __safeDI_openerBuilder() -> Opener {
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder_received_)
+	            let hubBuilderAlias: Instantiator<Hub> = hubBuilder // Declared as Opener.hubBuilderAlias
+	            return Opener(hubBuilderAlias: hubBuilderAlias)
+	        }
+	        func __safeDI_openerBuilder_received() -> Opener {
+	            __safeDI_openerBuilder()
+	        }
+	        func __safeDI_readerBuilder(openerBuilder: Instantiator<Opener>?, panelBuilder: Instantiator<Panel>) -> Reader {
+	            let panelBuilderAlias: Instantiator<Panel> = panelBuilder // Declared as Reader.panelBuilderAlias
+	            return Reader(panelBuilderAlias: panelBuilderAlias, openerBuilder: openerBuilder)
+	        }
+	        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder_received_)
+	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	        let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder_received)
+	        self.init(hubBuilder: hubBuilder, panelBuilder: panelBuilder, openerBuilder: openerBuilder)
+	    }
+	}
+	"""
+
+	/// 2.4.6's text of the root.
+	private static let mateTakingItsOwnBuilderTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_hubBuilder() -> Hub {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+	            func __safeDI_readerBuilder() -> Reader {
+	                let panelBuilderAlias: Instantiator<Panel> = panelBuilder // Declared as Reader.panelBuilderAlias
+	                return Reader(panelBuilderAlias: panelBuilderAlias, openerBuilder: openerBuilder)
+	            }
+	            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+	            func __safeDI_anyPanelBuilder() -> Panel {
+	                let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                return Panel(hubBuilder: hubBuilder)
+	            }
+	            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+	                AnyPanel(__safeDI_anyPanelBuilder())
+	            }
+	            return Hub(readerBuilder: readerBuilder, anyPanelBuilder: anyPanelBuilder)
+	        }
+	        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	        func __safeDI_panelBuilder() -> Panel {
+	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+	            func __safeDI_hubBuilder() -> Hub {
+	                func __safeDI_readerBuilder() -> Reader {
+	                    let panelBuilderAlias: Instantiator<Panel> = panelBuilder // Declared as Reader.panelBuilderAlias
+	                    return Reader(panelBuilderAlias: panelBuilderAlias, openerBuilder: openerBuilder)
+	                }
+	                let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+	                func __safeDI_anyPanelBuilder() -> Panel {
+	                    let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	                    return Panel(hubBuilder: hubBuilder)
+	                }
+	                let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
+	                    AnyPanel(__safeDI_anyPanelBuilder())
+	                }
+	                return Hub(readerBuilder: readerBuilder, anyPanelBuilder: anyPanelBuilder)
+	            }
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	            return Panel(hubBuilder: hubBuilder)
+	        }
+	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	        func __safeDI_openerBuilder() -> Opener {
+	            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+	            let hubBuilderAlias: Instantiator<Hub> = hubBuilder // Declared as Opener.hubBuilderAlias
+	            return Opener(hubBuilderAlias: hubBuilderAlias)
+	        }
+	        let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+	        self.init(hubBuilder: hubBuilder, panelBuilder: panelBuilder, openerBuilder: openerBuilder)
+	    }
+	}
+	"""
+
 	/// A root that builds `T1` and `T2`, whose `T4` builder builds `T2` again and whose `T6` builds a `T5` receiving the
 	/// root's `t1` and `T2`'s `t4Builder`, beside a `T0` builder that receives itself.
 	private static let builderDeclaredAfterCalleeFixture = """
@@ -903,6 +1153,150 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		"""
 		return fixture
 	}
+
+	private static let mateOutsideBodysLoopsFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, Sendable {
+		public init(menuBuilder: SendableInstantiator<Menu>, page: Page, pageBuilder: SendableInstantiator<Page>) {
+			self.menuBuilder = menuBuilder
+			self.page = page
+			self.pageBuilder = pageBuilder
+		}
+		@Instantiated let menuBuilder: SendableInstantiator<Menu>
+		@Instantiated let page: Page
+		@Instantiated let pageBuilder: SendableInstantiator<Page>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable, Sendable {
+		public init(menuBuilder: SendableInstantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+		@Instantiated let menuBuilder: SendableInstantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Page: Instantiable, Sendable {
+		public init(leaf: Leaf, menuBuilderAlias: SendableInstantiator<Menu>) {
+			self.leaf = leaf
+			self.menuBuilderAlias = menuBuilderAlias
+		}
+		@Instantiated let leaf: Leaf
+		@Received(fulfilledByDependencyNamed: "menuBuilder", ofType: SendableInstantiator<Menu>.self) let menuBuilderAlias: SendableInstantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable, Sendable {
+		public init(leafBuilder: SendableInstantiator<Leaf>) {
+			self.leafBuilder = leafBuilder
+		}
+		@Instantiated let leafBuilder: SendableInstantiator<Leaf>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable, Sendable {
+		public init(panelBuilder: SendableInstantiator<Panel>, pageBuilderAlias: SendableInstantiator<Page>) {
+			self.panelBuilder = panelBuilder
+			self.pageBuilderAlias = pageBuilderAlias
+		}
+		@Instantiated let panelBuilder: SendableInstantiator<Panel>
+		@Received(fulfilledByDependencyNamed: "pageBuilder", ofType: SendableInstantiator<Page>.self) let pageBuilderAlias: SendableInstantiator<Page>
+	}
+	"""
+
+	private static let mateOutsideBodysLoopsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_menuBuilder_received() -> Menu {
+	            let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder_received)
+	            return __safeDI_menuBuilder(pageBuilder: pageBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_menuBuilder(pageBuilder: SendableInstantiator<Page>) -> Menu {
+	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+	            let pageBuilderAlias: SendableInstantiator<Page> = pageBuilder // Declared as Menu.pageBuilderAlias
+	            return Menu(panelBuilder: panelBuilder, pageBuilderAlias: pageBuilderAlias)
+	        }
+	        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	            return Panel(menuBuilder: menuBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_pageBuilder_received() -> Page {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	            return __safeDI_pageBuilder(menuBuilder: menuBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_pageBuilder(menuBuilder: SendableInstantiator<Menu>) -> Page {
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+	            let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leaf)
+	            return Leaf(leafBuilder: leafBuilder)
+	        }
+	        let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder_received)
+	        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder_received)
+	        func __safeDI_leaf_() -> Leaf {
+	            let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leaf)
+	            return Leaf(leafBuilder: leafBuilder)
+	        }
+	        func __safeDI_page() -> Page {
+	            let leaf: Leaf = __safeDI_leaf_()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let page: Page = __safeDI_page()
+	        self.init(menuBuilder: menuBuilder, page: page, pageBuilder: pageBuilder)
+	    }
+	}
+	"""
+
+	private static let mateOutsideBodysLoopsTreeText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_menuBuilder() -> Menu {
+	            let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+	            @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+	                let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	                return Panel(menuBuilder: menuBuilder)
+	            }
+	            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+	            let pageBuilderAlias: SendableInstantiator<Page> = pageBuilder // Declared as Menu.pageBuilderAlias
+	            return Menu(panelBuilder: panelBuilder, pageBuilderAlias: pageBuilderAlias)
+	        }
+	        let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+	            let menuBuilder = SendableInstantiator<Menu>(__safeDI_menuBuilder)
+	            func __safeDI_leaf() -> Leaf {
+	                @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+	                    let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                    return Leaf(leafBuilder: leafBuilder)
+	                }
+	                let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                return Leaf(leafBuilder: leafBuilder)
+	            }
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+	        func __safeDI_page() -> Page {
+	            func __safeDI_leaf() -> Leaf {
+	                @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+	                    let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                    return Leaf(leafBuilder: leafBuilder)
+	                }
+	                let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+	                return Leaf(leafBuilder: leafBuilder)
+	            }
+	            let leaf: Leaf = __safeDI_leaf()
+	            let menuBuilderAlias: SendableInstantiator<Menu> = menuBuilder // Declared as Page.menuBuilderAlias
+	            return Page(leaf: leaf, menuBuilderAlias: menuBuilderAlias)
+	        }
+	        let page: Page = __safeDI_page()
+	        self.init(menuBuilder: menuBuilder, page: page, pageBuilder: pageBuilder)
+	    }
+	}
+	"""
 
 	/// A root whose `anyT2Builder` and `t0Builder` are a loop of builders, with the `T2`, `T3`, `T1` cycle beneath
 	/// `anyT2Builder` reading `t0Builder`, and a `Mid` beneath `t0Builder` that declares `t0Builder` again.
