@@ -516,11 +516,14 @@ struct GraphFuzzerCallingMockDraw {
 		init(graphIndexInCell: Int) {
 			kind = Kind.allCases[graphIndexInCell % Kind.allCases.count]
 			wheelReadsValue = (graphIndexInCell / Kind.allCases.count).isMultiple(of: 2)
+			fillEntersAtSpoke = !(graphIndexInCell / (2 * Kind.allCases.count)).isMultiple(of: 2)
 		}
 
 		let kind: Kind
 		/// Whether `Wheel` also receives the caller's value.
 		let wheelReadsValue: Bool
+		/// Whether the fill also builds `Spoke1`, so that its tree enters the cycles at two states, `Wheel` and `Spoke1`.
+		let fillEntersAtSpoke: Bool
 	}
 
 	let oneEntryCycles: OneEntryCycles?
@@ -2423,6 +2426,7 @@ struct GraphFuzzerCallingMockDraw {
 			if let oneEntryCycles {
 				declarations += oneEntryCyclesDeclarations(oneEntryCycles)
 				let instantiated = [(label: "\(names.inner.lowercasedFirst)Builder", type: "Instantiator<\(names.inner)>"), (label: "wheel", type: "Wheel")]
+					+ (oneEntryCycles.fillEntersAtSpoke ? [(label: "spoke1Builder", type: "Instantiator<Spoke1>")] : [])
 				declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.value.lowercasedFirst, names.value), instantiated: instantiated, isPublic: callerIsPublic))
 			}
 			declarations.append(callerDeclaration(form, properties: [(names.value.lowercasedFirst, names.value), (names.inner.lowercasedFirst, names.inner)]))

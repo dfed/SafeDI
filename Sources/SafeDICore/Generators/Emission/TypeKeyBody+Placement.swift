@@ -341,11 +341,15 @@ extension TypeKeyLayout {
 	}
 
 	/// For each class, the latest statement of each body class that its function, or a function it reaches through its
-	/// calls, captures (`computeOutcomes()`). Each component of the calls between classes is read once, after every
-	/// component it reaches, and joins what those reach, so the work is the classes and their calls, each call joining
-	/// what its callee captures: a function captures only from the bodies around where it is declared, which enclose
-	/// every function that can call it, so a join holds no more than the nesting around a caller. Walked from each class,
-	/// a chain of n classes above one function read the chain's n² calls.
+	/// calls, captures (`computeOutcomes()`), of the bodies outside it: a statement of the class's own body, or of a body
+	/// of a function declared inside it, is bound by each call of its function, so a caller does not capture it, even a
+	/// caller declared inside that body, which calls the function around it again (a loop member nested in its mate's body
+	/// that makes the mate again). Each component of the calls between classes is read after every component it reaches,
+	/// and joins what those reach, so the work is the classes and their calls, each call joining what its callee captures:
+	/// a function captures only from the bodies around where it is declared, so a join holds no more than the nesting
+	/// around a caller. Walked from each class, a chain of n classes above one function read the chain's n² calls. Inside
+	/// a component of several classes, what each class's calls join is read again until it no longer grows: each round
+	/// grows some class's set, which holds no more than the nesting around it.
 	func latestCapturesInReach() -> [[Int: Int]] {
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		// Tarjan's algorithm finishes a component after every component it reaches, so a component's callees come first.
@@ -353,22 +357,58 @@ extension TypeKeyLayout {
 		for (owner, component) in componentByClass.enumerated() {
 			classesByComponent[component].append(owner)
 		}
+		// Whether `body` is the body of `function`'s class or of a function declared inside it.
+		func isBound(byCallOf function: Int, _ body: Int) -> Bool {
+			var enclosing = body
+			while enclosing != function {
+				let next = placementOwner[enclosing]
+				guard next >= 0, next != enclosing else { return false }
+				enclosing = next
+			}
+			return true
+		}
 		var latestCaptures = [[Int: Int]](repeatedly: [Int: Int](), count: componentByClass.count)
 		var work = 0
 		for classes in classesByComponent where !classes.isEmpty {
-			var latest = [Int: Int]()
+			var reached = [Int: Int]()
 			for owner in classes {
 				for case let .captured(.statement(capturedOwner, index)) in outcomes[owner].values {
-					latest[capturedOwner] = max(latest[capturedOwner] ?? index, index)
+					reached[capturedOwner] = max(reached[capturedOwner] ?? index, index)
 				}
 				for callee in calleesByClass[owner] where componentByClass[callee] != componentByClass[owner] {
 					work += 1 + latestCaptures[callee].count
-					latest.merge(latestCaptures[callee], uniquingKeysWith: max)
+					reached.merge(latestCaptures[callee], uniquingKeysWith: max)
 				}
 			}
 			work += classes.count
 			for owner in classes {
-				latestCaptures[owner] = latest
+				latestCaptures[owner] = reached.filter { !isBound(byCallOf: owner, $0.key) }
+			}
+			// A single class, or a component whose classes bind none of what it reaches, joins nothing apart.
+			guard classes.count > 1, classes.contains(where: { latestCaptures[$0].count != reached.count }) else { continue }
+			for owner in classes {
+				latestCaptures[owner] = [:]
+				for case let .captured(.statement(capturedOwner, index)) in outcomes[owner].values where !isBound(byCallOf: owner, capturedOwner) {
+					latestCaptures[owner][capturedOwner] = max(latestCaptures[owner][capturedOwner] ?? index, index)
+				}
+				for callee in calleesByClass[owner] where componentByClass[callee] != componentByClass[owner] {
+					for (capturedOwner, index) in latestCaptures[callee] where !isBound(byCallOf: owner, capturedOwner) {
+						latestCaptures[owner][capturedOwner] = max(latestCaptures[owner][capturedOwner] ?? index, index)
+					}
+				}
+			}
+			var grows = true
+			while grows {
+				grows = false
+				for owner in classes {
+					for callee in calleesByClass[owner] where componentByClass[callee] == componentByClass[owner] {
+						work += 1 + latestCaptures[callee].count
+						for (capturedOwner, index) in latestCaptures[callee] where !isBound(byCallOf: owner, capturedOwner) && latestCaptures[owner][capturedOwner].map({ $0 < index }) ?? true {
+							latestCaptures[owner][capturedOwner] = index
+							grows = true
+						}
+					}
+				}
 			}
 		}
 		GenerationWork.record(work, by: .joiningCapturesOfCalledFunctions)

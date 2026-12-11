@@ -326,7 +326,36 @@ extension NodeRecords {
 					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
 					: .passedArgument(argument.label)
 			}
+			// Then the builder and fields, or the override closure, of each leaf it builds in place, which the leaf's
+			// construction reads.
+			record.passedArguments += locals.leaves.flatMap(\.arguments).map { argument in
+				PassedArgument(parameterName: argument.parameterName, type: argument.local.local.property.typeDescription, value: .read(argument.local.local), staysOutsideSendableFunctions: false)
+			}
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+		} else if let parameters = publicMockLeafParameters(of: declaration, in: world, slots: enteredSlots), let builder = parameters.first {
+			// A leaf of such a node reads what its parent's function takes for it (`publicMockExtractionLocals(handedBy:to:in:slots:)`):
+			// a configured leaf's function takes its builder and fields from those parameters, and any other leaf calls its
+			// override closure.
+			if isConfigured {
+				let builderName = ReservedName.configurationBuilderPropertyName
+				record.passedArguments = [PassedArgument(parameterName: builderName, type: builder.type, value: .passedArgument(builder.name), staysOutsideSendableFunctions: false)]
+				for ((position, argument), field) in zip(fieldArguments, parameters.dropFirst()) {
+					record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.type, value: .passedArgument(field.name), staysOutsideSendableFunctions: false))
+					record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
+						? .spliced([.value(.passedArgument(argument.label)), .text("()")])
+						: .passedArgument(argument.label)
+				}
+				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
+			} else {
+				record.passedArguments = []
+				record.alternatives = [ConstructionAlternative(
+					closure: .passedArgument(builder.name),
+					bindingName: ReservedName.configurationBuilderPropertyName,
+					requiresAbsent: [],
+					use: .calledWithConstructionArguments,
+					resultWrapper: nil,
+				)]
+			}
 		} else if isConfigured {
 			// A public mock's `SafeDIOverrides` is not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`). A function that
@@ -452,12 +481,21 @@ extension NodeRecords {
 	/// `children` with the receives `receivesBoundAgain` binds again at their top, but after the loop rebinding of each
 	/// name apart one of them reads: a loop member the mock's root names apart is made again in the node's function under
 	/// that name (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
-	/// which a receive of the member's label bound again then reads.
+	/// which a receive of the member's label bound again then reads; and after the node's own binding of a name apart one
+	/// of them reads.
 	static func childrenAfterReceivesBoundAgain(_ receivesBoundAgain: [MockReceiveBoundAgain], children: [GeneratedCode]) -> [GeneratedCode] {
 		let namesRead = Set(receivesBoundAgain.compactMap(\.nameApart?.label))
 		let rebindingCount = children.lastIndex { child in
-			guard case let .closer(closer)? = child.placeRecord else { return false }
-			return namesRead.contains(closer.property.label)
+			switch child.placeRecord {
+			case let .closer(closer)?:
+				namesRead.contains(closer.property.label)
+			case let .alias(binding)?:
+				// So is the binding the node makes at its top of a dependency `mock()` takes as a `@Sendable` autoclosure, under
+				// its name apart (`mockBindingsAtTopOfFunction(of:in:)`), which a receive bound again from that name reads.
+				namesRead.contains(binding.property.label)
+			case .built?, nil:
+				false
+			}
 		}.map { $0 + 1 } ?? 0
 		return Array(children.prefix(rebindingCount)) + receivesBoundAgain.map(\.place) + children.dropFirst(rebindingCount)
 	}

@@ -194,7 +194,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
-		for parameter in rootParameters where labels.contains(parameter.label) {
+		// A public mock's parameter for a child it promotes is no declaration of the child's label: the child's node binds
+		// the label, reading that parameter first, where the root builds it, so a receive only if available of the label
+		// built before the child is passed `nil`, as production builds it (graph fuzzer seed 9109793).
+		let promotedParameters: Set<Property> = world.mockRootNames.publicMock.map { publicMock in
+			Set(publicMock.promotedProperties.map { property in
+				Property(label: publicMock.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription.unwrapped))
+			})
+		} ?? []
+		for parameter in rootParameters where labels.contains(parameter.label) && !promotedParameters.contains(parameter) {
 			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
 			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
 			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
@@ -233,12 +241,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// the call is no such declaration: the world's sibling order, as the tree's, builds what a call's fills read before
 		// the call wherever it can, so one built after it answers the read nothing there.
 		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
+		// By variant, the labels renamed only if available whose nearest declaration a cycle member's
+		// function on some path to the variant takes as an optional cycle parameter (`takesOptionallyAsCycleParameter`), with
+		// no declaration of the label between: the variant's renames of such a label read that optional parameter, as the
+		// tree's function binds it, whatever the declaration above the cycle is.
+		var labelsReadThroughOptionalCycleParameterByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
 		// The records of the world's calls of other modules' public mocks, which its kinds' claims made where they were handed.
 		var publicMockCalls = madeFilledCalls ?? filledCalls
 		while let variant = variantsToVisit.popLast() {
+			GenerationWork.record(1, by: .foldingOnlyIfAvailableCallContexts)
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
 			guard let callContext = contextByVariant[Int(variant)], world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { continue }
@@ -277,6 +291,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 			pinsOfReceiveByVariant[Int(variant)] = [:]
 			let calls = world.calls(of: variant)
 			let edges = world.edges(from: declaration)
+			// A cycle member's function takes each label it reads from above as a cycle parameter, optionally where nothing in
+			// it requires the label; a declaration the node itself makes inside its function hides that parameter.
+			var labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameterByVariant[Int(variant)]
+			if world.isOnCycle(declaration) {
+				for label in renamedLabels where Self.takesOptionallyAsCycleParameter(label, variant, in: world) {
+					labelsReadThroughOptionalCycleParameter.insert(label)
+				}
+			}
+			labelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { contextInside[$0] == callContext[$0] }
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
@@ -383,10 +406,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 				// What the fill takes around it and does not capture is a parameter of its function, which each fill's call passes
 				// from what its caller sees, so two fills of one node that see other declarations of it answer it each for itself.
-				var labelsTheFillTakes = Set<String>()
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
-					labelsTheFillTakes = Set(fill.outerDeclarations.map(\.label)).subtracting(capturedLabels)
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
 						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
@@ -417,6 +438,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
 					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
+					calleeIsReadAgain = true
+				}
+				// A child the node builds of such a label is the callee's nearest declaration instead.
+				let calleeLabelsReadThroughOptionalCycleParameter = labelsReadThroughOptionalCycleParameter.filter { childBindingsByLabel[$0] == nil }
+				if !labelsReadThroughOptionalCycleParameterByVariant[Int(callee)].isSuperset(of: calleeLabelsReadThroughOptionalCycleParameter) {
+					labelsReadThroughOptionalCycleParameterByVariant[Int(callee)].formUnion(calleeLabelsReadThroughOptionalCycleParameter)
 					calleeIsReadAgain = true
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
@@ -479,15 +506,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There each such label is taken from the calls as a parameter: by the function, or the
-						// caller's function it is called in, or, where the calls of the callee answer each read of the label `nil`
-						// or a value (`answersPerCall(_:_:in:)`), by every function that reads it so, which each call passes its
-						// own answer (`labelsAnsweredPerCall`); otherwise the world is refused. A callee whose tree reads no such label from above, which a place of its tree declares before
-						// any read, is passed none, so where its function is written does not matter (`takesAsParameters(_:_:in:)`).
+						// caller's function it is called in, or by every function that reads it, which each call passes its own
+						// answer (`labelsAnsweredPerCall`), whether the calls answer a read `nil` at some calls and a value at others
+						// or one way at all of them (graph fuzzer seed 8034638, where 2.4.5 writes each call's answer). A callee whose
+						// tree reads no such label from above, which a place of its tree declares before any read, is passed none, so
+						// where its function is written does not matter (`takesAsParameters(_:_:in:)`).
 						if holdsCycle {
-							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) {
-								guard Self.answersPerCall(label, callee, in: world) else {
-									throw .onlyIfAvailableAnsweredApart
-								}
+							for label in labelsSeenHiddenAtOneCall.sorted() where !Self.takesAsParameters([label], callee, in: world) && !Self.takesAsParameter(label, variant, in: world) && !Self.answersNilAtEveryCall(label, callee, in: world) {
 								labelsAnsweredPerCall.insert(label)
 							}
 						}
@@ -509,18 +534,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
-					// In a production world, a variant whose function takes a label as a parameter is passed, by each call, the
-					// declaration that call sees, and one whose function reads nothing of the label from above it is handed none, so
-					// two calls that see other declarations of such a label answer it each for itself. So does a fill's call of a label
-					// the fill takes around it (`labelsTheFillTakes`).
-					let labelsEachCallPasses = world.isMockWorld
-						? Set<String>()
-						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) || labelsTheFillTakes.contains($0)) })
 					// A rename only if available whose label every call answers `nil` or a value is read from one optional
 					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
 					// another type: such a call hands the rename no value of that type.
 					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -570,6 +588,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for dependency in scope.instantiable.dependencies where dependency.property == world.property(of: renameDeclaration) {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source else { continue }
 					let binding: Binding?
+					// Whether the binding is the nearest declaration above the rename's scope, which no child of it hides.
+					var isBoundFromAbove = false
 					// A rename the mock passes `nil` wherever its type is built, or beneath a required receive above that pins its
 					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
 					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
@@ -613,20 +633,25 @@ struct OnlyIfAvailableAnswers: Sendable {
 							if !childBindings.isEmpty {
 								renameContext[fulfillingProperty.label] = childBindings
 							}
+							isBoundFromAbove = childBindings.isEmpty
 							binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 						}
 					}
 					if let binding {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
-						// In production, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
+						// In production and in a mock's world alike, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
 						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
 						// rename reads that parameter, whatever the call's declaration is. A lazy wrapper the call declares is the
 						// parameter itself, as it is declared, whose instance the rename reads (`TypeFactsWorld.parameterType(of:_:arrivals:)`).
-						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && binding.property.asLazilyInstantiatedInstanceProperty == nil && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						// So does a rename beneath such a function, of a type off the cycle, that reads the parameter
+						// (`labelsReadThroughOptionalCycleParameterByVariant`).
+						let readsOptionalCycleParameter = binding.property.asLazilyInstantiatedInstanceProperty == nil
+							&& (world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+								|| isBoundFromAbove && labelsReadThroughOptionalCycleParameter.contains(fulfillingProperty.label))
 						if binding.property.asLazilyInstantiatedInstanceProperty != nil {
 							renamesBoundToLazyWrapper.insert(Int(callee))
 						}
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty), readsOptionalWrapper: binding.property.typeDescription.isOptional && binding.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil, readsOptionalCycleParameter: readsOptionalCycleParameter)
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
@@ -667,8 +692,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
-				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper) = renameBindingByVariant[rename] else { continue }
-				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper)
+				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 			}
 		}
 		oneVariantsAnswers = nil
@@ -754,15 +779,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return !answers.isEmpty && answers.allSatisfy { $0.contains(.nilValue) && $0 != .nilValue }
 	}
 
+	/// Whether every call into `variant` answers each read only if available of `label` its function makes `nil` alone, so
+	/// that the function reads `nil` there wherever it is written: the calls do not answer the label apart.
+	private static func answersNilAtEveryCall(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & TypeFactsWorld) -> Bool {
+		let answers = world.reads(of: world.declaration(of: variant)).enumerated().filter { world.text(ofLabel: world.read($0.element).label) == label }.map { world.callAnswers(of: variant, at: $0.offset) }.filter { !$0.isEmpty }
+		return !answers.isEmpty && answers.allSatisfy { $0 == .nilValue }
+	}
+
 	/// Whether anything the function of `variant` builds reads `label` from above the variant.
 	private static func readsFromAbove(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		world.reads(of: world.declaration(of: variant)).contains { world.text(ofLabel: world.read($0).label) == label }
 	}
 
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
-	/// (`TypeFactsOutcome.parameter`) at each read of it.
+	/// (`TypeFactsOutcome.parameter`) at each read of it that carries a value. A read that only keys the variant
+	/// (`ReadChannel.carriesValue`), such as a mock root's pin of the label, is no read of the parameter.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel.carriesValue && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
@@ -783,8 +816,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// holds in a `LazilyInstantiated`, whose instance it reads; where the variant's function takes that wrapper from its
 		/// calls, which pass `nil` where they see none (`readsWrapperFromOptionalParameter`), through an optional; where the
 		/// declaration is itself an optional `LazilyInstantiated`, as a fill's parameter handed a wrapper only where its caller
-		/// holds one (`readsOptionalWrapper`), through that optional, whose instance is the rename's optional value.
-		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false, readsOptionalWrapper: Bool = false)
+		/// holds one (`readsOptionalWrapper`), through that optional, whose instance is the rename's optional value; where a
+		/// cycle member's function takes the declaration as an optional cycle parameter (`readsOptionalCycleParameter`), from
+		/// that parameter, which the rename then requires nothing of.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool, readsWrapperFromOptionalParameter: Bool = false, readsOptionalWrapper: Bool = false, readsOptionalCycleParameter: Bool = false)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -848,7 +883,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, labelsEachCallPasses: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, renameReadersByLabel: [String: Set<Property>], renamedLabelsAnsweredPerCall: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
@@ -860,7 +895,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 				merged[label] = if existingReadable.isEmpty, !readable.isEmpty {
 					readable
 				} else if readable.isEmpty, !existingReadable.isEmpty {
-					existingReadable
+					// The variant keeps what it saw, as every merge does (`mergedDeclarations(_:with:)`):
+					// keeping only the readable declarations would drop one another call's merge added, and the walk would read the
+					// variant again each time the two calls are met.
+					existingBindings
 				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
@@ -869,12 +907,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// parameter each call passes (`renamedLabelsAnsweredApartByVariant`): the variant sees the declaration that gives
 					// the rename a value, whichever call is met first.
 					try Self.bindingsGivingRenameValue(existingBindings, bindings, readers: renameReadersByLabel[label], isAnsweredPerCall: renamedLabelsAnsweredPerCall.contains(label))
-				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
-					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
-					// variant sees a declaration of the label whichever each call sees: the merge of the two, as outside a mock's world.
-					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: false)
 				} else {
-					Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+					Self.bindings(merging: existingBindings, with: bindings)
 				}
 			} else {
 				merged[label] = bindings
@@ -965,13 +999,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
 	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
 	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
-	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
+	/// (`mergedDeclarations(_:with:)`). The rows' walk above a read only if available folds
 	/// what each path's call sees with it (`MockWorldParents`), so a row answers as the world built whole does.
-	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) -> [Binding] {
+	static func bindings(merging existing: [Binding], with other: [Binding]) -> [Binding] {
 		if isHidden(existing) != isHidden(other) {
 			isHidden(existing) ? other : existing
 		} else {
-			bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+			mergedDeclarations(existing, with: other)
 		}
 	}
 
@@ -1002,45 +1036,40 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return bindings.enumerated().filter { index, binding in index <= nearer || binding.state != .hiddenAvailable }.map(\.element)
 	}
 
-	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
-	/// the optional one where the calls see a declaration and its optional form, then, where
-	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
-	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
-	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
-	private static func bindings(merging existingSeen: [Binding], with otherSeen: [Binding], mergesDeclarationsOneCallLacks: Bool) -> [Binding] {
+	/// The declarations of one label two calls see, `existing` and `other`: `existing` in its order, each declaration in it
+	/// the optional one where the other call sees the same declaration in its optional form, then each declaration only
+	/// `other` sees, in its order, which provides no form another declaration of the label provides (its type, its unwrapped
+	/// type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a `LazilyInstantiated` one or one
+	/// whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
+	///
+	/// The merge only grows `existing`, which is why the walk that folds every call of a variant into its context ends
+	/// (`init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`, which reads a variant again only where its context changed): it keeps every declaration of `existing`
+	/// where it is, changes one only to its optional form or to being hidden by a scope being built, never back, and adds
+	/// only a declaration of another unwrapped type than any it holds. Each such change takes one of finitely many steps
+	/// up, so a variant's context changes a bounded number of times, however its calls are met. A declaration is matched
+	/// with the other call's by its unwrapped property, never by position: two calls can see a label's declarations in
+	/// another order (a mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
+	/// receive nearer), and pairing by position would trade one declaration for another and could undo an earlier merge.
+	private static func mergedDeclarations(_ existing: [Binding], with otherSeen: [Binding]) -> [Binding] {
 		// A declaration a call sees only hidden behind a nearer one gives no read anything, and no look-up reaches it past the
-		// nearer one, so the calls are compared without it.
-		let existing = Self.droppingHiddenBehindNearer(existingSeen)
+		// nearer one, so the other call's declarations are taken without it.
 		let other = Self.droppingHiddenBehindNearer(otherSeen)
-		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
-		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
-		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
-		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
-		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
-			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
-		// In a mock's world, two calls can see the declarations both see in another order, where each provides forms no other
-		// does: the mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
-		// receive nearer. A read finds the one declaration that provides a form it reads whatever the order.
-		let otherSharedInExistingOrder = mergesDeclarationsOneCallLacks && existingShared.count == otherShared.count && Self.providesDisjointForms(existingShared)
-			? existingShared.compactMap { existingBinding in otherShared.first { $0.unwrapped.comparedForMerging.property == existingBinding.unwrapped.comparedForMerging.property } }
-			: otherShared
-		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
-			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
+		var otherUnmatched = other
+		var merged = existing.map { existingBinding in
+			guard let index = otherUnmatched.firstIndex(where: { $0.property.asUnwrappedProperty == existingBinding.property.asUnwrappedProperty }) else {
+				return existingBinding
+			}
+			let otherBinding = otherUnmatched.remove(at: index)
+			var binding = !existingBinding.property.typeDescription.isOptional && otherBinding.property.typeDescription.isOptional ? otherBinding : existingBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
 			return binding
-		} + onlyOneCallSees
-	}
-
-	/// Whether no two of `bindings` provide a form alike (`CycleParameter.forms(providedBy:)`), so that a read finds the
-	/// one that provides a form it reads whatever their order.
-	private static func providesDisjointForms(_ bindings: [Binding]) -> Bool {
-		var formsProvided = Set<Property>()
-		for binding in bindings {
-			let forms = CycleParameter.forms(providedBy: binding.property)
-			guard formsProvided.isDisjoint(with: forms) else { return false }
-			formsProvided.formUnion(forms)
 		}
-		return true
+		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
+		let seesNearerDeclaration = merged.contains { $0.state != .hiddenAvailable }
+		for binding in other where !existingProperties.contains(binding.property.asUnwrappedProperty) && !(seesNearerDeclaration && binding.state == .hiddenAvailable) {
+			merged.append(binding)
+		}
+		return merged
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
@@ -1180,25 +1209,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
 		var optionalWrappersInstance: Property?
 
-		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
-		/// of what a call sees, and a merge keeps it if either call's declaration has it.
-		var comparedForMerging: Binding {
-			var binding = self
-			binding.isHiddenByScopeBeingBuilt = false
-			return binding
-		}
-
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
 			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
 			return readsInstance
-		}
-
-		/// The declaration of the unwrapped form of the property, built as this one is.
-		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 
