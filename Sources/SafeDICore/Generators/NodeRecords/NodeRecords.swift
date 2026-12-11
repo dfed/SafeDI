@@ -4214,10 +4214,18 @@ extension NodeRecords {
 		return labelsPassedNil
 	}
 
-	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).
+	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record). A `Sendable`
+	/// wrapper's place is a sequence, the local its overrides are read into before the place itself, whose place is stripped
+	/// alike.
 	static func withoutPromotedValue(_ place: GeneratedCode) -> GeneratedCode {
-		guard case let .place(plan) = place.node else { return place }
-		return .place(plan.with(record: withoutPromotedValue(plan.record)))
+		switch place.node {
+		case let .place(plan):
+			.place(plan.with(record: withoutPromotedValue(plan.record)))
+		case let .sequence(pieces):
+			.sequence(pieces.map { withoutPromotedValue($0) })
+		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+			place
+		}
 	}
 
 	/// `record`, which reads no value `mock()` takes for it: its binding tries no value first
@@ -4231,7 +4239,9 @@ extension NodeRecords {
 			alias.call = InPlaceCall(record: callRecord, statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
 			return .alias(alias)
 		}
-		guard case var .built(built) = record else { return record }
+		// Only a record that tries the value first holds the alternative that reads it: the other places of a `Sendable`
+		// wrapper's sequence, such as the local its overrides are read into, hold none.
+		guard case var .built(built) = record, built.wrapperValueTriedFirst != nil else { return record }
 		if built.property.propertyType.isConstant {
 			built.alternatives.removeFirst()
 		}
