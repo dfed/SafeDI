@@ -375,7 +375,10 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// parameter can pass the forms of its label the subtree receives (`CycleParameter.property(passing:requiredForms:)`).
 	/// A function takes one parameter per label, so every read of a label is typed alike: by the forms of the label
 	/// the declaration's subtree receives from above and those some receiver requires, as the function a lazy cycle
-	/// closes on types its parameter today. Whether the function takes the read as a parameter at all is the outcomes
+	/// closes on types its parameter today. A call in the subtree that passes fills receives, in the form each fill takes,
+	/// what it hands them of the caller's scope (`TypeFactsReceives.fillRows`' `handedToFills`), which the fold of receives,
+	/// following no fill edge, never sees: a call inside a cycle that re-enters an enclosing call's fill reads it so.
+	/// Whether the function takes the read as a parameter at all is the outcomes
 	/// fold's answer (`outcomes(of:)`), which `parameters(of:arrivals:in:)` joins with this.
 	/// Where a lazily instantiated wrapper answers the read's unwrapped value (rule 3), the parameter is the wrapper, read
 	/// through its `instance`, and optional where some call of the variant passes `nil` (`arrivals`, built once per world).
@@ -705,6 +708,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
 			forms.insert(propertyTable[Int(received)])
+		}
+		for handed in receives.fillRows?.handedToFills.columns(inRow: Int(declaration)) ?? [] where propertyFacts.labels[Int(handed)] == label {
+			forms.insert(propertyTable[Int(handed)])
 		}
 		var requiredForms = Set<Property>()
 		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {

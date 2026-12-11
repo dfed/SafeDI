@@ -78,6 +78,8 @@ extension TypeFactsGraph {
 		var ownReceivedOnlyIfAvailableByCall = [[Int32]](repeating: [], count: nodes.count)
 		var ownPassedOnlyIfAvailableByCall = [[Int32]](repeating: [], count: nodes.count)
 		var holdsPublicMockCall = false
+		// What each call that passes fills hands them of the caller's scope, in the form each fill takes.
+		var ownHandedToFills = [[Int32]](repeating: [], count: nodes.count)
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
 			if let frontier = frontiers[index] {
@@ -119,6 +121,11 @@ extension TypeFactsGraph {
 					declaredByNode.append(ids.id(of: property))
 				}
 				let aliasIsDeclared = isRoot ? recordIDs.aliasIsDeclaredAtRoot : recordIDs.aliasIsDeclaredBeneathRoot
+				if !node.scope.holeArguments.isEmpty {
+					for property in Set(node.scope.fillReceivedProperties.values.joined()).sorted() {
+						ownHandedToFills[index].append(ids.id(of: property))
+					}
+				}
 				let publicMockCall = node.scope.publicMockCall
 				if let publicMockCall {
 					holdsPublicMockCall = true
@@ -295,7 +302,7 @@ extension TypeFactsGraph {
 		// Along a fill edge, what the fill binds from the site's scope struct hides the fill's reads of it from the caller:
 		// the place's fields, but where some route hands the fill a memo, the memo's (`FillsOfCall.structBindings`).
 		let requiredIncludingFillsRows: BitRows
-		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
+		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows, handedToFills: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
 		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
@@ -352,7 +359,16 @@ extension TypeFactsGraph {
 				},
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
-			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+			// What the calls in each subtree hand their fills of the caller's scope, folded as a receive only if available
+			// is: a call reads each as its fills' trees receive it (`ownReads`), a call that re-enters an enclosing call's
+			// fill among them, whose edge no fold follows.
+			let handedToFillsRows = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownHandedToFills[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows, handedToFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.

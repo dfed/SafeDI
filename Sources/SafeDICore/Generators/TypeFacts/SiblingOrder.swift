@@ -179,8 +179,9 @@ struct TypeFactsReceives: Sendable {
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:)`), each
 	/// property with its optional forms, all of it and the part that hides the fill's reads from the caller; and for each
 	/// node, what its subtree receives only if available from above it with the receives inside fills counted, along fill
-	/// edges as `requiredIncludingFills` folds them, which `receivedIncludingFills(inRow:)` reads.
-	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
+	/// edges as `requiredIncludingFills` folds them, which `receivedIncludingFills(inRow:)` reads; and for each node, what
+	/// the calls in its subtree hand their fills of the caller's scope (`handedToFills`).
+	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows, handedToFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
@@ -208,7 +209,7 @@ struct TypeFactsReceives: Sendable {
 	}
 
 	var wordCount: Int {
-		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount + $0.onlyIfAvailableIncludingFills.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
+		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount + $0.onlyIfAvailableIncludingFills.wordCount + $0.handedToFills.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
 	}
 }
 
