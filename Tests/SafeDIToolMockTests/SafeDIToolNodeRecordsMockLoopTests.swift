@@ -10670,7 +10670,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// two parents, takes the field as an argument of its function, read of the overrides each call hands; a rebinding of it
 	/// inside its mate's function, which hands its level's overrides, hands the field too, read of the places it hands.
 	@Test
-	mutating func mock_handsLoopMemberItsSendableAutoclosureField_whenMateRebindsItWithEnteredPlaces() async throws {
+	mutating func mock_handsLoopMemberItsSendableAutoclosureField_whenMateRebindsItReadingMockOverrides() async throws {
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true, customMockName: "customMock")
