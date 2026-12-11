@@ -423,7 +423,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_checksEachHandWrittenMockOfTheTreeOnce_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
+	mutating func run_walksBeneathEachMockedTypeOncePerModule_whenEachFeatureOfAChainHasAGeneratedMockAndInstantiatesTheNext() async throws {
 		// Whether the hand-written mocks a mock root's tree calls take only parameters the generated call passes is checked
 		// once per record in the module: a record an earlier root's walk reached is checked where this root's tree builds it,
 		// and what it builds is not walked again. Walking each root's whole tree again visited every feature beneath it, so
