@@ -1,35 +1,27 @@
-# Hand-back: NestRoot lazy row (a lazy cycle's function takes the wrapper a call holds), 2.4.7, 12-11
+# Hand-back: NestRoot lazy row, re-offer on batch 319 (a lazy cycle's function takes the wrapper a call holds), 2.4.7, 12-11
 
-**Head:** e53d27704f5b8d0613f77d1abf3c58a72677b6f5 on claude/project-thread-nf6p5e-nest-lazy: five commits on line d25aa4b1a5212bb739f9706b110d694e2546deda, merged with line batch 313 0119238f4af2a25c1d219e81ab9bd8dd35aa936b.
+**Head:** eac5fb3ebff31033a02c168fd302e13217fe8236 on claude/project-thread-nf6p5e-nest-lazy, on batch 319 27bc6e36e034c340c6cb0840d05f7abe096972aa. It replaces e53d27704, which batch 319 dropped because it newly refused two seam tests (SafeDIToolSeamHoleOnCycleTests:1883 and SafeDIToolSeamPlaceInsideFillTests:1299, "seam own root tree (not laid out)").
 
-**Row:** the NestRoot wrong-value row, which ranks with wrong values. The seeds are checks' 102, 116, 2013, 2691, 2940, 4166, 4653 and 4690 (lanes/checks/ra-246-breaks), the value harness's lanes/value-harness/nest-lazy/ga.swift, and VH2's 9409942. On the line, a cycle function of a class that is a variant of the per-type plan took the label by value. The call then read `nestLabel.instance` at a shared builder call, which made the value before anything read it ("made 2" against 2.4.5's "made 1"). 2.4.5 and 2.4.6 pass the wrapper.
+**Row:** the NestRoot creation-order row: checks' seeds 102, 116, 2013, 2691, 2940, 4166, 4653 and 4690, ga, and VH2's 9409942. Since batch 319, it also covers release acceptance's base-large seeds 817 and 1584 (lanes/checks/ra-319-base-large) and VH2's rr319 production seeds 21100227 and 21101152 (production-lazy-label-forced-early). On the line, the shared cycle functions take the plain value, so a call holding the lazy wrapper reads `.instance` before anything reads the value. 2.4.5 passes the wrapper.
 
-**Cause.** The type key typed such a parameter from the node records' cycle parameter (variantParameter). The records solve that parameter from the receive forms (CycleParameter.property(passing:requiredForms:)), which gives the plain value, whatever lazy wrapper the calls hold.
+**Fix.** It is e53d27704's change: TypeKeyBody.computeParameterTypes types a lazy cycle's variant parameter as the lazy wrapper a call of the class holds (`wrapperPassed`), and a call that holds the value passes `LazilyInstantiated<X> { x }`. It is narrowed in three ways, each of which keeps the value's type:
+- The class's own text reads the label (`cycleParameterTypesReadAsText`, `labelsTypedAsDeclared`), as a seam's fill or a text place does. This is what refused the two seam tests.
+- The value is optional (an onlyIfAvailable read). 2.4.5 types such a cycle `Label?` and passes the wrapper's instance at the closing call. Reader 1 found that taking the wrapper there made the value later than 2.4.5 (Sg4c).
+- Calls anywhere in the layout hold two different lazy wrappers of the label (`wrappersHeld`). Reader 1 found that the mixed graph g2m was newly refused there.
 
-**Fix.** TypeKeyBody.computeParameterTypes takes the lazy wrapper of the variant's value where some call of the class holds one and every call that holds one holds the same wrapper (TypeKeyBody.wrapperPassed). A call that holds the value then passes `LazilyInstantiated<X> { x }`. The value is made at first read, as the Manual says and as 2.4.5 and 2.4.6 do. The change is in production and touches nothing per seam or per mock root.
+**Tests.** The two seam tests pass again. New tests in SafeDIToolLazyCycleNearestDeclarationTests: generate_passesWrappersInstanceAlongCycle_whenOnlyIfAvailableLabelIsDeclaredLazilyInsideCycle and generate_passesValueAlongCycle_whenCycleMembersDeclareLabelInTwoLazyWrappers. Both outputs equal line b47ea1244's for the same graphs. The earlier generate_passesLazyWrapperAlongCycle_* tests and SafeDIToolSeamLazyCycleTests are kept.
 
-**The lead's two-declaration question (21:04Z).** Two types inside the cycle declare the label, one as the wrapper and one as the plain value. The output is byte-identical to 2.4.5 with the names swapped both ways (Aaa/Zzz and Zzz/Aaa) and in both declaration orders: the wrapper wins in all four. These are pinned in SafeDIToolLazyCycleNearestDeclarationTests as generate_passesLazyWrapperAlongCycle_when*. The single-declaration test pins the tree and the mock together, and both make the value at first read (lead, 22:04Z).
+Read by: independent reader subagent (two reads, of 8f017a69d and of 7b88db713); question: for which graph does the change give a different value than 2.4.5, or newly refuse a graph the line generates?; verdict: first read found two (Sg4c later than 2.4.5, g2m newly refused), both fixed in this head; second read found no graph; graphs it changes (k1, k3, k5, k6, k9, k3m, k6m) equal 2.4.5 in both modes; notes: lanes/cycles/read-nest.md
 
-**Ruled out of this row (lead 21:19Z and 22:04Z).**
-- Seeds 9118101, 9311888, 9316794 and 9119805 are seams with a hole, where 2.4.6 reads eagerly.
-- The base 290 mock is a mock where 2.4.6 reads eagerly.
-- The line is lazier in both. Values are the same instances and only creation order moves.
-- Evidence: lanes/cycles/nest-seam-evidence/README.md. Checks lists them as approved differences, and landing adds a Fixes line.
-- The rule "Eager instances at a lazy cycle's calls" in .claude/rules/cycle-generation.md now states what is left. A call of a function that takes the value reads the wrapper's `instance` at the call. Lazier than 2.4.6 is approved, earlier is a defect, and a mock and its tree agree.
-- New test: generate_passesLazyWrapperToFunctionLazyCycleClosesOn_whenSeamHasHole (SafeDIToolSeamLazyCycleTests).
-
-**Moved pin.** generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabelLazily now takes the wrapper, `__safeDI_tBuilder(mark: LazilyInstantiated<Mark>)`. Its parameter forms are those of 2.4.5 and 2.4.6, checked by generating the test's shape with both releases.
-
-**Not in this head.** The self-cycle graph gd (NestLabel builds NestRedeclarer, which declares nestLabel lazily) is still refused notLaidOut. It is a different records stage, and a second head follows (lead: don't hold this offer).
-
+**Found and not fixed (same on the line).** n3 and k8m are refused by head and line (notLaidOut) and generated by 2.4.5. k9m's stamped values differ from 2.4.5 on the line too. g5b/g5bm, a renamed Reader, is refused on both. Fixtures are listed in read-nest.md. Reported to the coordinator as rows.
 ## Offer lines
-tests: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: SourceRuleTests pass. Touched suites on 24fe3edb4 (base d25aa4b1a), filter Cycle|Lazy|Loop|SourceRule|TypeKey|Seam: 3,838 tests. The only reds are two tests on the line's known-failing list (closingCallPassesItsOwnSidesDeclaration_whenRingMember…, handsPlaceTheValueTheFunctionWasPassed_whenPlaceInsideFill…) and 6 known issues. After the batch 313 merge, filter Lazy|TypeKey|OnlyIfAvailableAliasAboveBuilderCycle|SourceRule: 715 tests, all pass after re-pinning the new mock test to batch 313's 0051e9125 (no override read beneath a parent without a configuration).
-lint: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: ./CLI/lint.sh clean.
-coverage: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: Scripts/changed-line-coverage.sh against d25aa4b1a5212bb739f9706b110d694e2546deda: 0 changed lines no test executed.
-values: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: touched-values CLEAN (touched 0 of 3,045, against line 0119238f4). laid-out-compile CLEAN (419 laid out, compile and pass). Value kit vs 2.4.5 (lanes/cycles/nest-seam-evidence/kit-*): the 8 checks seeds as base graphs, ga, 9409942 and the hand two-declaration shapes are equal in both modes.
-speed: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: one pass over a class's call sites per label passed, only for a class that is a variant of the per-type plan; no hot path touched.
-work: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: nothing new per seam or per mock root.
-removes: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: frees no refusal; fixes the NestRoot creation-order row (8 checks seeds, ga, 9409942).
-mt200f16: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
-H1200: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
-next: e53d27704f5b8d0613f77d1abf3c58a72677b6f5: the gd self-cycle refusal, then the unrun lines (productivity), then row 44.
+tests: eac5fb3ebff31033a02c168fd302e13217fe8236: SourceRuleTests pass. Suites SafeDIToolSeamHoleOnCycleTests, SafeDIToolSeamPlaceInsideFillTests, SafeDIToolLazyCycleNearestDeclarationTests and SafeDIToolSeamLazyCycleTests: 177/177 pass on the fix (8f017a69d), and both new tests pass on the head. On 7b88db713, touched suites with filter SourceRuleTests|Lazy|TypeKey|SafeDIToolSeam|Cycle ran 3,397 tests in 273 suites. The only red was the new two-wrapper test, whose fixture did not compile (a Sendable root holding an Instantiator). The head fixes that fixture; tests only.
+lint: eac5fb3ebff31033a02c168fd302e13217fe8236: ./CLI/lint.sh clean (push hook).
+coverage: eac5fb3ebff31033a02c168fd302e13217fe8236: read, not run through changed-line-coverage.sh: the wrappersHeld pass runs in every lazy cycle test; its two-wrapper arm runs in generate_passesValueAlongCycle_whenCycleMembersDeclareLabelInTwoLazyWrappers; the optional guard runs in generate_passesWrappersInstanceAlongCycle_whenOnlyIfAvailableLabelIsDeclaredLazilyInsideCycle; the text-read arm runs in the two seam tests.
+values: eac5fb3ebff31033a02c168fd302e13217fe8236: touched-values CLEAN (84 touched, 84 ran, against line b47ea1244). laid-out-compile CLEAN. freed-graphs --changed against batch 319 27bc6e36e CLEAN: changes no hunt graph's code, newly refuses 0, newly hangs 0 (533 graphs). Value kit vs 2.4.5 with the head's release tool: RA 817 and 1584, rr319 21100227 and 21101152: 0 of 4 wrong in both modes; the earlier row's 19 graphs (checks seeds, ga, 9409942, hand shapes): 0 wrong unstamped, and stamped only the three approved seam seeds 9311888, 9118101, 9316794 (lazier than 2.4.6, lanes/cycles/nest-seam-evidence), as on e53d27704; 50008310: 0 wrong in both modes.
+speed: eac5fb3ebff31033a02c168fd302e13217fe8236: one pass over the layout's call sites per label passed, before the typing loop, plus e53d27704's per-class pass; nothing per seam or per mock root.
+work: eac5fb3ebff31033a02c168fd302e13217fe8236: nothing new per seam or per mock root.
+removes: eac5fb3ebff31033a02c168fd302e13217fe8236: frees no refusal; fixes the NestRoot creation-order row (checks seeds, ga, 9409942, RA 817/1584, rr319 21100227/21101152).
+mt200f16: eac5fb3ebff31033a02c168fd302e13217fe8236: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
+H1200: eac5fb3ebff31033a02c168fd302e13217fe8236: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
+next: eac5fb3ebff31033a02c168fd302e13217fe8236: row 44 re-offer, then the loop-mates production row.
