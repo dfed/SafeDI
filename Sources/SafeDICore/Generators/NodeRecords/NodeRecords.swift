@@ -2514,7 +2514,7 @@ struct NodeRecords: Sendable {
 				}
 			}
 			// A mock's variant whose calls answer a read only if available `nil` at some calls and a value at others, where a
-			// scope around one call hides the label (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), takes the
+			// scope being built around one call hides the label (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), takes the
 			// label as one optional parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its
 			// own answer, the mock root's override at the root's call, as 2.4.5 writes each call's (read review D-4: `T5`'s
 			// one function, called by the mock root's `t5Builder`, by `T5`'s own, and beneath the `T4` being built).
