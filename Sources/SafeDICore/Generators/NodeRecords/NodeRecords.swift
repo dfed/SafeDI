@@ -2309,13 +2309,10 @@ struct NodeRecords: Sendable {
 			}
 			return parameters
 		}
-		// The frame of `variant`, whose parameters before its callers are asked are known: a mock's variant answers them to a
-		// caller that asks about it while it is being asked.
+		// The frame of `variant`, whose parameters before its callers are asked are known: a variant answers them to a caller
+		// that asks about it while it is being asked.
 		func twoWaysParametersFrame(of variant: VariantID) -> TwoWaysParametersFrame {
 			let parameters = twoWaysParametersBeforeCallers(of: variant)
-			guard world.isMockWorld else {
-				return TwoWaysParametersFrame(variant: variant, parameters: parameters, labelsReadFromAbove: [], callers: [])
-			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			let declaration = world.declaration(of: variant)
 			let labelsReadFromAbove = Set(world.reads(of: declaration).lazy.map { world.read($0) }.filter(\.channel.readsValueOfLabel).map { world.text(ofLabel: $0.label) })
@@ -2340,10 +2337,12 @@ struct NodeRecords: Sendable {
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
 				return parameters
 			}
-			// A mock's variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
+			// A variant whose tree reads from above a label a variant whose body calls it takes as a parameter, and does not
 			// declare, takes that label too: the variant's one function is declared in the root's body, beside its caller's, so
 			// it reads what each call passes, as the walk's function nested in its caller's reads the caller's parameter
-			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). A caller still
+			// (`Screen6` beneath `Screen5`, which takes the `mark` the `Screen0` a cycle builds again declares). In production
+			// too: a `Screen` function every `Panel` calls takes the `childBuilder` a `Row`'s `Panel` passes, and the `Panel`
+			// function its `_received` function calls takes it in turn, where a capture would read the root's. A caller still
 			// being asked answers what it takes so far, so a cycle of callers ends.
 			// The callers are asked from a stack of the variants being asked, in the order a call of each caller in turn would ask
 			// them, so a chain of callers as long as the world deepens no thread's stack (`TwoWaysParametersFrame`).
