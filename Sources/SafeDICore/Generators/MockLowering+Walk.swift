@@ -450,14 +450,20 @@ enum MockBuilderIsolation {
 			}
 		}
 		// Each reached type's `@Received` types a mock root that reaches it builds, as one that receives a type nothing above
-		// it provides promotes the type and builds it, read once.
+		// it provides promotes the type and builds it, read once. A renamed receive's type is its fulfilling property's.
 		var receivedTypesByType = [TypeDescription: [TypeDescription]]()
 		func receivedTypes(of type: TypeDescription) -> [TypeDescription] {
 			if let received = receivedTypesByType[type] {
 				return received
 			} else {
 				let received = (instantiables[type]?.dependencies ?? []).compactMap { dependency -> TypeDescription? in
-					guard case .received(onlyIfAvailable: false) = dependency.source, let receivedInstantiable = instantiables[dependency.asInstantiatedType] else { return nil }
+					let isPromotedWhereNothingProvidesIt = switch dependency.source {
+					case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable):
+						!onlyIfAvailable
+					case .instantiated, .forwarded:
+						false
+					}
+					guard isPromotedWhereNothingProvidesIt, let receivedInstantiable = instantiables[dependency.asInstantiatedType] else { return nil }
 					return receivedInstantiable.concreteInstantiable
 				}
 				receivedTypesByType[type] = received

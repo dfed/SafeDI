@@ -870,6 +870,85 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsBuilderWithoutMockAttributes_whenMockOfTypeWithoutAttributesBuildsTypeItReceivesUnderAnotherName() async throws {
+		// `Host` receives `Leaf` under another name, which its mock builds as `leaf` where nothing provides it, as it does an
+		// unrenamed receive: the builder takes none of `Leaf`'s attributes.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable {
+				    public init(renamed: Leaf) {
+				        self.renamed = renamed
+				    }
+
+				    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let renamed: Leaf
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles == [
+			"Host+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Host {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            leaf: (() -> Leaf)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                leaf: leaf
+			            )
+			        }
+
+			        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                leaf: (() -> Leaf)?
+			            ) {
+			                self.leaf = leaf
+			            }
+
+			            let leaf: (() -> Leaf)?
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Host {
+			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+			        let renamed: Leaf = leaf // Declared as Host.renamed
+			        return Host(renamed: renamed)
+			    }
+			}
+			#endif
+			""",
+			"Leaf+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Leaf {
+			    @MainActor static func mock() -> Leaf {
+			        Leaf()
+			    }
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader,
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
