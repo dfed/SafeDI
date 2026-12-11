@@ -2,6 +2,7 @@
 """Generates deep dependency graphs with a built SafeDITool whose every thread has a stack of half a megabyte.
 
 Usage: deep-graph-check.py TOOL DIRECTORY [--depth N] [--stack-kilobytes N] [--only NAME]…
+       deep-graph-check.py TOOL DIRECTORY --headroom [--depth N] [--only NAME]…
        deep-graph-check.py --list
 
 `generate` runs on concurrency threads, whose stack is half a megabyte on Apple platforms and eight megabytes on Linux,
@@ -13,6 +14,11 @@ built for a release, whose frames differ from a debug build's.
 
 `SafeDIToolDeepGraphTests` generates the same graphs in the tests' build, on one thread of half a megabyte. Keep the
 two lists in step: a new way for a graph to be deep joins both.
+
+`--headroom` reports instead of checking: for each graph, the smallest stack, in steps of sixteen kilobytes, on which
+TOOL generates it, and how much of the limit that leaves. It is for a debug build of the tool, which a package that
+builds SafeDITool from source runs in an Xcode build and whose frames are several times a release build's. A graph the
+tool cannot generate on the whole limit is reported as such. It fails nothing.
 
 Exit 0 when the tool generates every graph, 1 when it crashes or fails on one, 2 on a usage error or when the stack
 limit could not be shown to apply. Written for Linux; on macOS the limit reaches only the main thread, and the other
@@ -156,6 +162,7 @@ def main(arguments):
     parser.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
     parser.add_argument("--stack-kilobytes", type=int, default=DEFAULT_STACK_KILOBYTES)
     parser.add_argument("--only", action="append", default=[])
+    parser.add_argument("--headroom", action="store_true")
     parser.add_argument("--list", action="store_true")
     options = parser.parse_args(arguments)
     if options.list:
@@ -171,16 +178,15 @@ def main(arguments):
         return 2
     tool = os.path.abspath(options.tool)
     directory = os.path.abspath(options.directory)
-    # The soft limit only, which every process started from here inherits; this process's own stack is already mapped.
     _, hard = resource.getrlimit(resource.RLIMIT_STACK)
-    resource.setrlimit(resource.RLIMIT_STACK, (options.stack_kilobytes * 1024, hard))
-    if not stack_limit_applies(options.stack_kilobytes):
-        print(f"deep-graph-check.py: a process started here does not report a stack limit of {options.stack_kilobytes} KB, so the check would prove nothing", file=sys.stderr)
-        return 2
-    failures = []
-    for name, graph in GRAPHS.items():
-        if options.only and name not in options.only:
-            continue
+
+    def generated(name, graph, kilobytes):
+        """Generates `graph` with every thread of the tool on `kilobytes`: the seconds it took, or the failure."""
+        # The soft limit only, which every process started from here inherits; this process's own stack is already mapped.
+        resource.setrlimit(resource.RLIMIT_STACK, (kilobytes * 1024, hard))
+        if not stack_limit_applies(kilobytes):
+            print(f"deep-graph-check.py: a process started here does not report a stack limit of {kilobytes} KB, so the check would prove nothing", file=sys.stderr)
+            sys.exit(2)
         modules = graph(options.depth)
         folder = os.path.join(directory, name.replace(" ", "-"))
         shutil.rmtree(folder, ignore_errors=True)
@@ -190,8 +196,40 @@ def main(arguments):
         started = time.monotonic()
         try:
             SHAPES.generate(tool, modules, sources, os.path.join(folder, "output"))
-            print(f"ok      {name}: {options.depth} levels generated on a {options.stack_kilobytes} KB stack in {time.monotonic() - started:.1f} s", flush=True)
+            return time.monotonic() - started, None
         except SHAPES.Failure as failure:
+            return None, failure
+
+    chosen = [(name, graph) for name, graph in GRAPHS.items() if not options.only or name in options.only]
+    if options.headroom:
+        limit, step, largest = options.stack_kilobytes, 16, 0
+        for name, graph in chosen:
+            if generated(name, graph, limit)[0] is None:
+                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB", flush=True)
+                largest = None
+                continue
+            # The smallest passing multiple of the step: stacks below it overflow and stacks from it on do not.
+            low, high = 0, limit // step
+            while high - low > 1:
+                middle = (low + high) // 2
+                if generated(name, graph, middle * step)[0] is None:
+                    low = middle
+                else:
+                    high = middle
+            needed = high * step
+            largest = None if largest is None else max(largest, needed)
+            print(f"headroom  {name}: {options.depth} levels generate on {needed} KB, {100 * (limit - needed) // limit}% of {limit} KB left", flush=True)
+        if largest is None:
+            print(f"deep-graph-check.py: headroom: a graph does not generate on {limit} KB", flush=True)
+        else:
+            print(f"deep-graph-check.py: headroom: every graph generates on {largest} KB, {100 * (limit - largest) // limit}% of {limit} KB left", flush=True)
+        return 0
+    failures = []
+    for name, graph in chosen:
+        seconds, failure = generated(name, graph, options.stack_kilobytes)
+        if failure is None:
+            print(f"ok      {name}: {options.depth} levels generated on a {options.stack_kilobytes} KB stack in {seconds:.1f} s", flush=True)
+        else:
             failures.append(name)
             print(f"FAILED  {name}: {options.depth} levels on a {options.stack_kilobytes} KB stack: {failure}", flush=True)
             print(f"        A signal's exit (139 is a segmentation fault, 138 a bus error) on a graph this deep is a stack that overflowed: a walk recursed once per level. Walk with a stack of the walk's own that keeps the visiting order.", flush=True)

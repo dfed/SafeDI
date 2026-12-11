@@ -3998,6 +3998,22 @@ jobs:
         run: |
           bin=$(swift build --traits sourceBuild --show-bin-path)
           python3 -I Scripts/compile-generated-mocks.py --summary "$GITHUB_STEP_SUMMARY" "$bin/SafeDITool" "$bin" "$RUNNER_TEMP/compile-generated-mocks"
+      # A package that builds SafeDITool from source runs a debug build of it
+      # in an Xcode build, on threads of half a megabyte, and a debug build's
+      # frames are several times a release build's. This job has the only
+      # debug build of the tool, so it reports the smallest stack on which
+      # that tool generates each deep graph of Scripts/deep-graph-check.py at
+      # a hundred levels. A measure, so it is reported and fails nothing
+      # ("Performance measures are reported" in .claude/rules/ci.md).
+      - name: Report the Debug SafeDITool's Stack Headroom on Deep Graphs
+        run: |
+          bin=$(swift build --traits sourceBuild --show-bin-path)
+          {
+            echo '### Stack the debug SafeDITool needs for deep graphs'
+            echo '```'
+            python3 -I Scripts/deep-graph-check.py "$bin/SafeDITool" "$RUNNER_TEMP/deep-graph-headroom" --headroom --depth 100
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
