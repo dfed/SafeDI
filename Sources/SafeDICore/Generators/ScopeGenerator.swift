@@ -1344,6 +1344,10 @@ actor ScopeGenerator: Sendable {
 		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
 		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
 		var unavailableDependencyProperties = [Property]()
+		/// Those of `unavailableDependencyProperties` a type of the tree declares beneath another declaration of the label,
+		/// which hides `mock()`'s binding of the label there: `mock()` binds the override under a name apart, which the type
+		/// binds the label from (read review A-19).
+		var unavailableDependencyPropertiesHiddenBeneath = Set<Property>()
 		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
 		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
 		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it

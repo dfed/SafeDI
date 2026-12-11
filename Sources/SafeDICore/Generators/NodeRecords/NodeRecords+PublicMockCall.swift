@@ -500,8 +500,12 @@ extension NodeRecords {
 		guard isPassedNil || !(passesNil && handsDeclaration) || (world.isMockWorld && !isInsideFillTree) else { throw .onlyIfAvailable }
 		// A call inside a fill's tree reads its label by name inside the fill's function, which sees every name its caller's
 		// body declares, a later one too: where every caller passes `nil`, the walk passes `nil`, which the record spells, inside
-		// fills of two calls too.
-		return rootPassesNilOfAnotherType || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
+		// fills of two calls too. The root's `nil` of a label `mock()` takes of another type is one route's `nil`, as a call
+		// answered by nothing is: where another route hands a declaration, the record reads the label, so that route passes
+		// its value, and the layout keeps the function apart on the root's route, whose read resolves to the value of the
+		// other type and so passes `nil`, as 2.4.5 does on each route; spelling `nil` here would pass it on every route
+		// (mock_passesFirstsHolderToCallAndSecondsNil_whenOneRouteToCallReachesRootTakingLabelOfAnotherType).
+		return (rootPassesNilOfAnotherType && !handsDeclaration) || (!isPassedNil && isInsideFillTree && passesNil) ? .nil : .binding(label: dependency.property.label)
 	}
 
 	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
