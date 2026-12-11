@@ -689,6 +689,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 				guard let renameCaller, renamedLabelsAnsweredApartByVariant[Int(renameCaller.caller)].contains(renameCaller.label) || renamedLabelsAnsweredApartByVariant[rename].contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
 				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsRootWrappersInstance || renamesBoundToLazyWrapper.contains(rename), readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
 			}
+		} else {
+			// In a mock's world, a label each call answers apart (`labelsAnsweredPerCall`) is taken by the one function of each
+			// variant that reads it as an optional parameter, `nil` where a call sees none, so a rename bound to a lazy wrapper
+			// of it reads the wrapper's instance through that optional, as a production function reads it (above).
+			for (rename, renameCaller) in renameCallerByVariant.enumerated() {
+				guard let renameCaller, renamesBoundToLazyWrapper.contains(rename), labelsAnsweredPerCall.contains(renameCaller.label), case let .bound(_, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, _, readsOptionalWrapper, readsOptionalCycleParameter) = renameBindingByVariant[rename] else { continue }
+				renameBindingByVariant[rename] = .bound(fulfillingBindingIsOptional: true, fulfillingBindingIsLazyWrapper: fulfillingBindingIsLazyWrapper, readsRootWrappersInstance: readsRootWrappersInstance, readsWrapperFromOptionalParameter: true, readsOptionalWrapper: readsOptionalWrapper, readsOptionalCycleParameter: readsOptionalCycleParameter)
+			}
 		}
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
