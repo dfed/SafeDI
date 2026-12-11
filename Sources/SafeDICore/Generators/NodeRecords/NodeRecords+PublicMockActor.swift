@@ -122,9 +122,40 @@ extension NodeRecords {
 		      isOverriddenByConfiguration(declaration, in: world),
 		      !isBuiltInSendableFunction(declaration, in: world),
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
-		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
+		      configurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
 		return true
+	}
+
+	/// The default-valued arguments of `declaration`'s construction that it reads from a configuration: every field of its
+	/// configuration, but where the node, of a type with a hand-written mock, is built with `init` on a cycle beside a node
+	/// the hand-written mock builds, only those the hand-written mock declares too
+	/// (`mockFieldArgumentsReadAfresh(of:among:in:)`): the node finds its place among those entered above it, which hold
+	/// its type's configuration, the hand-written mock's. The rest the construction leaves to its own default.
+	private static func configurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
+		let fieldArguments = mockConfigurationFieldArguments(of: declaration, in: world)
+		guard readsHandWrittenMocksConfigurationOnCycle(declaration, in: world) else { return fieldArguments }
+		return mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
+	}
+
+	/// Whether `declaration`, of a type with a hand-written mock, is built with `init` on a cycle of a world where a node of
+	/// its type is built with the hand-written mock. Asked only of such a node with a `@Sendable` `@autoclosure` field.
+	private static func readsHandWrittenMocksConfigurationOnCycle(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard world.isOnCycle(declaration), world.construction(of: declaration) != .handWrittenMock, instantiable.mockInitializer != nil else { return false }
+		let concreteType = instantiable.concreteInstantiable
+		return (1..<Int32(world.declarationCount)).contains { other in
+			world.construction(of: other) == .handWrittenMock && world.scope(of: other).instantiable.concreteInstantiable == concreteType
+		}
+	}
+
+	/// Whether the construction of `declaration`, a type with a hand-written mock built with `init` on a cycle beside a
+	/// node its hand-written mock builds (`readsHandWrittenMocksConfigurationOnCycle(_:in:)`), leaves each of its `@Sendable` `@autoclosure` arguments to its own default: it reads
+	/// none of them from a configuration (`configurationFieldArguments(of:in:)`), so the construction passes none, as the
+	/// walk does, and nothing is extracted for them.
+	static func leavesSendableAutoclosuresToTheirDefaults(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard readsHandWrittenMocksConfigurationOnCycle(declaration, in: world) else { return false }
+		return !configurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 	}
 
 	/// Whether `declaration`, a configured constant or wrapper whose function is not `@Sendable`, of an internal mock's world
@@ -163,9 +194,12 @@ extension NodeRecords {
 	/// The parameters of the function of `declaration`, a node `takesSendableAutoclosureFieldsAsArguments(_:in:)` holds:
 	/// one for each field its construction passes to a `@Sendable` `@autoclosure`, at that argument's position, each named
 	/// as the walk names its local of the field, apart from every node's label and function, and each call's argument,
-	/// read of `configuration`, the overrides that call hands. Empty for any other node.
-	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
-		guard takesSendableAutoclosureFieldsAsArguments(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
+	/// read of `configuration`, the overrides that call hands. Empty for any other node, and for one reached only beneath an
+	/// edge the configurations leave out (`hasConfiguration` false): its construction reads no field of a configuration
+	/// handed to it (`mockConstructionRecord`'s `fieldArgumentsPassed`), so a call that read one would make a configuration,
+	/// evaluating its defaults, at each build, where the walk makes none.
+	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, hasConfiguration: Bool, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
+		guard hasConfiguration, takesSendableAutoclosureFieldsAsArguments(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		// A configuration chosen by whether the place is entered left out is spelled whole before its member is read.
 		let configuration: ValuePath = if case .spliced = configuration {
@@ -238,9 +272,11 @@ extension NodeRecords {
 		guard world.isMockWorld, world.mockRootNames.publicMock == nil else { return nil }
 		// A node whose function or whose parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`),
 		// which no local is read from, is handed its fields as its function's arguments instead
-		// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`).
+		// (`takesSendableAutoclosureFieldsAsArguments(_:in:)`). Nor does a node reached only beneath an edge the
+		// configurations leave out, which has no configuration to read a field of (`MockEnteredSlots.hasConfigurationByDeclaration`):
+		// the walk builds it with no override, and its parent's body, handed no overrides, binds no local.
 		let starts = (1..<Int32(world.declarationCount)).filter { declaration in
-			startsSendableAutoclosureExtraction(declaration, in: world) && !(slots.map { slots in takesMockEnteredPlaces(declaration, in: slots) || world.parents(of: declaration).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) } ?? false)
+			startsSendableAutoclosureExtraction(declaration, in: world) && !(slots.map { slots in !slots.hasConfigurationByDeclaration[Int(declaration)] || takesMockEnteredPlaces(declaration, in: slots) || world.parents(of: declaration).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) } ?? false)
 		}
 		guard !starts.isEmpty else { return nil }
 		var startByDeclaration = [DeclarationID?](repeating: nil, count: world.declarationCount)
