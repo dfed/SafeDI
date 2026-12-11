@@ -240,7 +240,10 @@ extension NodeRecords {
 			let isLeftOut: ValuePath
 			if !enteredSlots.readsLeftOutAsParameterByDeclaration[Int(declaration)] {
 				isLeftOut = .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
-			} else if record.hasFunction {
+			} else {
+				// Such a node has a function of its own: it reads a field of its configuration, or builds a node that does
+				// (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`), so it declares one (`alwaysDeclaresFunction`, or
+				// its children).
 				isLeftOut = .passedArgument(ReservedName.mockIsLeftOutParameterName)
 				record.passedArguments.append(PassedArgument(
 					parameterName: ReservedName.mockIsLeftOutParameterName,
@@ -248,8 +251,6 @@ extension NodeRecords {
 					value: mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
 					staysOutsideSendableFunctions: false,
 				))
-			} else {
-				isLeftOut = mockIsLeftOutRead(of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots)
 			}
 			var leftOut = ConstructionAlternative(
 				closure: isLeftOut,

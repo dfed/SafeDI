@@ -165,8 +165,7 @@ extension NodeRecords {
 	/// `code` with each place whose `@Sendable` function is handed the flag of the places its body was entered with
 	/// (`mockIsLeftOutRead(of:builtBy:in:slots:)`) handing it a local instead, bound to that flag just before the place.
 	private static func mockIsLeftOutBindingBeforeSendableFunction(_ code: GeneratedCode) -> GeneratedCode {
-		switch code.node {
-		case let .sequence(pieces):
+		if case let .sequence(pieces) = code.node {
 			// The binding joins the places the sequence holds, which the layout reads one after another
 			// (`TypeKeyBody.statementCodes(of:)`), rather than a sequence of its own inside it.
 			return .sequence(pieces.flatMap { piece -> [GeneratedCode] in
@@ -174,9 +173,10 @@ extension NodeRecords {
 				guard case .place = piece.node, case let .sequence(boundPieces) = bound.node else { return [bound] }
 				return boundPieces
 			})
-		case let .place(plan):
+		} else {
 			let enteredIsLeftOut = ValuePath.member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
-			guard case var .built(built) = plan.record,
+			guard case let .place(plan) = code.node,
+			      case var .built(built) = plan.record,
 			      built.isSendable,
 			      let index = built.passedArguments.firstIndex(where: { $0.parameterName == ReservedName.mockIsLeftOutParameterName && $0.value == enteredIsLeftOut })
 			else { return code }
@@ -188,17 +188,14 @@ extension NodeRecords {
 				.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: enteredIsLeftOut)))),
 				.place(plan.with(record: .built(built))),
 			])
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return code
 		}
 	}
 
 	private static func mockPlaceResolvingIsLeftOut(_ code: GeneratedCode, readingIsLeftOutOf declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> GeneratedCode {
-		switch code.node {
-		case let .sequence(pieces):
+		if case let .sequence(pieces) = code.node {
 			return .sequence(pieces.map { mockPlaceResolvingIsLeftOut($0, readingIsLeftOutOf: declaration, builtBy: parent, in: world, slots: slots) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record else { return code }
+		} else {
+			guard case let .place(plan) = code.node, case var .built(built) = plan.record else { return code }
 			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 			let firstParentsRead = mockIsLeftOutRead(of: declaration, builtBy: firstParent, in: world, slots: slots)
 			let read = mockIsLeftOutRead(of: declaration, builtBy: parent, in: world, slots: slots)
@@ -208,18 +205,7 @@ extension NodeRecords {
 					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: read, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 					: argument
 			}
-			if !built.hasFunction {
-				built.alternatives = built.alternatives.map { alternative in
-					guard alternative.closure == firstParentsRead else { return alternative }
-					var readHere = ConstructionAlternative(closure: read, bindingName: alternative.bindingName, requiresAbsent: alternative.requiresAbsent, use: alternative.use, resultWrapper: alternative.resultWrapper)
-					readHere.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
-					readHere.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
-					return readHere
-				}
-			}
 			return .place(plan.with(record: .built(built)))
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return code
 		}
 	}
 
