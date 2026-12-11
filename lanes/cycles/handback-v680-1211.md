@@ -1,22 +1,26 @@
 # Hand-back: seed 9119680 wrong value (row 75), 2.4.7, 12-11
 
-**Head:** 7d66d510a300dcffe46698c15c48781cbd4c1282 on claude/project-thread-nf6p5e-v680. It is one commit, d3439023b802016ee698da205dd394beccfef252, on line batch 313 0119238f4af2a25c1d219e81ab9bd8dd35aa936b, merged with line batch 314 b47ea124466f21d974a7a51167a3a37d8a2030a0.
+**Head:** b1aa8fc0f3627f5dc09f2be489694cceb28f3543 on claude/project-thread-nf6p5e-v680, on line batch 314 b47ea124466f21d974a7a51167a3a37d8a2030a0. Against the line it changes one emission function and adds tests. The earlier head 7d66d510a (a NodeRecords change) is replaced: a reader found a sibling graph (Root builds Reader and Screen) where it made a wrong value.
 
-**Row:** row 75, graph fuzzer seed 9119680, a wrong value in a mock (stamped mode). It was bisected to cycles' cd0cb5a67. The mock top's `__safeDI_reader(…)` passed nil for the onlyIfAvailable label `cycle6Tag`, where 2.4.5 passes the top's override (`tag_lazilyInstantiated`). Probes `CycleA.mock(cycle6Tag)` and every field differed.
+**Row:** row 75, graph fuzzer seed 9119680, a wrong value in a mock (stamped mode). It was bisected to cycles' cd0cb5a67. The mock top's `__safeDI_reader(…)` passed nil for the onlyIfAvailable label `cycle6Tag`, where 2.4.5 passes the top's override (`tag_lazilyInstantiated`).
 
-**Cause.** cd0cb5a67 made a configured constant (a type whose `SafeDIMockConfiguration` has a default-argument field) "built in its callers' body" in any mock world with a cycle (NodeRecords.isBuiltInCallersBody). Emission still writes such a constant its own function where the mock root's body calls it. That call then had no name for the onlyIfAvailable label the root binds apart, so it passed nil.
+**Cause.** cd0cb5a67 made a configured constant "built in its callers' body" in any mock world with a cycle. Emission still writes such a constant its own function where the mock root's body calls it. That function's construction read the label as the function's own body sees it, where no call passes it, so it spelled nil instead of the name the mock root binds apart.
 
-**Fix.** A configured constant keeps its own function where the mock root's body calls it, in a world with a cycle too. One condition in NodeRecords.isBuiltInCallersBody: `world.cycleFacts == nil || world.calls(of: world.rootVariant).contains(variant)`. A configured constant that only the cycle's functions build still reads the label as its caller's parameter, as before (corpus seed 757's `S757_Cycle4Reader`).
+**Fix.** TypeKeyBody+Spelling `spelledArgumentValues`: the construction a function returns, where only the mock root's body calls that function, reads as the root's body does (`PlaceRead.readInRootBody`), and a read that names the root's name apart (`rootBodyLabel`) never collapses to nil. The function captures that name. A construction made earlier in the function (an inline value of a Holder) reads what the function's body sees, as before. Records are unchanged from the line.
 
-**Test.** mock_passesTopsOverrideToConfiguredConstant_whenCycleBuildsConstantAgainBeneathDeclarationOfItsLabel (SafeDIToolNodeRecordsMockOnlyIfAvailableTests). The hand fixture is Screen/Detail/Reader/Tag/Stamp/Service, and the test pins the whole mock. The top passes `tag_lazilyInstantiated`, and the cycle passes its own `tag`.
+**Tests.** In SafeDIToolNodeRecordsMockOnlyIfAvailableTests: mock_passesTopsOverrideToConfiguredConstant_whenCycleBuildsConstantAgainBeneathDeclarationOfItsLabel (re-pinned; the top passes `tag_lazilyInstantiated`, the cycle its own `tag`), and new mock_passesTopsOverrideToConfiguredConstant_whenMockRootOutsideCycleBuildsConstantCycleMemberBuildsAgain (the reader's sibling shape). The suite passes 41/41.
+
+**Found and not fixed.** The second reader found graphs that differ from 2.4.5 the same way on the line, not changed by this head: a wrapped Reader at the mock root whose value depends on the order of the root's properties (w4, w5), a wrapped Reader at the root and in Screen (u7, u8), and x1 to x3. Fixtures: /root/pt/v680read2/keep in the cycles container, notes lanes/cycles/read-v680-2.md. Reported as a new row. No fuzzer roll is added: the seed is a corpus seed already.
+
+Read by: independent reader subagent (second, on b1aa8fc0f); question: does the emission change fire on any graph where the function's construction should read its own body's name, or leave any sibling of the seed wrong?; verdict: no graph found where the change fires wrongly; the neighbours it found are the same on the line; notes: lanes/cycles/read-v680-2.md
 ## Offer lines
-tests: 7d66d510a300dcffe46698c15c48781cbd4c1282: SourceRuleTests pass on 7d66d510a (123 tests). On d3439023b, touched suites with filter SafeDIToolMockTests|NodeRecords|OnlyIfAvailable|Cycle|SourceRule: 4,652 tests in 306 suites pass, with 4 known issues. SafeDIToolNodeRecordsMockOnlyIfAvailableTests: 40/40 pass. The merge of b47ea1244 was clean, with no conflict.
-lint: 7d66d510a300dcffe46698c15c48781cbd4c1282: ./CLI/lint.sh clean (push hook).
-coverage: 7d66d510a300dcffe46698c15c48781cbd4c1282: the only changed source line is the return expression of NodeRecords.isBuiltInCallersBody. It runs in the new test and in every mock suite above.
-values: 7d66d510a300dcffe46698c15c48781cbd4c1282: seed 9119680 against 2.4.5 with the head's release tool: 0 wrong in both modes (117 stamped and 105 unstamped probes). It was red stamped before the fix. The hand fixture is GREEN in both modes. touched-values CLEAN (1 touched, public/714, equal in both modes, against line b47ea1244). freed-graphs --changed CLEAN: the head changes no hunt graph's code, newly refuses 0 and newly hangs 0 (14,622 graphs). laid-out-compile CLEAN (421 laid out, compile and pass).
-speed: 7d66d510a300dcffe46698c15c48781cbd4c1282: one lookup in the root variant's calls, and only for configured constants in a mock world with a cycle.
-work: 7d66d510a300dcffe46698c15c48781cbd4c1282: nothing new per seam or per mock root.
-removes: 7d66d510a300dcffe46698c15c48781cbd4c1282: frees no refusal; fixes row 75's wrong value (seed 9119680).
-mt200f16: 7d66d510a300dcffe46698c15c48781cbd4c1282: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
-H1200: 7d66d510a300dcffe46698c15c48781cbd4c1282: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
-next: 7d66d510a300dcffe46698c15c48781cbd4c1282: row 44 with row 67's graphs, then the unrun lines (productivity).
+tests: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: SourceRuleTests pass. Touched suites on b1aa8fc0f (filter SafeDIToolMockTests|NodeRecords|OnlyIfAvailable|Cycle|SourceRule|TypeKey): 4,770 tests in 309 suites pass, with 4 known issues. SafeDIToolNodeRecordsMockOnlyIfAvailableTests 41/41.
+lint: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: ./CLI/lint.sh clean (push hook).
+coverage: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: the changed lines of spelledArgumentValues run in every mock suite above; readsRootName's true arm runs in both new and re-pinned tests.
+values: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: seed 9119680 against 2.4.5 with the head's release tool: 0 wrong in both modes (117 stamped and 105 unstamped probes). The hand fixture and the reader's sibling graphs v4, v4h, v4i: GREEN in both modes. touched-values CLEAN (touched 0 of 3,045 graphs, against line b47ea1244). laid-out-compile CLEAN (421 laid out, compile and pass). freed-graphs --changed --extra CLEAN: the head changes no graph's code in 509 hunt and extra graphs, newly refuses 0 and newly hangs 0.
+speed: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: one comparison per call statement spelled; nothing new per seam or per mock root.
+work: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: nothing new per seam or per mock root.
+removes: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: frees no refusal; fixes row 75's wrong value (seed 9119680).
+mt200f16: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
+H1200: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: pending (against 2.4.6 the Mac measures once per cut, rows-246.sh)
+next: b1aa8fc0f3627f5dc09f2be489694cceb28f3543: row 44 with row 67's graphs, NestRoot re-offer.
