@@ -316,6 +316,767 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLeafInsideFillNoOverrideClosure_whenRootBuildsUnconfiguredLeafThroughBuilderToo() async throws {
+		// `Root`’s own tree builds `Part` through `Other`’s builder, so `Part` has a function that takes its override
+		// closure, and `Panel`’s fill builds it again. No override reaches the fill, and `Part` has no configuration, so the
+		// fill’s call hands no override closure, never a value made of the closure’s optional type.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Panel.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(serviceBuilder: ErasedInstantiator<Int, any Service>) { self.serviceBuilder = serviceBuilder }
+			    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<Int, any Service>
+			}
+
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(serviceBuilder: ErasedInstantiator<Int, any Service>) { self.serviceBuilder = serviceBuilder }
+			    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<Int, any Service>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public final class LiveService: Service, Instantiable {
+			    public init(identifier: Int, partBuilder: Instantiator<Part>) { self.identifier = identifier; self.partBuilder = partBuilder }
+			    @Forwarded public let identifier: Int
+			    @Instantiated public let partBuilder: Instantiator<Part>
+			}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(panel: Panel, other: Other) { self.panel = panel; self.other = other }
+			    @Instantiated let panel: Panel
+			    @Instantiated let other: Other
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)? = nil,
+		            other: Other.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                other: other
+		            )
+		        }
+
+		        var panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)? { __safeDI_storage.panel }
+		        var other: Other.SafeDIMockConfiguration { __safeDI_storage.other }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)?,
+		                other: Other.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		                self.other = other
+		            }
+
+		            let panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)?
+		            let other: Other.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveService_ServiceBuilder: ErasedInstantiator<Int, any Service>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_panel() -> Panel {
+		            func __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder() -> ErasedInstantiator<Int, any Service>.Builder {
+		                func __safeDI_serviceBuilder(identifier: Int) -> LiveService {
+		                    func __safeDI_partBuilder(safeDIOverrides: (() -> Part)?) -> Part {
+		                        Part()
+		                    }
+		                    let partBuilder = Instantiator<Part> {
+		                        __safeDI_partBuilder(safeDIOverrides: nil)
+		                    }
+		                    return LiveService(identifier: identifier, partBuilder: partBuilder)
+		                }
+		                return { forwarded in __safeDI_serviceBuilder(identifier: forwarded) }
+		            }
+		            func __safeDI_liveService_ServiceBuilder_Panel() -> Panel.SafeDIMockScope_LiveService_Service.__safeDI_Builder<any Service> {
+		                .init(serviceBuilder: { _ in __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder() })
+		            }
+		            _ = Panel.__safeDI_Panel_mock_F4A9B1F0C7B0661E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveService_ServiceBuilder ?? __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder()) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: liveService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveService_ServiceBuilder_Panel()) }
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        func __safeDI_serviceBuilder(identifier: Int, safeDIOverrides: LiveService.SafeDIMockConfiguration) -> any Service {
+		            let partBuilder = Instantiator<Part> {
+		                __safeDI_partBuilder(safeDIOverrides: safeDIOverrides.partBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(identifier, partBuilder) } else { LiveService(identifier: identifier, partBuilder: partBuilder) }
+		        }
+		        func __safeDI_partBuilder(safeDIOverrides: (() -> Part)?) -> Part {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Part() }
+		        }
+		        func __safeDI_other(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
+		            let serviceBuilder = ErasedInstantiator<Int, any Service> {
+		                __safeDI_serviceBuilder(identifier: $0, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Other(serviceBuilder: serviceBuilder) }
+		        }
+		        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+		        return Root(panel: panel, other: other)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension LiveService {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            partBuilder: (() -> Part)? = nil,
+		            _ safeDIBuilder: ((Int, Instantiator<Part>) -> LiveService)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                partBuilder: partBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var partBuilder: (() -> Part)? { __safeDI_storage.partBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Instantiator<Part>) -> LiveService)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                partBuilder: (() -> Part)?,
+		                safeDIBuilder: ((Int, Instantiator<Part>) -> LiveService)?
+		            ) {
+		                self.partBuilder = partBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let partBuilder: (() -> Part)?
+		            let safeDIBuilder: ((Int, Instantiator<Part>) -> LiveService)?
+		        }
+		    }
+		}
+
+		extension Other {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            serviceBuilder: LiveService.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Other)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                serviceBuilder: serviceBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var serviceBuilder: LiveService.SafeDIMockConfiguration { __safeDI_storage.serviceBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Other)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                serviceBuilder: LiveService.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Other)?
+		            ) {
+		                self.serviceBuilder = serviceBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let serviceBuilder: LiveService.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Other)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLeafInsideFillNewPlacesWithConfigurationMadeAfresh_whenLeafFunctionTakesPlacesEntered() async throws {
+		// `LiveService` is on a cycle through `Sheet`’s builder, so the function of `Token`, which takes a default-valued
+		// parameter, takes the places entered. `Panel`’s fill builds `Token` again, where no override reaches: the fill’s
+		// call hands it new places that hold a configuration made afresh, whose field holds the default production’s call
+		// takes.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "corepkg", swiftFileContentByFilePath: ["Panel.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(serviceBuilder: ErasedInstantiator<Int, any Service>) { self.serviceBuilder = serviceBuilder }
+			    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<Int, any Service>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Sheet: Instantiable {
+			    public init(serviceBuilder: ErasedInstantiator<Int, any Service>) { self.serviceBuilder = serviceBuilder }
+			    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<Int, any Service>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import SafeDI
+
+			public final class Stamp: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init(stamp: Stamp = Stamp()) { self.stamp = stamp }
+			    public let stamp: Stamp
+			}
+
+			@Instantiable
+			public final class LiveService: Service, Instantiable {
+			    public init(identifier: Int, token: Token, sheetBuilder: Instantiator<Sheet>) { self.identifier = identifier; self.token = token; self.sheetBuilder = sheetBuilder }
+			    @Forwarded public let identifier: Int
+			    @Instantiated public let token: Token
+			    @Instantiated public let sheetBuilder: Instantiator<Sheet>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(panel: Panel, sheet: Sheet) { self.panel = panel; self.sheet = sheet }
+			    @Instantiated let panel: Panel
+			    @Instantiated let sheet: Sheet
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		let output = generated.modules["App"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)? = nil,
+		            sheet: Sheet.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                sheet: sheet
+		            )
+		        }
+
+		        var panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)? { __safeDI_storage.panel }
+		        var sheet: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheet }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)?,
+		                sheet: Sheet.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		                self.sheet = sheet
+		            }
+
+		            let panel: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Panel)?
+		            let sheet: Sheet.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveService_ServiceBuilder: ErasedInstantiator<Int, any Service>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_panel() -> Panel {
+		            func __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder() -> ErasedInstantiator<Int, any Service>.Builder {
+		                func __safeDI_serviceBuilder(identifier: Int, __safeDI_entered: __safeDI_Entered<LiveService.SafeDIMockConfiguration>) -> LiveService {
+		                    func __safeDI_token(__safeDI_entered: __safeDI_Entered<Token.SafeDIMockConfiguration>) -> Token {
+		                        return Token(stamp: __safeDI_entered.configuration.stamp)
+		                    }
+		                    let token: Token = __safeDI_token(__safeDI_entered: __safeDI_Entered(configuration: Token.SafeDIMockConfiguration()))
+		                    let sheetBuilder = Instantiator<Sheet> { __safeDI_sheetBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Sheet.SafeDIMockConfiguration(), nearestOfType: true)) }
+		                    return LiveService(identifier: identifier, token: token, sheetBuilder: sheetBuilder)
+		                }
+		                func __safeDI_sheetBuilder(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		                    let serviceBuilder = ErasedInstantiator<Int, any Service> {
+		                        __safeDI_serviceBuilder(identifier: $0, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveService.SafeDIMockConfiguration()))
+		                    }
+		                    return if __safeDI_entered.isLeftOut { Sheet(serviceBuilder: serviceBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Sheet(serviceBuilder: serviceBuilder) }
+		                }
+		                return { forwarded in __safeDI_serviceBuilder(identifier: forwarded, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveService.SafeDIMockConfiguration())) }
+		            }
+		            func __safeDI_liveService_ServiceBuilder_Panel() -> Panel.SafeDIMockScope_LiveService_Service.__safeDI_Builder<any Service> {
+		                .init(serviceBuilder: { _ in __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder() })
+		            }
+		            _ = Panel.__safeDI_Panel_mock_F4A9B1F0C7B0661E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveService_ServiceBuilder ?? __safeDI_liveService_ServiceBuilder_Panel_serviceBuilder()) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: liveService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveService_ServiceBuilder_Panel()) }
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        func __safeDI_serviceBuilder(identifier: Int, __safeDI_entered: __safeDI_Entered<LiveService.SafeDIMockConfiguration>) -> any Service {
+		            let token: Token = __safeDI_token(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Token.SafeDIMockConfiguration() : __safeDI_entered.configuration.token))
+		            let sheetBuilder = Instantiator<Sheet> { __safeDI_sheetBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Sheet.SafeDIMockConfiguration() : __safeDI_entered.configuration.sheetBuilder, nearestOfType: true)) }
+		            return if let liveService_ServiceBuilder, __safeDI_entered.configuration.safeDIBuilder == nil { liveService_ServiceBuilder(identifier) } else if __safeDI_entered.isLeftOut { LiveService(identifier: identifier, token: token, sheetBuilder: sheetBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(identifier, token, sheetBuilder) } else { LiveService(identifier: identifier, token: token, sheetBuilder: sheetBuilder) }
+		        }
+		        func __safeDI_sheetBuilder(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let serviceBuilder = ErasedInstantiator<Int, any Service> { __safeDI_serviceBuilder(identifier: $0, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveService.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Sheet(serviceBuilder: serviceBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Sheet(serviceBuilder: serviceBuilder) }
+		        }
+		        func __safeDI_token(__safeDI_entered: __safeDI_Entered<Token.SafeDIMockConfiguration>) -> Token {
+		            return if __safeDI_entered.isLeftOut { Token() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp) } else { Token(stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_sheet(__safeDI_entered: __safeDI_Entered<Sheet.SafeDIMockConfiguration>) -> Sheet {
+		            let serviceBuilder = ErasedInstantiator<Int, any Service> { __safeDI_serviceBuilder(identifier: $0, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveService.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Sheet(serviceBuilder: serviceBuilder) }
+		        }
+		        let sheet: Sheet = __safeDI_sheet(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.sheet))
+		        return Root(panel: panel, sheet: sheet)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Token {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: Stamp = Stamp(),
+		            _ safeDIBuilder: ((Stamp) -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: Stamp { __safeDI_storage.stamp }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Stamp) -> Token)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: Stamp,
+		                safeDIBuilder: ((Stamp) -> Token)?
+		            ) {
+		                self.stamp = stamp
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: Stamp
+		            let safeDIBuilder: ((Stamp) -> Token)?
+		        }
+		    }
+		}
+
+		extension LiveService {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            token: Token.SafeDIMockConfiguration = .init(),
+		            sheetBuilder: Sheet.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Int, Token, Instantiator<Sheet>) -> LiveService)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                sheetBuilder: sheetBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var token: Token.SafeDIMockConfiguration { __safeDI_storage.token }
+		        var sheetBuilder: Sheet.SafeDIMockConfiguration { __safeDI_storage.sheetBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Token, Instantiator<Sheet>) -> LiveService)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: Token.SafeDIMockConfiguration,
+		                sheetBuilder: Sheet.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Int, Token, Instantiator<Sheet>) -> LiveService)?
+		            ) {
+		                self.token = token
+		                self.sheetBuilder = sheetBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let token: Token.SafeDIMockConfiguration
+		            let sheetBuilder: Sheet.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Int, Token, Instantiator<Sheet>) -> LiveService)?
+		        }
+		    }
+		}
+
+		extension Sheet {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Sheet)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Sheet)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Sheet)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Service>) -> Sheet)?
+		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let isLeftOut: Bool
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        self.isLeftOut = isLeftOut
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+		        self.made = made
+		        self.top = top
+		        self.isLeftOut = isLeftOut
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    let isLeftOut: Bool
+		    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		    }
+		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLeafInsideFillNoOverrideClosure_whenPublicMockBuildsUnconfiguredLeafLazilyToo() async throws {
+		// `Holder`’s public mock builds `Leaf` lazily, so `Leaf` has a function that takes its override closure, and the
+		// fill of the hole of `Screen`’s public mock, which `Holder` calls, builds it again through `DefaultService`. No
+		// override reaches the fill, and `Leaf` has no configuration, so the fill’s call hands no override closure, never a
+		// value made of the closure’s optional type.
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Leaf.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import Base
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: any Service) { self.service = service }
+			    @Instantiated let service: any Service
+			}
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Mid", packageName: "midpkg", swiftFileContentByFilePath: ["Holder.swift": """
+			import Base
+			import Feature
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(leaf: LazilyInstantiated<Leaf>) { self.leaf = leaf }
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Holder: Instantiable {
+			    init(leaf: LazilyInstantiated<Leaf>, screenBuilder: Instantiator<Screen>) { self.leaf = leaf; self.screenBuilder = screenBuilder }
+			    @Instantiated let leaf: LazilyInstantiated<Leaf>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			"""], dependencies: ["Base", "Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Holder" {
+			reports.append(report)
+		}
+		let output = generated.modules["Mid"]?.generatedFiles.values.first
+		#expect(output == generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            leaf: (() -> Leaf)? = nil,
+		            screenBuilder: ((@escaping () -> any Service) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                screenBuilder: screenBuilder
+		            )
+		        }
+
+		        public var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        public var screenBuilder: ((@escaping () -> any Service) -> Screen)? { __safeDI_storage.screenBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                screenBuilder: ((@escaping () -> any Service) -> Screen)?
+		            ) {
+		                self.leaf = leaf
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let screenBuilder: ((@escaping () -> any Service) -> Screen)?
+		        }
+		    }
+
+		    // SafeDI counts `Service` as `public`: no module it reads declares it narrower. If `Service` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    public static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        Holder.__safeDI_mock(serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        func __safeDI_leaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        }
+		        let leaf = LazilyInstantiated<Leaf> {
+		            __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		        }
+		        func __safeDI_screenBuilder() -> Screen {
+		            func __safeDI_serviceBuilder_Screen_service() -> any Service {
+		                func __safeDI_service() -> DefaultService {
+		                    func __safeDI_leaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
+		                        Leaf()
+		                    }
+		                    let leaf = LazilyInstantiated<Leaf> {
+		                        __safeDI_leaf(safeDIOverrides: nil)
+		                    }
+		                    return DefaultService(leaf: leaf)
+		                }
+		                let service: any Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		                .init(service: { _ in __safeDI_serviceBuilder_Screen_service() })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_serviceBuilder_Screen_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen()) }
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        return Holder(leaf: leaf, screenBuilder: screenBuilder)
+		    }
+		}
+
+		extension Holder {
+		    public enum __safeDI_Holder_mock_E1553F902C7FFA09 {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(),

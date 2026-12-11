@@ -264,10 +264,25 @@ extension NodeRecords {
 		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`). A leaf built in a function of
 		// its own that reads a default-valued parameter of its configuration is handed a configuration made afresh, whose
 		// fields hold the defaults production's call takes, since no configuration around the fill's body holds its field.
+		// A leaf with no configuration is handed no override closure (`isOverriddenByConfiguration(_:in:)`, the choice of
+		// its argument's type), and a leaf whose function takes the places entered, which only a configured one does, is
+		// handed new places, entering none, that hold what an edge the configurations leave out hands
+		// (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
 			built.alternatives = []
 			built.passedArguments = built.passedArguments.map { argument in
-				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .emptyInitialization(argument.type), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				let value: ValuePath = if argument.parameterName == ReservedName.mockEnteredPlacesParameterName, let slots {
+					.spliced([
+						.text("\(mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots).enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): "),
+						.value(publicMockCallEnteredOverrides(of: declaration, in: world)?.none ?? .emptyInitialization(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))),
+						.text(")"),
+					])
+				} else if isOverriddenByConfiguration(declaration, in: world) {
+					.emptyInitialization(argument.type)
+				} else {
+					.spliced([.text("nil")])
+				}
+				return PassedArgument(parameterName: argument.parameterName, type: argument.type, value: value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
