@@ -257,14 +257,14 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mockEnteredSlots_walksEachEdgeAFixedNumberOfTimes_whenNinetySixLinksOfAChainEachBuildASendableCycle() async throws {
-		// A chain of ninety-six links beneath a type that enters the slot of its cycle of `Sendable` builders, each link
-		// building a type on a cycle of `Sendable` builders of its own: every link lies between that entry and a slot,
-		// so takes the places, is on no cycle, and builds a function inside a `@Sendable` one, so each may start a group
-		// apart. A walk down from each would visit the rest of the chain again.
+		// A chain of ninety-six links beneath a plain cycle, each link building a type on a cycle of `Sendable` builders of
+		// its own: every link takes the places, is outside every `@Sendable` function and on no cycle, and builds a function
+		// inside one that takes them, so each could start a group apart. A walk down from each would visit the rest of the
+		// chain again; only the outermost walks, so the walks follow each edge at most once.
 		let count = 96
 		let top: [String] = [
-			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let topBuilder: Instantiator<Top>"]),
-			Self.type(named: "Top", declarations: ["@Instantiated let topBuilder: SendableInstantiator<Top>", "@Instantiated let link0Builder: Instantiator<Link0>"]),
+			Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let firstBuilder: Instantiator<Top>"]),
+			Self.type(named: "Top", declarations: ["@Instantiated let topBuilder: Instantiator<Top>", "@Instantiated let link0Builder: Instantiator<Link0>"]),
 		]
 		var links = [String]()
 		for index in 0..<count {
@@ -279,9 +279,43 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		let linksTakingPlaces = declarations.filter { declaration in
 			slots.takesEnteredPlacesByDeclaration[Int(declaration)] && !graph.isOnCycle(declaration) && graph.scope(of: declaration).instantiable.concreteInstantiable.asSource.hasPrefix("Link")
 		}
-		try #require(linksTakingPlaces.count == count, "\(declarations.filter { graph.description(ofNode: Int($0)).hasPrefix("Link") }.map { "\(graph.description(ofNode: Int($0))) \(slots.takesEnteredPlacesByDeclaration[Int($0)]) \(graph.isOnCycle($0))" }.prefix(8))")
+		try #require(linksTakingPlaces.count == count, "\(graph.description)")
+		// Each link builds a room inside a `@Sendable` function that takes the places, handed the `Sendable` places beside
+		// the links' plain ones, so every link is a function that could start a group apart.
+		let roomsInside = declarations.filter { graph.description(ofNode: Int($0)).hasPrefix("Room") && slots.takesEnteredPlacesByDeclaration[Int($0)] }
+		try #require(!slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty, "\(graph.description)")
+		#expect(roomsInside.count >= count && roomsInside.allSatisfy { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] })
+		#expect(!linksTakingPlaces.contains { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] })
 		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
 		#expect(slots.walkStepCount <= 10 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockEnteredSlots_partsEveryStartAlike_whenThreeStartsBeneathPlainCycleAreDeclaredInEachOrder() async throws {
+		// Three functions beneath a plain cycle each build a type on a cycle of `Sendable` builders, and all three build one
+		// leaf: each starts a group apart in every order of their declarations.
+		let properties = ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let badgeBuilder: Instantiator<Badge>", "@Instantiated let tileBuilder: Instantiator<Tile>"]
+		let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+		for order in orders {
+			let graph = try await mockWorld(of: [
+				Self.type(named: "Root", isMockRoot: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				Self.type(named: "Screen", declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"] + order.map { properties[$0] }),
+				Self.type(named: "Panel", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>", "@Instantiated let leaf: Leaf"]),
+				Self.type(named: "Badge", declarations: ["@Instantiated let badgeBuilder: SendableInstantiator<Badge>", "@Instantiated let leaf: Leaf"]),
+				Self.type(named: "Tile", declarations: ["@Instantiated let tileBuilder: SendableInstantiator<Tile>", "@Instantiated let leaf: Leaf"]),
+				Self.type(named: "Leaf", declarations: []),
+			], skipCompileVerification: true)
+
+			let slots = MockEnteredSlots(world: graph)
+			try #require(!slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty, "\(order) \(graph.description)")
+			for name in ["Panel", "Badge", "Tile"] {
+				let starts = (0..<Int32(graph.declarationCount)).filter { graph.description(ofNode: Int($0)).hasPrefix("\(name) as \(Self.builderLabel(of: name)): Instantiator") }
+				#expect(starts.count == 1 && starts.allSatisfy { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] }, "\(order) \(name)")
+			}
+			let screens = (0..<Int32(graph.declarationCount)).filter { graph.description(ofNode: Int($0)).hasPrefix("Screen ") }
+			#expect(!screens.contains { slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)] }, "\(order)")
+		}
 	}
 
 	// MARK: Private

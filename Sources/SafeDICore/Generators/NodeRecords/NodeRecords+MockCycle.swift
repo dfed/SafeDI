@@ -84,11 +84,11 @@ extension NodeRecords {
 		let noneEntered = ValuePath.rootDeclaration(form.noneEnteredName)
 		// A parent that takes the places in the other form hands `mock()`'s with none entered, left out where its own
 		// place was entered left out: no construction beneath reads a configuration another lap stored. A declaration built
-		// in a `@Sendable` function of its own, or in a wrapper an actor's initializer is sent, is handed them inside a
-		// closure that cannot capture the parent's plain places to ask, so it is handed `mock()`'s with none entered, and
+		// in a `@Sendable` function of its own is handed them inside a closure that cannot capture the parent's plain
+		// places to ask, so it is handed `mock()`'s with none entered, and
 		// the configuration its parent's body binds before the closure: such a configuration is made afresh where the
 		// parent's place is left out, whose defaults in the `Sendable` form are read per construction, as the walk reads them.
-		let handsParentsLeftOutMark = !handsPlaces && takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !isBuiltInSendableFunction(declaration, in: world) && !isWrapperSentToActor(declaration, in: world)
+		let handsParentsLeftOutMark = !handsPlaces && takesMockEnteredPlaces(parent, in: slots) && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] && !isBuiltInSendableFunction(declaration, in: world)
 		let held: ValuePath = if handsPlaces {
 			.passedArgument(ReservedName.mockEnteredPlacesParameterName)
 		} else if handsParentsLeftOutMark {
