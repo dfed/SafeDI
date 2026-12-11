@@ -1798,15 +1798,21 @@ struct NodeRecords: Sendable {
 			if let labels = twinsLabelsTakenBetweenByVariant[variant] {
 				return labels
 			}
+			// Each label unioned or intersected is counted, as well as each variant met.
+			var work = variantsBetween[Int(variant)].count + twinsClosedOn[Int(variant)].count
 			var labelsTakenBetween = Set<String>()
 			for between in variantsBetween[Int(variant)] where between != variant && cycleVariantIndex[Int(between)] != nil {
-				labelsTakenBetween.formUnion(factsParameterLabels(of: between, in: cycleFacts))
+				let betweenLabels = factsParameterLabels(of: between, in: cycleFacts)
+				work += betweenLabels.count
+				labelsTakenBetween.formUnion(betweenLabels)
 			}
 			var labels = Set<String>()
 			for twin in twinsClosedOn[Int(variant)] {
-				labels.formUnion(factsParameterLabels(of: twin, in: cycleFacts).intersection(labelsTakenBetween))
+				let twinLabels = factsParameterLabels(of: twin, in: cycleFacts)
+				work += twinLabels.count
+				labels.formUnion(twinLabels.intersection(labelsTakenBetween))
 			}
-			GenerationWork.record(variantsBetween[Int(variant)].count + twinsClosedOn[Int(variant)].count, by: .foldingTwinsLabelsTakenBetween)
+			GenerationWork.record(work, by: .foldingTwinsLabelsTakenBetween)
 			twinsLabelsTakenBetweenByVariant[variant] = labels
 			return labels
 		}
@@ -3170,7 +3176,7 @@ struct NodeRecords: Sendable {
 					// each call apart (`OnlyIfAvailableAnswers.labelsAnsweredPerCall`), and its look-up finds no declaration a
 					// scope being built hides.
 					if passesNilPerCall {
-						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee)))
+						labelsPassedNil.formUnion(Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabelsTakenForTwins: twinsLabelsTakenBetween(of: callee), labelsCallerTakes: twinsLabelsTakenBetween(of: variant)))
 					}
 					if !onlyIfAvailableAnswers.labelsAnsweredPerCall.isEmpty {
 						let labelsAnsweredNil = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world, amongLabels: onlyIfAvailableAnswers.labelsAnsweredPerCall)
@@ -4319,23 +4325,35 @@ extension NodeRecords {
 		return labelsPassedNil
 	}
 
-	/// Of `labels`, which `callee`'s function takes only for the twins a call closes on it from
-	/// (`twinsLabelsTakenBetween(of:)`), so that every call of its own place answers each `nil`, those `variant`'s call
-	/// passes `nil`: each the call answers `nil` outright. Where it hands on its caller's own answer, the caller's body
-	/// holds what it reads, which the call passes.
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>) -> Set<String> {
+	/// Of `labels`, which `callee`'s function takes for the twins a call closes on it from (`twinsLabelsTakenBetween(of:)`),
+	/// those `variant`'s call passes `nil`: each read only if available that every call of the callee's own place answers
+	/// `nil`, and that this call answers `nil` outright, or hands on from its caller where every call of the caller answers
+	/// it `nil` and the caller's function takes no parameter of it (`labelsCallerTakes`). A label is passed `nil` only where
+	/// every such read of it is. A required read, which the call answers `nil` wherever it hands it on, is passed as the
+	/// body holds it.
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts, amongLabelsTakenForTwins labels: Set<String>, labelsCallerTakes: Set<String>) -> Set<String> {
 		guard !labels.isEmpty else { return [] }
 		let calls = world.calls(of: variant)
 		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
 		let edgeIndex = callIndex - calls.startIndex
 		var labelsPassedNil = Set<String>()
+		var labelsPassedOtherwise = Set<String>()
 		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() {
 			let label = world.text(ofLabel: world.read(read).label)
-			if labels.contains(label), world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue {
+			guard labels.contains(label), world.callAnswers(of: callee, at: position) == .nilValue else { continue }
+			let answer = world.callAnswer(ofCall: edgeIndex, of: variant, at: position)
+			let passesNil = if case let .callersOwn(position: callersPosition) = answer {
+				world.callAnswers(of: variant, at: Int(callersPosition)) == .nilValue && !labelsCallerTakes.contains(label)
+			} else {
+				answer == .nilValue
+			}
+			if passesNil {
 				labelsPassedNil.insert(label)
+			} else {
+				labelsPassedOtherwise.insert(label)
 			}
 		}
-		return labelsPassedNil
+		return labelsPassedNil.subtracting(labelsPassedOtherwise)
 	}
 
 	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).

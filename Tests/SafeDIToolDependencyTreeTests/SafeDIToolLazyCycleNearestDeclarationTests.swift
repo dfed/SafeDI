@@ -1948,6 +1948,276 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTypeClosedOnThroughLazyCycle_whenScopeTwoBodiesAboveDeclaresLabelOfAnotherTypeThanReceiveBetween() async throws {
+		// Fixture A with `Mid` between `W` and `T1`: `W`'s call of `Mid` answers `v2` `nil`, and `Mid`'s call of `T1` hands it
+		// on, so `T1` is passed `nil`, never `W`'s `v2: Other`.
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let w: W", "@Instantiated let h: H"]),
+			seamFixtureType(named: "W", isFinalClass: true, declarations: ["@Instantiated let v2: Other", "@Instantiated let mid: Mid"]),
+			seamFixtureType(named: "Mid", isFinalClass: true, declarations: ["@Instantiated let v1: T1"]),
+			seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
+			seamFixtureType(named: "H", isFinalClass: true, declarations: ["@Instantiated let v2: T2", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T2", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_mid(v2: Other?) -> Mid {
+			            let v1: T1 = __safeDI_v1(v2: nil)
+			            return Mid(v1: v1)
+			        }
+			        func __safeDI_v1(v2: T2?) -> T1 {
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return T1(v5Builder: v5Builder)
+			        }
+			        func __safeDI_v5Builder(v2: T2?) -> T5 {
+			            let v1 = LazilyInstantiated<T1> {
+			                __safeDI_v1(v2: v2)
+			            }
+			            return T5(v2: v2, v1: v1)
+			        }
+			        func __safeDI_w() -> W {
+			            let v2 = Other()
+			            let mid: Mid = __safeDI_mid(v2: v2)
+			            return W(v2: v2, mid: mid)
+			        }
+			        let w: W = __safeDI_w()
+			        func __safeDI_h() -> H {
+			            let v2 = T2()
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return H(v2: v2, v5Builder: v5Builder)
+			        }
+			        let h: H = __safeDI_h()
+			        self.init(w: w, h: h)
+			    }
+			}
+			""",
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: ["Root+SafeDI.swift": """
+			extension Root {
+			    public convenience init() {
+			        func t1(v2: T2?) -> T1 {
+			            T1(v5Builder: Instantiator<T5> { t5(v2: v2) })
+			        }
+			        func t5(v2: T2?) -> T5 {
+			            T5(v2: v2, v1: LazilyInstantiated<T1> { t1(v2: v2) })
+			        }
+			        let w = W(v2: Other(), mid: Mid(v1: t1(v2: nil)))
+			        let hV2 = T2()
+			        self.init(w: w, h: H(v2: hV2, v5Builder: Instantiator<T5> { t5(v2: hV2) }))
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTypeClosedOnThroughLazyCycle_whenTypeAboveReceivesLabelOfAnotherTypeThanReceiveBetween() async throws {
+		// `C` receives the root's `v2: Other` and builds `Mid`, beneath which `T1` is built; the `T5` that `T1` builds receives
+		// `v2: T2?` only if available, which `H` provides beside it. `Mid`'s call passes `T1` `nil`, never the root's `Other`.
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let v2: Other", "@Instantiated let c: C"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Received let v2: Other", "@Instantiated let mid: Mid", "@Instantiated let h: H"]),
+			seamFixtureType(named: "Mid", isFinalClass: true, declarations: ["@Instantiated let v1: T1"]),
+			seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
+			seamFixtureType(named: "H", isFinalClass: true, declarations: ["@Instantiated let v2: T2", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T2", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let v2 = Other()
+			        func __safeDI_mid() -> Mid {
+			            let v1: T1 = __safeDI_v1(v2: nil)
+			            return Mid(v1: v1)
+			        }
+			        func __safeDI_v1(v2: T2?) -> T1 {
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return T1(v5Builder: v5Builder)
+			        }
+			        func __safeDI_v5Builder(v2: T2?) -> T5 {
+			            let v1 = LazilyInstantiated<T1> {
+			                __safeDI_v1(v2: v2)
+			            }
+			            return T5(v2: v2, v1: v1)
+			        }
+			        func __safeDI_h() -> H {
+			            let v2 = T2()
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return H(v2: v2, v5Builder: v5Builder)
+			        }
+			        func __safeDI_c() -> C {
+			            let mid: Mid = __safeDI_mid()
+			            let h: H = __safeDI_h()
+			            return C(v2: v2, mid: mid, h: h)
+			        }
+			        let c: C = __safeDI_c()
+			        self.init(v2: v2, c: c)
+			    }
+			}
+			""",
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: ["Root+SafeDI.swift": """
+			extension Root {
+			    public convenience init() {
+			        func t1(v2: T2?) -> T1 {
+			            T1(v5Builder: Instantiator<T5> { t5(v2: v2) })
+			        }
+			        func t5(v2: T2?) -> T5 {
+			            T5(v2: v2, v1: LazilyInstantiated<T1> { t1(v2: v2) })
+			        }
+			        let v2 = Other()
+			        let hV2 = T2()
+			        self.init(v2: v2, c: C(v2: v2, mid: Mid(v1: t1(v2: nil)), h: H(v2: hV2, v5Builder: Instantiator<T5> { t5(v2: hV2) })))
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesRequiredLabelTakenForTwinToTypeClosedOnThroughLazyCycle_whenCallerBetweenHandsItOn() async throws {
+		// `W` binds `token`, which `Mid` hands on to the `T1` it builds; `T1`'s function takes `token` and `v2` for its lazy
+		// twin beneath `H`'s `T5`. `Mid` passes `W`'s `token`, as a required receive is passed, and `nil` for `v2`.
+		let fixture = Self.twinTakingTokenThroughCallerBetweenFixture(tokenReceive: "@Received let token: Token")
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + Self.twinTakingTokenThroughCallerBetweenOutput(tokenType: "Token"),
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: ["Root+SafeDI.swift": Self.handBuiltTwinTakingTokenThroughCallerBetween(tokenType: "Token")]),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesOptionalLabelTakenForTwinToTypeClosedOnThroughLazyCycle_whenCallerBetweenHandsItOn() async throws {
+		// The graph above with `T5` receiving `token` only if available: `Mid` passes `W`'s `token`, which its own call answers.
+		let fixture = Self.twinTakingTokenThroughCallerBetweenFixture(tokenReceive: "@Received(onlyIfAvailable: true) let token: Token?")
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + Self.twinTakingTokenThroughCallerBetweenOutput(tokenType: "Token?"),
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: ["Root+SafeDI.swift": Self.handBuiltTwinTakingTokenThroughCallerBetween(tokenType: "Token?")]),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToTypeClosedOnThroughLazyCycle_whenItIsBuiltTwoBodiesBeneathRedeclarationOfLabelBelowForwardedValue() async throws {
+		// Fixture B with `Mid` between `T2` and `T1`: beneath `Inner`'s `v2` still being built, `Mid`'s call hands on the `nil`
+		// `T2`'s call of it answers, never `Holder`'s forwarded `v2`.
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
+			seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Forwarded let v2: T2", "@Instantiated let inner: Inner"]),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let v2: T2", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Instantiated let mid: Mid"]),
+			seamFixtureType(named: "Mid", isFinalClass: true, declarations: ["@Instantiated let v1: T1"]),
+			seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_inner() -> Inner {
+			            let v2: T2 = __safeDI_v2()
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return Inner(v2: v2, v5Builder: v5Builder)
+			        }
+			        func __safeDI_v2() -> T2 {
+			            let mid: Mid = __safeDI_mid()
+			            return T2(mid: mid)
+			        }
+			        func __safeDI_mid() -> Mid {
+			            let v1: T1 = __safeDI_v1(v2: nil)
+			            return Mid(v1: v1)
+			        }
+			        func __safeDI_v1(v2: T2?) -> T1 {
+			            let v5Builder = Instantiator<T5> {
+			                __safeDI_v5Builder(v2: v2)
+			            }
+			            return T1(v5Builder: v5Builder)
+			        }
+			        func __safeDI_v5Builder(v2: T2?) -> T5 {
+			            let v1 = LazilyInstantiated<T1> {
+			                __safeDI_v1(v2: v2)
+			            }
+			            return T5(v2: v2, v1: v1)
+			        }
+			        func __safeDI_holderBuilder(v2: T2) -> Holder {
+			            let inner: Inner = __safeDI_inner()
+			            return Holder(v2: v2, inner: inner)
+			        }
+			        let holderBuilder = Instantiator<Holder> {
+			            __safeDI_holderBuilder(v2: $0)
+			        }
+			        self.init(holderBuilder: holderBuilder)
+			    }
+			}
+			""",
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: ["Root+SafeDI.swift": """
+			extension Root {
+			    public convenience init() {
+			        func t1(v2: T2?) -> T1 {
+			            T1(v5Builder: Instantiator<T5> { t5(v2: v2) })
+			        }
+			        func t5(v2: T2?) -> T5 {
+			            T5(v2: v2, v1: LazilyInstantiated<T1> { t1(v2: v2) })
+			        }
+			        self.init(holderBuilder: Instantiator<Holder> { v2 in
+			            let innerV2 = T2(mid: Mid(v1: t1(v2: nil)))
+			            return Holder(v2: v2, inner: Inner(v2: innerV2, v5Builder: Instantiator<T5> { t5(v2: innerV2) }))
+			        })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNilToTypeClosedOnThroughLazyCycle_whenItIsBuiltBeneathRedeclarationOfLabelBelowForwardedValue() async throws {
 		// `Holder` forwards `v2`, and its `Inner` builds `v2` again, beneath which `T2` builds `T1`; the `T5` that `T1` builds
 		// receives `v2` only if available. Beneath `Inner`'s `v2` still being built, `T1` is passed `nil`, never `Holder`'s.
@@ -5690,6 +5960,85 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	/// `Root`, with a mock, builds a `Holder` builder; `Holder` forwards `v2: T2` and builds `Inner`, which builds `v2: T2`
 	/// again and a `T5` builder; `T2` builds `T1`, which builds a `T5` builder, and `T5` receives `v2` only if available and
 	/// builds `T1` again lazily.
+	/// `W` binds `token` above `Mid`, which builds `T1`; the `T5` that `T1` builds receives `token` by `tokenReceive` and
+	/// `v2: T2?` only if available, and builds `T1` again lazily. `H` binds its own `token` and `v2` beside its builder of `T5`.
+	private static func twinTakingTokenThroughCallerBetweenFixture(tokenReceive: String) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let w: W", "@Instantiated let h: H"]),
+			seamFixtureType(named: "W", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let mid: Mid"]),
+			seamFixtureType(named: "Mid", isFinalClass: true, declarations: ["@Instantiated let v1: T1"]),
+			seamFixtureType(named: "T1", isFinalClass: true, declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: [tokenReceive, "@Received(onlyIfAvailable: true) let v2: T2?", "@Instantiated let v1: LazilyInstantiated<T1>"]),
+			seamFixtureType(named: "H", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let v2: T2", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			seamFixtureType(named: "T2", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		]
+	}
+
+	/// The root `twinTakingTokenThroughCallerBetweenFixture` generates, where `T5` receives `token` as `tokenType`.
+	private static func twinTakingTokenThroughCallerBetweenOutput(tokenType: String) -> String {
+		"""
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_mid(token: \(tokenType)) -> Mid {
+		            let v1: T1 = __safeDI_v1(token: token, v2: nil)
+		            return Mid(v1: v1)
+		        }
+		        func __safeDI_v1(token: \(tokenType), v2: T2?) -> T1 {
+		            let v5Builder = Instantiator<T5> {
+		                __safeDI_v5Builder(token: token, v2: v2)
+		            }
+		            return T1(v5Builder: v5Builder)
+		        }
+		        func __safeDI_v5Builder(token: \(tokenType), v2: T2?) -> T5 {
+		            let v1 = LazilyInstantiated<T1> {
+		                __safeDI_v1(token: token, v2: v2)
+		            }
+		            return T5(token: token, v2: v2, v1: v1)
+		        }
+		        func __safeDI_w() -> W {
+		            let token = Token()
+		            let mid: Mid = __safeDI_mid(token: token)
+		            return W(token: token, mid: mid)
+		        }
+		        let w: W = __safeDI_w()
+		        func __safeDI_h() -> H {
+		            let token = Token()
+		            let v2 = T2()
+		            let v5Builder = Instantiator<T5> {
+		                __safeDI_v5Builder(token: token, v2: v2)
+		            }
+		            return H(token: token, v2: v2, v5Builder: v5Builder)
+		        }
+		        let h: H = __safeDI_h()
+		        self.init(w: w, h: h)
+		    }
+		}
+		"""
+	}
+
+	/// The tree of `twinTakingTokenThroughCallerBetweenFixture` as 2.4.5 builds it: the `T1` `Mid` builds is passed `W`'s
+	/// `token` and `nil` for `v2`, and the `T5` `H` builds is passed `H`'s.
+	private static func handBuiltTwinTakingTokenThroughCallerBetween(tokenType: String) -> String {
+		"""
+		extension Root {
+		    public convenience init() {
+		        func t1(token: \(tokenType), v2: T2?) -> T1 {
+		            T1(v5Builder: Instantiator<T5> { t5(token: token, v2: v2) })
+		        }
+		        func t5(token: \(tokenType), v2: T2?) -> T5 {
+		            T5(token: token, v2: v2, v1: LazilyInstantiated<T1> { t1(token: token, v2: v2) })
+		        }
+		        let wToken = Token()
+		        let w = W(token: wToken, mid: Mid(v1: t1(token: wToken, v2: nil)))
+		        let hToken = Token()
+		        let hV2 = T2()
+		        self.init(w: w, h: H(token: hToken, v2: hV2, v5Builder: Instantiator<T5> { t5(token: hToken, v2: hV2) }))
+		    }
+		}
+		"""
+	}
+
 	private static let lazyCycleBeneathRedeclarationBelowForwardedValueFixture = [
 		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"]).replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)"),
 		seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Forwarded let v2: T2", "@Instantiated let inner: Inner"]),

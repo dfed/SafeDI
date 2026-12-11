@@ -3319,63 +3319,92 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
 	/// its `T0` through it, whose `T1` receives that `T2` only if available.
-	@Test
-	mutating func generate_foldsTwinsLabelsTakenBetweenOncePerVariant_whenRootHoldsGrowingNumberOfCyclesClosingOnTwinFirstBuiltBeneathValueBeingBuilt() async throws {
-		// Each family is the shape of `generate_passesRootsValueToTypeBuiltAgainThroughLazyCycle_whenTypeClosedOnIsFirstBuiltBeneathTheValueBeingBuilt`:
-		// `T2` builds `T1`, the lazy `T1` of the `T5` between closes on it, and `T1`'s function takes `v2` for its twin.
-		var workByFamilyCount = [Int]()
-		var laidOutByFamilyCount = [[Bool]]()
-		for familyCount in [50, 100, 200, 400] {
-			let (work, reports) = try await Self.countingWork(of: .foldingTwinsLabelsTakenBetween, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(count: familyCount)],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByFamilyCount.append(work)
-			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+	@Test(arguments: [
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 100, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
+		TwinsLabelsGrowth(familyCount: 50, depth: 2, labelCount: 1, closesOnEveryLink: false, expectedWork: 800),
+		TwinsLabelsGrowth(familyCount: 50, depth: 4, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 2, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 4, closesOnEveryLink: false, expectedWork: 600),
+		TwinsLabelsGrowth(familyCount: 10, depth: 4, labelCount: 1, closesOnEveryLink: true, expectedWork: 240),
+		TwinsLabelsGrowth(familyCount: 10, depth: 8, labelCount: 1, closesOnEveryLink: true, expectedWork: 400),
+		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 1, closesOnEveryLink: true, expectedWork: 720),
+		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 16, closesOnEveryLink: true, expectedWork: 720),
+	])
+	mutating func generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow(growth: TwinsLabelsGrowth) async throws {
+		// Each family is the shape of `generate_passesRootsValueToTypeBuiltAgainThroughLazyCycle_whenTypeClosedOnIsFirstBuiltBeneathTheValueBeingBuilt`,
+		// with `depth` types between `T5` and the lazy `T1` that closes on the `T1` its `T2` builds, `labelCount` labels the
+		// root builds that `T5` receives only if available, and, where it closes on every link, a lazy hop back to each type of
+		// the chain, so that `depth` variants are closed on with up to `depth` variants between each.
+		let (work, reports) = try await Self.countingWork(of: .foldingTwinsLabelsTakenBetween, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(growth)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
 		}
-		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each variant's facts are folded once, and each variant closed on from beneath a twin meets
-		// the variants between it and the call once, however many calls and places ask for its labels.
-		#expect(workByFamilyCount == [300, 600, 1_200, 2_400])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		// Linear in what the families declare: each variant's facts are folded once, and each variant closed on from beneath
+		// a twin meets the variants between it and the call once, with the labels of each it unions or intersects.
+		#expect(work == growth.expectedWork)
 	}
 
-	/// A root that builds `count` families of `T2 -> T1 -> T5 -> T1`, each holding its `T2` by value and a builder of its
-	/// `T5`, whose `T5` receives that `T2` only if available and builds its `T1` again lazily.
-	private static func twinClosedBeneathValueBeingBuiltFamilies(count: Int) -> String {
+	struct TwinsLabelsGrowth: CustomTestStringConvertible, Sendable {
+		let familyCount: Int
+		let depth: Int
+		let labelCount: Int
+		/// Whether the chain's last type also builds each type of the chain again lazily, so that a call closes on each.
+		let closesOnEveryLink: Bool
+		/// The work counted for this growth, measured: linear in the families and in the depth, and flat in the labels.
+		let expectedWork: Int
+
+		var testDescription: String {
+			"\(familyCount) families, depth \(depth), \(labelCount) labels\(closesOnEveryLink ? ", closing on every link" : "")"
+		}
+	}
+
+	/// A root that builds `growth.familyCount` families of `T2 -> T1 -> T5 -> C0 -> … -> T1`: the root holds each family's
+	/// `T2` by value, a builder of its `T5` and its `labelCount` values `Lj`; `T5` receives the `T2` and each `Lj` only if
+	/// available and builds a chain of `depth` types, the last of which builds the family's `T1` again lazily, and each other
+	/// type of the chain too where `closesOnEveryLink`, whose links are then builders.
+	private static func twinClosedBeneathValueBeingBuiltFamilies(_ growth: TwinsLabelsGrowth) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
-		for family in 0..<count {
-			rootProperties += [(label: "v5Builderx\(family)", type: "Instantiator<T5x\(family)>"), (label: "v2x\(family)", type: "T2x\(family)")]
-			families += """
-			@Instantiable public final class T1x\(family): Instantiable {
-			    @Instantiated let v5Builderx\(family): Instantiator<T5x\(family)>
-			    public init(v5Builderx\(family): Instantiator<T5x\(family)>) { self.v5Builderx\(family) = v5Builderx\(family) }
-			}
-			@Instantiable public final class T2x\(family): Instantiable {
-			    @Instantiated let v1x\(family): T1x\(family)
-			    public init(v1x\(family): T1x\(family)) { self.v1x\(family) = v1x\(family) }
-			}
-			@Instantiable public final class T5x\(family): Instantiable {
-			    @Received(onlyIfAvailable: true) let v2x\(family): T2x\(family)?
-			    @Instantiated let v1x\(family): LazilyInstantiated<T1x\(family)>
-			    public init(v2x\(family): T2x\(family)?, v1x\(family): LazilyInstantiated<T1x\(family)>) { self.v2x\(family) = v2x\(family); self.v1x\(family) = v1x\(family) }
+		func type(_ name: String, _ properties: [(attribute: String, label: String, type: String)]) -> String {
+			"""
+			@Instantiable public final class \(name): Instantiable {
+			\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)\n" }.joined())    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
 			}
 
 			"""
 		}
-		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
-		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
-		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
-		return """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		\(declarations)    public init(\(parameters)) { \(assignments) }
+		for family in 0..<growth.familyCount {
+			let suffix = "x\(family)"
+			rootProperties += [(label: "v5Builder\(suffix)", type: "Instantiator<T5\(suffix)>"), (label: "v2\(suffix)", type: "T2\(suffix)")]
+			rootProperties += (0..<growth.labelCount).map { (label: "l\($0)\(suffix)", type: "L\($0)\(suffix)") }
+			families += type("T1\(suffix)", [(attribute: "@Instantiated", label: "v5Builder\(suffix)", type: "Instantiator<T5\(suffix)>")])
+			families += type("T2\(suffix)", [(attribute: "@Instantiated", label: "v1\(suffix)", type: "T1\(suffix)")])
+			families += type("T5\(suffix)", [(attribute: "@Received(onlyIfAvailable: true)", label: "v2\(suffix)", type: "T2\(suffix)?")]
+				+ (0..<growth.labelCount).map { (attribute: "@Received(onlyIfAvailable: true)", label: "l\($0)\(suffix)", type: "L\($0)\(suffix)?") }
+				+ [(attribute: "@Instantiated", label: "c0\(suffix)", type: "C0\(suffix)")])
+			for link in 0..<growth.depth {
+				// A chain the last type closes on at every link is linked by builders, which break each of its cycles.
+				let next = if link + 1 < growth.depth {
+					growth.closesOnEveryLink
+						? [(attribute: "@Instantiated", label: "c\(link + 1)Builder\(suffix)", type: "Instantiator<C\(link + 1)\(suffix)>")]
+						: [(attribute: "@Instantiated", label: "c\(link + 1)\(suffix)", type: "C\(link + 1)\(suffix)")]
+				} else {
+					[(attribute: "@Instantiated", label: "v1\(suffix)", type: "LazilyInstantiated<T1\(suffix)>")]
+						+ (growth.closesOnEveryLink ? (0..<link).map { (attribute: "@Instantiated", label: "lc\($0)\(suffix)", type: "LazilyInstantiated<C\($0)\(suffix)>") } : [])
+				}
+				families += type("C\(link)\(suffix)", next)
+			}
+			for label in 0..<growth.labelCount {
+				families += "@Instantiable public final class L\(label)\(suffix): Instantiable {\n    public init() {}\n}\n\n"
+			}
 		}
-
-		""" + families
+		return type("Root", rootProperties.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }).replacingOccurrences(of: "@Instantiable public final class Root", with: "@Instantiable(isRoot: true) public final class Root") + families
 	}
 
 	private static func twoWaysFamilies(count: Int) -> String {

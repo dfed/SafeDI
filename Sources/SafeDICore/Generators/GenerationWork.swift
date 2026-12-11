@@ -561,9 +561,9 @@ public struct GenerationWork: Sendable {
 		/// calls ask for it.
 		case foldingTwoWaysParameters
 		/// Folding the labels a variant's function takes for the twins a call closes on it from (`NodeRecords`'
-		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, once per variant closed on,
-		/// and, the first time a variant's facts are asked, each label they take. Each variant's facts are folded once, however
-		/// many variants are closed on from beneath it.
+		/// `twinsLabelsTakenBetween(of:)`): each variant between it and the call and each twin, with each label it unions or
+		/// intersects of theirs, once per variant closed on, and, the first time a variant's facts are asked, each label they
+		/// take. Each variant's facts are folded once, however many variants are closed on from beneath it.
 		case foldingTwinsLabelsTakenBetween
 		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
 		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
