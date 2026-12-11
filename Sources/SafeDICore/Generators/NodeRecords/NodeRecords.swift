@@ -749,6 +749,9 @@ struct NodeRecords: Sendable {
 		// Which declarations are on a cycle that passes through no fill, where a world with a cycle calls a seam: a place
 		// beneath a call's fill closes on such a declaration's place above the call (`closedOnTwin`).
 		let isOnCycleWithoutFills = holdsCycle && (0..<Int32(declarationCount)).contains(where: { world.scope(of: $0).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: $0) == .publicMockCall }) ? Self.declarationsOnCycleWithoutFills(in: world) : []
+		// The seams a call outside every fill calls, whose fill functions a call of the seam inside a fill may name where its
+		// fill closes a cycle on another seam's fill above it (`closesOnFill`).
+		let seamsCalledOutsideFills = holdsCycle ? Self.seamsCalledOutsideFills(in: world) : []
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes for what their types declare
@@ -1357,7 +1360,7 @@ struct NodeRecords: Sendable {
 					// one concrete type, which today's tree closes on each other as it closes a twin.
 					let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
 					// A fill of a seam call closes only on a twin that is a fill of a call too, which the call's dispatcher re-enters by
-					// name: beneath a twin that is no fill, the call made again declares its fill as a place of its own, as the tree
+					// name (`closesOnFill`): beneath a twin that is no fill, the call made again declares its fill as a place of its own, as the tree
 					// declares it, so the dispatcher that calls the fill's function finds it.
 					let calleeIsFill = world.scope(of: world.declaration(of: top.variant)).seamCall != nil
 					// Any other call beneath a seam call's fill closes on a place above the call only where the callee is on a cycle
@@ -1367,7 +1370,7 @@ struct NodeRecords: Sendable {
 					let closesAboveSeamCall = isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)] || world.scope(of: calleeDeclaration).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: calleeDeclaration) == .publicMockCall
 					let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 						let declaration = world.declaration(of: stack[index].variant)
-						guard calleeIsFill ? index > 0 && world.scope(of: world.declaration(of: stack[index - 1].variant)).seamCall != nil : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
+						guard calleeIsFill ? index > 0 && Self.closesOnFill(declaration, ofCall: world.declaration(of: stack[index - 1].variant), as: calleeDeclaration, ofCall: world.declaration(of: top.variant), seamsCalledOutsideFills: seamsCalledOutsideFills, in: world) : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
 						guard declaration == calleeDeclaration else { return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration) }
 						guard enteredSlots != nil, world.keys(of: stack[index].variant) != world.keys(of: callee) else { return true }
 						// A mock's world with a hole or a fill builds no place of a declaration again beneath its own
@@ -4541,7 +4544,7 @@ extension NodeRecords {
 			}
 			func seamCallPlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-					? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
+					? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, functionsClosedOnOutsideOf: functionsClosedOnOutsideOf, cycleVariantsMadeBefore: cycleVariantsMadeBefore, reenteredCallsClosedOnBy: reenteredCallsClosedOnBy, closesOnCall: { fillVariant in filledCallsClosedOnBy(fillVariant).contains { $0.declaration == declaration } }, loopRebindings: Array(children.dropLast(builtChildren.count)), labelsReadByNameWhereCallsCloseOn: labelsReadByNameWhereCallsCloseOn[variant] ?? [])
 					: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 			}
 			func receivesOnlyIfAvailablePlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
