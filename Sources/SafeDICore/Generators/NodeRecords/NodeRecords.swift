@@ -2946,12 +2946,8 @@ struct NodeRecords: Sendable {
 						// The labels the function the mate is made again through takes: its place's in the root's body; where the root
 						// places none, each label is judged both ways.
 						let rootPlace = entries[Int(world.rootVariant)].lazy.compactMap { entry -> VariantID? in
-							switch entry {
-							case let .place(placed):
-								world.declaration(of: placed) == mate.member ? placed : nil
-							case let .closer(closingOn: callee, building: built):
-								built == mate.member ? callee : nil
-							}
+							guard case let .place(placed) = entry, world.declaration(of: placed) == mate.member else { return nil }
+							return placed
 						}.first
 						let taken = rootPlace.map { Set(parametersOfCall(of: $0).map(\.property.label)) }
 						// A mate's own label and its mates' are the loop's, which the function makes again or is handed; so is a member of

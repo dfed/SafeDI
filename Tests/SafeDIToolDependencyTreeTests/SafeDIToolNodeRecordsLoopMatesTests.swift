@@ -346,6 +346,26 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRoot_whenRowDeclaresChildBuilderAboveScreenClosingOnRootsPanel() async {
+		// `Row` declares its own `childBuilder` above a `Screen` whose `_received` function closes on the root's `Panel`
+		// function, which reads `childBuilder` from above. Handed the `Screen`'s `childBuilder`, the `Panel` beneath a `Row`
+		// would read the `Row`'s, where the panel the closer stands for reads the root's on another chain; captured, it would
+		// hand a `Child` beneath a `Row` the root's `badge`, where 2.4.5 hands it the `Row`'s. So the root is refused.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind cycleMemberBuiltTwoWays). Please file an issue with this graph."
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.childBuilderBeneathRowsBadgeFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFunctionDeclaredInsideItsCallersBody_whenCycleBeneathCapturesBuilderTheCallerDeclaresAfterIt() async throws {
 		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures
 		// `t4Builder`. `T4`'s function calls `T2`'s, so the two are one call component, yet each call of `T2`'s function
@@ -2059,6 +2079,47 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	@Instantiable
 	public final class Badge: Instantiable {
 	    public init() {  }
+	}
+	"""
+
+	private static let childBuilderBeneathRowsBadgeFixture = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(badge: Badge, panelBuilder: Instantiator<Panel>, otherPanelBuilder: Instantiator<Panel>, childBuilder: Instantiator<Child>, rowBuilder: Instantiator<Row>) { self.badge = badge; self.panelBuilder = panelBuilder; self.otherPanelBuilder = otherPanelBuilder; self.childBuilder = childBuilder; self.rowBuilder = rowBuilder }
+	    @Instantiated let badge: Badge
+	    @Instantiated let panelBuilder: Instantiator<Panel>
+	    @Instantiated let otherPanelBuilder: Instantiator<Panel>
+	    @Instantiated let childBuilder: Instantiator<Child>
+	    @Instantiated let rowBuilder: Instantiator<Row>
+	}
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
+	    @Instantiated let panelBuilder: Instantiator<Panel>
+	}
+	@Instantiable
+	public final class Child: Instantiable {
+	    public init(badge: Badge) { self.badge = badge }
+	    @Received let badge: Badge
+	}
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(screenBuilder: Instantiator<Screen>, otherPanelBuilder: Instantiator<Panel>, panelBuilder: Instantiator<Panel>, childBuilder: Instantiator<Child>) { self.screenBuilder = screenBuilder; self.otherPanelBuilder = otherPanelBuilder; self.panelBuilder = panelBuilder; self.childBuilder = childBuilder }
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	    @Received let otherPanelBuilder: Instantiator<Panel>
+	    @Received let panelBuilder: Instantiator<Panel>
+	    @Received let childBuilder: Instantiator<Child>
+	}
+	@Instantiable
+	public final class Row: Instantiable {
+	    public init(badge: Badge, childBuilder: Instantiator<Child>, screenBuilder: Instantiator<Screen>) { self.badge = badge; self.childBuilder = childBuilder; self.screenBuilder = screenBuilder }
+	    @Instantiated let badge: Badge
+	    @Instantiated let childBuilder: Instantiator<Child>
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init() {}
 	}
 	"""
 }
