@@ -510,8 +510,17 @@ enum WorldCaptureFold {
 					let unwrappedParameter = parameterProperty.asUnwrappedProperty
 					var capturedDeclaration: CaptureFold.Declaration?
 					// A call that passes `nil`, where the label's declaration is still being built around it or is bound after it,
-					// captures nothing, as a receive only if available that the call passes `nil` reads nothing.
-					if !isPassedNil, let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
+					// captures nothing, as a receive only if available that the call passes `nil` reads nothing. Only the callee's
+					// receives only if available of the label are passed `nil` (`ReadChannel.optional`): where its tree also reads the
+					// label by a required receive (`ReadChannel.value`), the call is judged as passing the declaration.
+					let passesNilToOnlyIfAvailableReads = isPassedNil && world.reads(of: world.declaration(of: callee)).contains { readID in
+						let read = world.read(readID)
+						return read.channel == .optional && world.text(ofLabel: read.label) == label
+					} && !world.reads(of: world.declaration(of: callee)).contains { readID in
+						let read = world.read(readID)
+						return read.channel == .value && world.text(ofLabel: read.label) == label
+					}
+					if !passesNilToOnlyIfAvailableReads, let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
 						let calleeType = type(of: world.declaration(of: callee))
 						items.append(.report(ScopeGenerator.NonSendableWrapperCapture(
 							receivedProperty: parameterProperty,
@@ -535,7 +544,7 @@ enum WorldCaptureFold {
 					// Where the call captures the argument inside a `@Sendable` function, each receive of the parameter in the body
 					// reads the captured wrapper, inside that function, as 2.4.5 reported it: the body is walked once more for each
 					// such function, never once per path.
-					let capturingBuilder = capturedDeclaration == nil ? nil : builder
+					let capturingBuilder = isPassedNil || capturedDeclaration == nil ? nil : builder
 					guard closings.closedOn(ofCall: edgeIndex, of: state.variant, beneath: state.stack) == nil, parameterContextsMade.insert(ParameterContextKey(callee: callee, label: label, stack: calleeStack, capturingBuilder: capturingBuilder)).inserted else { return }
 					// The body reads the parameter as the first call met passes it: the declaration it passes, or, where it passes
 					// `nil`, the function's own parameter, which no scope of the tree declares. A captured argument is the declaration
