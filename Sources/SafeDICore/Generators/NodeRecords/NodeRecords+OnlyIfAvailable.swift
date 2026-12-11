@@ -193,6 +193,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
 			rootCallsPinningReceiveByVariant = []
+			labelsPassedNilByCallByVariant = []
 			variantsPinningRenameByVariant = []
 			return
 		}
@@ -245,6 +246,45 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// in different ways, never one per combination of labels, and an entry keeps only the nearest variant whose
 		// receive reads each set of properties.
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
+		// By variant and pinned label, the entries each of its callers hands it, and the callers whose node declares the
+		// label again, other than by a forward, so that their calls hand an entry no pin holds: what decides which calls
+		// of the variant's one function are beneath a pin (`callersBeneathPins(of:label:in:)`).
+		var pinsHandedByCallerByVariant = [[String: [VariantID: Set<Set<Pin>>]]](repeating: [:], count: world.variantCount)
+		var callersDeclaringPinnedLabelByVariant = [[String: Set<VariantID>]](repeating: [:], count: world.variantCount)
+		// By variant, the labels its one function takes from its calls that each caller beneath a pin of them passes `nil`,
+		// by caller (`labelsPassedNilByCall(of:from:)`).
+		var labelsPassedNilByCallerByVariant = [[String: Set<VariantID>]](repeating: [:], count: world.variantCount)
+		// The callers of `variant` whose every call is beneath a pin that makes `dependency`'s reading of `label` a required
+		// receive, where each other caller declares the label again or takes it from its own calls; `nil` where no caller
+		// does, or a call is beneath neither, which the mock root's names apart answer
+		// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A caller some of whose calls no such pin holds is
+		// built beneath such a declaration only if it takes the label from its own calls in turn, which this records for it,
+		// as 2.4.5 writes a function for each call between the declaration and the reader.
+		func callersBeneathPins(of dependency: Dependency, label: String, in variant: VariantID) -> Set<VariantID>? {
+			var callersBeneathPinsByCallerTakingLabel = [VariantID: Set<VariantID>]()
+			var variantsVisited: Set<VariantID> = [variant]
+			func callersBeneathPins(in variant: VariantID) -> Set<VariantID>? {
+				let handedByCaller = pinsHandedByCallerByVariant[Int(variant)][label] ?? [:]
+				let declaringCallers = (callersDeclaringPinnedLabelByVariant[Int(variant)][label] ?? []).union(handedByCaller.keys.filter { labelsPassedNilByCallerByVariant[Int($0)][label] != nil })
+				var isCalledBeneathDeclaration = !declaringCallers.isEmpty
+				var callers = Set<VariantID>()
+				for (caller, pinsOfCalls) in handedByCaller.sorted(by: { $0.key < $1.key }) where !declaringCallers.contains(caller) {
+					if pinsOfCalls.contains(where: { pins in !pins.contains { DependencyTreeGenerator.requiredReceive(reading: $0.propertiesRead, pinsReceiveOf: dependency) } }) {
+						guard variantsVisited.insert(caller).inserted, let callersOfCaller = callersBeneathPins(in: caller) else { return nil }
+						callersBeneathPinsByCallerTakingLabel[caller] = callersOfCaller
+						isCalledBeneathDeclaration = true
+					} else {
+						callers.insert(caller)
+					}
+				}
+				return isCalledBeneathDeclaration ? callers : nil
+			}
+			guard let callers = callersBeneathPins(in: variant) else { return nil }
+			for (caller, callersOfCaller) in callersBeneathPinsByCallerTakingLabel {
+				labelsPassedNilByCallerByVariant[Int(caller)][label] = callersOfCaller
+			}
+			return callers
+		}
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
 		// By rename variant, the pins its fulfilling property is beneath at only some calls (`variantsPinningRename(of:)`).
@@ -406,6 +446,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 							calleeIsReadAgain = true
 						}
 					}
+					// A node that declares a pinned label again, other than by a forward, is the nearest declaration for every call
+					// it makes, which no pin holds: those calls hand an entry no pin holds (graph fuzzer area seed A-34).
+					for label in pinsByVariant[Int(variant)].keys where declaredLabels.contains(label) && !forwardedLabels.contains(label) {
+						if callersDeclaringPinnedLabelByVariant[Int(callee)][label, default: []].insert(variant).inserted {
+							pinsByVariant[Int(callee)][label, default: []].insert([])
+							calleeIsReadAgain = true
+						}
+					}
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
 							for requiredReceive in requiredReceives where requiredReceive.label == label {
@@ -420,6 +468,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 								))
 							}
 							if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
+								calleeIsReadAgain = true
+							}
+							if pinsHandedByCallerByVariant[Int(callee)][label, default: [:]][variant, default: []].insert(pinsAbove).inserted {
 								calleeIsReadAgain = true
 							}
 						}
@@ -584,7 +635,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// parameter, which each call passes as its own answer spells it, `nil` where it sees the label declared as
 					// another type: such a call hands the rename no value of that type.
 					let renamedLabelsAnsweredPerCall = world.isMockWorld ? Set<String>() : renamedLabelsAnsweredApart.filter { Self.answersPerCall($0, callee, in: world) }
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
+					// In a production world, a rename whose label nothing the callee builds reads from above it, as where the rename's
+					// own scope declares the label it renames, reads that declaration at every call, so the calls answer it alike
+					// whatever each sees above (graph fuzzer seed 11493).
+					let labelsRenamedFromAbove = world.isMockWorld ? labelsRenamed : labelsRenamed.filter { Self.readsFromAbove($0, callee, in: world) }
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamedFromAbove, renameReadersByLabel: renameReadersByLabel, renamedLabelsAnsweredPerCall: renamedLabelsAnsweredPerCall, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -606,6 +661,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// the receive's form apart, which the pinning variants bind to `nil` for their calls
 					// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`); without such a name, every call is passed `nil`.
 					let isReadBeneathUnpinnedDeclaration = labelsDeclaredAboveSomeCallByVariant[Int(variant)].contains(dependency.property.label) && world.rootLevelNames.nameApart(of: dependency.property.asUnwrappedProperty) != nil
+					// Where every call no pin holds is made beneath a declaration of the label again, each call beneath a pin passes
+					// the variant's one function `nil`, and each other call the declaration it sees.
+					let callersPassingNil = pinning.isPinnedAtEveryCall || pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: dependency.property.label, in: variant)
+					labelsPassedNilByCallerByVariant[Int(variant)][dependency.property.label] = callersPassingNil
 					if pinning.isPinnedAtEveryCall, !isReadBeneathUnpinnedDeclaration {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
@@ -616,7 +675,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if try binding.readsRootWrappersInstance(dependency.property) {
 							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
 						}
-						if !pinning.pins.isEmpty {
+						if !pinning.pins.isEmpty, callersPassingNil == nil {
 							pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
 						}
 					} else {
@@ -658,9 +717,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// their own, the statement reads the mock root's name apart of the label, which each pinning variant
 						// binds to `nil` for everything it builds, as for a receive only if available
 						// (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A pin the mock root's own
-						// type makes after it binds the label has no function of its own to bind `nil` in, so it is refused.
-						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
-						pinsOfRenameByVariant[Int(callee)] = pinning.pins
+						// type makes after it binds the label moves to the variant the mock root calls, whose function binds
+						// `nil` for everything it builds where every call of that variant is beneath the pin; where another call
+						// is not, that function has nothing of its own to bind `nil` in, so it is refused.
+						// Where every call of the rename's scope no pin holds is made beneath a declaration of the label again, each
+						// call beneath a pin passes the scope's one function `nil`, and each other call the declaration it sees.
+						let callersPassingNil = pinning.pins.isEmpty ? nil : callersBeneathPins(of: dependency, label: fulfillingProperty.label, in: variant)
+						labelsPassedNilByCallerByVariant[Int(variant)][fulfillingProperty.label] = callersPassingNil
+						guard pinning.pins.isEmpty || callersPassingNil != nil || (world.isMockWorld && !pinning.pins.contains(where: { pin in
+							pin.isMadeAfterMockRootsBinding && !(pinsByVariant[Int(pin.variant)][fulfillingProperty.label] ?? []).allSatisfy { $0.contains(pin) }
+						})) else { throw .onlyIfAvailableAnsweredApart }
+						pinsOfRenameByVariant[Int(callee)] = callersPassingNil == nil ? pinning.pins : []
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
@@ -871,6 +938,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		self.rootCallsPinningReceiveByVariant = rootCallsPinningReceiveByVariant
+		var labelsPassedNilByCallByVariant = [[VariantID: Set<String>]](repeating: [:], count: world.variantCount)
+		for (variant, callersByLabel) in labelsPassedNilByCallerByVariant.enumerated() {
+			for (label, callers) in callersByLabel {
+				for caller in callers {
+					labelsPassedNilByCallByVariant[variant][caller, default: []].insert(label)
+				}
+			}
+		}
+		self.labelsPassedNilByCallByVariant = labelsPassedNilByCallByVariant
 		var variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
 		for (variant, callersByProperty) in callersSeeingNoSiblingByVariant.enumerated() {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
@@ -1253,6 +1329,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return (pins, isPinnedAtEveryCall)
 	}
 
+	/// The labels the call `caller` makes of `variant` passes `nil`: those of receives only if available, and of renames
+	/// only if available, that the call is beneath a pin of, where every call no pin holds is made beneath a declaration of
+	/// the label again. The variant's one function takes the label from its calls, and each such call passes the
+	/// declaration it sees, as 2.4.5 writes a function for each call (graph fuzzer area seed A-34).
+	func labelsPassedNilByCall(of variant: VariantID, from caller: VariantID) -> Set<String> {
+		labelsPassedNilByCallByVariant.indices.contains(Int(variant)) ? labelsPassedNilByCallByVariant[Int(variant)][caller] ?? [] : []
+	}
+
 	/// The properties `variant`'s construction is passed `nil` for.
 	func unavailableProperties(of variant: VariantID) -> Set<Property> {
 		if let oneVariantsAnswers {
@@ -1325,6 +1409,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		followedLabels = []
 		variantsPinningReceiveByVariant = []
 		rootCallsPinningReceiveByVariant = []
+		labelsPassedNilByCallByVariant = []
 		variantsPinningRenameByVariant = []
 	}
 
@@ -1398,6 +1483,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// By variant, the receives only if available the mock root's own pins reach at only its calls of some variants, with
 	/// those variants (`rootCallsPinningReceives(of:)`); empty where the world follows no label.
 	private let rootCallsPinningReceiveByVariant: [[Property: Set<VariantID>]]
+	/// By variant, the labels each caller beneath a pin of them passes its one function `nil` (`labelsPassedNilByCall(of:from:)`);
+	/// empty where the world follows no label.
+	private let labelsPassedNilByCallByVariant: [[VariantID: Set<String>]]
 
 	/// By rename variant, the variants whose required receives pin its fulfilling label at only some of its calls
 	/// (`variantsPinningRename(of:)`); empty where the world follows no label.
